@@ -254,6 +254,15 @@ test('a phone: one person, their drives, a swipe to the next, and the tray gives
   await touch('touchEnd');
   await p.waitForTimeout(80);
   assert.deepEqual((await calls(p)).map((call) => [call[0], call[1], call[4], call[5]]), [['move', 'Mill', BOB, null]]);
+  // Held at the edge of the faces, the ones out of sight come in.
+  await p.evaluate(() => { const strip = document.querySelector('.fst-faces'); strip.style.width = '150px'; strip.scrollLeft = 0; });
+  const strip = await p.locator('.fst-faces').boundingBox(), free = await middle(p, '.fst-li[data-item]');
+  await touch('touchStart', free);
+  await p.waitForTimeout(400);
+  await touch('touchMove', [strip.x + strip.width - 6, strip.y + 20]);
+  await p.waitForTimeout(400);
+  assert.ok(await p.evaluate(() => document.querySelector('.fst-faces').scrollLeft) > 20);
+  await touch('touchCancel');
   assert.deepEqual(p.problems, []);
 });
 

@@ -119,6 +119,12 @@ function activeGeocoder(): ProjectGeocoder | null {
   return serverGeocode;
 }
 
+/** Where an address is; null when it is not found or nothing can look it up. */
+export async function geocodeAddress(address: string): Promise<{ lat: number; lng: number } | null> {
+  const found = await activeGeocoder()?.(address);
+  return found?.status === "found" ? { lat: found.lat, lng: found.lng } : null;
+}
+
 /** Looks up one project's address and stores the point. The project is re-read, so a later edit always wins. */
 export async function locateProject(orgId: string, projectId: string): Promise<"found" | "not_found" | "error" | "skipped"> {
   const geocoder = activeGeocoder();

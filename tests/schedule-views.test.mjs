@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 const read = (file) => readFileSync(new URL(`../public/libraries/${file}`, import.meta.url), 'utf8');
-const app = read('apps/scheduling/app.js');
+const app = read('apps/scheduling/app.js') + read('apps/scheduling/placement.js');
 const core = read('schedule-views/core.js');
 
 function days(timeZone) {

@@ -28,6 +28,8 @@
     if (element.getAttribute('name')) return `[name="${CSS.escape(element.name)}"]`;
     return '';
   }
+  /** The page an address names: an older name is the page that has it now. */
+  const pageOf = (section, view = '') => root.FirstMateSettingsKit?.app?.(section)?.resolve?.(view) || view || '';
   function extract(host, context = {}){
     const entries = [], seen = new Set();
     const add = (node,title,description,kind,selector='') => {
@@ -179,7 +181,7 @@
         const location=route?.()||{};
         // Only the active page has a reliable nested route. Never associate stale DOM with a new route.
         if(!pane.classList.contains('active'))continue;
-        entries.push(...extract(pane,{section:section.id,tab:section.title,view:location.settingsView||'',live:true}));
+        entries.push(...extract(pane,{section:section.id,tab:section.title,view:pageOf(section.id,location.settingsView),live:true}));
       }
       current.live=entries;notify();reveal();
     };

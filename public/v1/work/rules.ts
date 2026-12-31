@@ -28,6 +28,7 @@ import { PlatformError } from "../platform/errors.js";
 import { allConditions, validateConditions } from "./conditions.js";
 import { readBranchModule, saveBranchModule, type JsonObject } from "../platform/storage.js";
 import { libraryEntries, libraryVersion } from "../config-library/library.js";
+import { eventsTurnedOff } from "./events-off.js";
 import { contentHash } from "../config-library/canonical.js";
 
 export const AUTOMATION_RULES_MODULE_ID = "automation_rules";
@@ -204,7 +205,13 @@ export async function readAutomationRules(orgId: string, branchId = "default") {
   } catch (error) {
     if (!(error instanceof PlatformError && error.statusCode === 404)) throw error;
   }
-  return { rules: withDefaults(stored), revision };
+  return { rules: await offered(orgId, withDefaults(stored)), revision };
+}
+
+/** Without the rules that listen for an event this organization's switches leave out (work/events-off.ts). */
+async function offered(orgId: string, rules: JsonObject[]) {
+  const off = await eventsTurnedOff(orgId);
+  return off.size ? rules.filter((rule) => !off.has(cleanText(rule.event))) : rules;
 }
 
 /**
@@ -228,8 +235,11 @@ export async function saveAutomationRules(orgId: string, branchId: string, value
   const raw = asArray(asObject(input.data || input).rules);
   const normalized = raw.map(normalizeRule);
   assertRulesValid(normalized);
-  const rules = normalized.filter((rule, index) => !unchangedDefault(raw[index], rule));
   const before = await readBranchModule(orgId, branchId || "default", AUTOMATION_RULES_MODULE_ID).then((module) => asObject(module.data), () => ({ schema_version: 1, rules: [] }));
+  // A rule nobody was shown because its feature is off is kept as it was, for when the feature is on again.
+  const off = await eventsTurnedOff(orgId), given = new Set(normalized.map((rule) => cleanText(rule.id)));
+  const unseen = asArray(asObject(before).rules).map(asObject).filter((rule) => off.has(cleanText(rule.event)) && !given.has(cleanText(rule.id)));
+  const rules = [...normalized.filter((rule, index) => !unchangedDefault(raw[index], rule)), ...unseen];
   // Custom code in a rule reads and writes with the permissions of whoever saved the rules last
   // (work/automations/code.ts), the way a scope's code runs as its publisher.
   const module = await saveBranchModule(orgId, branchId || "default", AUTOMATION_RULES_MODULE_ID, {
@@ -241,5 +251,5 @@ export async function saveAutomationRules(orgId: string, branchId: string, value
   // Version history (work/config-versions.ts): every save, restorable.
   await (await import("./config-versions.js")).recordConfigVersion(orgId, branchId, AUTOMATION_RULES_MODULE_ID, { before, after: asObject(module.data), author_user_id: options.authorUserId });
   // What the organization now runs, the same view readAutomationRules gives.
-  return { rules: withDefaults(asArray(asObject(module.data).rules).map(normalizeRule)), revision: Number(module.revision || 0) };
+  return { rules: await offered(orgId, withDefaults(asArray(asObject(module.data).rules).map(normalizeRule))), revision: Number(module.revision || 0) };
 }

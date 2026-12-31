@@ -164,7 +164,35 @@
     "m_4f524800833039": " Oppdater",
     "m_d220fd8b0204c9": " app",
     "m_0d3ee333048643": "Oppdatering mislyktes",
-    "m_5998d9f05fec0a": "Prospektering utilgjengelig"
+    "m_5998d9f05fec0a": "Prospektering utilgjengelig",
+    "storm_pin": {
+      "message": "{size} hagl",
+      "format": "icu"
+    },
+    "storm_door_hit": "1 dør truffet",
+    "storm_doors_hit": {
+      "message": "{count} dører truffet",
+      "format": "icu"
+    },
+    "storm_size_up": {
+      "message": "{size}+",
+      "format": "icu"
+    },
+    "storm_load_failed": "Stormer kunne ikke lastes",
+    "storm_make_tip": "Tegn inn hvor denne stormen traff og lagre det som et territorium",
+    "storm_make": "Opprett territorium",
+    "storm_covered": "Territoriene dine dekker det allerede",
+    "storm_no_outline": {
+      "message": "Ingen {size} hagl i visning",
+      "format": "icu"
+    },
+    "storm_territory_name": {
+      "message": "{date} hagl, {size}+",
+      "format": "icu"
+    },
+    "storm_outline_failed": "Stormen kunne ikke markeres",
+    "storm_button": "Stormer",
+    "storm_none_hit": "Ingen dører truffet her"
   },
   "channels": {
     "m_15c39359df33c7": "Samtalevindu",
@@ -8180,7 +8208,218 @@
     "contacts_settings_title": "Kontaktinnstillinger",
     "contacts_settings_saved": "Lagret.",
     "contacts_tag_new": "Ny tagg",
-    "financials": "Økonomi"
+    "financials": "Økonomi",
+    "my_agents": "Agenter",
+    "my_adaptive": "Åpnes når du peker på den",
+    "my_tooltip": "Liten, med navn",
+    "my_locked": "Forblir som du forlater den",
+    "my_small": "Alltid liten",
+    "my_wide": "Alltid bred",
+    "my_language_group": "Språk",
+    "my_language_tip": "Rapporter bruker bedriftens språk.",
+    "my_translate_to": "Oversett meldinger til",
+    "my_shows": "Viser",
+    "my_opens_on": "Åpnes på",
+    "my_behavior": "Størrelse",
+    "my_shrinks": "Krymper av seg selv om",
+    "my_expands": "Når den åpnes",
+    "my_push": "Flytt siden",
+    "my_over": "Dekk siden",
+    "my_drag": "Dra i kanten for å endre bredden",
+    "ai_assistant": "Assistent",
+    "ai_about_hint": "Hva du gjør, hvor du jobber, hvem kundene dine er",
+    "ai_messages_tip": "Den spør alltid før den sender.",
+    "ai_you": "For deg",
+    "ai_memory_empty": "Fjern den i stedet for å la den stå tom.",
+    "ai_memory": "Minne",
+    "ai_forget": "Glem",
+    "ai_with_you": "Hvordan den skal fungere med deg",
+    "ai_remembers": "Husker ting om deg",
+    "ai_add_memory": "Noe å huske",
+    "ai_add": "Legg til",
+    "ai_forget_all": "Glem alt",
+    "ai_forget_sure": "Glemme alt?",
+    "ai_in_apps": "I appene dine",
+    "ai_on": "På",
+    "ai_every_company": "Hvert selskap",
+    "nt_general": "Generelt",
+    "nt_messages": "Meldinger",
+    "nt_work": "Arbeid",
+    "nt_mine": "Lagt til av deg",
+    "nt_bell": "I bjellen",
+    "nt_badge": "Telles som ulest",
+    "nt_email": "E-post",
+    "nt_text": "Tekst",
+    "nt_toast": "Popper opp",
+    "nt_confetti": "Konfetti",
+    "nt_other": "Annet",
+    "nt_free": "Deres valg",
+    "nt_keep": "Kan ikke fjernes",
+    "nt_locked": "Låst",
+    "nt_paused": "Satt på pause",
+    "nt_off": "Av",
+    "nt_silent": "I appen",
+    "nt_loud": "I appen, med lyd",
+    "nt_more": "Mer",
+    "nt_for_everyone": "For alle",
+    "nt_remove": "Fjern",
+    "nt_none_found": "Ingenting med det navnet",
+    "nt_none": "Ingenting her ennå",
+    "nt_add": "Legg til varsel",
+    "nt_all": "Alle",
+    "nt_add_short": "Legg til",
+    "nt_this_phone": "Push på denne telefonen",
+    "nt_turn_on": "Slå på",
+    "nt_turn_off": "Slå av",
+    "nt_find": "Søk i varsler",
+    "nt_find_short": "Søk",
+    "nt_phone_off": "Push er av på denne telefonen",
+    "nt_phone_on": "Push er på på denne telefonen",
+    "nt_phone_settings": "Tillat varsler i telefoninnstillingene dine.",
+    "nt_remove_sure": "Fjerne den?",
+    "nt_by_project": "Prosjekt",
+    "nt_by_document": "Dokument",
+    "nt_by_template": "Dokumentmal",
+    "nt_by_flow": "Dokumentarbeidsflyt",
+    "nt_by_scope": "Omfang",
+    "nt_by_plan": "Arbeidsflyt",
+    "nt_sound": "Lyd",
+    "nt_any_scope": "Ethvert omfang",
+    "nt_any_flow": "Enhver dokumentarbeidsflyt",
+    "nt_separate": "Hold adskilt",
+    "nt_every": "Hver gang",
+    "nt_first": "Én gang per gruppe",
+    "nt_digest": "Når tiden er ute",
+    "nt_from": "Fra",
+    "nt_when": "Når",
+    "nt_tags": "Dokumenttagger",
+    "nt_how": "Varsle meg via",
+    "nt_group_by": "Grupper etter",
+    "nt_when_more": "Når flere kommer",
+    "nt_window": "Grupper i",
+    "nt_seconds": "sekunder",
+    "nt_need_way": "Velg minst én måte å bli varslet på.",
+    "nt_need_name": "Gi den et navn.",
+    "nt_need_seconds": "Mellom 1 sekund og et døgn.",
+    "nt_quiet": "Stille timer",
+    "nt_between": "Mellom",
+    "nt_from_time": "Fra",
+    "nt_until": "Til",
+    "nt_zone": "Tidssone",
+    "nt_holds": "Holder tilbake",
+    "nt_changes": "Siste endringer",
+    "nt_show_more": "Vis mer",
+    "nt_managed": "Bedriften din administrerer disse.",
+    "nt_new_people": "Nye personer",
+    "nt_start_with": "Nye personer starter med",
+    "nt_use_mine": "De samme varslene som deg",
+    "nt_only_new": "Bare personer som legges til fra nå av. Ingen sine egne valg endres.",
+    "nt_use": "Bruk mine",
+    "nt_use_ours": "Det FirstMate starter alle med",
+    "nt_reset": "Tilbakestill",
+    "nt_locked_for_all": "Låst for alle",
+    "nt_unlock": "Lås opp",
+    "nt_mine_sure": "Bruke for nye personer?",
+    "nt_reset_sure": "Tilbakestille for nye personer?",
+    "bl_paid": "Betalt",
+    "bl_paid_tip": "Eldre kjøp uten registrert beløp telles ikke.",
+    "bl_due": "Å betale",
+    "bl_not_recorded": "Ikke registrert",
+    "bl_some_unavailable": "Noen faktureringsoppføringer er utilgjengelige.",
+    "bl_nothing": "Ingenting denne måneden.",
+    "bl_until": {
+      "message": "Tilgang til {date}",
+      "format": "icu"
+    },
+    "bl_renews": {
+      "message": "Fornyes {date}",
+      "format": "icu"
+    },
+    "bl_pending": "Betaling venter",
+    "bl_sms": "Tekstmeldinger",
+    "bl_sms_paused_tip": "Endre SMS-abonnementet ditt eller vent til det fornyes.",
+    "bl_paused": "Satt på pause",
+    "bl_of": {
+      "message": "{used} av {limit}",
+      "format": "icu"
+    },
+    "bl_units": {
+      "message": "{used} brukt, {included} inkludert",
+      "format": "icu"
+    },
+    "bl_topup": {
+      "message": "{amount} når under {threshold}",
+      "format": "icu"
+    },
+    "bl_off": "Av",
+    "bl_card_credits": "Kort for kreditter",
+    "bl_no_card": "Ingen lagret kort",
+    "bl_card_subscriptions": "Kort for abonnementer",
+    "bl_attention": "Krever oppfølging",
+    "bl_saved": "Lagret",
+    "bl_card_first": "Du legger det til når du betaler for ditt første abonnement.",
+    "bl_unavailable": "Utilgjengelig",
+    "bl_included": "Inkludert",
+    "bl_subs_unavailable": "Abonnementer utilgjengelige",
+    "bl_payment": "Betaling",
+    "bl_statement_tip": {
+      "message": "Det som ble postert i {month}. Bruk faktureres etter at måneden er slutt.",
+      "format": "icu"
+    },
+    "dm_no_website": "Ingen nettside",
+    "dm_expires": {
+      "message": "Utløper {date}",
+      "format": "icu"
+    },
+    "dm_connect_only": "Bare domener du allerede eier kan kobles til her akkurat nå.",
+    "dm_add_domain": "Legg til domene",
+    "dm_none": "Ingen domener ennå",
+    "dm_unchecked": "Ikke kontrollert",
+    "dm_nameservers": "Navneservere",
+    "dm_records": "E-postoppføringer",
+    "dm_check": "Kontroller oppføringer",
+    "dm_checked": {
+      "message": "Sist kontrollert {date}",
+      "format": "icu"
+    },
+    "dm_slow": "DNS-endringer kan ta opptil et døgn før de vises.",
+    "dm_elsewhere": "Sett der domenet er registrert",
+    "dm_used_for": "Brukes til",
+    "dm_no_email": "Ikke satt opp",
+    "dm_renew_tip": "Fornyes før det utløper.",
+    "dm_lock_tip": "Ingen kan flytte domenet bort mens det er låst.",
+    "dm_on": "På",
+    "dm_privacy_tip": "Navn og adresse holdes utenfor det offentlige registeret der det er mulig.",
+    "dm_transfer": "Flytt til en annen registrar",
+    "dm_transfer_tip": "Låser opp domenet og sender overføringskoden på e-post til registrert kontakt. Det avslutter ikke domenet.",
+    "dm_disconnect": "Ta det ut av FirstMate",
+    "dm_disconnect_do": "Koble fra",
+    "dm_disconnect_tip": "Nettsiden slutter å bruke det. Selve domenet avsluttes ikke.",
+    "bst_get_more": "Få mer lagring",
+    "bst_bar_label": "Lagring brukt etter type",
+    "bst_per_month": " / måned",
+    "bst_free": "Gratis",
+    "bst_storage": "Lagring",
+    "bst_loading": "Måler lagring…",
+    "bst_load_error": "Lagring kunne ikke måles.",
+    "bst_retry": "Prøv igjen",
+    "bst_ends": "slutter",
+    "bst_no_plan_detail": "Kun gratis lagring",
+    "bst_not_measured": "Ikke målt",
+    "bst_free_included": "Gratis lagring",
+    "bst_breakdown": "Hva som bruker lagringen din",
+    "bst_incomplete_retry": "Noe lagring kunne ikke måles akkurat nå, så totalen kan være lav.",
+    "bst_where": "Hvor det er lagret",
+    "bst_trash": "Papirkurv",
+    "bst_trash_checking": "Kontrollerer…",
+    "bst_go_trash": "Gå til Papirkurv",
+    "bst_empty_trash": "Tøm papirkurven",
+    "nt_failed": "Varsler kunne ikke lastes.",
+    "my_failed": "Innstillingene dine kunne ikke lastes.",
+    "rp_portrait": "Stående",
+    "rp_landscape": "Liggende",
+    "rp_group_customer": "Kunde-PDF",
+    "rp_group_customer_note": "Velg også hva kunde-PDF-en inkluderer. Den interne PDF-en har alltid alle sider."
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Legg til arbeid",
@@ -12759,7 +12998,9 @@
     "android_test": "Last ned Android-testversjon",
     "ios_test": "Installer iPhone-testversjon med TestFlight",
     "testing_note": "Testversjoner bruker utviklingsmiljøet. iPhone-installasjon krever TestFlight eller en Apple-signert versjon for den registrerte enheten din.",
-    "retry": "Prøv igjen"
+    "retry": "Prøv igjen",
+    "not_yet": "Ikke publisert ennå",
+    "your_device": "Enheten din"
   },
   "google-auth": {
     "m_f9f23fe0070310": "Fortsett med nettleserinnlogging"
@@ -13145,5 +13386,160 @@
     "set_saved": "Lagret",
     "kit_try_again": "Prøv igjen",
     "group_you": "Deg"
+  },
+  "weather": {
+    "speed_kmh": {
+      "message": "{speed} km/t",
+      "format": "icu"
+    },
+    "speed_mph": {
+      "message": "{speed} mph",
+      "format": "icu"
+    },
+    "amount_mm": {
+      "message": "{amount} mm",
+      "format": "icu"
+    },
+    "amount_in": {
+      "message": "{amount} in",
+      "format": "icu"
+    },
+    "sky_clear": "Klart",
+    "sky_partly_cloudy": "Delvis skyet",
+    "sky_cloudy": "Skyet",
+    "sky_fog": "Tåke",
+    "sky_rain": "Regn",
+    "sky_storms": "Tordenvær",
+    "sky_snow": "Snø",
+    "sky_ice": "Is",
+    "sky_wind": "Vind",
+    "reason_falls": {
+      "message": "{what} {value}",
+      "format": "icu"
+    },
+    "reason_gusts": {
+      "message": "Vindkast {speed}",
+      "format": "icu"
+    },
+    "reason_wind": {
+      "message": "Vind {speed}",
+      "format": "icu"
+    },
+    "reason_high": {
+      "message": "Høy {temperature}",
+      "format": "icu"
+    },
+    "reason_low": {
+      "message": "Lav {temperature}",
+      "format": "icu"
+    },
+    "alert_until": {
+      "message": "til {when}",
+      "format": "icu"
+    },
+    "night_rain": {
+      "message": "Natt {value}",
+      "format": "icu"
+    },
+    "hours_label": "Time for time",
+    "house_reported": {
+      "message": "{size} rapportert {distance} unna",
+      "format": "icu"
+    },
+    "house_near": {
+      "message": "{size} i nærheten",
+      "format": "icu"
+    },
+    "house_failed": "Haglhistorikk kunne ikke leses",
+    "house_none": "Ingen hagl registrert her",
+    "house_about": {
+      "message": "Omtrent {size}",
+      "format": "icu"
+    },
+    "house_count": {
+      "message": "{count} stormer",
+      "format": "icu"
+    },
+    "unit_mm": "mm",
+    "unit_in": "in",
+    "unit_kmh": "km/t",
+    "unit_mph": "mph",
+    "limit_about_rain_chance": "Sannsynligheten for regn i arbeidsdagen",
+    "limit_about_rain_in": "Nedbøren som faller den dagen",
+    "limit_about_gust": "Sterkeste vindkast i arbeidsdagen",
+    "limit_about_wind": "Sterkeste vind i arbeidsdagen",
+    "limit_about_high": "Varmeste det blir i arbeidsdagen",
+    "limit_about_low": "Kaldeste det blir i arbeidsdagen",
+    "limit_rain": "Regn",
+    "limit_wind": "Vindkast",
+    "limit_cold": "Kulde",
+    "limit_heat": "Varme",
+    "limit_between": {
+      "message": "{limit} er fra {min} til {max}.",
+      "format": "icu"
+    },
+    "settings_title": "Vær",
+    "settings_failed": "Disse innstillingene kunne ikke lastes inn.",
+    "limits_reset": "Bruk FirstMate’s",
+    "limits_title": "Marker en dag som når",
+    "map_house": "Huset",
+    "map_failed": "Kartet kunne ikke lastes",
+    "mark_hail": {
+      "message": "{size} hagl rapportert",
+      "format": "icu"
+    },
+    "mark_hail_any": "Hagl rapportert",
+    "mark_wind": {
+      "message": "{speed} vind rapportert",
+      "format": "icu"
+    },
+    "mark_wind_damage": "Vindskade rapportert",
+    "mark_tornado": "Tornado rapportert",
+    "mark_warning_tornado": "Tornadovarsel",
+    "mark_warning_severe": "Varsel om kraftig tordenvær",
+    "strip_all": "Alle",
+    "strip_storms": "Stormer",
+    "strip_sizes": "Haglstørrelse",
+    "strip_failed": "Stormer kunne ikke leses",
+    "strip_too_far": "Zoom inn for å se stormer",
+    "strip_live": "Nå",
+    "strip_up_to": {
+      "message": "opptil {size}",
+      "format": "icu"
+    },
+    "strip_not_here": "ikke i visning",
+    "strip_none": "Ingen hagl her",
+    "strip_one": "1 storm",
+    "strip_many": {
+      "message": "{count} stormer",
+      "format": "icu"
+    },
+    "strip_since": {
+      "message": "siden {date}",
+      "format": "icu"
+    },
+    "strip_size_up": {
+      "message": "{name}, {size} og oppover",
+      "format": "icu"
+    },
+    "strip_all_storms": "Alle stormer",
+    "read_failed": "Været kunne ikke leses.",
+    "size_cm": {
+      "message": "{size} cm",
+      "format": "icu"
+    },
+    "size_in": {
+      "message": "{size} in",
+      "format": "icu"
+    },
+    "distance_km": {
+      "message": "{distance} km",
+      "format": "icu"
+    },
+    "distance_mi": {
+      "message": "{distance} mi",
+      "format": "icu"
+    },
+    "map_open": "Åpne i Canvassing"
   }
 }

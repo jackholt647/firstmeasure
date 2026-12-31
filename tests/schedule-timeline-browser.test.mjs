@@ -131,6 +131,9 @@ test('a job is called by its name, its place is the small line, and its colours 
   const oak = await colour('oak');
   assert.match(oak, /^#[0-9a-f]{6}$/, 'a stage without one is given one');
   assert.equal(await colour('late'), oak, 'the same for every job in that stage');
+  await page.evaluate(() => { window.S.put('oak', { color: '#2563eb', raw: {} }); window.S.put('late', { color: '#0000ff', raw: { presentation: { color: '#0000ff' } } }); window.S.ping(); });
+  assert.equal(await colour('oak'), oak, 'the colour every job of its kind has says less than its stage');
+  assert.equal(await colour('late'), '#0000ff', 'one it was given itself says more');
   assert.equal(await page.locator('.tj-line.job', { hasText: '2 Oak St' }).locator('.tj-face').evaluate((node) => getComputedStyle(node).backgroundColor), 'rgb(18, 52, 86)', 'the crew\'s own');
 });
 

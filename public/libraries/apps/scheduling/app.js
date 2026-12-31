@@ -3821,11 +3821,11 @@
             return { id:String(id), project_id:clean(event.project_id), floating:event.floating_event === true, event, fields:{ ...heldFields(event), ...reassignedPatch(event, heldByKeys(event)[0] || null, to || null) } };
           };
           try {
-            for (const round of routeSteps(plan.changes)) await restoreScheduleItems(round.map(rowOf));
+            for (const round of routeSteps(plan.changes)) await restoreScheduleItems(round.map(rowOf), { reload:false });
           } catch (error) {
             showToast((globalThis.PlatformLanguage?.text("scheduling","m_d916f201614a78","Assignment failed") ?? "Assignment failed"), scheduleSaveErrorMessage(error, ''), false);
             return { ok:false, reason:'failed' };
-          }
+          } finally { void loadData({ force:true, background:true }).catch(() => null); }
           showToast((globalThis.PlatformLanguage?.text("scheduling","m_route_applied","Route planned") ?? "Route planned"), '', true);
           return { ok:true };
         });
@@ -3964,7 +3964,8 @@
     recordScheduleUndo(label, () => restoreScheduleItems(past), () => restoreScheduleItems(next));
     return result;
   }
-  async function restoreScheduleItems(list){
+  /* `reload:false`: the caller has more to save and reads the schedule again itself. */
+  async function restoreScheduleItems(list, { reload = true } = {}){
     const Scheduling = window.PlatformScheduling;
     const shown = new Map(list.map((entry) => [entry.id, scheduleEventById(entry.id)]));
     const put = (entry, event) => {
@@ -3993,7 +3994,7 @@
       const failed = (await Promise.allSettled([...byProject.values()].map(async (entries) => { for (const entry of entries) await save(entry); }))).find((entry) => entry.status === 'rejected');
       if (failed) throw failed.reason;
     } finally {
-      await loadData({ force:true, background:true }).catch(() => null);
+      if (reload) await loadData({ force:true, background:true }).catch(() => null);
       render();
     }
   }
@@ -5540,8 +5541,14 @@
   // Crew's Schedule tab: one crew instance for the page, made when the tab is first opened.
   let crewSchedulingApp = null;
   let crewSchedulingOpenProject = (project) => window.Portal?.modules?.request?.openProject?.(project, { tab:'crew_overview' });
-  const SETTINGS_FILE = '/libraries/apps/scheduling/settings.js?v=20261230-gp786', SETTINGS_STYLES = '/libraries/apps/scheduling/settings.css?v=20261230-gp786';
+  const SETTINGS_FILE = '/libraries/apps/scheduling/settings.js?v=20261231-gp786', SETTINGS_STYLES = '/libraries/apps/scheduling/settings.css?v=20261231-gp786';
   let settingsPages = null;
+  /** The Weather page (docs/architecture/weather.md, "Work limits") is weather's own: settings.js adds it when it is there. */
+  const weatherSettings = () => {
+    const has = window.Portal?.appFlags?.has || window.PlatformAPI?.appFlags?.has;
+    if (has?.('weather', 'forecast') !== true) return null;
+    return window.FirstMateEmbeddableApps.ensureFiles(['/libraries/platform-weather/weather.js', '/libraries/platform-weather/settings.js']).catch((error) => { console.warn('Weather settings', error); });
+  };
   window.FirstMateScheduling = {
     /** The Scheduling tab's schedule as schedule views read it (docs/architecture/schedule-views.md). */
     source:officeSchedulingApp?.source || null,
@@ -5553,6 +5560,7 @@
     showCrew(){ crewSchedulingApp?.onShow?.(); },
     /** Scheduling's settings, the same pages in the gear's window and in the main Settings (settings.js, on the settings kit). */
     settings:() => (settingsPages ||= window.FirstMateEmbeddableApps.ensureFiles(['/libraries/settings-kit/kit.js'])
+      .then(weatherSettings)
       .then(() => Promise.all([window.FirstMateEmbeddableApps.ensureFiles([SETTINGS_FILE]), window.FirstMateEmbeddableApps.stylesheet(SETTINGS_STYLES, { id:'scheduling-settings-css' }), window.FirstMateSettingsKit.styled()]))
       .then(() => window.FirstMateSchedulingSettings).catch((error) => { settingsPages = null; throw error; }))
   };

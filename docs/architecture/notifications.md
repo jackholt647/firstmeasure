@@ -254,10 +254,7 @@ removing other recipients. Native app/scope declarations are reusable source tem
 
 Validation includes the notification runtime integration tests, declaration grouping
 tests, document tag API/module tests and the browser settings test
-(`tests/notification-settings-ui.test.mjs`; set CHROME_BIN outside the default Windows
-Chrome installation). The browser test checks creation, failed-save retry, tag/workflow
-selection, grouping, independent delivery toggles, program-preserving edits, deletion,
-mobile assistant access and compact control sizing.
+(`tests/personal-settings-browser.test.mjs`).
 
 
 ## Personal ownership, organization defaults and protection

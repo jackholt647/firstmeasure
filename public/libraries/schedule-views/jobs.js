@@ -171,8 +171,10 @@
         }
         return stageHues.get(stage.id);
       }
-      /* Work is in the colour it was given, else its job's stage; anything else in the colour of what it is. */
-      const colourOf = (item, job) => (item.kind === 'job' && (item.color || stageHue(job && projectOf(job)?.stage))) || hue(item);
+      /* Work is in the colour it was given itself, else its job's stage's, else its kind of work's (what `item.color` also
+       * holds: one colour for every roof says nothing here). Anything else is in the colour of what it is. */
+      const given = ({ raw }) => raw?.presentation?.color || raw?.event_color || raw?.color || '';
+      const colourOf = (item, job) => (item.kind === 'job' && (given(item) || stageHue(job && projectOf(job)?.stage))) || hue(item);
       function makeJob(key, items){
         const ids = new Set(items.map((item) => item.id));
         let bars = items.filter((item) => item.kind === 'job' && !ids.has(item.parent_id));

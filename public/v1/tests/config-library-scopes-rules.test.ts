@@ -104,7 +104,8 @@ test("default rules: read live, never frozen by a read-modify-save, an edit is k
   const rules = await import("../work/rules.js");
   const org = String((await (await import("../platform/storage.js")).createOrganization({ name: "Rules" })).id);
   const read = await rules.readAutomationRules(org);
-  const ids = library.libraryEntries("automation_rule_default").map((entry) => entry.id);
+  // A default that listens for an event of a feature this organization has off is left out (work/events-off.ts).
+  const ids = library.libraryEntries("automation_rule_default").map((entry) => entry.id).filter((id) => id !== "platform_tell_storm_hit");
   assert.deepEqual(read.rules.map((rule) => rule.id).sort(), [...ids].sort());
   assert.ok(read.rules.every((rule) => typeof rule[rules.LIBRARY_DEFAULT_MARKER] === "string"));
 

@@ -26,12 +26,15 @@
  * (to knock, knocked, skipped), a bar shows the progress and Next door walks the list in order, and a knock sends the
  * list's id and ticks the door off at once. Realtime `canvassing.changed` naming the list re-reads it and patches the
  * pins, the bar and the rows.
+ *
+ * Storms (canvassing/storms.js) are there only when the company has them (`weather.storms`): the Storm button, the hail and
+ * the strip of storms on the map, the doors a storm hit in the list, and /portal/?tab=canvassing&storm=<YYYY-MM-DD>.
  */
 (function(){
   const fmtText = (text, vars) => String(text).replace(/\{(\w+)\}/g, (match, name) => vars && vars[name] != null ? String(vars[name]) : match);
   const runtime = window.FirstMateEmbeddableApps;
   const NS = window.FirstMateCanvassing = window.FirstMateCanvassing || {};
-  const STYLE_REV = '20261215-ui8';
+  const STYLE_REV = '20261230-storms';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const PHONE = '(max-width: 820px)';
   const AREA_DEBOUNCE_MS = 350;
@@ -130,7 +133,7 @@
       lists: [], listsLoaded: false, dl: null, dlOpening: '', dlSeq: 0, dlBusy: false, started: false, ready: null,
       tab: 'doors', trayOpen: readStore(TRAY_KEY, true) !== false, collapsed: new Set(readStore(GROUPS_KEY, [])),
       teamSince: 'today', teamRows: null, teamTeams: [], teamScope: 'all', teamLoading: false, teamSeq: 0, allLists: null, assigneeNames: null,
-      hotId: '', cameraTimer: 0, draft: null
+      hotId: '', cameraTimer: 0, draft: null, storms: null
     };
     S.hiddenTerritories = new Set((readStore(`${HIDDEN_TERRITORIES_KEY}:${S.org}:${S.branch}`, []) || []).map(String));
     let markReady = () => {};
@@ -175,6 +178,7 @@
         <div class="cv-ctl-group">
           ${ctl('data-cv-fit', 'fa-expand', L('ui_fit', 'Show all doors'), 'data-cv-desktop')}
           ${ctl('data-cv-maptype aria-pressed="false"', 'fa-satellite', L('m_4e79abf4cb5e17', 'Satellite'))}
+          ${ctl('data-cv-storm-toggle aria-pressed="false" hidden', 'fa-cloud-showers-heavy', L('storm_button', 'Storms'))}
         </div>
         <div class="cv-ctl-group" data-cv-work-group>
           <button type="button" class="cv-ctl cv-phone-only" data-cv-lists hidden aria-label="${esc(L('dl_lists', 'Door-knocking lists'))}">${icon('fa-route')}<span class="cv-fab-badge" data-cv-lists-badge hidden></span></button>
@@ -187,6 +191,7 @@
       </div>
       <button type="button" class="cv-fab cv-locate" data-cv-locate aria-label="${esc(L('m_eb2eb50a585898', 'Show where I am'))}">${icon('fa-location-crosshairs')}</button>
       <div class="cv-today cv-today-float cv-phone-only" data-cv-today-phone></div>
+        <div class="cv-storm-bar" data-cv-storm-bar hidden></div>
         <div class="cv-dl-bar" data-cv-dl-bar hidden>
           <div class="cv-dl-bar-row">
             <i class="fas fa-route cv-dl-bar-icon" aria-hidden="true"></i>
@@ -284,6 +289,7 @@
       if (!route.door_list && !route.door) await placeCamera();
       if (!S.enabled) status((globalThis.PlatformLanguage?.text("canvassing","m_9f7bcee071d524","Canvassing is off in this branch.") ?? "Canvassing is off in this branch."), S.you.can_configure ? (globalThis.PlatformLanguage?.text("canvassing","m_5f27eab5c78bdb","Turn it on in Canvassing settings.") ?? "Turn it on in Canvassing settings.") : '');
       startLocation();
+      startStorms(!!route.storm);
       S.unsubscribe = window.PlatformRealtime?.subscribe?.(S.org, 'canvassing.changed', onRealtime, { onResync: () => scheduleArea(0) }) || null;
       S.unroute = window.Portal?.navigation?.registerHandler?.('canvassing-door', { priority: 450, apply: applyRoute }) || null;
       S.started = true;
@@ -344,6 +350,27 @@
       if (S.fix && !S.centredOnce) { S.centredOnce = true; S.map.panTo(S.fix, 18); }
     }
 
+    /* ---------- Storms (storms.js): nothing of them is on the page when the company has them off ---------- */
+    function startStorms(fromLink){
+      if (!NS.Storms?.available() || !S.enabled) return;
+      const button = $('[data-cv-storm-toggle]');
+      button.hidden = false;
+      S.storms = NS.Storms.create({
+        root, bar: $('[data-cv-storm-bar]'), button, orgId: S.org, map: () => S.map, readStore, writeStore, toast,
+        doors: stormDoors, onChange: () => renderList(), onLayout: syncInsets, canManage: () => !!S.you.can_manage,
+        allDoors: async () => (await api.doors.list(S.org, WORLD, {}, { branchId: S.branch }))?.doors || [],
+        openTerritory: (territory) => openTerritoryEditor(territory),
+        typedTerritory: () => { const { polygon, ...typed } = S.panel?.handle?.values?.() || {}; return typed; },
+        route: (day) => { const nav = window.Portal?.navigation; if (nav && String(nav.read?.()?.storm || '') !== day) nav.replace?.({ storm: day || null }, { source: 'canvassing-storm', ownedKeys: ['storm'] }); }
+      });
+      if (!fromLink) S.storms.restore();
+    }
+    /** Every door the page knows: those in view and the open list's. */
+    function* stormDoors(){
+      yield* S.doors.values();
+      if (S.dl) for (const id of S.dl.order) { const door = S.doors.has(id) ? null : listDoor(id); if (door) yield door; }
+    }
+
     /* ---------- The tray ---------- */
     function setTrayOpen(open){
       S.trayOpen = !!open;
@@ -389,6 +416,10 @@
         if (S.panel && !S.panel.win && panel?.offsetWidth) insets.right = panel.offsetWidth + 34 + 56; // and the map buttons beside it
       }
       if (!$('[data-cv-dl-bar]').hidden) insets.bottom += 90;
+      const storm = S.storms?.height() || 0;
+      if (storm) insets.bottom += storm + (isPhone() ? -50 : 10);
+      const lift = `${storm ? storm + (isPhone() ? 8 : 12) : 0}px`;
+      if (root.style.getPropertyValue('--cv-storm-h') !== lift) root.style.setProperty('--cv-storm-h', lift);
       if (!$('[data-cv-draw]').hidden) insets.bottom += 110;
       S.map.setInsets(insets);
     }
@@ -519,8 +550,10 @@
       const ids = new Set(shown.map((door) => String(door.id)));
       S.map.upsertDoors((changed || shown).filter((door) => ids.has(String(door.id))));
       S.map.retainDoors(ids);
+      S.storms?.doorsChanged();
       const count = $('[data-cv-reopen-count]');
-      if (count && count.textContent !== String(ids.size)) count.textContent = String(ids.size);
+      const inList = String(S.storms?.picking() ? shown.filter(S.storms.isHit).length : ids.size);
+      if (count && count.textContent !== inList) count.textContent = inList;
     }
 
     function matchesFilters(door){
@@ -596,10 +629,12 @@
       for (const li of rows.values()) li.remove();
     }
 
+    /** The doors the list shows: those on the map, or of those the ones the picked storm hit. */
+    function listedDoors(){ const doors = shownDoors(); return S.storms?.picking() ? doors.filter(S.storms.isHit) : doors; }
     function renderCount(){
       const count = $('[data-cv-count]');
       if (!count || S.dl) return;
-      const shown = shownDoors().length;
+      const shown = listedDoors().length;
       const total = S.doors.size;
       let text = S.truncated ? L('ui_count_truncated', 'The first {count} doors here. Zoom in for the rest.', { count: total })
         : total === shown ? L('m_0ce66a3ffd6f60', '{count} doors in view', { count: shown })
@@ -608,17 +643,17 @@
       if (count.__html !== html) { count.__html = html; count.innerHTML = html; }
     }
 
-    function rowHtml(door){
+    function rowHtml(door, sayOutcome = false){
       const id = String(door.id);
       const outcome = outcomeOf(door.outcome_id);
       const selected = String(S.current?.door?.id || '') === id;
       const who = S.people.get(String(door.last_knock_user_id || ''))?.name || '';
-      const meta = [door.outcome_at ? ago(door.outcome_at) : '', who, door.knock_count > 1 ? L('m_6bf0a86ddff07c', '{count} knocks', { count: door.knock_count }) : ''].filter(Boolean).join(' · ');
+      const meta = [sayOutcome && outcome ? outcome.label : '', door.outcome_at ? ago(door.outcome_at) : '', who, door.knock_count > 1 ? L('m_6bf0a86ddff07c', '{count} knocks', { count: door.knock_count }) : ''].filter(Boolean).join(' · ');
       const flags = `${door.project_id ? `<span class="cv-flag is-lead">${icon('fa-star')}${esc(L('m_a63709a1d4eb08', 'Lead'))}</span>` : ''}${door.do_not_knock ? `<span class="cv-flag is-dnk">${icon('fa-ban')}</span>` : ''}${door.revisit_after && new Date(door.revisit_after) <= new Date() ? `<span class="cv-flag is-due">${icon('fa-clock-rotate-left')}</span>` : ''}`;
       return `<button type="button" class="cv-row${selected ? ' is-selected' : ''}${S.hotId === id ? ' is-hot' : ''}" data-key="d:${esc(id)}" data-door="${esc(id)}" data-cv-open-door="${esc(id)}" style="--pin-color:${doorColor(door)}">`
         + `<span class="cv-row-pin">${icon(door.do_not_knock ? 'fa-ban' : outcome ? safeIcon(outcome.icon) : 'fa-house')}</span>`
         + `<span class="cv-row-main"><span class="cv-row-title">${esc(doorTitle(door))}</span><span class="cv-row-meta">${esc(meta || doorPlace(door) || (outcome ? '' : L('m_88323afe58d91e', 'Not knocked')))}</span></span>`
-        + `<span class="cv-row-side">${flags}</span></button>`;
+        + `<span class="cv-row-side">${flags}${S.storms?.tagHtml(door) || ''}</span></button>`;
     }
 
     function renderList(){
@@ -628,12 +663,18 @@
       if (isPhone()) return;
       const list = $('[data-cv-list]');
       if (list.tagName !== 'DIV') return;
-      const doors = shownDoors().sort((a, b) => String(b.outcome_at || '').localeCompare(String(a.outcome_at || '')) || doorTitle(a).localeCompare(doorTitle(b)));
+      const storm = !!S.storms?.picking();
+      const doors = listedDoors().sort((a, b) => String(b.outcome_at || '').localeCompare(String(a.outcome_at || '')) || doorTitle(a).localeCompare(doorTitle(b)));
       if (!doors.length) {
         const filtered = S.doors.size > 0;
-        const html = S.loadingArea && !S.doors.size ? `<div class="cv-empty is-loading" data-key="loading">${icon('fa-circle-notch fa-spin')}</div>`
+        const html = storm && S.doors.size ? `<div class="cv-empty" data-key="empty-s"><span class="cv-empty-icon">${icon('fa-cloud-showers-heavy')}</span><strong>${esc(L('storm_none_hit', 'No doors hit here'))}</strong></div>`
+          : S.loadingArea && !S.doors.size ? `<div class="cv-empty is-loading" data-key="loading">${icon('fa-circle-notch fa-spin')}</div>`
           : `<div class="cv-empty" data-key="empty-${filtered ? 'f' : 'n'}"><span class="cv-empty-icon">${icon(filtered ? 'fa-filter' : 'fa-map-pin')}</span><strong>${esc(filtered ? L('ui_empty_filtered', 'No doors match these filters') : L('ui_empty_title', 'No doors here yet'))}</strong><span>${esc(filtered ? L('ui_empty_filtered_detail', 'Tap a chip again to show its doors.') : L('ui_empty_detail', 'Click a house on the map to drop a pin, drag it into place, then record what happened at the door.'))}</span></div>`;
         patch(list, html);
+        return;
+      }
+      if (storm) {
+        patch(list, S.storms.groups(doors.slice()).map((group) => groupHtml(group, group.doors.slice(0, LIST_LIMIT), group.doors.length)).join(''));
         return;
       }
       const byGroup = new Map();
@@ -643,16 +684,17 @@
         byGroup.get(key).push(door);
       }
       let html = '';
-      for (const group of outcomeGroups()) {
-        const rows = byGroup.get(group.key);
-        if (!rows?.length) continue;
-        const open = !S.collapsed.has(group.key);
-        html += `<div class="cv-group" data-key="g:${esc(group.key)}" style="--pin-color:${group.color}">`
-          + `<button type="button" class="cv-group-head" data-cv-group="${esc(group.key)}" aria-expanded="${open}"><span class="cv-group-dot"></span><span class="cv-group-title">${esc(group.label)}</span><span class="cv-group-count">${rows.length}</span>${icon('fa-chevron-down cv-group-caret')}</button>`
-          + (open ? rows.map(rowHtml).join('') : '')
-          + `</div>`;
-      }
+      for (const group of outcomeGroups()) html += groupHtml(group, byGroup.get(group.key) || []);
       patch(list, html);
+    }
+    /** One foldable group of rows: an outcome's doors, or (`note`) the doors hit by one size of hail. */
+    function groupHtml(group, rows, total = rows.length){
+      if (!rows.length) return '';
+      const open = !S.collapsed.has(group.key);
+      return `<div class="cv-group" data-key="g:${esc(group.key)}" style="--pin-color:${group.color}">`
+        + `<button type="button" class="cv-group-head" data-cv-group="${esc(group.key)}" aria-expanded="${open}"><span class="cv-group-dot"></span><span class="cv-group-title">${esc(group.label)}${group.note ? ` <small>${esc(group.note)}</small>` : ''}</span><span class="cv-group-count">${total}</span>${icon('fa-chevron-down cv-group-caret')}</button>`
+        + (open ? rows.map((door) => rowHtml(door, !!group.note)).join('') : '')
+        + `</div>`;
     }
 
     function toggleGroup(key){
@@ -946,6 +988,7 @@
         appointment: current.appointment || null, onOpenAppointment: openAppointment,
         listEntry: listEntryFor(current.door?.id), listBusy: S.dlBusy, onListEntry: setListEntryState,
         onNextDoor: goNextDoor, hasNextDoor: !!(S.dl && nextPendingId()),
+        storms: S.storms ? { orgId: S.org, onPick: (day) => S.storms.open(day) } : null,
         sameAddress: sameAddressDoor(current.door), onOpenDoor: (id) => openDoorById(id)
       };
     }
@@ -1095,6 +1138,7 @@
       const listId = route.door_list ? String(route.door_list) : '';
       if (listId && listId !== S.dl?.id) openDoorList(listId, { fromRoute: true });
       else if (!listId && S.dl && context?.applying) leaveDoorList({ fromRoute: true });
+      if (route.storm && S.storms && String(route.storm) !== S.storms.day()) S.storms.open(route.storm, { fit: !route.door && !listId });
       const id = route.door ? String(route.door) : '';
       if (!id) { if (S.panel?.key?.startsWith('door:') && S.current?.door?.id) closePanel({ fromRoute: true }); return; }
       if (S.current?.door?.id && String(S.current.door.id) === id) return;
@@ -1744,7 +1788,7 @@
         return `<button type="button" class="cv-row cv-dl-door is-${esc(entry.state)}${selected ? ' is-selected' : ''}${S.hotId === id ? ' is-hot' : ''}" data-key="dl:${esc(id)}" data-door="${esc(id)}" data-cv-open-door="${esc(id)}" style="--pin-color:${color}" ${door ? '' : 'disabled'}>`
           + `<span class="cv-row-pin cv-row-n">${entry.state === 'knocked' ? icon('fa-check') : index + 1}</span>`
           + `<span class="cv-row-main"><span class="cv-row-title">${esc(title)}</span><span class="cv-row-meta">${esc([entry.label && door?.address ? doorTitle(door) : '', stateText].filter(Boolean).join(' · '))}</span></span>`
-          + `<span class="cv-row-side">${entry.state === 'knocked' && outcome ? `<span class="cv-flag" style="--chip:${safeColor(outcome.color)}">${icon(safeIcon(outcome.icon))}</span>` : ''}</span></button>`;
+          + `<span class="cv-row-side">${(door && S.storms?.tagHtml(door)) || ''}${entry.state === 'knocked' && outcome ? `<span class="cv-flag" style="--chip:${safeColor(outcome.color)}">${icon(safeIcon(outcome.icon))}</span>` : ''}</span></button>`;
       }).join('');
       patch(list, `<div class="cv-group is-list" data-key="dl">${html}</div>`);
     }
@@ -1789,10 +1833,10 @@
         icon: 'fa-draw-polygon',
         title: territory.id ? (globalThis.PlatformLanguage?.text("canvassing","m_640c525d2de9d5","Edit territory") ?? "Edit territory") : (globalThis.PlatformLanguage?.text("canvassing","m_7b2d8d36994435","New territory") ?? "New territory"),
         // The outline being made or edited stays on the map while its form is open.
-        onClose: () => S.map?.previewOutline?.(null),
+        onClose: () => { S.map?.previewOutline?.(null); S.storms?.clearOutlines(); },
         render: (body) => { S.map?.previewOutline?.(territory.polygon || null, { hideId: territory.id || '', color: territory.color }); return NS.Territories.editor(body, {
           territory, people: S.team,
-          onCancel: () => openTerritoryList(),
+          onCancel: () => { if (territory.fromStorm) closePanel(); else openTerritoryList(); },
           // What was typed in the form goes along and comes back with the outline.
           onRedraw: (values) => startDrawing({ ...territory, ...(values || {}), polygon: territory.polygon || [] }),
           onArchive: async () => {
@@ -1831,6 +1875,7 @@
       S.drawing = draft;
       $('[data-cv-draw]').hidden = false;
       root.classList.add('is-drawing');
+      S.storms?.setQuiet(true);
       syncInsets();
       const update = (points, info = {}) => {
         const count = points.length;
@@ -1871,6 +1916,7 @@
       S.drawing = null;
       $('[data-cv-draw]').hidden = true;
       root.classList.remove('is-drawing');
+      S.storms?.setQuiet(false);
       syncInsets();
       if (!save) { if (draft.id || draft.name) openTerritoryEditor(draft); else openTerritoryList(); return; }
       const pair = (p) => [Number(p.lat.toFixed(7)), Number(p.lng.toFixed(7))];
@@ -1915,7 +1961,7 @@
       if (onPaneClick(event)) return;
       if (event.target.closest('[data-cv-panel-close]')) { closePanel(); return; }
       if (event.target.closest('[data-cv-fit]')) {
-        const doors = S.dl ? S.dl.order.map(listDoor).filter(Boolean) : shownDoors();
+        const doors = S.dl ? S.dl.order.map(listDoor).filter(Boolean) : listedDoors();
         if (doors.length) S.map.fitPoints(doors, { maxZoom: 18 });
         else toast(L('ui_fit_none', 'No doors to show here yet'), '', true);
         return;
@@ -2016,6 +2062,7 @@
         clearTimeout(S.appointmentTimer);
         root.removeEventListener('click', onClick);
         root.removeEventListener('change', onFilterChange);
+        S.storms?.destroy();
         S.map?.destroy();
         root.remove();
       }

@@ -73,6 +73,7 @@ import { registerConferencePublication } from '../../comms/calls/conference-publ
 import { registerAssigneePublication } from "../../assignees/publication.js";
 import { registerScheduleChangesPublication } from "../../scheduling/schedule-publication.js";
 import { registerSchedulePublication } from "../../scheduling/publication.js";
+import { registerWeatherPublication } from "../../weather/publication.js";
 import { registerCloseoutPublication } from "../../closeout/publication.js";
 import { registerAutomationsPublication } from "../../automations/publication.js";
 import { registerProjectHistoryPublication } from "../../history/publication.js";
@@ -130,6 +131,7 @@ export function initializePublication() {
   registerAssigneePublication();
   registerSchedulePublication();
   registerScheduleChangesPublication();
+  registerWeatherPublication();
   registerDatasetActions();
   registerModuleDataProvider();
   registerMaterialsCalculusPublication();

@@ -1,7 +1,7 @@
 {
-  "files": 538,
-  "namespaces": 140,
-  "messages": 23999,
+  "files": 549,
+  "namespaces": 141,
+  "messages": 24318,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -231,6 +231,13 @@
       "file": "public/libraries/apps/canvassing/settings.js",
       "namespace": "canvassing",
       "references": 1,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/canvassing/storms.js",
+      "namespace": "canvassing",
+      "references": 0,
       "candidates": 0,
       "edits": 0
     },
@@ -1322,9 +1329,9 @@
     {
       "file": "public/libraries/apps/settings/company.js",
       "namespace": "settings",
-      "references": 1065,
-      "candidates": 52,
-      "edits": 77
+      "references": 929,
+      "candidates": 24,
+      "edits": 48
     },
     {
       "file": "public/libraries/apps/settings/connections.js",
@@ -1350,9 +1357,9 @@
     {
       "file": "public/libraries/apps/settings/domains.js",
       "namespace": "settings",
-      "references": 140,
-      "candidates": 43,
-      "edits": 26
+      "references": 94,
+      "candidates": 40,
+      "edits": 25
     },
     {
       "file": "public/libraries/apps/settings/equipment.js",
@@ -1397,11 +1404,11 @@
       "edits": 0
     },
     {
-      "file": "public/libraries/apps/settings/notification-registration.js",
+      "file": "public/libraries/apps/settings/notifications.js",
       "namespace": "settings",
       "references": 0,
-      "candidates": 34,
-      "edits": 11
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/apps/settings/payroll.js",
@@ -1411,9 +1418,16 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/apps/settings/personal.js",
+      "namespace": "settings",
+      "references": 0,
+      "candidates": 1,
+      "edits": 1
+    },
+    {
       "file": "public/libraries/apps/settings/platform-billing.js",
       "namespace": "settings",
-      "references": 214,
+      "references": 151,
       "candidates": 2,
       "edits": 3
     },
@@ -1442,8 +1456,8 @@
       "file": "public/libraries/apps/settings/search-index.js",
       "namespace": "settings",
       "references": 0,
-      "candidates": 1140,
-      "edits": 1140
+      "candidates": 1097,
+      "edits": 1097
     },
     {
       "file": "public/libraries/apps/settings/search.js",
@@ -3161,6 +3175,62 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/platform-weather/forecast.js",
+      "namespace": "platform-weather",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/platform-weather/house-storms.js",
+      "namespace": "platform-weather",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/platform-weather/settings.js",
+      "namespace": "platform-weather",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/platform-weather/storm-layer.js",
+      "namespace": "platform-weather",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/platform-weather/storm-map.js",
+      "namespace": "platform-weather",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/platform-weather/storm-marks.js",
+      "namespace": "platform-weather",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/platform-weather/storm-strip.js",
+      "namespace": "platform-weather",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/platform-weather/weather.js",
+      "namespace": "platform-weather",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/platform-widgets/automations-widgets.js",
       "namespace": "platform-widgets",
       "references": 0,
@@ -3316,6 +3386,13 @@
     },
     {
       "file": "public/libraries/platform-widgets/types.js",
+      "namespace": "platform-widgets",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/platform-widgets/weather-widgets.js",
       "namespace": "platform-widgets",
       "references": 0,
       "candidates": 0,

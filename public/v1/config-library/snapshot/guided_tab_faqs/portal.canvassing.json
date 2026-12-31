@@ -1,0 +1,88 @@
+{
+  "kind": "guided_tab_faqs",
+  "id": "portal.canvassing",
+  "revision": 1,
+  "sha256": "5ea21bb335118847e81f2c2caff025ff21349b3612c578c3db15d0cecd434a02",
+  "title": "Questions on portal.canvassing",
+  "updated_at": "2026-12-30T06:56:19.881Z",
+  "updated_by": "snapshot",
+  "data": {
+    "tab": "portal.canvassing",
+    "questions": [
+      {
+        "id": "storms.doors_month",
+        "text": {
+          "key": "gx_faq_storm_doors_month",
+          "text": "Which of my doors were hit this month?"
+        },
+        "action": "ask",
+        "eligibility": {
+          "capabilities": [
+            "weather.storms"
+          ],
+          "permissions": [],
+          "when": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "storms.doors_this_month",
+                "operator": "greater_than",
+                "value": 0
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "storms.last",
+        "text": {
+          "key": "gx_faq_storm_last",
+          "text": "What did the last storm hit?"
+        },
+        "action": "ask",
+        "eligibility": {
+          "capabilities": [
+            "weather.storms"
+          ],
+          "permissions": [],
+          "when": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "storms.storms",
+                "operator": "greater_than",
+                "value": 0
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "storms.territory",
+        "text": {
+          "key": "gx_faq_storm_territory",
+          "text": "Make a territory from the last storm"
+        },
+        "action": "ask",
+        "eligibility": {
+          "capabilities": [
+            "weather.storms"
+          ],
+          "permissions": [
+            "manage_canvassing"
+          ],
+          "when": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "storms.storms",
+                "operator": "greater_than",
+                "value": 0
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}
