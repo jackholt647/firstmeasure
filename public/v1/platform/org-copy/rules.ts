@@ -65,7 +65,6 @@ export const TABLE_RULES: Record<string, TableRule> = {
   platform_schedule_event_resources: { copy: "skip", why: "Part of the schedule event index; built with it." },
   platform_list_state: { copy: "skip", why: "Says an organization's list keys are written; the copy's first list read writes its own." },
   platform_list_stale: { copy: "skip", why: "Documents whose list keys wait to be rewritten in the source; the copy writes its own." },
-  platform_cache_versions: { copy: "skip", why: "Change counters for the company cache; the copy's start when its rows are written." },
   document_signing_leases: { copy: "skip", why: "Who is working on a document right now in the source; nothing is in progress in a copy." },
   platform_sessions: { copy: "skip", why: WHY.sessions },
   platform_control_documents: { copy: "copy", where: "namespace = 'configuration' AND id = :rollout", note: "Only the organization's own rollout audience (platform_rollout_<hash of org>)." },
