@@ -45,7 +45,7 @@
   }
 
   const STYLE = `
-.fmps{position:absolute;inset:0;z-index:2147483600;display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,400px);background:#0b0d12;color:var(--fm-text,#101828);font-family:var(--fm-body-font,Inter),system-ui,Segoe UI,Arial,sans-serif}
+.fmps{position:absolute;inset:0;z-index:2147483600;display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,400px);background:#0b0d12;color:var(--fm-text,#101828);font-family:Montserrat,var(--fm-body-font,Inter),system-ui,Segoe UI,Arial,sans-serif}
 .fmps-doc{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column;background:#3b414c}
 .fmps-doc-head{flex:none;display:flex;align-items:center;gap:10px;padding:12px 18px;color:#e7eaf0;font-size:13px;font-weight:600}
 .fmps-doc-head strong{font-size:14px;font-weight:800;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -253,7 +253,7 @@
       side.innerHTML = `
         <h2>${esc(t('sign_title', 'Review and sign'))}</h2>
         <p class="fmps-sub">${esc(opts.company ? opts.total ? t('sign_intro_company_total', `Your agreement with ${company}, ${opts.total}. Read all of it, then sign.`, { company, total: opts.total }) : t('sign_intro_company_read', `Your agreement with ${company}. Read all of it, then sign.`, { company }) : t('sign_intro_read', 'Read all of it, then sign.'))}</p>
-        <div class="fmps-who"><span class="fmps-avatar">${esc((signer.name || signer.email || '?').trim().charAt(0).toUpperCase())}</span><span><strong>${esc(signer.name || signer.email)}</strong><small>${esc(t('sign_copy_to', `Signing as the customer · a sealed copy goes to ${signer.email}`, { email: signer.email }))}</small></span></div>
+        <div class="fmps-who"><span class="fmps-avatar">${esc((signer.name || signer.email || '?').trim().charAt(0).toUpperCase())}</span><span><strong>${esc(signer.name || signer.email)}</strong>${signer.email ? `<small>${esc(t('sign_copy_to', `Signing as the customer · a sealed copy goes to ${signer.email}`, { email: signer.email }))}</small>` : ''}</span></div>
         <label class="fmps-consent" data-consent-row><input type="checkbox" data-consent><span>${esc(t('sign_consent', 'I agree to sign and receive records electronically.'))} <button type="button" class="fmps-link" data-disclosure-open>${esc(t('sign_disclosure', 'Disclosure'))}</button></span></label>
         <label class="fmps-label" for="fmps-name">${esc(t('sign_full_name', 'Full name'))}</label>
         <input class="fmps-input" id="fmps-name" data-name autocomplete="name" value="${esc(signer.name)}">
@@ -334,7 +334,7 @@
           <ul class="fmps-steps">
             <li><i>✓</i>${esc(t('sign_step_signed', 'Your signature is recorded on the agreement'))}</li>
             <li class="wait" data-step-seal><i>…</i>${esc(t('sign_step_sealing', 'Sealing and timestamping the signed copy'))}</li>
-            <li class="wait" data-step-mail><i>…</i>${esc(t('sign_step_mail', `Emailing your copy to ${signer.email}`, { email: signer.email }))}</li>
+            ${signer.email ? `<li class="wait" data-step-mail><i>…</i>${esc(t('sign_step_mail', `Emailing your copy to ${signer.email}`, { email: signer.email }))}</li>` : ''}
           </ul>
         </div>
         <button type="button" class="fmps-go" data-finish>${esc(t('sign_finish', 'Done'))}</button>`;
@@ -352,7 +352,7 @@
           sealed = seal === 'sealed';
           side.querySelectorAll('[data-step-seal],[data-step-mail]').forEach((li) => { li.classList.remove('wait'); li.querySelector('i').textContent = '✓'; });
           if (sealed) side.querySelector('[data-step-seal]').lastChild.textContent = t('sign_step_sealed', 'The signed copy is sealed and timestamped');
-          side.querySelector('[data-step-mail]').lastChild.textContent = t('sign_step_mailed', `A copy is on its way to ${signer.email}`, { email: signer.email });
+          if (signer.email) side.querySelector('[data-step-mail]').lastChild.textContent = t('sign_step_mailed', `A copy is on its way to ${signer.email}`, { email: signer.email });
           loadPdf().then(showPdf).catch(() => {});
           return;
         }
