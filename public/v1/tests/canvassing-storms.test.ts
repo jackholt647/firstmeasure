@@ -26,7 +26,7 @@ const ask = async (method: string, url: string, payload?: unknown) => {
   }
   return { status: response.statusCode, body: JSON.parse(response.body || "null") };
 };
-const flags = async (weather: object) => (await import("../platform/storage.js")).saveGlobal(orgId, { data: { app_flags: { canvassing: { app: true }, weather } } }, { replace: false });
+const flags = async (weather: object) => (await import("../platform/storage.js")).saveGlobal(orgId, { data: { app_flags: { platform: { expanded_access: true }, canvassing: { app: true }, weather } } }, { replace: false });
 
 before(async () => {
   await seedNewOrganizationAppFlags({ canvassing: { app: true } });

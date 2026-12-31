@@ -192,7 +192,7 @@ export function registerCanvassingPublication() {
   registered = true;
   registerDataProvider({ id: "canvassing", version: "2", apps: ["canvassing"], exports: {
     doors: {
-      description: "Canvassed doors of the branch, as the map shows them: an area (args.bbox \"south,west,north,east\"), a territory (args.territory_id), or, with neither, the whole branch; at most 2,000. args.due: only doors due for a revisit. args.storm (a storm's day YYYY-MM-DD, or \"all\" for the last two years), with args.min_in: only the doors that hail hit, largest first, each with `hail_in` (inches, estimated from radar) and `hail_day`; doors not to be knocked are left out. Each door: location, address, the last knock's outcome (id, label, when, rep), knock count, territory, revisit date, do not knock, its contacts and lead project.",
+      description: "Canvassed doors of the branch, as the map shows them: an area (args.bbox \"south,west,north,east\"), a territory (args.territory_id), or, with neither, the whole branch; at most 2,000. args.due: only doors due for a revisit. Each door: location, address, the last knock's outcome (id, label, when, rep), knock count, territory, revisit date, do not knock, its contacts and lead project.",
       schema: rowsOf(DOOR_FIELDS), schemaVersion: "1", access: readAccess(),
       argsSchema: { type: "object", properties: { bbox: str, territory_id: str, due: bool, storm: str, min_in: num, branch_id: str }, additionalProperties: false },
       read: async (ctx, ref) => ({ value: await doorRows(ctx, ref) })
