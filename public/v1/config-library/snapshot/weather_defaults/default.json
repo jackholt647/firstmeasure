@@ -1,10 +1,10 @@
 {
   "kind": "weather_defaults",
   "id": "default",
-  "revision": 1,
-  "sha256": "7219a54aabc7e53428ec9ed4e985d32bd73d82c5db3fbedb9e15f1a08e768d38",
+  "revision": 2,
+  "sha256": "3ff74d15d07fa0610b4aeb06a104f49e6093e1bed64b1997dacdb1bfa4f9bf09",
   "title": "Weather",
-  "updated_at": "2026-12-30T05:57:19.505Z",
+  "updated_at": "2026-12-30T06:52:40.731Z",
   "updated_by": "snapshot",
   "data": {
     "hail": {
@@ -47,6 +47,10 @@
         "metric": "rain_chance",
         "when": "at_least",
         "value": 50,
+        "otherwise": {
+          "metric": "rain_in",
+          "value": 0.1
+        },
         "on": true
       },
       {

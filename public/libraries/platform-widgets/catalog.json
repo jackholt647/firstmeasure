@@ -4414,5 +4414,69 @@
     "targets": [
       "organization"
     ]
+  },
+  {
+    "id": "weather.forecast",
+    "version": "1",
+    "title": "Forecast",
+    "description": "The weather of the coming days at a project or a place: high and low, rain, gusts, and the days that reach one of the company's work limits. Today and tomorrow open into their hours. Give project_id, or lat and lng with a label.",
+    "app": "scheduling",
+    "surfaces": [
+      "assistant",
+      "project",
+      "dashboard"
+    ],
+    "sizing": {
+      "mode": "content",
+      "minWidth": 180,
+      "minHeight": 0,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "project_id": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "lat": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        },
+        "lng": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 14
+        }
+      },
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "weather",
+        "export": "forecast"
+      }
+    ],
+    "actions": [],
+    "icon": "fa-cloud-sun-rain",
+    "feature": "weather.forecast",
+    "drawsOwnData": true,
+    "targets": [
+      "organization",
+      "project"
+    ],
+    "scopeConfig": {
+      "project_id": "project"
+    }
   }
 ]

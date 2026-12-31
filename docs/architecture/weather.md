@@ -101,13 +101,48 @@ work limits. Never write a hail size, colour or limit into code: the server send
 { updated_at, attribution, places: [{ id, time_zone, days: [{
   date, condition, high_f, low_f, rain_chance, rain_in, wind_mph, gust_mph,
   night: { condition, rain_chance }, alerts: [{ id, event, severity, starts_at, ends_at }],
-  limits: [{ id, reason }], hours: [{ at, temp_f, rain_chance, gust_mph, condition }] }] }] }
+  limits: [{ id, reason, metric, value }], hours: [{ at, hour, temp_f, rain_chance, gust_mph, condition }] }] }], partial? }
 ```
 
 `condition` is one of `clear partly_cloudy cloudy fog rain storms snow ice wind`. A value a provider does not give is null and
 shown as nothing. Days past the forecast are left out: no forecast is never shown as good weather. `hours` come with today
 and tomorrow. `limits` are the work limits that day reaches, with a reason a person can read ("Gusts 38 mph"). A limit
 warns; it never blocks, moves or cancels anything.
+
+- A day is its working hours, 6:00 to 18:00 at the place: `condition`, `high_f`, `low_f`, `rain_chance`, `wind_mph` and
+  `gust_mph` are of those. `rain_in` is the whole day's. `night` is from 18:00 to 6:00 the next morning.
+- `metric` and `value` are what a reason is made of, so a screen can say it in the person's units and language
+  (`FirstMateWeather.limitReason`). `reason` is English and US units, for whoever has neither.
+- `hour` is the hour of the day at the place, 0 to 23. Without `from` and `until`: every day there is.
+- `attribution` is empty in the US. Anywhere else it must be shown where the forecast is (the pieces do).
+- `partial: true`: a provider had not answered in time for some places and they came without days, or with an older answer.
+  Ask again a little later; `FirstMateWeather.forecast` does not keep such an answer.
+
+A project is asked for by its id and answers only somebody who may see it. Its place is found once and kept.
+
+Sources (`forecast_sources.ts`): the US National Weather Service inside the US, MET Norway elsewhere. Both are free, ask for a
+name in the User-Agent and get a generic one, and are sent nothing but coordinates rounded to two decimals. Answers are
+kept for every company by squares of 0.05 degrees (`forecast.ts`): hours for one hour, alerts for ten minutes. When a provider
+is down the last good answer stands for up to a day; after that there is no forecast, which is never drawn as good weather.
+
+## Work limits
+
+The weather a company stops work for. FirstMate's are `work_limits` in `weather_defaults`: `{ id, label, icon, metric, when,
+value, on, otherwise? }`. `otherwise` is what to look at when a provider does not give the metric: outside the US there is
+often an amount of rain and no chance. A company's own are kept in its `weather` module, only where they differ:
+
+```
+{ work_limits: { <limit id>: { on?, value? } }, limit_sets: [{ id, name, work_limits }] }
+```
+
+so a limit nobody touched follows FirstMate's. `limit_sets` is the shape for a kind of work with limits of its own (a scope
+template or an appointment type names a set, whose changes go on top of the company's; `workLimits(orgId, setId)`). Nothing
+writes one yet. Published: read `weather` / `work_limits`, save `weather.work_limits.save` `{ limits: { wind: { value: 25 },
+cold: { on: false }, rain: null }, reset? }` (`null` and `reset` go back to FirstMate's), which needs
+`manage_company_settings`. Saving changes the marks on the next read; no forecast is asked for again.
+
+The settings page is `platform-weather/settings.js`, a page for the settings kit: `FirstMateWeather.settingsPage(S)`, where
+`S` is the settings of the app that plans the work (Scheduling). Load it after `settings-kit/kit.js` and `weather.js`.
 
 ## In the browser
 
@@ -120,7 +155,32 @@ warns; it never blocks, moves or cancels anything.
 | The hail on a map | `storm-layer.js` | `stormLayer({ map, orgId, onStorms, onLoading })` gives `{ show(day or "all" or null), setMinimum(inches), storms(), hailAt(latLng), setInsets, destroy }`. One canvas under the pins, smooth between cells, faded in and out, redrawn from what it already has while the map moves. Fainter at street zoom, where the houses matter |
 | Every storm in view | `storm-strip.js` | `stormStrip(host, { storms, coverage, selected, minimum, count, onSelect, onMinimum, actions })`: a time line of the storms, their sizes, the legend, and what the host can do with the picked one |
 | What fell on a house | `house-storms.js` | `houseStorms(host, { orgId, point or history, limit })`: the largest, then the others by date |
-| A day's forecast | `forecast.js` | `day(host, day, { density: "icon" or "chip" or "row" or "full" })`, `week(host, days)` |
+| The forecast | `forecast.js`, `forecast.css` | `day`, `week`, `days`: see "Forecast pieces" |
+| The "Weather" settings page | `settings.js` | `settingsPage(S)`: see "Work limits" |
 
 Pieces lay themselves out by their own width (container queries), take colour from the `--fm-*` tokens and hail colour from
 the bands, animate every appearance and change, and respect `prefers-reduced-motion`.
+
+### Forecast pieces
+
+Each takes days from `FirstMateWeather.forecast(orgId, { places, from, until })` and gives `{ element, update(value, options),
+destroy }`. `update` draws again only what changed. Without a forecast a piece draws nothing and takes no room.
+
+| Piece | What it is |
+| --- | --- |
+| `day(host, day, { density: "icon" })` | A 16 px glyph, for a month's cell; the rest is its tooltip |
+| `day(host, day, { density: "chip" })` | Glyph, high and rain in one line; what does not fit is left out, the last first |
+| `day(host, day, { density: "row", label })` | A line for a day's panel: high and low, the mark with its reasons, then rain, night and gusts while there is room. `label` leads it ("Wed 30") |
+| `day(host, day, { density: "full", timeZone, attribution })` | With its alerts and its hours: temperature over the chance of rain, two plots on one line of time |
+| `week(host, days, { dates })` | One chip a column for a calendar's header. `dates` are the calendar's own columns; one without a forecast stays empty |
+| `days(host, days, { open, timeZone, attribution })` | The days under each other; one with hours or an alert opens into them |
+
+A reached limit is one amber mark: a dot on the glyph where there is only that, else a triangle with the reasons, and what the
+mark says is not said again beside it. Glyphs move only while pointed at. `timeZone` is the place's, for when an alert ends.
+Also there for a host's own words: `forecastSummary(day)`, `limitReason(limit, day)`, `conditionWord`, `temperature`,
+`windSpeed`, `rainAmount`, `forecastGlyph(condition, night)`.
+
+The platform widget `weather.forecast` (`platform-widgets/weather-widgets.js`) is `days` at a project or a place: `{ project_id }`
+or `{ lat, lng, label }`, and `days` (1 to 14, else 7). It is for a project's Overview (tile kind `widget`), dashboards with a
+project, and the assistant. Its catalog entry names `"feature": "weather.forecast"`: the widget library offers such an entry
+only to a company that has the feature, and one placed earlier draws nothing once it is off.
