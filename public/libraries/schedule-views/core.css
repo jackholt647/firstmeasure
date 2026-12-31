@@ -25,3 +25,6 @@
 .fsv-ghost{position:fixed!important;left:0!important;top:0!important;z-index:5000;pointer-events:none;margin:0!important;transform:translate(-50%,-100%) rotate(-1.5deg);max-width:240px;padding:6px 10px;border-radius:9px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:0 10px 28px rgba(15,23,42,.24);font-size:12.5px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fsv-dragging,.fsv-dragging *{cursor:grabbing!important;user-select:none!important}
 @media (prefers-reduced-motion:reduce){.fsv *{transition:none!important;animation:none!important}}
+/* Undo in the toast of a saved change. */
+.fsv-toast-undo{position:relative;margin-left:8px;padding:0;border:0;background:none;color:var(--primary-readable,var(--primary,#d93025));font:inherit;font-weight:800;text-decoration:underline;cursor:pointer}
+.fsv-toast-undo::after{content:"";position:absolute;inset:-12px}
