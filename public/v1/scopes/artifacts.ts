@@ -30,8 +30,8 @@ export type ScopeArtifact = {
 
 // Catalogs are projections only. Each editable item points into the original
 // definition, so the artifact view and automation view cannot diverge.
-export function buildScopeArtifactMap(definition: JsonObject, rules: JsonObject[] = [], portalPages: JsonObject[] = []) {
-  const map = buildScopeEventMap(definition, rules);
+export function buildScopeArtifactMap(definition: JsonObject, rules: JsonObject[] = [], portalPages: JsonObject[] = [], eventsOff?: ReadonlySet<string>) {
+  const map = buildScopeEventMap(definition, rules, eventsOff);
   const allConnections:JsonObject[] = map.events.flatMap((event) => event.connections.map((c) => ({ ...c, event:event.name, event_label:event.label })));
   const primary = allConnections.filter((c) => !c.potential);
   const artifacts: ScopeArtifact[] = [];

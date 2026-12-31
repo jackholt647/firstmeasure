@@ -16,6 +16,7 @@ import { libraryData } from "../config-library/library.js";
 import { env } from "../src/config/env.js";
 import { isFirstMeasurePostgresEnabled } from "../src/database/postgres.js";
 import { listSharedDocuments } from "../src/database/shared_documents.js";
+import { requireWeather } from "../weather/access.js";
 import { canAccessDepartmentResource, matchesDepartmentFilter, relevantDepartmentContext } from "../workforce/department-access.js";
 import {
   CANVASSING_OUTCOMES_ID, CANVASSING_OUTCOMES_KIND, canvassingOutcomeListSchema, canvassingOutcomesSchema, sortOutcomes, type CanvassingOutcome
@@ -237,13 +238,27 @@ export function parseBbox(value: unknown) {
   return { south, west, north, east };
 }
 
-export async function listDoors(ctx: PlatformAuthContext, branchId: string, query: Omit<DoorQuery, "branchId" | "limit"> & { limit?: number; departmentId?: string }) {
+export async function listDoors(ctx: PlatformAuthContext, branchId: string, query: Omit<DoorQuery, "branchId" | "limit"> & { limit?: number; departmentId?: string; storm?: string; minHailIn?: number }) {
   const config = await requireCanvassing(ctx.orgId, branchId);
   if (!query.bbox && !query.territoryId && !query.ids?.length) throw badRequest("area_required", "Ask for doors in an area (bbox), a territory or by ids.");
   if (query.includeArchived && !canManageCanvassing(ctx)) query = { ...query, includeArchived: false };
   const limit = Math.max(1, Math.min(DOOR_LIMIT, Number(query.limit) || DOOR_LIMIT));
   const { doors, truncated } = await queryDoorRows(ctx.orgId, { ...query, branchId, limit });
-  return { doors: doors.filter((door) => doorVisible(ctx, door, query.departmentId)).map((door) => publicDoor(door, config)), truncated, outcomes: config.outcomes };
+  const seen = doors.filter((door) => doorVisible(ctx, door, query.departmentId)).map((door) => publicDoor(door, config));
+  return { doors: query.storm ? await doorsHitBy(ctx.orgId, seen, query.storm, query.minHailIn) : seen, truncated, outcomes: config.outcomes };
+}
+
+/**
+ * The doors a storm hit, largest hail first, each with `hail_in` and `hail_day` (docs/architecture/weather.md): one day's
+ * storm, or `all`, the largest at each door in the last two years. Homes that asked not to be knocked are left out.
+ */
+async function doorsHitBy<T extends { id: string; lat: number; lng: number; do_not_knock?: boolean }>(orgId: string, doors: T[], storm: string, minIn = 0) {
+  await requireWeather(orgId, "storms");
+  if (storm !== "all" && !/^\d{4}-\d{2}-\d{2}$/.test(storm)) throw badRequest("invalid_storm", "storm is a day written YYYY-MM-DD, or all.");
+  const { hailHistory } = await import("../weather/storms.js");
+  const hail = await hailHistory(doors.filter((door) => !door.do_not_knock), { min_in: minIn, ...(storm === "all" ? {} : { from: storm, until: storm }) });
+  const worst = new Map(hail.map((place) => [place.id, place.worst]));
+  return doors.flatMap((door) => { const hit = worst.get(door.id); return hit ? [{ ...door, hail_in: hit.hail_in, hail_day: hit.day }] : []; }).sort((a, b) => b.hail_in - a.hail_in);
 }
 
 async function visibleDoor(ctx: PlatformAuthContext, doorId: string, branchId?: string) {

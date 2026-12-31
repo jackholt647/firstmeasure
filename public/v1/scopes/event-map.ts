@@ -15,10 +15,10 @@ const hookTiming: Record<string, string> = { onCreated:"is created", onReady:"be
 
 // A read-only projection of definitions. No handlers are executed and no
 // agent-visible explainer/visibility filter is applied here.
-export function buildScopeEventMap(definitionValue: JsonObject, organizationRules: JsonObject[] = []) {
+export function buildScopeEventMap(definitionValue: JsonObject, organizationRules: JsonObject[] = [], eventsOff?: ReadonlySet<string>) {
   // Sequences are shown as the timers and actions they compile to.
   const definition = compileDefinitionSequences(definitionValue);
-  const catalog = listWorkEventDefinitions();
+  const catalog = listWorkEventDefinitions(eventsOff);
   const actions = listWorkAutomationDefinitions().map((action) => ({ ...action, label: eventWords(action.id) }));
   const actionById = new Map(actions.map((action) => [action.id, action]));
   const events = new Map(catalog.map((event) => [event.name, { ...event, label: eventWords(event.name), connections: [] as JsonObject[] }]));

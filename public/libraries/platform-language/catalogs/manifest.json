@@ -119,7 +119,7 @@
   "namespaces": {
     "assignee-tracking": "assignee-tracking.e1c75af7b7d2bf21.json",
     "billing": "billing.7aa55f2b61e0a538.json",
-    "canvassing": "canvassing.630103234b0cdd9b.json",
+    "canvassing": "canvassing.3c9c5e7c4ff45f0e.json",
     "channels": "channels.0a1e8c8a958a3b23.json",
     "chat": "chat.2acef255fb0f3ac9.json",
     "checklists": "checklists.fe1775dce9c3fe0c.json",
@@ -256,6 +256,7 @@
     "app-screens": "app-screens.e19ec5810ee97fce.json",
     "settings-kit": "settings-kit.68791be74635504a.json",
     "product-requests": "product-requests.979fdf17bb46859a.json",
-    "feed_views": "feed_views.977881062280ca2f.json"
+    "feed_views": "feed_views.977881062280ca2f.json",
+    "weather": "weather.18317be6770c372b.json"
   }
 }

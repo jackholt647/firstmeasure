@@ -54,7 +54,7 @@ export const notificationAssistantTools:AgentTool[]=[
     scopes.push({id,label:group.label,tasks});
    }
    run.scratch.notificationsInspected=true;
-   return {groups,scopes,preferences:prefs,rules:rules.map(r=>({id:r.id,title:r.title,enabled:r.enabled,event:r.event,conditions:r.conditions,recipients:obj(r.input).target_user_ids,preference_key:workflowPreferenceKey(run.branchId,'organization-automations',String(r.id))})),trigger_fields:listWorkEventDefinitions().filter(e=>catalogDefinitions(groups).some(d=>d.event===e.name)&&!blockedEvents.has(e.name)).map(e=>({event:e.name,payload:e.payload||{}}))};
+   return {groups,scopes,preferences:prefs,rules:rules.map(r=>({id:r.id,title:r.title,enabled:r.enabled,event:r.event??null,conditions:r.conditions??null,recipients:obj(r.input).target_user_ids??null,recipient_roles:obj(r.input).target_role_ids??null,preference_key:workflowPreferenceKey(run.branchId,'organization-automations',String(r.id))})),trigger_fields:listWorkEventDefinitions().filter(e=>catalogDefinitions(groups).some(d=>d.event===e.name)&&!blockedEvents.has(e.name)).map(e=>({event:e.name,payload:e.payload||{}}))};
   }
  },
  {

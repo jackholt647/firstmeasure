@@ -264,6 +264,7 @@
   "libraries/apps/canvassing/knock-sheet.js",
   "libraries/apps/canvassing/map-layer.js",
   "libraries/apps/canvassing/settings.js",
+  "libraries/apps/canvassing/storms.js",
   "libraries/apps/canvassing/territories.js",
   "libraries/apps/channels/app.js",
   "libraries/apps/chat/app.js",

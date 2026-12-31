@@ -45,6 +45,8 @@ export type HowToEntry = {
   steps: HowToStep[];
   /** Short cautions that apply to the whole entry. */
   notes?: string[];
+  /** The switch (platform/capability_defs.ts) this task belongs to: where it is off, no agent is told of the entry. */
+  capability?: string;
   /** Extra search words that are not in the title or use_when line. */
   keywords?: string[];
 };

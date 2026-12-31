@@ -2044,13 +2044,14 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     return true;
   }
 
-  // A crew notification about the person's own time (workforce/crew_notifications.ts): opens the portal tab it names,
-  // only the crew tabs it may name.
-  const NOTIFICATION_TABS = new Set(['crew_timesheets', 'crew_overview', 'crew_schedule']);
+  // Opens the portal tab a notification names, only one it may name: the person's own time (workforce/crew_notifications.ts),
+  // or Canvassing with a storm picked (weather/alerts.ts).
+  const NOTIFICATION_TABS = new Set(['crew_timesheets', 'crew_overview', 'crew_schedule', 'canvassing']);
   function openPortalTabNotification(item){
     const tab = String(item?.frontend_action?.tab || '');
     if (item?.frontend_action?.kind !== 'open_portal_tab' || !NOTIFICATION_TABS.has(tab) || !window.Portal?.navigation?.navigate) return false;
-    window.Portal.navigation.navigate({ tab }, { source:'notification' });
+    const storm = String(item.frontend_action.storm || '');
+    window.Portal.navigation.navigate({ tab, ...(tab === 'canvassing' && /^\d{4}-\d{2}-\d{2}$/.test(storm) ? { storm } : {}) }, { source:'notification' });
     return true;
   }
 

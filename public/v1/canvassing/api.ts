@@ -101,6 +101,7 @@ export const registerCanvassingApi: FastifyPluginAsync = async (app) => {
       ...(cleanText(query.user) ? { userId: cleanText(query.user) } : {}),
       ...(cleanText(query.since) ? { since: cleanText(query.since) } : {}),
       ...(due === "1" || due === "true" ? { dueBy: new Date().toISOString() } : {}),
+      ...(cleanText(query.storm) ? { storm: cleanText(query.storm), minHailIn: Number(query.min_in) || 0 } : {}),
       includeArchived: cleanText(query.include_archived) === "1",
       departmentId: cleanText(query.department_id),
       ...(query.limit !== undefined ? { limit: Number(query.limit) } : {})

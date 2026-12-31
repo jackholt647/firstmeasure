@@ -47,14 +47,14 @@ things you can touch:
   catalogs; always translate ids to names in replies.
 `;
 
-function eventCatalogText() {
-  const definitions = listWorkEventDefinitions();
+function eventCatalogText(off?: ReadonlySet<string>) {
+  const definitions = listWorkEventDefinitions(off);
   return [
     "## Automation event catalog (for trigger_automation_event and list_activity type filters)",
     ...definitions.map((definition) => `- ${definition.name}${definition.description ? `: ${definition.description}` : ""}`)
   ].join("\n");
 }
 
-export function buildAssistantManifest() {
-  return [PLATFORM_OVERVIEW.trim(), `## The stats metric DSL (for run_stats_queries)\n${statsDslText()}`, statsCompactCatalogText(), eventCatalogText()].join("\n\n");
+export function buildAssistantManifest(eventsOff?: ReadonlySet<string>) {
+  return [PLATFORM_OVERVIEW.trim(), `## The stats metric DSL (for run_stats_queries)\n${statsDslText()}`, statsCompactCatalogText(), eventCatalogText(eventsOff)].join("\n\n");
 }

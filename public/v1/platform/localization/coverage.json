@@ -1,7 +1,7 @@
 {
-  "files": 539,
-  "namespaces": 140,
-  "messages": 24191,
+  "files": 549,
+  "namespaces": 141,
+  "messages": 24318,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -231,6 +231,13 @@
       "file": "public/libraries/apps/canvassing/settings.js",
       "namespace": "canvassing",
       "references": 1,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/canvassing/storms.js",
+      "namespace": "canvassing",
+      "references": 0,
       "candidates": 0,
       "edits": 0
     },
@@ -1449,8 +1456,8 @@
       "file": "public/libraries/apps/settings/search-index.js",
       "namespace": "settings",
       "references": 0,
-      "candidates": 1140,
-      "edits": 1140
+      "candidates": 1097,
+      "edits": 1097
     },
     {
       "file": "public/libraries/apps/settings/search.js",
@@ -3168,6 +3175,62 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/platform-weather/forecast.js",
+      "namespace": "platform-weather",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/platform-weather/house-storms.js",
+      "namespace": "platform-weather",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/platform-weather/settings.js",
+      "namespace": "platform-weather",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/platform-weather/storm-layer.js",
+      "namespace": "platform-weather",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/platform-weather/storm-map.js",
+      "namespace": "platform-weather",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/platform-weather/storm-marks.js",
+      "namespace": "platform-weather",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/platform-weather/storm-strip.js",
+      "namespace": "platform-weather",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/platform-weather/weather.js",
+      "namespace": "platform-weather",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/platform-widgets/automations-widgets.js",
       "namespace": "platform-widgets",
       "references": 0,
@@ -3323,6 +3386,13 @@
     },
     {
       "file": "public/libraries/platform-widgets/types.js",
+      "namespace": "platform-widgets",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/platform-widgets/weather-widgets.js",
       "namespace": "platform-widgets",
       "references": 0,
       "candidates": 0,
