@@ -120,7 +120,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/connections.js",
-      "ea5cb5f01426b6b36a6884ef4ac7d69f46e91f8f3e34a45903cdca32a14ebd95"
+      "f5e2ea378266f5d93a6e077e1027c7fb481dfa35757165032e32451fcec3cf82"
     ],
     [
       "libraries/apps/settings/contacts.js",
@@ -144,7 +144,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/notifications.js",
-      "9907147c02a1a95b3d93d6d349350b43a7dacc700af2768f35bd0b6204e2052c"
+      "353ccbc099dafd4e6bfb3bdfd08669aaa6072496dcaf77ee4516a78d88657045"
     ],
     [
       "libraries/apps/settings/payroll.js",
@@ -156,7 +156,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/pricebook.js",
-      "635ed770192d8221ac6fadc3c708b9315430035320ae2e4ec599db0bf49fd9eb"
+      "967d9bc02e5df13382492c04d0da1a75e6f56307f81908de95fbcba315afc013"
     ],
     [
       "libraries/apps/settings/reports.js",
@@ -188,7 +188,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/comms/settings-phone.js",
-      "3d5516d154b0cdfcf4ac0ed2727ee5a7c71a17f449beeee1773cf71091318bf2"
+      "1543e88542c9c06c1bc5685aad8afba9fcdc5aa807d6f1a23491260c3ac335de"
     ],
     [
       "libraries/apps/settings/personal.js",
@@ -196,7 +196,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/finance/settings.js",
-      "3a38608cd36a5db4a1b49603c4f2a1926691862aa62aa2e562702b45da208e87"
+      "1997099512cb94b0af85d9db450b93eaf205f1f085a9291fad049e289e91e044"
     ],
     [
       "libraries/apps/crm/settings-contacts.js",
@@ -220,7 +220,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/scopes.js",
-      "8e96283cb7b5972b620a17cfe048e7ea528b4a08007a232a6fd704318195dc49"
+      "8428ebfb5423de59978e3d05d109fc5d124c9ea33ad4d287a15afaefea7098ba"
     ]
   ],
   "entries": [

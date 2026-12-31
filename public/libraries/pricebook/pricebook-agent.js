@@ -98,8 +98,7 @@
       const item = active || (() => { try { return handle?.activeItem?.() || root.FirstMatePricebook?.activeItem?.() || null; } catch (_) { return null; } })();
       // Plain values only: the assistant's ui_context takes scalars beside its known keys (an object drops the context).
       if (!item) return { pricebook_view:'list' };
-      const view = clean(item.view) === 'settings' ? 'settings' : 'item';
-      return view === 'settings' ? { pricebook_view:view } : { pricebook_view:view, pricebook_item_id:clean(item.id), pricebook_item_name:clean(item.name), pricebook_item_category:clean(item.category) };
+      return { pricebook_view:'item', pricebook_item_id:clean(item.id), pricebook_item_name:clean(item.name), pricebook_item_category:clean(item.category) };
     };
     // After each reply the price book reads what the agent may have changed and draws it again.
     let reloading = null;

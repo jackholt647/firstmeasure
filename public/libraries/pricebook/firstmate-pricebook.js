@@ -16,8 +16,8 @@
  *                                The mounted price book's dock, for a host that opens and folds it from elsewhere.
  *   options.itemId               open(): the item to show. With options.quantityRule its details start with how its
  *                                quantity is worked out, to change here; api.flush() answers when what was typed is saved.
- *   options.onActiveItemChange   Called with { id, name, category, view: 'item'|'settings' } (or null) whenever the
- *                                open item or the settings pane changes.
+ *   options.onActiveItemChange   Called with { id, name, category, view: 'item' } (or null) whenever the open item changes.
+ *   options.settingsButton       false leaves out the gear: Settings already lists its page beside the price book.
  *   api.activeItem()             The same summary for the open item, or null.
  * The organization switches (prices/costs on lists, SKUs, variants, global catalog) are read from and written to
  * /pricebook/settings; api.settings() returns them.
@@ -97,8 +97,6 @@
     leak_barriers: ['all'],
     flashing: ['all'],
   };
-  // The right side shows the open item ('item') or the price book settings ('settings').
-  let activeView = 'item';
   let lastActiveSignature = '';
   // List toolbar: filters and sort apply inside each category.
   let listFilters = { manufacturer: '', inUse: false, hasPrice: false };
@@ -112,7 +110,7 @@
   const DOCK_WIDTH_MIN = 280;
   const LIST_WIDTH_MIN = 260;
   // Organization switches for the price book (served by /pricebook/settings). Until the route answers, these defaults
-  // stand, and a change is kept in this browser so the toggles still work.
+  // stand. They are changed on the settings page (apps/settings/pricebook.js), which the gear opens.
   const DEFAULT_PRICEBOOK_SETTINGS = Object.freeze({
     list_money: Object.freeze({ material_prices: false, material_costs: false, labor_prices: false, labor_costs: false }),
     skus: false,
@@ -455,23 +453,6 @@
     .pb-pane-title{display:flex;align-items:center;gap:10px}
     .pb-pane-title strong{font-size:13.5px;font-weight:650;color:var(--fm-text,#101828)}
     .pb-pane-mark{width:28px;height:28px;flex:0 0 auto;display:grid;place-items:center;border-radius:9px;background:rgba(var(--primary-rgb,217,48,37),.09);color:var(--primary,#d93025);font-size:12px}
-    .pb-switch-list{display:flex;flex-direction:column;border:1px solid var(--fm-border,#eaecf0);border-radius:12px;overflow:hidden}
-    .pb-switch-row{position:relative;display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:12px;padding:11px 14px;background:var(--fm-surface,#fff);cursor:pointer}
-    .pb-switch-row+.pb-switch-row{border-top:1px solid var(--fm-border,#eaecf0)}
-    .pb-switch-row:hover{background:var(--fm-surface-2,#fcfcfd)}
-    .pb-switch-row.is-soon{cursor:default}
-    .pb-switch-row.is-soon:hover{background:var(--fm-surface,#fff)}
-    .pb-switch-row.is-soon .pb-switch-icon,.pb-switch-row.is-soon .pb-waste-pill{opacity:.5}
-    .pb-switch-copy strong{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-    .pb-soon-badge{padding:2px 7px;border-radius:999px;background:var(--fm-surface-3,#f2f4f7);color:var(--fm-text-2,#475467);font-size:10px;font-weight:600;letter-spacing:.02em}
-    .pb-switch-row input{position:absolute;opacity:0;pointer-events:none}
-    .pb-switch-row input:checked+.pb-waste-pill{background:var(--primary,#d93025)}
-    .pb-switch-row input:checked+.pb-waste-pill::after{transform:translateX(16px)}
-    .pb-switch-row input:focus-visible+.pb-waste-pill{box-shadow:0 0 0 4px rgba(var(--primary-rgb,217,48,37),.18)}
-    .pb-switch-icon{width:28px;height:28px;display:grid;place-items:center;border-radius:8px;background:var(--fm-surface-3,#f2f4f7);color:var(--fm-text-3,#667085);font-size:11.5px}
-    .pb-switch-copy{display:flex;flex-direction:column;gap:2px;min-width:0}
-    .pb-switch-copy strong{font-size:12.5px;font-weight:600;color:var(--fm-text,#101828)}
-    .pb-switch-copy small{font-size:11.5px;font-weight:500;color:var(--fm-text-3,#667085);line-height:1.4}
     .pb-tab-intro{margin:0;font-size:12px;font-weight:500;color:var(--fm-text-3,#667085);line-height:1.45}
     .pb-dimension-simple{padding-top:0!important;border-top:0!important}
     .pb-dimension-simple-head{display:flex;justify-content:flex-end}
@@ -667,8 +648,6 @@
   function showsPrices(){ return pricebookSettings.list_money.material_prices || pricebookSettings.list_money.labor_prices; }
   function showsCosts(){ return pricebookSettings.list_money.material_costs || pricebookSettings.list_money.labor_costs; }
 
-  function pricebookSettingsCacheKey(){ return `fm_pricebook_settings:${currentOrganizationId() || 'default'}`; }
-
   // The settings route: through the platform client first (/v1/platform/pricebook/settings), then /v1/pricebook/settings.
   async function pricebookSettingsRequest(options = {}){
     const attempts = [];
@@ -708,14 +687,9 @@
     const orgId = currentOrganizationId() || 'default';
     if (!force && pricebookSettingsPromise && pricebookSettingsOrg === orgId) return pricebookSettingsPromise;
     pricebookSettingsOrg = orgId;
-    try {
-      const cached = root.localStorage?.getItem?.(pricebookSettingsCacheKey());
-      if (cached) pricebookSettings = normalizePricebookSettings(JSON.parse(cached));
-    } catch (error) {}
     pricebookSettingsPromise = pricebookSettingsRequest()
       .then((data) => {
         pricebookSettings = normalizePricebookSettings(data?.settings || data);
-        try { root.localStorage?.removeItem?.(pricebookSettingsCacheKey()); } catch (error) {}
         return pricebookSettings;
       })
       .catch((error) => {
@@ -725,45 +699,16 @@
     return pricebookSettingsPromise;
   }
 
+  // Saves what is given and draws the open price book again with it. A save that fails throws, and changes nothing.
   async function savePricebookSettings(patch){
-    if (patch && 'global_catalog' in patch) {
-      const { global_catalog: ignored, ...rest } = patch;
-      patch = rest;
-      if (!Object.keys(patch).length) return;
-    }
-    const next = normalizePricebookSettings({
-      ...pricebookSettings,
-      ...patch,
-      list_money: { ...pricebookSettings.list_money, ...objectValue(patch?.list_money) },
-    });
-    const previous = pricebookSettings;
-    pricebookSettings = next;
-    render({ keepSettingsPane: true });
-    try {
-      const data = await pricebookSettingsRequest({ method: 'PUT', body: patch });
-      if (data?.settings || data?.list_money) pricebookSettings = normalizePricebookSettings(data.settings || data);
-      try { root.localStorage?.removeItem?.(pricebookSettingsCacheKey()); } catch (error) {}
-      // Lists elsewhere read these switches through the app flags.
-      try { void root.Portal?.appFlags?.load?.({ refresh: true }); } catch (error) {}
-    } catch (error) {
-      if (Number(error?.status || 0) === 403) {
-        pricebookSettings = previous;
-        root.Portal?.ui?.showToast?.(
-          (globalThis.PlatformLanguage?.text("pricebook","pb_settings_forbidden_title","Setting not changed") ?? "Setting not changed"),
-          (globalThis.PlatformLanguage?.text("pricebook","pb_settings_forbidden_body","Only people who manage company settings can change the price book settings.") ?? "Only people who manage company settings can change the price book settings."),
-          false
-        );
-        render({ keepSettingsPane: true });
-        return;
-      }
-      try { root.localStorage?.setItem?.(pricebookSettingsCacheKey(), JSON.stringify(next)); } catch (storeError) {}
-      root.Portal?.ui?.showToast?.(
-        (globalThis.PlatformLanguage?.text("pricebook","pb_settings_save_failed_title","Setting not saved") ?? "Setting not saved"),
-        (globalThis.PlatformLanguage?.text("pricebook","pb_settings_save_failed_body","It applies in this browser until the price book settings can be saved.") ?? "It applies in this browser until the price book settings can be saved."),
-        false
-      );
-    }
-    render({ keepSettingsPane: true });
+    const data = await pricebookSettingsRequest({ method: 'PUT', body: patch });
+    pricebookSettings = normalizePricebookSettings(data?.settings || data);
+    pricebookSettingsPromise = Promise.resolve(pricebookSettings);
+    pricebookSettingsOrg = currentOrganizationId() || 'default';
+    // Lists elsewhere read these switches through the app flags.
+    try { void root.Portal?.appFlags?.load?.({ refresh: true }); } catch (error) {}
+    if (activeRoot?.isConnected) render();
+    return clone(pricebookSettings);
   }
 
   const OPTION_PRESETS = {
@@ -2247,7 +2192,7 @@
           ${sortMenu}
         </div>
       </div>
-      <button type="button" class="pb-tool pb-tool-icon${activeView === 'settings' ? ' active' : ''}" data-pb-open-settings title="${T('pb_settings_title','Price book settings')}" aria-label="${T('pb_settings_title','Price book settings')}" aria-pressed="${activeView === 'settings'}"><i class="fas fa-gear"></i></button>`;
+      ${optionsFor(rootEl)?.settingsButton === false ? '' : `<button type="button" class="pb-tool pb-tool-icon" data-pb-open-settings title="${T('pb_settings_title','Price book settings')}" aria-label="${T('pb_settings_title','Price book settings')}" aria-haspopup="dialog"><i class="fas fa-gear"></i></button>`}`;
     toolbar.querySelectorAll('[data-pb-list-menu]').forEach((button) => button.addEventListener('click', () => {
       openListMenu = openListMenu === button.dataset.pbListMenu ? '' : button.dataset.pbListMenu;
       renderToolbar(rootEl);
@@ -2268,8 +2213,10 @@
     }));
     toolbar.querySelector('[data-pb-open-settings]')?.addEventListener('click', () => {
       openListMenu = '';
-      activeView = activeView === 'settings' ? 'item' : 'settings';
-      render();
+      renderToolbar(rootEl);
+      void root.FirstMateEmbeddableApps.ensureFiles(['/libraries/settings-kit/apps.js'])
+        .then(() => root.FirstMateAppSettings.open('pricebook', 'shown', { orgId: currentOrganizationId(), beside: true }))
+        .catch((error) => { console.warn('Price book settings failed to open', error); root.Portal?.ui?.showToast?.(T('pb_settings_title','Price book settings'), cleanText(error?.message), false); });
     });
   }
 
@@ -3207,71 +3154,6 @@
       </div>`;
   }
 
-  const SETTINGS_SECTIONS = [
-    {
-      id: 'lists',
-      icon: 'fa-list-check',
-      title: ['pb_settings_lists','Material and labor lists'],
-      note: ['pb_settings_lists_note','Choose what money shows on project lists. The price book keeps every price and cost either way.'],
-      toggles: [
-        { path: ['list_money','material_prices'], icon: 'fa-tag', title: ['pb_setting_material_prices','Prices on material lists'], body: ['pb_setting_material_prices_body','Show what the customer pays for each material.'] },
-        { path: ['list_money','material_costs'], icon: 'fa-receipt', title: ['pb_setting_material_costs','Costs on material lists'], body: ['pb_setting_material_costs_body','Show what each material costs your company.'] },
-        { path: ['list_money','labor_prices'], icon: 'fa-tag', title: ['pb_setting_labor_prices','Prices on labor lists'], body: ['pb_setting_labor_prices_body','Show what the customer pays for each labor item.'] },
-        { path: ['list_money','labor_costs'], icon: 'fa-receipt', title: ['pb_setting_labor_costs','Costs on labor lists'], body: ['pb_setting_labor_costs_body','Show what each labor item costs your company.'] },
-      ],
-    },
-    {
-      id: 'items',
-      icon: 'fa-boxes-stacked',
-      title: ['pb_settings_items','Items'],
-      note: ['pb_settings_items_note','Turn on more detail only when your company needs it.'],
-      toggles: [
-        { path: ['skus'], icon: 'fa-barcode', title: ['pb_setting_skus','Use SKUs'], body: ['pb_setting_skus_body','Give items a manufacturer model or product number.'] },
-        { path: ['color_variants'], icon: 'fa-palette', title: ['pb_setting_color_variants','Color variants'], body: ['pb_setting_color_variants_body','Offer an item in several colors.'] },
-        { path: ['price_variants'], icon: 'fa-clock', title: ['pb_setting_price_variants','Price behaviors'], body: ['pb_setting_price_variants_body','Decide how long a quoted price holds, or let it follow cost.'] },
-        { path: ['custom_variants'], icon: 'fa-layer-group', title: ['pb_setting_custom_variants','Custom variants'], body: ['pb_setting_custom_variants_body','Add your own options, such as size or thickness, each with its own price.'] },
-        { path: ['global_catalog'], icon: 'fa-globe', title: ['pb_setting_global_catalog','FirstMate global catalog'], body: ['pb_setting_global_catalog_soon_body','Not available yet. Linking items to the FirstMate market catalog is on the way.'], comingSoon: true },
-      ],
-    },
-  ];
-
-  function settingValue(path){
-    return path.length === 2 ? !!pricebookSettings[path[0]]?.[path[1]] : !!pricebookSettings[path[0]];
-  }
-
-  function renderSettingsPane(){
-    const T = (pair) => (globalThis.PlatformLanguage?.htmlText("pricebook", pair[0], pair[1]) ?? pair[1]);
-    return `<div class="pb-editor-surface pb-settings-surface">
-      <div class="pb-editor-header pb-pane-header">
-        <div class="pb-pane-title"><span class="pb-pane-mark"><i class="fas fa-gear"></i></span><strong>${T(['pb_settings_title','Price book settings'])}</strong></div>
-        <div class="pb-editor-header-actions"><button type="button" class="pb-icon-button" data-pb-close-settings title="${T(['pb_settings_close','Close settings'])}" aria-label="${T(['pb_settings_close','Close settings'])}"><i class="fas fa-xmark"></i></button></div>
-      </div>
-      <div class="pb-editor-scroll">
-        ${SETTINGS_SECTIONS.map((section) => `
-          <section class="pb-section">
-            <div class="pb-section-head"><i class="fas ${section.icon}"></i><div><h3>${T(section.title)}</h3><p>${T(section.note)}</p></div></div>
-            <div class="pb-switch-list">
-              ${section.toggles.map((toggle) => `
-                <label class="pb-switch-row${toggle.comingSoon ? ' is-soon' : ''}"${toggle.comingSoon ? ' aria-disabled="true"' : ''}>
-                  <span class="pb-switch-icon"><i class="fas ${toggle.icon}"></i></span>
-                  <span class="pb-switch-copy"><strong>${T(toggle.title)}${toggle.comingSoon ? `<span class="pb-soon-badge">${T(['pb_setting_coming_soon','Coming soon'])}</span>` : ''}</strong><small>${T(toggle.body)}</small></span>
-                  <input type="checkbox"${toggle.comingSoon ? ' disabled' : ` data-pb-setting="${toggle.path.join('.')}"`}${!toggle.comingSoon && settingValue(toggle.path) ? ' checked' : ''}>
-                  <span class="pb-waste-pill"></span>
-                </label>`).join('')}
-            </div>
-          </section>`).join('')}
-      </div>
-    </div>`;
-  }
-
-  function bindSettingsPane(main){
-    main.querySelector('[data-pb-close-settings]')?.addEventListener('click', () => { activeView = 'item'; render(); });
-    main.querySelectorAll('[data-pb-setting]').forEach((input) => input.addEventListener('change', () => {
-      const [first, second] = input.dataset.pbSetting.split('.');
-      void savePricebookSettings(second ? { [first]: { [second]: input.checked } } : { [first]: input.checked });
-    }));
-  }
-
   // Tabs for the open item, following the organization's switches.
   function itemTabs(item){
     const dimensions = normalizeVariantDimensions(item.variantDimensions || item.variant_dimensions, item.optionDefinitions);
@@ -3359,7 +3241,6 @@
 
   function activeItemSummary(){
     const item = activeItemId ? getItem(activeItemId) : null;
-    if (activeView === 'settings') return { id: item?.id || null, name: item?.name || '', category: item?.category || null, view: 'settings' };
     if (!item) return null;
     return { id: item.id, name: item.name, category: item.category, view: 'item' };
   }
@@ -3449,9 +3330,7 @@
     }
   }
 
-  // options.keepSettingsPane: a switch was just toggled, so the open settings pane keeps its elements (focus, scroll)
-  // and only its switches follow the settings; the list and toolbar still redraw.
-  function render(options){
+  function render(){
     const rootEl = activeRoot || document.getElementById('pbOverlay');
     if (!rootEl) return;
     const list = rootEl.querySelector('#pbList');
@@ -3523,7 +3402,6 @@
         const item = createItemForCategory(btn.dataset.pbAddCat);
         state.items = [...state.items, item];
         activeItemId = item.id;
-        activeView = 'item';
         expandedCategories = { ...expandedCategories, [btn.dataset.pbAddCat]: true };
         notify();
         render();
@@ -3532,26 +3410,9 @@
     list.querySelectorAll('[data-pb-item]').forEach((btn) => {
       btn.addEventListener('click', () => {
         activeItemId = btn.dataset.pbItem;
-        activeView = 'item';
         render();
       });
     });
-
-    if (activeView === 'settings') {
-      if (options?.keepSettingsPane === true && main.querySelector('[data-pb-setting]')) {
-        main.querySelectorAll('[data-pb-setting]').forEach((input) => {
-          const [first, second] = input.dataset.pbSetting.split('.');
-          const checked = !!(second ? pricebookSettings[first]?.[second] : pricebookSettings[first]);
-          if (input.checked !== checked) input.checked = checked;
-        });
-        announceActiveItem();
-        return;
-      }
-      main.innerHTML = renderSettingsPane();
-      bindSettingsPane(main);
-      announceActiveItem();
-      return;
-    }
 
     if (!activeItem) {
       main.innerHTML = `<div class="pb-card"><h3>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_65b68c594dbb10","No items yet") ?? "No items yet")}</h3><p>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_215424428557c7","Create a pricebook item to get started.") ?? "Create a pricebook item to get started.")}</p></div>`;
@@ -3656,7 +3517,6 @@
       const item = options.itemId ? getItem(options.itemId) : null;
       if (!item) return;
       activeItemId = item.id;
-      activeView = 'item';
       activeEditorTab = 'details';
       expandedCategories = { ...expandedCategories, [item.category]: true };
     };
@@ -3771,11 +3631,12 @@
     // Display labels for a category or manufacturer id ("accessories" -> "Accessories"); an unknown id comes back as is.
     categoryLabel: getCategoryLabel,
     manufacturerLabel: getBrandLabel,
-    // The open item as { id, name, category, view: 'item'|'settings' }, or null when nothing is open.
+    // The open item as { id, name, category, view: 'item' }, or null when nothing is open.
     activeItem: () => activeItemSummary(),
     // The organization's price book switches (see DEFAULT_PRICEBOOK_SETTINGS).
     settings: () => clone(pricebookSettings),
     loadSettings: (force = false) => loadPricebookSettings(force).then(() => clone(pricebookSettings)),
+    saveSettings: savePricebookSettings,
     // Any stored key as screen words ("shingle_roofs" -> "Shingle Roofs").
     displayLabel,
   };

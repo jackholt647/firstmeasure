@@ -1,7 +1,7 @@
 {
   "files": 572,
   "namespaces": 146,
-  "messages": 25579,
+  "messages": 25599,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -3527,7 +3527,7 @@
     {
       "file": "public/libraries/pricebook/firstmate-pricebook.js",
       "namespace": "pricebook",
-      "references": 231,
+      "references": 226,
       "candidates": 8,
       "edits": 8
     },

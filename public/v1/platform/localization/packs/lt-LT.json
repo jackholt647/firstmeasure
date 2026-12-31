@@ -2895,7 +2895,8 @@
     "materials_settings_workforce_empty": "Dar niekas nesukonfigūruotas šiam darbui atlikti.",
     "set_change": "Keisti",
     "materials_settings_workforce_unavailable": "Konfigūracija čia neprieinama.",
-    "materials_sup_this_location": "ši vieta"
+    "materials_sup_this_location": "ši vieta",
+    "materials_settings_book_shown": "Kainos ir sąnaudos"
   },
   "measurements": {
     "m_aaf397f737f7b1": "Gyvenamasis",
@@ -14434,7 +14435,26 @@
     "gen_failed": "Nepavyko jų perskaityti.",
     "gen_replace_sure": "Pakeisti viską jame?",
     "pricebook": "Kainoraštis",
-    "items": "Elementai"
+    "items": "Elementai",
+    "book_shown": "Kas rodoma",
+    "book_find_money": "Kainos ir savikaina medžiagų ir darbų sąrašuose",
+    "book_find_items": "SKU, spalvos, kainų elgsena, variantai",
+    "book_prices": "Kainos",
+    "book_prices_tip": "Ką moka klientas.",
+    "book_costs": "Savikaina",
+    "book_costs_tip": "Kiek tai kainuoja jūsų įmonei.",
+    "book_materials": "Medžiagų sąrašuose",
+    "book_labor": "Darbų sąrašuose",
+    "book_item": "Elemente",
+    "book_skus": "SKU",
+    "book_skus_tip": "Gamintojo modelio arba produkto numeris.",
+    "book_colors": "Spalvos",
+    "book_behaviors": "Kainų elgsena",
+    "book_behaviors_tip": "Kiek laiko galioja pasiūlyta kaina arba ar ji seka savikainą.",
+    "book_variants": "Jūsų variantai",
+    "book_variants_tip": "Dydis, storis ir pan., kiekvienas su savo kaina.",
+    "book_catalog": "FirstMate katalogas",
+    "book_soon": "Netrukus"
   },
   "settings-scopes": {
     "departments": "Skyriai",

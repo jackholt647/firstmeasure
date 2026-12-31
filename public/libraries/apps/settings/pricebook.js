@@ -1,15 +1,16 @@
 /* public/libraries/apps/settings/pricebook.js
  *
- * Settings › Pricebook on the settings kit (docs/architecture/settings.md): the price book, its suppliers, and items read
- * from old proposals. The gear on a project's Operations tab has the first two as well (materials/settings-operations.js):
- * FirstMatePricebookPages.{ book, suppliers } are the same pages for any kit app. The editors in them are
+ * Settings › Pricebook on the settings kit (docs/architecture/settings.md): the price book, what of it shows, its suppliers,
+ * and items read from old proposals. The price book's own gear opens the same pages, without the price book it is beside
+ * (options.beside). The gear on a project's Operations tab has the first three as well (materials/settings-operations.js):
+ * FirstMatePricebookPages.{ book, shown, suppliers } are the same pages for any kit app. The editors in them are
  * libraries/pricebook/firstmate-pricebook.js and settings/suppliers.js.
  */
 (function(root){
   'use strict';
   const K = root.FirstMateSettingsKit;
   if (!K || root.FirstMatePricebookPages) return;
-  const { esc, clean, array, fa, group, button, empty, menu } = K;
+  const { esc, clean, array, fa, row, toggle, group, button, empty, menu } = K;
   const t = (key, english, values) => { const out = root.PlatformLanguage?.text?.('settings-work', key, english, values) ?? english; return values ? String(out).replace(/\{(\w+)\}/g, (all, name) => values[name] ?? all) : String(out); };
   const term = (key, english) => root.Portal?.terminology?.get?.(key, english) || english;
   const library = () => root.FirstMatePricebook || root.Portal?.modules?.pricebook;
@@ -17,11 +18,32 @@
   const allowed = () => root.Portal?.util?.hasPerm?.('manage_company_settings') === true && (root.Portal?.appFlags || root.PlatformAPI?.appFlags)?.value?.('platform', 'pricebook', false) === true;
 
   /** The price book itself: its items on the left, the one that is open beside them. */
-  const book = (id, title = () => term('pricebook.pricebook', t('price_book', 'Price book'))) => ({ id, title, icon:'fa-book', allowed, load:ready,
+  const book = (id, title = () => term('pricebook.pricebook', t('price_book', 'Price book'))) => ({ id, title, icon:'fa-book', allowed:(ctx) => !ctx?.options?.beside && allowed(), load:ready,
     draw:() => ({ wide:true, html:'<div class="fmst-fill" data-own-look data-book></div>', tools:button(t('book_reset', 'Reset to the standard prices'), 'data-act="reset"', { icon:'fa-rotate-left' }),
-      ready:(view) => library().mount(view.querySelector('[data-book]'), {}) }),
+      ready:(view) => library().mount(view.querySelector('[data-book]'), { settingsButton:false }) }),
     act(ctx, name, hit){
       if (name === 'reset') ctx.confirm(hit, t('book_reset_sure', 'Lose every change to it?'), async () => { const mine = { error:'', flush:() => Promise.resolve(false) }; ctx.told(mine, 'saving'); try { await library().resetToDefaults(); ctx.told(mine, 'saved'); ctx.refresh(); } catch (error) { ctx.say('failed', clean(error?.message)); } });
+    } });
+
+  /** What of it people see: money on a project's lists, and what an item can have. */
+  const shown = (id) => ({ id, title:() => t('book_shown', 'What it shows'), icon:'fa-eye', allowed,
+    find:() => [t('book_find_money', 'Prices and costs on material and labor lists'), t('book_find_items', 'SKUs, colors, price behaviors, variants')],
+    load:(ctx) => ready(ctx).then(() => library().loadSettings(true)),
+    draw(ctx){
+      ctx.doc('pricebook:shown', () => ({ value:library().settings(), write:async (now) => {
+        // Only what changed is sent: labor prices nobody chose keep following the material ones until a list switch is used.
+        const was = library().settings(), changed = (a, b) => Object.fromEntries(Object.entries(a).filter(([key, value]) => typeof value === 'boolean' && value !== b[key]));
+        const money = changed(now.list_money, was.list_money), next = { ...changed(now, was), ...(Object.keys(money).length ? { list_money:money } : {}) };
+        if (Object.keys(next).length) await library().saveSettings(next);
+        return null;
+      } }));
+      const list = (title, kind) => group(title, toggle(`list_money.${kind}_prices`, t('book_prices', 'Prices'), { icon:'fa-tag', tip:t('book_prices_tip', 'What the customer pays.') }) + toggle(`list_money.${kind}_costs`, t('book_costs', 'Costs'), { icon:'fa-receipt', tip:t('book_costs_tip', 'What it costs your company.') }));
+      return `<div data-doc="pricebook:shown">${list(t('book_materials', 'On material lists'), 'material')}${list(t('book_labor', 'On labor lists'), 'labor')}
+        ${group(t('book_item', 'On an item'), toggle('skus', t('book_skus', 'SKU'), { icon:'fa-barcode', tip:t('book_skus_tip', 'The manufacturer’s model or product number.') })
+          + toggle('color_variants', t('book_colors', 'Colors'), { icon:'fa-palette' })
+          + toggle('price_variants', t('book_behaviors', 'Price behaviors'), { icon:'fa-clock', tip:t('book_behaviors_tip', 'How long a quoted price holds, or whether it follows cost.') })
+          + toggle('custom_variants', t('book_variants', 'Your own variants'), { icon:'fa-layer-group', tip:t('book_variants_tip', 'Size, thickness and the like, each with its own price.') })
+          + row({ icon:'fa-globe', label:t('book_catalog', 'FirstMate catalog'), control:`<span class="fmst-note">${esc(t('book_soon', 'Coming soon'))}</span>` }))}</div>`;
     } });
 
   const money = (cents) => new Intl.NumberFormat(K.locale(), { style:'currency', currency:'USD', maximumFractionDigits:cents % 100 ? 2 : 0 }).format(cents / 100);
@@ -71,7 +93,7 @@
           <div class="fmst-block"><textarea class="fmst-words" rows="3" data-text placeholder="${esc(t('gen_paste', 'Or paste one here'))}" aria-label="${esc(t('gen_paste', 'Or paste one here'))}">${esc(now.text)}</textarea></div>`)}
         <div class="fmst-foot">${button(now.busy ? t('gen_reading', 'Reading them') : t('gen_read', 'Find the items'), `data-act="read"${now.busy ? ' aria-busy="true"' : ''}`, { icon:now.busy ? 'fa-circle-notch fa-spin' : 'fa-magnifying-glass', tone:'primary' })}</div>
         ${now.note ? `<p class="fmst-note" role="status">${esc(now.note)}</p>` : ''}
-        ${now.items ? `<div style="height:22px"></div>${found.length ? `${group(t('gen_found', 'Found'), found.map(item).join(''))}<div class="fmst-foot">${button(t('gen_add', 'Add {count} to the price book', { count:chosen }), 'data-act="merge"', { tone:`primary${chosen ? '' : ' off'}` })}${button(t('gen_replace', 'Replace the price book'), 'data-act="replace"', { tone:`danger quiet${chosen ? '' : ' off'}` })}</div>` : empty('fa-file-circle-question', t('gen_none', 'No items were found in them.'))}` : ''}`,
+        ${now.items ? `<div style="height:22px"></div>${found.length ? `${group(t('gen_found', 'Found'), found.map(item).join(''))}<div class="fmst-foot">${button(t('gen_add', 'Add {count} to the price book', { count:chosen }), 'data-act="merge"', { tone:`primary${chosen ? '' : ' off'}` })}${button(t('gen_replace', 'Replace the price book'), 'data-act="replace"', { tone:`danger quiet${chosen ? '' : ' off'}` })}</div>` : empty('fa-circle-question', t('gen_none', 'No items were found in them.'))}` : ''}`,
         ready(view){
           view.addEventListener('change', (event) => {
             const field = event.target, { data } = ctx;
@@ -98,7 +120,7 @@
         } catch (error) { now.note = clean(error?.message) || t('gen_failed', 'They could not be read.'); }
         now.busy = false; if (ctx.data.shown === 'generate') ctx.refresh();
       }
-      const keep = async (mode) => { library().importItems(now.items.filter((_, at) => !now.off.has(at)), { mode }); ctx.say('saving'); await library().flush?.(); ctx.say('saved'); ctx.data.generate = null; ctx.go('editor'); };
+      const keep = async (mode) => { library().importItems(now.items.filter((_, at) => !now.off.has(at)), { mode }); ctx.say('saving'); await library().flush?.(); ctx.say('saved'); ctx.data.generate = null; if (ctx.options.beside) ctx.options.close(); else ctx.go('editor'); };
       if (name === 'merge') void keep('merge');
       if (name === 'replace') ctx.confirm(hit, t('gen_replace_sure', 'Replace everything in it?'), () => keep('replace'));
     } };
@@ -112,10 +134,12 @@
     document.head.append(style);
   }
 
-  root.FirstMatePricebookPages = { book, suppliers };
+  root.FirstMatePricebookPages = { book, shown, suppliers };
   const S = K.create({ id:'pricebook', title:() => term('pricebook.settings_tab', t('pricebook', 'Pricebook')), icon:'fa-book', old:{ book:'editor', pricebook:'editor' } });
   const only = (page) => ({ ...page, load:(ctx) => { ctx.data.shown = page.id; return page.load(ctx); } });
   S.define(book('editor', () => t('items', 'Items')));
+  S.define(shown('shown'));
   S.define(suppliers('suppliers'));
   S.define(only(generate));
+  root.FirstMatePricebookSettings = S;
 })(window);

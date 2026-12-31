@@ -2815,7 +2815,8 @@
     "materials_settings_workforce_empty": "Zatím nikdo není nastavený na tuto práci.",
     "set_change": "Změnit",
     "materials_settings_workforce_unavailable": "Nastavení tady není k dispozici.",
-    "materials_sup_this_location": "tato lokalita"
+    "materials_sup_this_location": "tato lokalita",
+    "materials_settings_book_shown": "Ceny a náklady"
   },
   "measurements": {
     "m_aaf397f737f7b1": "Obytné",
@@ -13943,7 +13944,26 @@
     "gen_failed": "Nepodařilo se je načíst.",
     "gen_replace_sure": "Nahradit v něm všechno?",
     "pricebook": "Ceník",
-    "items": "Položky"
+    "items": "Položky",
+    "book_shown": "Co zobrazuje",
+    "book_find_money": "Ceny a náklady na seznamech materiálu a práce",
+    "book_find_items": "SKU, barvy, cenové chování, varianty",
+    "book_prices": "Ceny",
+    "book_prices_tip": "Co platí zákazník.",
+    "book_costs": "Náklady",
+    "book_costs_tip": "Kolik to stojí vaši firmu.",
+    "book_materials": "Na seznamech materiálu",
+    "book_labor": "Na seznamech práce",
+    "book_item": "U položky",
+    "book_skus": "SKU",
+    "book_skus_tip": "Číslo modelu nebo produktu výrobce.",
+    "book_colors": "Barvy",
+    "book_behaviors": "Cenové chování",
+    "book_behaviors_tip": "Jak dlouho platí nabízená cena, nebo jestli se řídí náklady.",
+    "book_variants": "Vlastní varianty",
+    "book_variants_tip": "Velikost, tloušťka a podobně, každá s vlastní cenou.",
+    "book_catalog": "Katalog FirstMate",
+    "book_soon": "Již brzy"
   },
   "settings-scopes": {
     "departments": "Oddělení",

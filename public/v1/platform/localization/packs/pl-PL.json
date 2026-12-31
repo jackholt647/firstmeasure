@@ -2835,7 +2835,8 @@
     "materials_settings_workforce_empty": "Nikt nie jest jeszcze skonfigurowany do wykonania pracy.",
     "set_change": "Zmień",
     "materials_settings_workforce_unavailable": "Konfiguracja nie jest tu dostępna.",
-    "materials_sup_this_location": "ta lokalizacja"
+    "materials_sup_this_location": "ta lokalizacja",
+    "materials_settings_book_shown": "Ceny i koszty"
   },
   "measurements": {
     "m_aaf397f737f7b1": "Nieruchomość mieszkalna",
@@ -14238,7 +14239,26 @@
     "gen_failed": "Nie udało się ich odczytać.",
     "gen_replace_sure": "Zastąpić wszystko?",
     "pricebook": "Cennik",
-    "items": "Pozycje"
+    "items": "Pozycje",
+    "book_shown": "Co pokazuje",
+    "book_find_money": "Ceny i koszty na listach materiałów i robocizny",
+    "book_find_items": "SKU, kolory, zachowania cen, warianty",
+    "book_prices": "Ceny",
+    "book_prices_tip": "To, co płaci klient.",
+    "book_costs": "Koszty",
+    "book_costs_tip": "To, ile kosztuje Twoją firmę.",
+    "book_materials": "Na listach materiałów",
+    "book_labor": "Na listach robocizny",
+    "book_item": "Na pozycji",
+    "book_skus": "SKU",
+    "book_skus_tip": "Numer modelu lub produktu producenta.",
+    "book_colors": "Kolory",
+    "book_behaviors": "Zachowania cen",
+    "book_behaviors_tip": "Jak długo obowiązuje cena z wyceny lub czy podąża za kosztem.",
+    "book_variants": "Twoje warianty",
+    "book_variants_tip": "Rozmiar, grubość itp., każdy z własną ceną.",
+    "book_catalog": "Katalog FirstMate",
+    "book_soon": "Już wkrótce"
   },
   "settings-scopes": {
     "departments": "Działy",

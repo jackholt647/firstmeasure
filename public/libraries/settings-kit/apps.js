@@ -19,6 +19,7 @@
     checklists:['FirstMateChecklistsSettings', ['/libraries/apps/checklists/settings.js']],
     canvassing:['FirstMateCanvassingSettings', ['/libraries/apps/canvassing/settings.js']],
     configuration:['FirstMateConfigurationSettings', ['/libraries/apps/settings/configuration.js']],
+    pricebook:['FirstMatePricebookSettings', ['/libraries/apps/settings/pricebook.js']],
     stats:['FirstMateStatsSettings', ['/libraries/apps/stats/settings.js']]
   };
   const STYLES = '/libraries/settings-kit/apps.css?v=20261231-gp750b';
