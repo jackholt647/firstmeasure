@@ -1,0 +1,49 @@
+{
+  "kind": "visual_material",
+  "id": "tile_worn",
+  "revision": 1,
+  "sha256": "200c220028903edb48e325e8d8c7d33e1cf2c70ee56dd2db63a94fc1e5647a5b",
+  "title": "Old tile",
+  "updated_at": "2026-12-31T10:49:45.641Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Old tile",
+    "about": "Cracked tile and dark grout",
+    "trades": [
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "before",
+      "grout"
+    ],
+    "sort": "old_tile",
+    "look": {
+      "type": "image",
+      "image": "asset:c9e6febf64c503325f1f24cfd50feccdfdd65f6c3badaeec4a0755e060d22ed3",
+      "w": 4,
+      "h": 4,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "worn",
+        "name": "Worn",
+        "hex": "#d5d1c6"
+      }
+    ],
+    "finish": {
+      "roughness": 0.5,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.35,
+    "matches": []
+  }
+}

@@ -1,10 +1,10 @@
 {
   "kind": "visual_set",
   "id": "malarkey_roof",
-  "revision": 1,
-  "sha256": "650b993da72d581e2a62c4e94bd5db09a9112a5bcef0a13affb2dbc891a51c74",
+  "revision": 2,
+  "sha256": "58cb367930f7c1e0dfec431b6216e17caac2fa178ee0c27b785dcccdd2faec69",
   "title": "Malarkey roof",
-  "updated_at": "2026-12-31T07:54:44.691Z",
+  "updated_at": "2026-12-31T11:03:29.767Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Malarkey roof",
@@ -23,7 +23,11 @@
       "ice and water",
       "replacement",
       "new roof",
-      "malarkey"
+      "malarkey",
+      "opened",
+      "opened up",
+      "cutaway",
+      "what is under"
     ],
     "source": "property",
     "scene": "house_gable",

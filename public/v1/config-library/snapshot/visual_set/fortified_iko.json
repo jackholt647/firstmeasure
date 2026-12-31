@@ -1,10 +1,10 @@
 {
   "kind": "visual_set",
   "id": "fortified_iko",
-  "revision": 1,
-  "sha256": "0fa4fa6bd9ef5c16531ff8ba94a24ea9294444315c5cbcd606561e21cf9e6888",
+  "revision": 2,
+  "sha256": "3bb3fa05ba7c41f0cb804886e4cbc0efa6f78f778bf93a452664e63d6e740a18",
   "title": "Fortified roof with IKO",
-  "updated_at": "2026-12-31T07:54:41.580Z",
+  "updated_at": "2026-12-31T11:03:25.326Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Fortified roof with IKO",
@@ -27,7 +27,11 @@
       "ibhs",
       "sealed deck",
       "insurance",
-      "iko"
+      "iko",
+      "opened",
+      "opened up",
+      "cutaway",
+      "what is under"
     ],
     "source": "property",
     "scene": "house_gable",

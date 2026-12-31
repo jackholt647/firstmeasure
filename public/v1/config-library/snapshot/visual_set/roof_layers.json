@@ -1,10 +1,10 @@
 {
   "kind": "visual_set",
   "id": "roof_layers",
-  "revision": 2,
-  "sha256": "be1e5621b44555ae4cb48fe19b474b3a1b10faabd49f4bfbc5115d58a8198bcf",
+  "revision": 3,
+  "sha256": "781411b6799282c7cd18cf9303bfc15177b4d8199151ba60ffbc5a5f67470b21",
   "title": "Shingle roof, layer by layer",
-  "updated_at": "2026-12-31T07:54:45.795Z",
+  "updated_at": "2026-12-31T11:03:31.491Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Shingle roof, layer by layer",
@@ -22,7 +22,11 @@
       "underlayment",
       "ice and water",
       "replacement",
-      "new roof"
+      "new roof",
+      "opened",
+      "opened up",
+      "cutaway",
+      "what is under"
     ],
     "source": "property",
     "scene": "house_gable",

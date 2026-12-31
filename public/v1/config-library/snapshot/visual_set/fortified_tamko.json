@@ -1,10 +1,10 @@
 {
   "kind": "visual_set",
   "id": "fortified_tamko",
-  "revision": 1,
-  "sha256": "d5c977a5beac68bdd2a935b5c82b6f842857daf14fe03741d5a86e241a3a4efb",
+  "revision": 2,
+  "sha256": "3b3cc62f2a5a1940d8b7278ae6b5bd74c51ef837cd8117345f95691cf0d1cd3b",
   "title": "Fortified roof with TAMKO",
-  "updated_at": "2026-12-31T07:54:42.486Z",
+  "updated_at": "2026-12-31T11:03:27.908Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Fortified roof with TAMKO",
@@ -27,7 +27,11 @@
       "ibhs",
       "sealed deck",
       "insurance",
-      "tamko"
+      "tamko",
+      "opened",
+      "opened up",
+      "cutaway",
+      "what is under"
     ],
     "source": "property",
     "scene": "house_gable",

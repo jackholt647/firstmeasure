@@ -1,10 +1,10 @@
 {
   "kind": "visual_set",
   "id": "gutters_house",
-  "revision": 1,
-  "sha256": "12e565d7576d66fa44aa6ca10594cb18c5ac727d5298d064fe69e60966aa4330",
+  "revision": 2,
+  "sha256": "af5d7184b5ee2ed869e04d28d9f945e9e068ea4050cdd59323b44eba9cf38121",
   "title": "Gutters",
-  "updated_at": "2026-12-31T09:12:48.188Z",
+  "updated_at": "2026-12-31T10:49:50.431Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Gutters",
@@ -31,6 +31,7 @@
         "name": "Gutters",
         "options": [
           "gutter_aluminum",
+          "gutter_aluminum_6in",
           "quality_edge_gutter",
           "gutter_copper"
         ],

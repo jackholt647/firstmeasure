@@ -1,10 +1,10 @@
 {
   "kind": "visual_set",
   "id": "flat_roof",
-  "revision": 1,
-  "sha256": "e1e7ed6acc94d2d2bc444b68eaac25c64774a1950eb9f593b520015e9ccc7427",
+  "revision": 2,
+  "sha256": "b12283ab3845ccce73052e78060d4c9464faba3822f73312ccef08b19d78f5b4",
   "title": "Flat roof",
-  "updated_at": "2026-12-31T09:12:47.367Z",
+  "updated_at": "2026-12-31T11:03:23.363Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Flat roof",
@@ -24,7 +24,11 @@
       "low slope",
       "commercial",
       "membrane",
-      "modified bitumen"
+      "modified bitumen",
+      "opened",
+      "opened up",
+      "cutaway",
+      "what is under"
     ],
     "source": "property",
     "scene": "house_flat",

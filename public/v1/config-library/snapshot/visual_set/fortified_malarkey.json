@@ -1,10 +1,10 @@
 {
   "kind": "visual_set",
   "id": "fortified_malarkey",
-  "revision": 1,
-  "sha256": "20086712d710e04d02e60c8e0fef5cd40301defa20a3927bf307e81f57c52ef1",
+  "revision": 2,
+  "sha256": "a102f0ed535bde8149caf8dff141c0787de9373651d2e4cf25090bb41bdd456c",
   "title": "Fortified roof with Malarkey",
-  "updated_at": "2026-12-31T07:54:41.601Z",
+  "updated_at": "2026-12-31T11:03:25.974Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Fortified roof with Malarkey",
@@ -27,7 +27,11 @@
       "ibhs",
       "sealed deck",
       "insurance",
-      "malarkey"
+      "malarkey",
+      "opened",
+      "opened up",
+      "cutaway",
+      "what is under"
     ],
     "source": "property",
     "scene": "house_gable",

@@ -1,10 +1,10 @@
 {
   "kind": "visual_set",
   "id": "gutter_guards",
-  "revision": 1,
-  "sha256": "730b39b72711a2635ec4ebdef9e931030dd133d6d6bb8bb29f59d27a64c4670d",
+  "revision": 3,
+  "sha256": "67213f5f88bc282498692d1678984f5c9fd62a3b80c0d304c737e43b69c5cd9c",
   "title": "Gutter guards",
-  "updated_at": "2026-12-31T07:54:43.662Z",
+  "updated_at": "2026-12-31T11:03:28.986Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Gutter guards",
@@ -23,7 +23,11 @@
       "micro mesh",
       "hood",
       "clogged gutters",
-      "cleaning"
+      "cleaning",
+      "opened",
+      "opened up",
+      "cutaway",
+      "what is under"
     ],
     "source": "scene",
     "scene": "gutter_cutaway",
@@ -46,6 +50,7 @@
         "name": "Gutter",
         "options": [
           "gutter_aluminum",
+          "gutter_aluminum_6in",
           "quality_edge_gutter",
           "gutter_copper"
         ],

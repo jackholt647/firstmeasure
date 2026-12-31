@@ -1,10 +1,10 @@
 {
   "kind": "visual_set",
   "id": "tile_slate_shake",
-  "revision": 1,
-  "sha256": "0581ceeb4e6c161b926dc8c1266e3ef7ebdddf615bece1845a025a57a81953f4",
+  "revision": 2,
+  "sha256": "247ced1490212612ff04aa92fa172f6d2e08362209b22d32dd839345538a54cf",
   "title": "Tile, slate and shake",
-  "updated_at": "2026-12-31T07:54:47.584Z",
+  "updated_at": "2026-12-31T11:03:33.206Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Tile, slate and shake",
@@ -21,7 +21,11 @@
       "tile roof",
       "slate roof",
       "cedar",
-      "spanish tile"
+      "spanish tile",
+      "opened",
+      "opened up",
+      "cutaway",
+      "what is under"
     ],
     "source": "property",
     "scene": "house_gable",

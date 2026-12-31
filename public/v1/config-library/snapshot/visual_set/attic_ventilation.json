@@ -1,10 +1,10 @@
 {
   "kind": "visual_set",
   "id": "attic_ventilation",
-  "revision": 1,
-  "sha256": "70b5630254b6caef9441ba01245bc4c949d32c7f50c6783399476ddd411d37d0",
+  "revision": 2,
+  "sha256": "037704c97f3c0f075d156d158f7c69c5c22f6b62293415e698d534aeae78434d",
   "title": "Attic ventilation",
-  "updated_at": "2026-12-31T07:54:39.756Z",
+  "updated_at": "2026-12-31T11:03:21.850Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Attic ventilation",
@@ -25,7 +25,11 @@
       "heat",
       "moisture",
       "ice dams",
-      "airflow"
+      "airflow",
+      "opened",
+      "opened up",
+      "cutaway",
+      "what is under"
     ],
     "source": "scene",
     "scene": "attic_cutaway",

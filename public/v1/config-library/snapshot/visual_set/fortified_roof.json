@@ -1,10 +1,10 @@
 {
   "kind": "visual_set",
   "id": "fortified_roof",
-  "revision": 1,
-  "sha256": "9f34e37a3273b3f33753791eab0d973f4f32af874341a2de6b2dc32d0d1add7d",
+  "revision": 2,
+  "sha256": "14d013282a07c85da37f8d4085c0ce893d3664ce4712d4b9bca509134eef4dd5",
   "title": "Fortified roof",
-  "updated_at": "2026-12-31T07:54:42.521Z",
+  "updated_at": "2026-12-31T11:03:27.345Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Fortified roof",
@@ -27,7 +27,11 @@
       "ibhs",
       "hurricane",
       "sealed deck",
-      "insurance"
+      "insurance",
+      "opened",
+      "opened up",
+      "cutaway",
+      "what is under"
     ],
     "source": "property",
     "scene": "house_gable",

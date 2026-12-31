@@ -1,10 +1,10 @@
 {
   "kind": "visual_set",
   "id": "owens_corning_roof",
-  "revision": 1,
-  "sha256": "e29c7476db01ad0a0012292ef3dc2a4ef669a4f9a8fc81d4e3502ce02c111831",
+  "revision": 2,
+  "sha256": "56602cd2f542525194e1374fb123584e5c973ed0e6c7e8d021dfd8ef4fb5a7f0",
   "title": "Owens Corning roof",
-  "updated_at": "2026-12-31T07:54:45.615Z",
+  "updated_at": "2026-12-31T11:03:30.637Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Owens Corning roof",
@@ -23,7 +23,11 @@
       "ice and water",
       "replacement",
       "new roof",
-      "owens corning"
+      "owens corning",
+      "opened",
+      "opened up",
+      "cutaway",
+      "what is under"
     ],
     "source": "property",
     "scene": "house_gable",

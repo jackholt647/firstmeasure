@@ -1,0 +1,50 @@
+{
+  "kind": "visual_material",
+  "id": "paint_peeling",
+  "revision": 1,
+  "sha256": "cd90c030d7de3a39906dca7391e17c3c625192528a839f4d7a3257624d0a810a",
+  "title": "Peeling paint",
+  "updated_at": "2026-12-31T10:49:44.411Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Peeling paint",
+    "about": "Bare wood shows where the paint let go",
+    "trades": [
+      "painting"
+    ],
+    "tags": [],
+    "terms": [
+      "before",
+      "flaking",
+      "repaint"
+    ],
+    "sort": "old_paint",
+    "look": {
+      "type": "image",
+      "image": "asset:9ec6d2a649b21fbe1afb7142d5fc8a4364c773c7e0ed169932ab1f98769a0ef2",
+      "w": 16,
+      "h": 14,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "worn",
+        "name": "Worn",
+        "hex": "#c6baa3"
+      }
+    ],
+    "finish": {
+      "roughness": 0.9,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.4,
+    "matches": []
+  }
+}

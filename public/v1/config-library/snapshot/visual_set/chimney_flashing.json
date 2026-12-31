@@ -1,10 +1,10 @@
 {
   "kind": "visual_set",
   "id": "chimney_flashing",
-  "revision": 1,
-  "sha256": "25c8ab6eeefb1a68f1a2d2c5003a9a9e3cba5440879802840ad6a711544b575b",
+  "revision": 2,
+  "sha256": "9cc0fb5c010ee8f1d17ee8abf444b61d33aee98de932bca6ab0876894975917a",
   "title": "Chimney flashing",
-  "updated_at": "2026-12-31T07:54:40.669Z",
+  "updated_at": "2026-12-31T11:03:22.844Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Chimney flashing",
@@ -23,7 +23,11 @@
       "counter flashing",
       "cricket",
       "saddle",
-      "leak"
+      "leak",
+      "opened",
+      "opened up",
+      "cutaway",
+      "what is under"
     ],
     "source": "scene",
     "scene": "chimney_cutaway",
