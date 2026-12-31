@@ -5942,7 +5942,7 @@
   let timelineLoading = null;
   function loadTimeline(){
     return timelineLoading ||= Promise.all([
-      window.FirstMateScheduleViews || timelineScript('/libraries/schedule-views/core.js?v=20261231-gp775c'),
+      window.FirstMateScheduleViews || timelineScript('/libraries/schedule-views/core.js?v=20261231-gp775d'),
       window.PlatformUndo || timelineScript('/libraries/platform-undo/platform-undo.js?v=20261230-gp784')
     ]).then(async () => { await window.FirstMateScheduleViews.load('jobs'); return window.FirstMateScheduleViews; })
       .catch((error) => { timelineLoading = null; throw error; });
@@ -5972,7 +5972,7 @@
       : !span && (scheduleEventIsEquipmentHold(event) || productionResourceType(event) === 'equipment') ? 'equipment'
         : span || isProjectWorkEvent(event) || isScopeResourceEvent(event) ? 'job' : 'visit';
     const people = kind === 'delivery' || kind === 'equipment' ? [] : eventWorkAssignees(event);
-    const look = Scheduling.eventPresentation?.(event) || {};
+    const look = Scheduling.eventPresentation?.(event, scheduleCachedConfig?.appointment_catalog) || {};
     const item = {
       id:String(event.id), kind, span, title:scheduleEventDisplayTitle(event),
       project_id:String(activeBaseProject?.id || ''), project_title:projectScheduleTitle(), address:String(activeBaseProject?.address || ''),

@@ -3963,7 +3963,7 @@
     "id": "schedule.view",
     "version": "1",
     "title": "Schedule",
-    "description": "The schedule, live: layout calendar (by time), team (a row for each person or crew) or timeline (a row for each job). range: day, 3day (calendar), week, 2week (team), month (calendar), 6week or quarter (timeline). date is the day it opens on (YYYY-MM-DD, today if left out). Narrow it with who (names or assignee keys, me, or nobody for what has no one on it), kinds, department_ids, project_id or text. The person can drag, open and place things in it as in Scheduling, if they may change the schedule.",
+    "description": "The schedule, live: layout calendar (by time), team (a row for each person or crew) or timeline (a row for each job). range: day, 3day or 4day (calendar), week, 2week (team), month (calendar), 6week or quarter (timeline). date is the day it opens on (YYYY-MM-DD, today if left out). Narrow it with who (names or assignee keys, me, or nobody for what has no one on it), kinds, department_ids, project_id or text. The person can drag, open and place things in it as in Scheduling, if they may change the schedule.",
     "app": "scheduling",
     "surfaces": [
       "assistant",
