@@ -45,9 +45,23 @@
       onMinimum: (inches) => { state.minimum = inches; layer?.setMinimum(inches); strip.update({ minimum: inches }); }
     });
     strip.update({ selected: state.day, minimum: state.minimum, loading: true });
-    let map = null, layer = null, pin = null;
+    const canvas = root.querySelector('.fmw-map-canvas');
+    let map = null, layer = null, pin = null, begin = null, moved = false, fitted = '';
+
+    /** Frames the box again whenever the tile gets another size, until the person has moved the map. A map drawn while its
+     *  tile is closed has no size to frame anything in, so nothing starts before there is one. */
+    const sizes = new ResizeObserver(() => {
+      const size = `${Math.round(canvas.clientWidth)}x${Math.round(canvas.clientHeight)}`;
+      if (state.dead || !map || canvas.clientWidth < 40 || canvas.clientHeight < 40 || size === fitted) return;
+      fitted = size;
+      // Google measures the same change; its map has the new size a frame later.
+      requestAnimationFrame(() => { if (state.dead) return; if (!moved) fit(); begin?.(); });
+    });
+    canvas.addEventListener('pointerdown', () => { moved = true; });
+    canvas.addEventListener('wheel', (event) => { if (event.ctrlKey || event.metaKey) moved = true; }, { passive: true });
 
     function fit(){
+      moved = false;
       const box = state.box || COUNTRY, g = window.google.maps;
       map.fitBounds(new g.LatLngBounds({ lat: box.south, lng: box.west }, { lat: box.north, lng: box.east }), 12);
     }
@@ -79,36 +93,39 @@
     }
 
     (async () => {
-      try { await mapCode(); } catch { if (!state.dead) { strip.update({ loading: false }); root.querySelector('.fmw-map-canvas').innerHTML = `<p class="fmw-map-note">${esc(t('map_failed', 'The map could not load'))}</p>`; } return; }
+      try { await mapCode(); } catch { if (!state.dead) { strip.update({ loading: false }); canvas.innerHTML = `<p class="fmw-map-note">${esc(t('map_failed', 'The map could not load'))}</p>`; } return; }
       if (state.dead) return;
       const g = window.google.maps;
-      map = new g.Map(root.querySelector('.fmw-map-canvas'), {
+      map = new g.Map(canvas, {
         center: { lat: 39.5, lng: -96 }, zoom: 4, minZoom: 4, maxZoom: 19, disableDefaultUI: true, clickableIcons: false, styles: STYLES, isFractionalZoomEnabled: true,
         // On a page that scrolls the map must not take the scroll: Google asks for two fingers or Ctrl.
         gestureHandling: 'cooperative', zoomControl: root.clientWidth >= 420 && window.matchMedia?.('(hover: hover)')?.matches === true, zoomControlOptions: { position: g.ControlPosition?.RIGHT_TOP }, backgroundColor: '#e9edf1'
       });
-      fit();
-      layer = NS.stormLayer({
-        map, orgId: state.orgId, readout: true, marks: true,
-        onStorms: (answer) => strip.update({ storms: answer.storms, coverage: answer.coverage, tooFar: !!answer.tooFar, error: answer.error || null }),
-        onLoading: (loading) => strip.update({ loading })
-      });
-      layer.setMinimum(state.minimum);
-      house();
-      select(state.day);
+      begin = () => {
+        begin = null;
+        layer = NS.stormLayer({
+          map, orgId: state.orgId, readout: true, marks: true,
+          onStorms: (answer) => strip.update({ storms: answer.storms, coverage: answer.coverage, tooFar: !!answer.tooFar, error: answer.error || null }),
+          onLoading: (loading) => strip.update({ loading })
+        });
+        layer.setMinimum(state.minimum);
+        house();
+        select(state.day);
+      };
+      sizes.observe(canvas);
     })();
 
     return {
       element: root, day: () => state.day, minimum: () => state.minimum,
       update(next = {}){
-        const moved = next.box && JSON.stringify(next.box) !== JSON.stringify(state.box), day = next.day;
+        const elsewhere = next.box && JSON.stringify(next.box) !== JSON.stringify(state.box), day = next.day;
         delete next.day;
         Object.assign(state, next);
-        if (map) { if (moved) fit(); house(); }
+        if (map) { if (elsewhere) fit(); if (!begin) house(); }
         if (day && day !== state.day) select(day);
       },
       refresh: () => layer?.refresh(),
-      destroy(){ state.dead = true; layer?.destroy(); strip.destroy(); pin?.setMap(null); root.remove(); }
+      destroy(){ state.dead = true; sizes.disconnect(); layer?.destroy(); strip.destroy(); pin?.setMap(null); root.remove(); }
     };
   }
 

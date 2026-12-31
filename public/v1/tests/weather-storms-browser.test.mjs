@@ -127,3 +127,20 @@ test('every width keeps the facts, the sizes and the time line inside', () => op
     assert.deepEqual(await page.evaluate(() => { const frame = document.querySelector('.fmw-strip').getBoundingClientRect(); return [...document.querySelectorAll('.fmw-strip-facts,.fmw-key,.fmw-track')].filter((one) => { const at = one.getBoundingClientRect(); return !at.width || at.left < frame.left - 0.5 || at.right > frame.right + 0.5 || at.bottom > frame.bottom + 0.5; }).map((one) => one.className); }), [], `at ${width}`);
   }
 }));
+
+test('a map drawn in a closed panel waits, then frames its place at every size until the person moves it', () => opened({}, async (page, asked) => {
+  await page.evaluate(() => { const host = document.getElementById('host'); host.style.display = 'none'; window.fits = 0; const { fitBounds } = window.google.maps.Map.prototype; window.google.maps.Map.prototype.fitBounds = function (...all) { window.fits += 1; return fitBounds.apply(this, all); }; });
+  await mount(page);
+  await page.waitForFunction(() => window.made.map);
+  await page.waitForTimeout(150);
+  assert.deepEqual([asked.length, await page.evaluate(() => window.fits)], [0, 0], 'nothing is read for a map nobody can see');
+  await page.evaluate(() => { document.getElementById('host').style.display = ''; });
+  await page.waitForSelector('.fmw-hail.is-on');
+  assert.equal(await page.evaluate(() => window.fits), 1);
+  await page.evaluate(() => { document.getElementById('host').style.width = '500px'; });
+  await page.waitForFunction(() => window.fits === 2);
+  await page.locator('.fmw-map-canvas').dispatchEvent('pointerdown');
+  await page.evaluate(() => { document.getElementById('host').style.width = '700px'; });
+  await page.waitForTimeout(150);
+  assert.equal(await page.evaluate(() => window.fits), 2, 'where the person looks is theirs');
+}));
