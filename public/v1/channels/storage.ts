@@ -915,6 +915,13 @@ export async function readMessageRecord(orgId: string, messageId: string) {
   return row ? messageFromRow(row) : null;
 }
 
+/** Several messages at once, in no order; ids that do not exist are left out. */
+export async function readMessageRecords(orgId: string, ids: string[]): Promise<MessageRow[]> {
+  if (!ids.length) return [];
+  const rows = await getChannelsDatabase().prepare(`SELECT * FROM messages WHERE organization_id = ? AND id IN (${ids.map(() => "?").join(",")})`).all(orgId, ...ids) as JsonObject[];
+  return rows.map(messageFromRow);
+}
+
 /** Rewrites the sources an automated Feed post names (a paired photo's project). Only feed posts; nothing else changes. */
 export async function updateFeedPostSourceRecord(orgId: string, messageId: string, feedSource: JsonObject[]) {
   return getChannelsDatabase().transaction(async () => {

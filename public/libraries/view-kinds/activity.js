@@ -3,7 +3,8 @@
  *
  * SAYS is the one table: event type -> icon, sentence and where a press goes. The server (crm/kinds/activity-events.ts)
  * decides which events are a line and which fold into one; every type it can send has a sentence here, or
- * tests/view-kinds.test.ts fails. A sentence is whole (`L('activity_...')`), never glued from words.
+ * tests/view-kinds.test.ts fails. The layouts `projects` and `people` put the same lines under their project or person,
+ * newest first, a few of each until the rest is asked for. A sentence is whole (`L('activity_...')`), never glued from words.
  */
 (function(){
   'use strict';
@@ -104,6 +105,7 @@
     'canvassing.knock.recorded': { icon:'fa-door-closed', go:'canvassing', more: (r) => r.count === 1 ? r.detail.outcome_label : '', say: (r, v) => r.count > 1 || !v.address
       ? by(r, () => L('activity_knocks_by', '{who} knocked on {count, plural, one {a door} other {# doors}}', v), () => L('activity_knocks', '{count, plural, one {A door was knocked on} other {# doors were knocked on}}', v))
       : by(r, () => L('activity_knock_by', '{who} knocked at {address}', v), () => L('activity_knock', 'Knocked at {address}', v)) },
+    'weather.storm.hit': { icon:'fa-cloud-showers-heavy', tone:'bad', go:'canvassing', more: (r) => r.count === 1 && Number(r.detail.doors_hit) ? L('activity_doors', '{count, plural, one {# door} other {# doors}}', { count: Number(r.detail.doors_hit) }) : '', say: (r, v) => r.count === 1 && v.place ? L('activity_storm_at', 'A hailstorm hit {place}', v) : L('activity_storm', '{count, plural, one {A hailstorm} other {# hailstorms}} hit your area', v) },
     'canvassing.territory.assigned': { icon:'fa-map', go:'canvassing', say: (r, v) => r.count > 1
       ? by(r, () => L('activity_areas_by', '{who} handed out {count, plural, one {# area} other {# areas}}', v), () => L('activity_areas', '{count, plural, one {# area was handed out} other {# areas were handed out}}', v))
       : by(r, () => L('activity_area_by', '{who} handed out the area {title}', v), () => L('activity_area', 'The area {title} was handed out', v)), title: () => '' },
@@ -146,7 +148,7 @@
     'feedback.review.link_clicked': { icon:'fa-star', tone:'good', go:'overview', say: (r, v) => L('activity_review_open', '{customer} went to write a review', v) },
 
     // Documents
-    'document.created': { icon:'fa-file-lines', go:'document', say: (r, v) => by(r, () => L('activity_doc_made_by', '{who} made {document}', v), () => L('activity_doc_made', '{document} was made', v), () => L('activity_doc_made_auto', 'FirstMate made {document}', v)) },
+    'document.created': { icon:'fa-file-lines', go:'document', say: (r, v) => r.several('document_title') ? by(r, () => L('activity_docs_made_by', '{who} made {count, plural, one {# document} other {# documents}}', v), () => L('activity_docs_made', '{count, plural, one {# document was made} other {# documents were made}}', v), () => L('activity_docs_made_auto', 'FirstMate made {count, plural, one {# document} other {# documents}}', v)) : by(r, () => L('activity_doc_made_by', '{who} made {document}', v), () => L('activity_doc_made', '{document} was made', v), () => L('activity_doc_made_auto', 'FirstMate made {document}', v)) },
     'document.ingested': { icon:'fa-file-arrow-up', go:'document', say: (r, v) => by(r, () => L('activity_doc_added_by', '{who} added {document}', v), () => L('activity_doc_added', '{document} was added', v), () => L('activity_doc_added_auto', 'FirstMate filed {document}', v)) },
     'document.sent': { icon:'fa-paper-plane', go:'document', say: (r, v) => by(r, () => L('activity_doc_sent_by', '{who} sent {document} to {customer}', v), () => L('activity_doc_sent', '{document} was sent to {customer}', v), () => L('activity_doc_sent_auto', 'FirstMate sent {document} to {customer}', v)) },
     'document.viewed': { icon:'fa-eye', go:'document', say: (r, v) => r.count > 1 ? L('activity_doc_opened_times', '{customer} opened {document} {count, plural, one {# time} other {# times}}', v) : L('activity_doc_opened', '{customer} opened {document}', v) },
@@ -211,7 +213,7 @@
   /** A line or one of its parts, ready to be said. */
   function ready(row){
     const items = arr(row.items).length ? row.items : [row], people = new Set(items.map((item) => text(item.actor_id)).filter(Boolean)).size;
-    return { ...row, detail: row.detail || {}, items, count: items.length, people,
+    return { ...row, detail: row.detail || {}, items, count: items.length, people, several: (key) => new Set(items.map((item) => text(item[key]))).size > 1,
       total: (key) => money(items.reduce((sum, item) => sum + (Number(item.detail?.[key]) || 0), 0), row.detail?.currency) };
   }
   /** What a line says: { icon, tone, html, text, sum, more, go }, or null for a type without a sentence, which is not shown. */
@@ -222,12 +224,12 @@
       count: r.count, people: r.people, who: bold(row.actor_name), customer: bold(customer) || L('activity_the_customer', 'the customer'), signer: bold(row.signer_name || customer) || L('activity_the_customer', 'the customer'),
       title: bold((text(row.type).startsWith('work.') ? row.subject : d.title || d.name || row.subject)) || (said.title ? said.title() : ''), document: bold(row.document_title || d.document_title) || L('activity_a_document', 'a document'), files: said.go === 'photo' ? files(r) : '',
       stage: bold(d.to_stage_title) || L('activity_another_stage', 'another stage'), assignee: bold(d.assignee_name) || L('activity_someone', 'someone'), lead: bold(d.contact_name || d.title || customer), name: bold(d.name), tag: bold(d.tag),
-      person: bold(row.about_name), address: bold(d.address), number: bold(d.invoice_number)
+      person: bold(row.about_name), address: bold(d.address), place: bold(d.place), number: bold(d.invoice_number)
     };
     const words = (line, names) => capital(String(said.say(line, names)).replace(/ {2,}/g, ' ').trim()), sentence = words(r, v);
     // A sentence that reads the same for one and for several says how many times.
     const times = r.count > 1 && words({ ...r, count: 1 }, { ...v, count: 1, files: v.files && files({ ...r, count: 1 }) }) === sentence ? L('activity_times', '{count, plural, one {# time} other {# times}}', { count: r.count }) : '';
-    return { icon: said.icon, tone: said.tone || '', go: said.go || '', html: html(sentence), text: plain(sentence), sum: text(said.sum?.(r)), more: [text(said.more?.(r)), times].filter(Boolean).join(' · ') };
+    return { icon: said.icon, tone: said.tone || '', go: said.go || '', html: html(sentence), text: plain(sentence), words: r.count === 1 ? text(row.words) : '', sum: text(said.sum?.(r)), more: [text(said.more?.(r)), times].filter(Boolean).join(' · ') };
   }
 
   // ---- Where a line goes -----------------------------------------------------------------------------------------
@@ -310,6 +312,23 @@ button.vka-main:focus-visible::after{outline:2px solid var(--primary,#d93025);ou
 .vka-paper{width:46px;height:56px;border-radius:5px;background:#fff;box-shadow:inset 0 0 0 1px var(--vk-line)}
 .vka-paper img{object-position:top}
 .vka-paper::after{content:'';position:absolute;inset:0;border-radius:5px;box-shadow:inset 0 0 0 1px rgba(16,24,40,.12)}
+.vka-words{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:2px;color:var(--fm-text-2,#344054)}
+.vka-group{padding:6px 0 10px;border-bottom:1px solid var(--vk-line)}
+.vka-group:last-child{border-bottom:0}
+.vka-head{display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 10px 4px}
+.vka-head .fmvk-face{width:34px;height:34px}
+.vka-name{min-width:0;padding:0;border:0;background:none;color:inherit;font:inherit;font-size:15px;font-weight:700;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button.vka-name{cursor:pointer;border-radius:6px}
+button.vka-name:hover{text-decoration:underline;text-underline-offset:3px}
+button.vka-name:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
+.vka-sub{flex:1;min-width:0;color:var(--vk-muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vka-rest,.vka-earlier{border:0;background:none;color:var(--vk-muted);font:inherit;font-size:13px;font-weight:600;cursor:pointer;border-radius:8px;transition:background .15s ease,color .15s ease}
+.vka-rest{display:flex;align-items:center;gap:8px;min-height:34px;margin-left:46px;padding:4px 10px}
+.vka-rest:hover,.vka-earlier:hover{background:var(--vk-hover);color:var(--vk-text)}
+.vka-rest:focus-visible,.vka-earlier:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:-2px}
+.vka-rest i{font-size:11px;transition:transform .28s ${EASE}}
+.vka-rest[aria-expanded=true] i{transform:rotate(180deg)}
+.vka-earlier{display:block;min-height:40px;margin:12px auto 0;padding:8px 18px}
 .vka-item.is-new{animation:vka-in .42s ${EASE}}
 @keyframes vka-in{from{opacity:0;transform:translateY(-10px)}}
 @container vk (max-width:640px){
@@ -333,15 +352,19 @@ button.vka-main:focus-visible::after{outline:2px solid var(--primary,#d93025);ou
 .vka-strip{margin:0 2px 0 38px;height:54px}.vka-strip .vka-shot{width:46px;height:46px}.vka-strip .vka-paper{width:38px}
 .vka-parts{padding-left:36px}.vka-parts .vka-row{padding:5px 2px}
 }
-@media (pointer:coarse){.vka-row{min-height:54px}.vka-parts .vka-row{min-height:46px}}
+@container vk (max-width:640px){.vka-head{padding:6px}.vka-rest{margin-left:42px}}
+@media (pointer:coarse){.vka-rest{min-height:44px}.vka-row{min-height:54px}.vka-parts .vka-row{min-height:46px}}
 `;
+  /** By project or person: how many lines of each stand open, and how many pages are read before the next ones are asked for. */
+  const FEW = 3, PAGES = 4;
   const isPicture = (item) => /^(image|video)\//.test(text(item.content_type));
 
   function mount(root, host){
     // A line is known by its first event we saw: a later one of the same fold joins it, so what is open stays open.
     const lines = new Map(), keyOf = new Map(), folds = new Map(), open = new Set(), shown = new Set(), urls = new Map(), sections = new Map();
-    let asked = '', dead = false, drawn = [], fresh = new Set(), watch = null;
-    const forget = () => { for (const kept of [lines, keyOf, folds, open, shown]) kept.clear(); drawn = []; for (const day of sections.values()) day.signature = 'old'; };
+    const opened = new Set(), layout = () => ['projects', 'people'].includes(host.definition().layout) ? host.definition().layout : 'list';
+    let asked = '', drawnAs = layout(), budget = PAGES, dead = false, drawn = [], fresh = new Set(), watch = null;
+    const forget = () => { for (const kept of [lines, keyOf, folds, open, shown, opened]) kept.clear(); drawn = []; budget = PAGES; for (const day of sections.values()) day.signature = 'old'; };
     /** Rows as they come: each finds the line it belongs to, across pages and later reads. */
     function arrived(rows){
       for (const row of rows) {
@@ -367,22 +390,57 @@ button.vka-main:focus-visible::after{outline:2px solid var(--primary,#d93025);ou
     }
     /** The lines of what has been read, each once. */
     function read(){
-      const seen = new Set(), all = [];
-      for (const row of pager.items) { const line = lines.get(row.line); if (!line || seen.has(row.line)) continue; seen.add(row.line); const made = lineOf(line); if (made.said) all.push(made); }
+      const seen = new Set(), all = [], how = layout();
+      for (const row of pager.items) { const line = lines.get(row.line); if (!line || seen.has(row.line)) continue; seen.add(row.line); const made = lineOf(line); if (made.said) all.push(...(how === 'list' ? [made] : split(line, made, how))); }
       return all;
     }
+    /** Whose a thing is where lines stand under their project or person. */
+    const groupOf = (item, how) => how === 'projects' ? text(item.project_id) : item.by === 'person' && item.actor_name ? text(item.actor_id) : item.by === 'customer' || item.by === 'auto' ? `:${item.by}` : '';
+    /** A line of several projects or people, as one for each. */
+    function split(line, made, how){
+      if (line.parted?.turn === line.turn && line.parted.how === how) return line.parted.lines;
+      const groups = new Map();
+      for (const item of made.items) { const id = groupOf(item, how); if (!groups.has(id)) groups.set(id, []); groups.get(id).push(item); }
+      const parts = groups.size < 2 ? [{ ...made, group: groupOf(made.items[0], how) }] : [...groups].map(([group, items]) => {
+        const ids = new Set(items.map((item) => item.media_id)), part = { ...made, ...items[0], key: `${line.key}@${group}`, group, items, count: items.length, media: made.media.filter((item) => ids.has(item.id)), picture: '' };
+        for (const key of ['project_id', 'actor_id']) if (new Set(items.map((item) => text(item[key]))).size > 1) Object.assign(part, key === 'project_id' ? { project_id:'', project_title:'', customer_name:'' } : { actor_id:'', actor_name:'', actor_avatar:'' });
+        return Object.assign(part, { said: say(part) });
+      });
+      line.parted = { turn: line.turn, how, lines: parts };
+      return parts;
+    }
+    const named = (group) => Number(!!group && group[0] !== ':');
+    /** What has been read, under its project or person: the one something happened to last comes first, what has neither last. */
+    function byGroup(lines, how){
+      const groups = new Map();
+      for (const line of lines) { if (!groups.has(line.group)) groups.set(line.group, []); groups.get(line.group).push(line); }
+      return [...groups].map(([group, items]) => ({ key: `${how}:${group}`, group, items: items.sort((a, b) => a.at < b.at ? 1 : a.at > b.at ? -1 : 0) })).sort((a, b) => named(b.group) - named(a.group) || (a.items[0].at < b.items[0].at ? 1 : -1));
+    }
+    /** The day of a line where no day stands above it; today's say the time. */
+    const stamp = (at) => { const key = V.dayKey(at), now = new Date(); return key === V.dayKey(now) ? V.clock(at) : new Date(at).toLocaleDateString(locale(), { month:'short', day:'numeric', ...(new Date(at).getFullYear() === now.getFullYear() ? {} : { year:'numeric' }) }); };
+    function headHtml({ group, items }, how){
+      const line = items[0], who = line.items.find((item) => groupOf(item, how) === group) || line;
+      const name = how === 'projects' ? group ? text(who.project_title) : L('activity_no_project', 'Not on a project')
+        : group === ':customer' ? L('activity_customers', 'Customers') : group === ':auto' ? L('activity_by_itself', 'FirstMate') : group ? text(who.actor_name) : L('activity_no_name', 'No name recorded');
+      const customer = how === 'projects' && !name.toLowerCase().includes(text(who.customer_name).toLowerCase()) ? text(who.customer_name) : '';
+      return `<div class="vka-head" data-key="head">${how === 'people' && group && group[0] !== ':' ? V.face({ id: group, name, avatar: text(who.actor_avatar) }) : ''}${how === 'projects' && group && host.open?.project ? `<button type="button" class="vka-name" data-where="${esc(group)}">${esc(name)}</button>` : `<span class="vka-name">${esc(name)}</span>`}<span class="vka-sub">${esc(customer)}</span></div>`;
+    }
+    function groupHtml(section, how){
+      const { key, items } = section, rest = items.slice(FEW), isOpen = opened.has(key);
+      return `${headHtml(section, how)}${items.slice(0, FEW).map(lineHtml).join('')}${rest.length ? `<div class="vka-fold${isOpen ? ' is-shown' : ''}" data-key="rest"><div>${shown.has(key) ? rest.map(lineHtml).join('') : ''}</div></div><button type="button" class="vka-rest" data-key="more" data-more="${esc(key)}" aria-expanded="${isOpen}"><i class="fas fa-chevron-down" aria-hidden="true"></i>${esc(isOpen ? L('activity_fewer', 'Show fewer') : L('activity_show_more', 'Show {count} more', { count: rest.length }))}</button>` : ''}`;
+    }
 
-    root.innerHTML = `<div class="fmvk-scroll" tabindex="-1"><div class="vka-days" data-days></div><div class="fmvk-wait" data-wait><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i></div><div class="fmvk-end" data-end></div></div>`;
-    const scroll = root.querySelector('.fmvk-scroll'), days = root.querySelector('[data-days]'), wait = root.querySelector('[data-wait]');
+    root.innerHTML = `<div class="fmvk-scroll" tabindex="-1"><div class="vka-days" data-days></div><button type="button" class="vka-earlier" data-earlier hidden>${esc(L('activity_earlier', 'Show earlier'))}</button><div class="fmvk-wait" data-wait><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i></div><div class="fmvk-end" data-end></div></div>`;
+    const scroll = root.querySelector('.fmvk-scroll'), days = root.querySelector('[data-days]'), wait = root.querySelector('[data-wait]'), earlier = root.querySelector('[data-earlier]');
     /** The same address for a picture every time it is drawn, so a refresh never loads it again. */
     const pictureUrl = (id) => { if (!urls.has(id)) urls.set(id, window.PlatformAPI?.media?.imageUrl?.(host.orgId, id, 'thumb_320') || ''); return urls.get(id); };
     const scoped = () => !!(host.scope?.project_id || host.scope?.contact_id);
     const markHtml = (line) => {
-      const photo = line.said && line.by === 'person' && text(line.actor_avatar);
+      const photo = layout() !== 'people' && line.said && line.by === 'person' && text(line.actor_avatar);
       if (photo) return `<span class="vka-mark"><img src="${esc(photo)}" alt="" loading="lazy" decoding="async"></span>`;
       return `<span class="vka-mark ${line.said.tone}"><i class="fas ${line.said.icon}" aria-hidden="true"></i></span>`;
     };
-    const saidHtml = ({ html: sentence, sum, more }) => `${sentence}${sum ? `, <span class="vka-sum">${esc(sum)}</span>` : ''}${more ? ` <span class="vka-more">· ${esc(more)}</span>` : ''}`;
+    const saidHtml = ({ html: sentence, sum, more, words }) => `${sentence}${sum ? `, <span class="vka-sum">${esc(sum)}</span>` : ''}${more ? ` <span class="vka-more">· ${esc(more)}</span>` : ''}${words ? `<span class="vka-words">${esc(words)}</span>` : ''}`;
     const shotHtml = (item, line) => `<button type="button" class="vka-shot" data-key="${esc(item.media_id)}" data-shot="${esc(item.media_id)}" data-line="${esc(line.key)}" aria-label="${esc(/^video/.test(text(item.content_type)) ? L('activity_open_video', 'Open video') : L('activity_open_photo', 'Open photo'))}"><img src="${esc(pictureUrl(item.media_id))}" alt="" loading="lazy" decoding="async">${/^video/.test(text(item.content_type)) ? '<i class="fas fa-play" aria-hidden="true"></i>' : ''}</button>`;
     const pictures = (line) => line.items.filter((item) => item.media_id && isPicture(item));
     const stripHtml = (line) => {
@@ -393,40 +451,42 @@ button.vka-main:focus-visible::after{outline:2px solid var(--primary,#d93025);ou
     function partHtml(item){
       const said = say({ ...item, items: [item] }); if (!said) return '';
       const inner = saidHtml(said), goes = !!target(host, item);
-      return `<div class="vka-row${goes ? ' goes' : ''}" data-key="${esc(item.id)}">${goes ? `<button type="button" class="vka-main" data-part="${esc(item.id)}">${inner}</button>` : `<div class="vka-main">${inner}</div>`}<span class="vka-side"><time datetime="${esc(item.at)}">${esc(V.clock(item.at))}</time></span></div>`;
+      return `<div class="vka-row${goes ? ' goes' : ''}" data-key="${esc(item.id)}">${goes ? `<button type="button" class="vka-main" data-part="${esc(item.id)}">${inner}</button>` : `<div class="vka-main">${inner}</div>`}<span class="vka-side"><time datetime="${esc(item.at)}">${esc(layout() === 'list' ? V.clock(item.at) : stamp(item.at))}</time></span></div>`;
     }
     function lineHtml(line){
-      const folded = line.count > 1, isOpen = folded && open.has(line.key), goes = folded || !!target(host, line), strip = stripHtml(line), where = !scoped() && line.project_id ? text(line.project_title) : '';
+      const folded = line.count > 1, isOpen = folded && open.has(line.key), goes = folded || !!target(host, line), strip = stripHtml(line), how = layout(), where = !scoped() && how !== 'projects' && line.project_id ? text(line.project_title) : '';
       const main = goes ? `<button type="button" class="vka-main" data-line="${esc(line.key)}"${folded ? ` aria-expanded="${isOpen}"` : ''}>${saidHtml(line.said)}</button>` : `<div class="vka-main">${saidHtml(line.said)}</div>`;
       // Photos open as the photos themselves, everything else as its parts; drawn from the first time it is opened.
       const shots = folded ? pictures(line) : [], parts = !shown.has(line.key) ? '' : shots.length === line.count ? `<div class="vka-grid">${shots.map((item) => shotHtml(item, line)).join('')}</div>` : line.items.map(partHtml).join('');
-      return `<div class="vka-item${isOpen ? ' is-open' : ''}${fresh.has(line.key) ? ' is-new' : ''}" data-key="${esc(line.key)}"><div class="vka-row${goes ? ' goes' : ''}${where ? ' has-where' : ''}">${markHtml(line)}${main}<span class="vka-side">${where ? `<button type="button" class="vka-where" data-where="${esc(line.project_id)}">${esc(where)}</button>` : ''}<time datetime="${esc(line.at)}">${esc(V.clock(line.at))}</time><i class="${folded ? 'fas fa-chevron-down vka-turn' : 'vka-turn is-none'}" aria-hidden="true"></i></span></div>${strip ? `<div class="vka-fold${isOpen ? '' : ' is-shown'}" data-key="strip"><div><div class="vka-strip">${strip}</div></div></div>` : ''}${folded ? `<div class="vka-fold${isOpen ? ' is-shown' : ''}" data-key="parts"><div><div class="vka-parts">${parts}</div></div></div>` : ''}</div>`;
+      return `<div class="vka-item${isOpen ? ' is-open' : ''}${fresh.has(line.key) ? ' is-new' : ''}" data-key="${esc(line.key)}"><div class="vka-row${goes ? ' goes' : ''}${where ? ' has-where' : ''}">${markHtml(line)}${main}<span class="vka-side">${where ? `<button type="button" class="vka-where" data-where="${esc(line.project_id)}">${esc(where)}</button>` : ''}<time datetime="${esc(line.at)}">${esc(how === 'list' ? V.clock(line.at) : stamp(line.at))}</time><i class="${folded ? 'fas fa-chevron-down vka-turn' : 'vka-turn is-none'}" aria-hidden="true"></i></span></div>${strip ? `<div class="vka-fold${isOpen ? '' : ' is-shown'}" data-key="strip"><div><div class="vka-strip">${strip}</div></div></div>` : ''}${folded ? `<div class="vka-fold${isOpen ? ' is-shown' : ''}" data-key="parts"><div><div class="vka-parts">${parts}</div></div></div>` : ''}</div>`;
     }
     function draw(){
       if (dead) return;
       drawn = read();
       // A day is drawn again only when one of its lines changed: a year of them costs no more than a week.
-      const patch = window.PlatformUI?.patchChildren, today = V.dayKey(new Date()), now = V.byDay(drawn), keep = new Set(now.map((day) => day.key));
+      const patch = window.PlatformUI?.patchChildren, today = V.dayKey(new Date()), how = layout(), now = how === 'list' ? V.byDay(drawn) : byGroup(drawn, how), keep = new Set(now.map((day) => day.key));
       for (const [key, day] of sections) if (!keep.has(key)) { day.node.remove(); sections.delete(key); }
       if (!sections.size) days.replaceChildren();
       let place = days.firstElementChild;
-      for (const { key, items } of now) {
-        const signature = [today, scoped(), ...items.map((line) => `${line.key}:${line.turn}:${open.has(line.key)}:${shown.has(line.key)}:${fresh.has(line.key)}`)].join('|');
+      for (const section of now) {
+        const { key, items } = section, signature = [today, scoped(), opened.has(key), shown.has(key), ...items.map((line) => `${line.key}:${line.turn}:${open.has(line.key)}:${shown.has(line.key)}:${fresh.has(line.key)}`)].join('|');
         let day = sections.get(key);
-        if (!day) { day = { node: document.createElement('section'), signature:'' }; sections.set(key, day); }
+        if (!day) { day = { node: document.createElement('section'), signature:'' }; day.node.className = how === 'list' ? '' : 'vka-group'; sections.set(key, day); }
         if (day.node !== place) days.insertBefore(day.node, place); else place = place.nextElementSibling;
         if (day.signature === signature) continue;
-        const page = `<h3 class="fmvk-day" data-key="day">${esc(V.dayLabel(key))}</h3>${items.map(lineHtml).join('')}`;
+        const page = how === 'list' ? `<h3 class="fmvk-day" data-key="day">${esc(V.dayLabel(key))}</h3>${items.map(lineHtml).join('')}` : groupHtml(section, how);
         if (patch && day.signature) patch(day.node, page, { key: (node) => node.dataset?.key ?? null }); else day.node.innerHTML = page;
         day.signature = signature;
       }
-      wait.hidden = pager.done || !!pager.error;
+      // Few lines of each stand open, so a screen could read the whole history to fill itself: past a few pages it is asked for.
+      const asks = how !== 'list' && !budget && !pager.done && !pager.error;
+      earlier.hidden = !asks; wait.hidden = asks || pager.done || !!pager.error;
       if (!drawn.length && !pager.loading && (pager.done || pager.error)) { sections.clear(); days.innerHTML = `<div class="fmvk-empty"><i class="fas ${pager.error ? 'fa-triangle-exclamation' : 'fa-bolt'}" aria-hidden="true"></i><span>${esc(pager.error ? L('load_failed', 'This could not be loaded.') : L('no_activity', 'No activity'))}</span></div>`; }
     }
     const question = () => JSON.stringify([host.definition().filter || null, host.search(), host.scope]);
-    async function load(){ asked = question(); wait.hidden = false; forget(); if (await pager.load() && !dead) { scroll.scrollTop = 0; draw(); near.again(); } }
+    async function load(){ asked = question(); drawnAs = layout(); wait.hidden = false; forget(); if (await pager.load() && !dead) { scroll.scrollTop = 0; draw(); near.again(); } }
     // A page can hold nothing new to draw (it only added to a line above): read on until the end is out of sight.
-    const near = V.whenNear(scroll, root.querySelector('[data-end]'), async () => { if (pager.loading || pager.done || pager.error && !pager.items.length) return; await pager.more(); if (dead) return; draw(); if (!pager.done && !pager.error) near.again(); });
+    const near = V.whenNear(scroll, root.querySelector('[data-end]'), async () => { if (pager.loading || pager.done || pager.error && !pager.items.length) return; if (layout() !== 'list') { if (!budget) return; budget--; } await pager.more(); if (dead) return; draw(); if (!pager.done && !pager.error) near.again(); });
 
     /** New things come in at the top. Someone who has scrolled, or has a line open, keeps what they are reading where it is. */
     async function refresh(){
@@ -453,6 +513,8 @@ button.vka-main:focus-visible::after{outline:2px solid var(--primary,#d93025);ou
       const shot = at('shot');
       if (shot) { const line = find(at('line')); if (line) { const among = pictures(line).length ? pictures(line) : line.media.map((item) => ({ ...item, project_id: line.project_id, project_title: line.project_title, at: line.at })); openPhoto(host, among.find((item) => item.media_id === shot) || among[0], among, (id) => shotOf(line.key, id)); } return; }
       if (at('paper')) { const line = find(at('paper')); if (line) openDocument(host, line); return; }
+      if (event.target.closest('[data-earlier]')) { budget = PAGES; draw(); near.again(); return; }
+      if (at('more')) { const key = at('more'); if (!opened.has(key) && !shown.has(key)) { shown.add(key); draw(); days.offsetHeight; } if (opened.has(key)) opened.delete(key); else opened.add(key); draw(); return; }
       if (at('where')) { host.open.project?.(at('where')); return; }
       if (at('part')) { for (const line of drawn) { const item = line.items.find((one) => one.id === at('part')); if (item) { target(host, item)?.(); return; } } return; }
       if (at('line')) { const line = find(at('line')); if (line) { if (line.count > 1) toggle(line); else target(host, line)?.(); } }
@@ -461,7 +523,7 @@ button.vka-main:focus-visible::after{outline:2px solid var(--primary,#d93025);ou
     root.addEventListener('error', (event) => { const image = event.target; if (image?.nodeName !== 'IMG') return; const mark = image.closest('.vka-mark'), line = find(image.closest('.vka-item')?.dataset.key); if (mark && line) mark.innerHTML = `<i class="fas ${line.said.icon}" aria-hidden="true"></i>`; else image.closest('.vka-shot')?.setAttribute('hidden', ''); }, true);
     load();
     watch = window.PlatformAttention?.every?.(45_000, () => { void refresh(); }, { onShow: true }) || null;
-    return { update(){ if (question() !== asked) load(); else draw(); }, refresh, focus: () => scroll.focus({ preventScroll:true }), destroy(){ dead = true; near.stop(); watch?.stop?.(); } };
+    return { update(){ if (question() !== asked) load(); else { if (drawnAs !== layout()) { drawnAs = layout(); budget = PAGES; scroll.scrollTop = 0; } draw(); near.again(); } }, refresh, focus: () => scroll.focus({ preventScroll:true }), destroy(){ dead = true; near.stop(); watch?.stop?.(); } };
   }
   /** A line pressed where the host draws the rows. */
   const openLine = (row, host) => target({ open:{}, ...host }, row)?.();

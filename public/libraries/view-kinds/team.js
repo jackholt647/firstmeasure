@@ -33,7 +33,6 @@
 .vkt-line{flex:1;min-width:0;height:38px;padding:0 6px;border:0;border-radius:10px;background:none;color:var(--vk-muted);font:inherit;font-size:15px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:text}
 .vkt-line.has{color:inherit}
 .vkt-face{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:50%;overflow:hidden;color:#fff;font-size:13px;font-weight:700;letter-spacing:.02em}
-.vkt-face img{width:100%;height:100%;object-fit:cover}
 .vkt-face.is-auto{background:color-mix(in srgb,var(--primary,#d93025) 11%,var(--vk-surface));color:var(--primary-readable,var(--primary,#d93025));font-size:15px}
 .vkt-head{display:flex;align-items:center;gap:10px;min-width:0}
 .vkt-who{flex:1;min-width:0;line-height:1.3}
@@ -144,10 +143,7 @@ vkt-gif,vkt-audio{display:block;margin-top:10px;max-width:360px}
     if (days > 1 && days < 7) return `${d.toLocaleDateString(locale(), { weekday:'short' })} ${V.clock(at)}`;
     return d.toLocaleDateString(locale(), { month:'short', day:'numeric', ...(d.getFullYear() === now.getFullYear() ? {} : { year:'numeric' }) });
   }
-  function face(person){
-    const name = text(person?.name), words = name.split(/\s+/).filter(Boolean), hue = [...(name || '?')].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % 360;
-    return person?.avatar ? `<span class="vkt-face"><img src="${esc(person.avatar)}" alt="" loading="lazy"></span>` : `<span class="vkt-face" style="background:hsl(${hue},45%,42%)" aria-hidden="true">${esc(((words[0]?.[0] || '?') + (words.length > 1 ? words.at(-1)[0] : '')).toUpperCase())}</span>`;
-  }
+  const face = (person) => V.face(person, 'vkt-face');
   const bodyHtml = (message) => window.FirstMateChannels?.composerWidgets?.renderBody({ text:message.text, mention_users:message.mention_users, metadata:{} }) ?? `<div style="white-space:pre-wrap">${esc(message.text)}</div>`;
   const isLong = (words) => words.length > 900 || words.split('\n').length > 14;
   const media = () => window.PlatformAPI.media;

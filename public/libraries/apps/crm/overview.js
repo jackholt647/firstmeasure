@@ -36,8 +36,9 @@
    * gutters) the pipeline draws the compact tiles; anything wider gets the boards and scrolls sideways inside itself. */
   const TILES_BELOW = 480;
   /** Under Auto, an opened hand-off stacks below only when the widget is tall enough for every board body to keep at
-   * least STACK_BODY (px); STACK_HYST is the margin either way, so a size near the line never flips it back and forth. */
-  const STACK_BODY = 240, STACK_HYST = 24, ACROSS_GAP = 44;
+   * least STACK_BODY (px); STACK_HYST is the margin for the layout those levels already stood in, so a size near the line
+   * never flips it back and forth. OPEN_PAD is what the surface adds above and below once a level is open (CSS, is-open). */
+  const STACK_BODY = 240, STACK_HYST = 24, ACROSS_GAP = 44, OPEN_PAD = 26;
   /** The room an opened hand-off's line takes when it runs under the boards to its right. */
   const UNDER_LANE = 8;
   /** The mini map under a board area that scrolls sideways: a row of levels in it, and its least height with its margin. */
@@ -1399,7 +1400,8 @@
     /** What Auto compares, from the widget's own size (never the window's): the width of one row, and a column's height. */
     function stackNeed(surface){
       const lv = levelSizes(), cs = surface ? getComputedStyle(surface) : null;
-      const pad = cs ? parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) : 0, gap = (cs && parseFloat(cs.rowGap)) || ACROSS_GAP;
+      // The surface on screen may still be the one from before a level opened, with less above it: never read for that.
+      const pad = lv.length > 1 ? OPEN_PAD : cs ? parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) : 0, gap = (cs && parseFloat(cs.rowGap)) || ACROSS_GAP;
       const tall = (c) => Math.ceil(pad + c.reduce((n, k) => n + lv[k].body + lv[k].ch, 0) + (c.length - 1) * gap);
       // What to ask the dashboard for: two levels, both in one column; more, the lowest way to stand in two columns (one
       // column of them all would ask for more than a page has).
@@ -1419,29 +1421,35 @@
      * Auto: side by side when the levels fit with nothing to scroll; otherwise as few columns as keep every level tall
      * enough to read: all in one column when the widget is that tall, else the first pipeline at full height and the ones
      * opened from it stacked to its right, else more columns, at the last one level each. A forced setting is itself.
+     * The margin goes to how these same levels last stood (`stood`), never to how a longer or shorter chain stands now:
+     * closing the third pipeline puts the two that stay back as they were before it opened (GP-773). A closed level is
+     * forgotten, so opening it again decides from the size alone.
      */
+    const stood = new Map();
     function decide(){
-      const n = levels().length, row = rowOf(Math.max(1, n)), set = openSetting();
+      const n = levels().length, row = rowOf(Math.max(1, n)), set = openSetting(), key = levels().map((l) => text(l.p?.id)).join('>');
+      for (const k of stood.keys()) if (!`${key}>`.startsWith(`${k}>`)) stood.delete(k);
       if (n < 2 || set === 'right') return row;
       if (set === 'below') return [row.flat()];
       const sc = host.querySelector('.crm-ov-boards-scroll'), surface = sc?.firstElementChild;
       if (!sc || !surface) return signOf(cols.flat().map((k) => [k])) === signOf(row) ? cols : row;
       if (!host.closest('.crm-ov.is-fill')) return row;
-      const { lv, across, tall } = stackNeed(surface), now = signOf(cols);
-      if (across <= sc.clientWidth - (now === signOf(row) ? 0 : STACK_HYST)) return row;
+      const { lv, across, tall } = stackNeed(surface), was = stood.get(key);
+      const keep = (c) => { stood.set(key, signOf(c)); return c; };
+      if (across <= sc.clientWidth - (!was || was === signOf(row) ? 0 : STACK_HYST)) return keep(row);
       // The board area's height with no mini map under it; a layout that scrolls gives the map its part.
       const room = sc.offsetHeight + miniRoom(sc);
       const wide = (c) => c.reduce((w, x) => w + Math.max(...x.map((k) => lv[k].min)), 0) + (c.length - 1) * ACROSS_GAP + 4;
       const fits = (c) => {
-        const have = room - (c.length > 1 && wide(c) > sc.clientWidth ? miniHeight(c) + MINI_GAP : 0) + (signOf(c) === now ? STACK_HYST : -STACK_HYST);
+        const have = room - (c.length > 1 && wide(c) > sc.clientWidth ? miniHeight(c) + MINI_GAP : 0) + (!was ? 0 : signOf(c) === was ? STACK_HYST : -STACK_HYST);
         return c.every((x) => x.length < 2 || tall(x) <= have);
       };
       for (let count = 1; count < n; count++) {
         // The first pipeline has the most on it, so it is the one that gets a column (and the full height) to itself.
         const good = cuts(n, count).filter(fits).sort((a, b) => a[0].length - b[0].length || wide(a) - wide(b));
-        if (good.length) return good[0];
+        if (good.length) return keep(good[0]);
       }
-      return row;
+      return keep(row);
     }
     const PHASES = () => ({ enter: ctx.L('ov_phase_enter', 'On entering'), during: ctx.L('ov_phase_during', 'While here'), exit: ctx.L('ov_phase_exit', 'On leaving') });
     /** A board's automations by phase: two marks (when, then), the "when" and a short "then". Counts only when hidden. */

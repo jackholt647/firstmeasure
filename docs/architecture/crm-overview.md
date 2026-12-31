@@ -582,8 +582,9 @@ is drawn; `SOURCE_MIN` (108 px) applies to source boards.
     order: all in one column (**below**); the first pipeline at full height with the ones opened from it stacked to its
     right, or another cut into two (**beside**); more columns; at the last one level each (**to the right**). Between
     cuts of as many columns, the first pipeline alone wins, then the narrower. It decides from the widget's own size
-    (never the window's), only when the size, the layout or the data changes, with `STACK_HYST` (24 px) either way so it
-    never flips at the line. With a level open that does not fit beside its parent it asks the dashboard for the height
+    (never the window's), only when the size, the layout or the data changes, with `STACK_HYST` (24 px) in favour of how
+    the same levels last stood, so it never flips at the line. That is remembered per chain while it is open (`stood`), never
+    taken from the longer or shorter chain on screen: closing the third pipeline puts the two that stay back as they were. With a level open that does not fit beside its parent it asks the dashboard for the height
     stacking needs (two levels in one column; three or more in two columns, since one column of them all is more than a
     page has), the same in every mode, so what it asks never depends on what it got; whether it gets it decides. The menu says what it is doing ("now: to
     the right" beside Auto in the menu; `data-ov-open` on the widget: `right`, `below`, `beside`). `cols` in

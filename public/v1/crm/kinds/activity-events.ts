@@ -11,10 +11,12 @@ const HOUR = 3_600_000;
 
 /** The one-tap filters, by the event catalog's own groups. */
 export const ACTIVITY_CATEGORIES: Record<string, { label: string; groups: string[] }> = {
+  leads: { label: "Leads", groups: ["leads"] },
+  customers: { label: "Customers", groups: ["messages", "portal", "feedback"] },
   money: { label: "Money", groups: ["payments", "expenses", "payroll"] },
   documents: { label: "Documents", groups: ["documents", "signatures"] },
   schedule: { label: "Schedule", groups: ["scheduling", "field_work"] },
-  work: { label: "Work", groups: ["scopes", "tasks", "checklists", "materials", "measurements", "projects", "leads", "files", "notes"] }
+  work: { label: "Work", groups: ["scopes", "tasks", "checklists", "materials", "measurements", "projects", "files", "notes"] }
 };
 
 /** Types that are never a line, and why: something else on the page already says it, or nobody did anything. */
@@ -101,9 +103,12 @@ const BURSTS: Record<string, { hours: number; people?: boolean }> = {
   "communication.sent": { hours: 1 }, "communication.auto_replied": { hours: 1 }, "call.completed": { hours: 1 }, "canvassing.knock.recorded": { hours: 6 },
   "feedback.request.sent": { hours: 1 }, "crew.clock.in": { hours: 1, people: true }, "crew.clock.out": { hours: 1, people: true }
 };
+/** Made for many projects at once by an import or an automation: with nobody to name, one line for all of it. By a person each project is its own. */
+const BULK = new Set(["document.created", "material.lines.created", "measurement.report.ordered", "measurement.report.completed", "invoice.created"]);
 /** Lines with the same key within its time are one line; by default one thing, by one person, on one project. */
 export function foldOf(row: JsonObject): { key: string; within: number } {
   const type = str(row.type), burst = BURSTS[type];
+  if (BULK.has(type) && row.by !== "person") return { key: [type, str(row.by), str(row.document_type)].join("|"), within: HOUR };
   // Documents fold with their own: two views of a proposal are one line, a proposal and a contract are two.
   const about = type.startsWith("document.") ? str(row.document_id) : str(row.document_type);
   return burst ? { key: [type, burst.people ? "" : `${str(row.by)}:${str(row.actor_id)}`].join("|"), within: burst.hours * HOUR } : { key: [type, row.by, row.actor_id, row.project_id, about].join("|"), within: 6 * HOUR };
@@ -128,7 +133,7 @@ export function doneBy(event: JsonObject, known: (id: string) => boolean): { by:
 /** The payload keys a line may show. Anything else in an event stays on the server: messages, comments, addresses, phones. */
 const DETAIL = [
   "amount_cents", "total_cents", "low_cents", "high_cents", "currency", "payment_kind", "title", "name", "tag", "document_title", "document_type", "invoice_number", "file_name", "kind", "rating", "scale",
-  "to_stage_title", "contact_name", "source_kind", "form_name", "channel", "worked_seconds", "outcome_label", "address", "line_count", "payee_name", "enabled"
+  "to_stage_title", "contact_name", "source_kind", "form_name", "channel", "worked_seconds", "outcome_label", "address", "line_count", "payee_name", "enabled", "place", "doors_hit"
 ];
 /** Why, for the few where a person wrote it for others to read. */
 const REASONS = new Set(["opportunity.lost", "payment.failed", "project.closeout.reopened", "labor.list.reopened", "invoice.voided", "document.voided"]);
