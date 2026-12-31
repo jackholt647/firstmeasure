@@ -355,7 +355,8 @@ async function makePlan(auth: PlatformAuthContext, input: unknown): Promise<Plan
     for (const entry of rosters.events) {
       const event = checked.find((slot) => slot.id === entry.event_id)!.after!, name = titleOf(event, entry.project_id), needs = !eventIsSpan(event) && ["job", "visit"].includes(itemKind(event));
       for (const warning of entry.warnings) {
-        if (warning.accepted || (warning.kind === "nobody_assigned" && !needs)) continue;
+        // A crew with nobody listed in it is still on the work.
+        if (warning.accepted || (warning.kind === "nobody_assigned" && (!needs || whoKeys(event).length))) continue;
         const note = { code: warning.kind === "assignee_overlap" ? "double_booked" : warning.kind, message: `${name}: ${namedMessage(ctx, text(warning.assignee_id), warning.message)}`, event_id: entry.event_id };
         if (warning.mode === "block" && note.code === "double_booked") problems.push({ ...note, code: "double_booking_blocked" }); else warn(note.code, note.message, entry.event_id);
       }
@@ -410,10 +411,15 @@ async function readSet(auth: PlatformAuthContext, setId: string): Promise<Stored
   if (!row || text(row.user_id) !== auth.userId) throw notFound("schedule_change_not_found", "That schedule change is not available.");
   return { id: text(row.id), user_id: text(row.user_id), state: text(row.state), turn_id: text(row.turn_id), label: text(row.label), input: JSON.parse(text(row.input_json) || "{}"), signature: text(row.signature), ...(({ items = [], days = [] }: { items?: Side[]; days?: DayStep[] }) => ({ sides: items, days }))(obj(JSON.parse(text(row.sides_json) || "{}")) as { items?: Side[]; days?: DayStep[] }) };
 }
-/** A plan the person is shown and asked about. `turnId`: the assistant's turn that made it, which may not also apply it. */
-export async function keepSchedulePlan(auth: PlatformAuthContext, input: unknown, turnId = ""): Promise<SchedulePlan & { plan_id: string }> {
+/**
+ * A plan the person is shown and asked about. `turnId`: the assistant's turn (`<conversation>/<turn>`) that made it, which
+ * may not also apply it. Worked out again unchanged while it waits for their answer, it is still that plan (`asked`).
+ */
+export async function keepSchedulePlan(auth: PlatformAuthContext, input: unknown, turnId = ""): Promise<SchedulePlan & { plan_id: string; asked?: boolean }> {
   const plan = await planScheduleChanges(auth, input);
   if (!plan.can_apply) return { ...plan, plan_id: "" };
+  const waiting = turnId.includes("/") ? await latestScheduleChange(auth, turnId.slice(0, turnId.lastIndexOf("/"))) : null;
+  if (waiting?.state === "plan" && waiting.turn_id !== turnId && (await readSet(auth, waiting.id)).signature === plan.signature) return { ...plan, plan_id: waiting.id, asked: true };
   const planId = `splan_${randomUUID().replace(/-/g, "")}`, now = new Date().toISOString();
   await store().prepare("DELETE FROM schedule_change_sets WHERE organization_id=? AND updated_at<?").run(auth.orgId, new Date(Date.now() - UNDO_DAYS * 86_400_000).toISOString());
   await store().prepare("INSERT INTO schedule_change_sets(id,organization_id,user_id,state,turn_id,label,input_json,signature,created_at,updated_at) VALUES(?,?,?,'plan',?,?,?,?,?,?)").run(planId, auth.orgId, auth.userId, turnId, plan.label, JSON.stringify(input), plan.signature, now, now);

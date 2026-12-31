@@ -181,7 +181,7 @@
     confirmRouteLeavesEditor, deletedElsewhereToast, discardEventEditorDraft, editorAnchorFor,
     editorAssignmentUserList, eventEditorFlow, floatingEventIsDisposableDraft, formatEventDraftTime, groupMemberIds,
     isStaleSaveError, linkCreatedProject, normalizeScheduleRoute, openQueuedScheduleEvents, openScheduleEventEditor,
-    projectEventSavePayload, recurrencePayloadForEvent, reloadAfterStaleChange, rememberScheduleNavDepth,
+    projectEventSavePayload, recurrencePayloadForEvent, refreshEditorSky, reloadAfterStaleChange, rememberScheduleNavDepth,
     renderEventDraftPopover, scheduleItemExists, settleEditorAfterRouteChange, shownScheduleDate, staleScheduleError,
     updateLocalCalendarEvent
   } = window.FirstMateSchedulingEventEditor({
@@ -196,7 +196,7 @@
     mergeSavedCalendarEvent, norm, openDayModal, openPlacedCalendarEvent, openProjectFromEvent, orgId, outOfOrderNote,
     parseRouteDate, persistFloatingEvent, projectAddress, projectScheduleItems, projectTitle,
     refreshActiveScheduleSurface, render, requirementWarningsForEvent, resolveRelatedReschedule, routeDate, sameDay,
-    saveRelatedRescheduleChanges, scheduleReadOnlyMessage, scheduleSaveErrorLines, scheduleSaveErrorMessage,
+    saveRelatedRescheduleChanges, scheduleReadOnlyMessage, scheduleSky, scheduleSaveErrorLines, scheduleSaveErrorMessage,
     scheduleTypeRouteValue, scheduleTypesFromRoute, shouldAutoTitle, showToast, standaloneScheduleSurface, startOfDay,
     syncScheduleRoute, toggleScheduleEventLock, updateFloatingEvent, userDisplayName, validDate, visibleEvents,
     visibleProjects, withScheduleUndo, withTimeout,
@@ -2263,6 +2263,8 @@
             : {}),
           updated_at: new Date().toISOString()
         };
+    // Work that goes on past now is not finished.
+    if (payload.end > new Date() && ['completed', 'complete', 'done'].includes(clean(next.status).toLowerCase())) Object.assign(next, Scheduling.eventFinishedFields(false));
     const relatedChanges = related.changes;
     const changes = [next, ...relatedChanges];
     // The children show where the save will put them right away; only the
@@ -3039,6 +3041,7 @@
     const bundleDrafts = placementKind === 'production' && productionScheduleBundleDrafts.length
       ? productionScheduleBundleDrafts
       : (activeDraft ? [activeDraft] : []);
+    let skyItems = null; // read once a drawing, and only for the forecast
     window.PlatformScheduleView.renderProjectRangeScheduler(mount, {
       Scheduling: window.PlatformScheduling,
       config: schedulingConfig,
@@ -3107,6 +3110,7 @@
       },
       expandedMonthDates,
       onMonthExpansionChange(nextDates){ expandedMonthDates = Array.isArray(nextDates) ? nextDates : []; },
+      daySky:(day, density) => { const sky = scheduleSky(); return sky.on() ? sky.html(sky.day(skyItems ||= scheduleSource.items(), day), density) : ''; },
       onDayOpen(date, { element } = {}){ openDayModal(`${date}T12:00:00`, { opener:element }); },
       onDraftChange(next){
         if (placementWaitingItem()) return;
@@ -3364,7 +3368,7 @@
     return libraryLoading ||= new Promise((resolve, reject) => {
       const script = document.createElement('script');
       script.src = VIEW_FILES;
-      script.onload = () => resolve(window.FirstMateScheduleViews);
+      script.onload = () => { sourceLanes = null; resolve(window.FirstMateScheduleViews); };
       script.onerror = () => { libraryLoading = null; script.remove(); reject(new Error('Could not load the view.')); };
       document.head.append(script);
     });
@@ -3497,7 +3501,7 @@
       equipment:eventEquipRefs(event).map((ref) => ({ key:laneKey('equipment', ref.id || ref.unit_id), id:clean(ref.id || ref.unit_id), name:clean(ref.name) })),
       color:look.color || '', icon:look.icon || '',
       locked:eventIsLocked(event), floating,
-      done:['completed', 'complete', 'done'].includes(clean(event.status).toLowerCase()),
+      done:['completed', 'complete', 'done'].includes(clean(event.status).toLowerCase()), finished:window.PlatformScheduling?.eventFinished?.(event) ?? null,
       cancelled:['cancelled', 'canceled'].includes(clean(event.status).toLowerCase()),
       confirmation:window.PlatformScheduling?.visibleConfirmationState?.(event) || null,
       warnings:requirementWarningsForEvent(event),
@@ -3564,7 +3568,8 @@
         member_ids:groupMemberIds(subject.id), raw:subject
       };
     });
-    return [...people, ...teams].filter((lane) => lane.name).map((lane) => ({ ...lane, works:{ sales:sales.has(lane.id), production:production.has(lane.id) } }));
+    const lanes = [...people, ...teams].filter((lane) => lane.name).map((lane) => ({ ...lane, works:{ sales:sales.has(lane.id), production:production.has(lane.id) } }));
+    return window.FirstMateScheduleViews?.colored(lanes) || lanes;
   }
   function equipmentLanes(){
     if (!equipmentSchedulingOn()) return [];
@@ -3620,26 +3625,34 @@
     }
     return entry;
   }
-  /* The order a plan's changes are saved in: a person is free before they are given something at that time. Two who swap
-   * the same hours have no such order, so one visit is held by nobody for a moment. */
+  /* The order a plan's changes are saved in, as rounds of saves that can go side by side: a person is free before they are
+   * given something at that time. Two who swap the same hours have no such order, so one visit is held by nobody for a moment. */
   function routeSteps(changes){
-    const left = changes.map((change) => ({ id:change.event_id, from:change.from, to:change.to, start:Date.parse(change.start_at), end:Date.parse(change.end_at) }));
-    const steps = [];
+    let left = changes.map((change) => ({ id:change.event_id, from:change.from, to:change.to, start:Date.parse(change.start_at), end:Date.parse(change.end_at) }));
+    const rounds = [];
     while (left.length) {
-      const free = left.findIndex((move) => !left.some((other) => other !== move && other.from === move.to && other.start < move.end && move.start < other.end));
-      if (free >= 0) { const [move] = left.splice(free, 1); steps.push({ id:move.id, to:move.to }); }
-      else { steps.push({ id:left[0].id, to:'' }); left[0].from = ''; }
+      const free = left.filter((move) => !left.some((other) => other !== move && other.from === move.to && other.start < move.end && move.start < other.end));
+      if (free.length) { rounds.push(free.map((move) => ({ id:move.id, to:move.to }))); left = left.filter((move) => !free.includes(move)); }
+      else { rounds.push([{ id:left[0].id, to:'' }]); left[0].from = ''; }
     }
-    return steps;
+    return rounds;
+  }
+  /* The forecast, for every view of the tab. Nothing is loaded without the company's switch. */
+  const NO_SKY = { on:() => false, at:() => null, day:() => null, html:() => '', stops:() => [], warning:() => '' };
+  let skyOf = null;
+  function scheduleSky(){
+    const has = window.Portal?.appFlags?.has || window.PlatformAPI?.appFlags?.has;
+    if (typeof has !== 'function' || has('weather', 'forecast') !== true) return NO_SKY;
+    if (!window.FirstMateScheduleViews) { loadScheduleViews().then(renderWhenAvailabilityLands).catch(() => {}); return NO_SKY; }
+    return skyOf ||= window.FirstMateScheduleViews.sky({ orgId, changed(){ renderWhenAvailabilityLands(); refreshEditorSky(); } });
   }
   const heldByKeys = (event) => sourceItem(event).assignees.map((who) => who.key);
   const scheduleSource = {
     orgId, canEdit:canEditSchedule,
     escape:escapeHtml,
     subscribe(listener){ sourceListeners.add(listener); return () => sourceListeners.delete(listener); },
-    /** One day's weather where a job is, or null: off (`weather.forecast`), too far ahead, or not read yet (`weather` says when it is).
-     *  { condition, high_f, low_f, rain_chance, rain_in, gust_mph, night, alerts, limits } */
-    forecast(place, day){ return null; }, // filled when the forecast read (GP-777) is live
+    /** The weather where the work is (schedule-views/forecast.js): null and '' for a company without the forecast. */
+    get sky(){ return scheduleSky(); },
     /** Scheduled items that touch [from, until), under the header's filters. */
     items({ from, until } = {}){
       return shownScheduleItems().filter(eventIsScheduled).map(sourceItem)
@@ -3693,18 +3706,16 @@
         if (moved || !canEditSchedule()) return { ok:false, reason:'changed' };
         const label = globalThis.PlatformLanguage?.text("scheduling","m_undo_route","Route plan") ?? "Route plan";
         return withScheduleUndo(label, plan.changes.map((change) => change.event_id), async () => {
-          const save = async (steps) => restoreScheduleItems(steps.map(({ id, to }) => {
+          const rowOf = ({ id, to }) => {
             const event = scheduleEventById(id);
             return { id:String(id), project_id:clean(event.project_id), floating:event.floating_event === true, event, fields:{ ...heldFields(event), ...reassignedPatch(event, heldByKeys(event)[0] || null, to || null) } };
-          }));
-          const steps = routeSteps(plan.changes), parked = steps.filter((step) => !step.to).map((step) => step.id);
+          };
           try {
-            for (const id of parked) await save([{ id, to:'' }]);
-            await save(steps.filter((step) => step.to));
+            for (const round of routeSteps(plan.changes)) await restoreScheduleItems(round.map(rowOf), { reload:false });
           } catch (error) {
             showToast((globalThis.PlatformLanguage?.text("scheduling","m_d916f201614a78","Assignment failed") ?? "Assignment failed"), scheduleSaveErrorMessage(error, ''), false);
             return { ok:false, reason:'failed' };
-          }
+          } finally { void loadData({ force:true, background:true }).catch(() => null); }
           showToast((globalThis.PlatformLanguage?.text("scheduling","m_route_applied","Route planned") ?? "Route planned"), '', true);
           return { ok:true };
         });
@@ -3786,6 +3797,17 @@
       toggleAvailability:(key, day) => toggleSubjectAvailability(key, day),
       /** Links two items of one project: `id` starts after `afterId`; or takes the link off. */
       link:(id, afterId, on = true) => linkScheduleItems(id, afterId, on),
+      /** Says work is finished, or that it is not after all. One change, however many items. */
+      async finish(ids, on = true){
+        const list = ids.map(scheduleEventById).filter(Boolean);
+        if (!list.length || !canEditSchedule()) return;
+        await withScheduleUndo(T('sch_undo_finish', 'Finished'), ids, async () => {
+          try {
+            await restoreScheduleItems(list.map((event) => ({ id:String(event.id), project_id:clean(event.project_id), floating:event.floating_event === true, event, fields:{ ...heldFields(event), ...window.PlatformScheduling.eventFinishedFields(on) } })));
+            showToast(on ? T('sch_finished', 'Finished') : T('sch_not_finished', 'Not finished'), sourceItem(list[0]).project_title, true);
+          } catch (error) { showToast((globalThis.PlatformLanguage?.text("scheduling","m_84ef35ed03b1c5","Scheduling failed") ?? "Scheduling failed"), scheduleSaveErrorMessage(error, ''), false); }
+        });
+      },
       reload:() => loadData({ force:true, background:true })
     }
   };
@@ -3794,13 +3816,13 @@
   /* ---- Undo: every saved change to the schedule can be taken back (Ctrl+Z, or Undo in its message) ----
    * What an item held before is compared with what it holds after the save, for the items named and the ones that moved
    * with them; undoing writes the old values back through the same save, so a conflict is refused like any other. */
-  const UNDO_FIELDS = ['start', 'start_at', 'end', 'end_at', 'all_day', 'schedule_granularity', 'duration_minutes', 'status', 'resource_refs', 'assigned_user_ids', 'assigned_users', 'assigned_user_id', 'assigned_user_name', 'depends_on',
+  const UNDO_FIELDS = ['start', 'start_at', 'end', 'end_at', 'all_day', 'schedule_granularity', 'duration_minutes', 'status', 'completed_at', 'resource_refs', 'assigned_user_ids', 'assigned_users', 'assigned_user_id', 'assigned_user_name', 'depends_on',
     'title', 'title_is_custom', 'description', 'notes', 'project_id', 'project_title', 'project_address', 'event_type_id', 'type_id', 'event_type_default_id', 'appointment_preset_id', 'department_ids',
     'customer_visible', 'customer_show_title', 'customer_show_crew', 'customer_description', 'confirmation', 'customer_scheduling', 'locked', 'schedule_locked', 'schedule_lock'];
   const undoing = new Set(); // the changes under way, each with the items it named
   const heldKey = (event) => (event ? JSON.stringify([eventIsScheduled(event) ? [eventStart(event)?.getTime(), eventEnd(event)?.getTime(), event.all_day !== false] : [Number(event.duration_minutes || 0)],
     eventAssigneeIds(event).sort(), eventEquipRefs(event).map((ref) => clean(ref.id || ref.unit_id)).sort(), (window.PlatformScheduling?.eventDependencies?.(event) || []).map((link) => clean(link.event_id)).sort(),
-    clean(event.title), clean(event.description || event.notes), clean(event.project_id), eventIsLocked(event), event.customer_visible === true, clean(event.customer_description), clean(event.appointment_preset_id || eventTypeId(event))]) : '');
+    clean(event.completed_at), clean(event.title), clean(event.description || event.notes), clean(event.project_id), eventIsLocked(event), event.customer_visible === true, clean(event.customer_description), clean(event.appointment_preset_id || eventTypeId(event))]) : '');
   const heldFields = (event) => Object.fromEntries(UNDO_FIELDS.map((key) => [key, event[key] === undefined ? null : structuredClone(event[key])]));
   /** Puts a change on the undo list and Undo in the message on screen. A task that records its own undo (a whole series
    * moved) is not compared item by item as well. */
@@ -3847,7 +3869,8 @@
     recordScheduleUndo(label, () => restoreScheduleItems(past), () => restoreScheduleItems(next));
     return result;
   }
-  async function restoreScheduleItems(list){
+  /* `reload:false`: the caller has more to save and reads the schedule again itself. */
+  async function restoreScheduleItems(list, { reload = true } = {}){
     const Scheduling = window.PlatformScheduling;
     const shown = new Map(list.map((entry) => [entry.id, scheduleEventById(entry.id)]));
     const put = (entry, event) => {
@@ -3861,7 +3884,7 @@
     events = visibleEvents();
     refreshActiveScheduleSurface();
     try {
-      for (const entry of list) {
+      const save = async (entry) => {
         const next = target(entry);
         const project = projects.find((item) => clean(item.id) === entry.project_id);
         if (entry.floating) {
@@ -3869,9 +3892,14 @@
           else await window.PlatformAPI.calendarEvents.remove(orgId(), entry.id);
         } else if (next) put(entry, (await Scheduling.saveProjectEvent(orgId(), project, projectEventSavePayload(next), schedulingConfig))?.event || next);
         else await Scheduling.removeProjectEvent(orgId(), project, entry.id, schedulingConfig);
-      }
+      };
+      // A project is one record, so its items are saved one after the other; different projects go side by side.
+      const byProject = new Map();
+      list.forEach((entry) => { const key = entry.floating ? `floating:${entry.id}` : entry.project_id; byProject.set(key, [...(byProject.get(key) || []), entry]); });
+      const failed = (await Promise.allSettled([...byProject.values()].map(async (entries) => { for (const entry of entries) await save(entry); }))).find((entry) => entry.status === 'rejected');
+      if (failed) throw failed.reason;
     } finally {
-      await loadData({ force:true, background:true }).catch(() => null);
+      if (reload) await loadData({ force:true, background:true }).catch(() => null);
       render();
     }
   }
@@ -5336,8 +5364,14 @@
   // Crew's Schedule tab: one crew instance for the page, made when the tab is first opened.
   let crewSchedulingApp = null;
   let crewSchedulingOpenProject = (project) => window.Portal?.modules?.request?.openProject?.(project, { tab:'crew_overview' });
-  const SETTINGS_FILE = '/libraries/apps/scheduling/settings.js?v=20261230-gp786', SETTINGS_STYLES = '/libraries/apps/scheduling/settings.css?v=20261230-gp786';
+  const SETTINGS_FILE = '/libraries/apps/scheduling/settings.js?v=20261231-gp786', SETTINGS_STYLES = '/libraries/apps/scheduling/settings.css?v=20261231-gp786';
   let settingsPages = null;
+  /** The Weather page (docs/architecture/weather.md, "Work limits") is weather's own: settings.js adds it when it is there. */
+  const weatherSettings = () => {
+    const has = window.Portal?.appFlags?.has || window.PlatformAPI?.appFlags?.has;
+    if (has?.('weather', 'forecast') !== true) return null;
+    return window.FirstMateEmbeddableApps.ensureFiles(['/libraries/platform-weather/weather.js', '/libraries/platform-weather/settings.js']).catch((error) => { console.warn('Weather settings', error); });
+  };
   window.FirstMateScheduling = {
     /** The Scheduling tab's schedule as schedule views read it (docs/architecture/schedule-views.md). */
     source:officeSchedulingApp?.source || null,
@@ -5349,6 +5383,7 @@
     showCrew(){ crewSchedulingApp?.onShow?.(); },
     /** Scheduling's settings, the same pages in the gear's window and in the main Settings (settings.js, on the settings kit). */
     settings:() => (settingsPages ||= window.FirstMateEmbeddableApps.ensureFiles(['/libraries/settings-kit/kit.js'])
+      .then(weatherSettings)
       .then(() => Promise.all([window.FirstMateEmbeddableApps.ensureFiles([SETTINGS_FILE]), window.FirstMateEmbeddableApps.stylesheet(SETTINGS_STYLES, { id:'scheduling-settings-css' }), window.FirstMateSettingsKit.styled()]))
       .then(() => window.FirstMateSchedulingSettings).catch((error) => { settingsPages = null; throw error; }))
   };

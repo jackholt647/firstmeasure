@@ -18,6 +18,12 @@
 .fst-row.over-me .fst-who{background:color-mix(in srgb,var(--fsv-brand) 9%,var(--fsv-surface))}
 .fst-id{min-width:0;flex:1;display:flex;flex-direction:column;gap:4px}
 .fst-id b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:12.5px}
+/* Nothing on: one line, so the people with work have the room. */
+.fst-row.thin .fst-face{width:20px;height:20px;margin:0 4px;font-size:8.5px}
+.fst-row.thin .fst-face.square{border-radius:6px}
+.fst-row.thin .fst-id{flex-direction:row;align-items:center;gap:8px}
+.fst-row.thin .fst-id b{flex:1;font-weight:500;color:var(--fsv-text-2)}
+.fst-row.thin .fst-hint{height:26px;margin-top:-4px}
 .fst-row.none .fst-id b{color:var(--fsv-text-2)}
 .fst-face{position:relative;flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;overflow:hidden;background:var(--c);color:#fff;font-size:10.5px;font-weight:700;letter-spacing:-.02em}
 .fst-face.square{border-radius:8px}
@@ -25,10 +31,10 @@
 .fst-row.none .fst-face{width:22px;height:22px;margin:0 3px;font-size:9.5px}
 .fst-face img{width:100%;height:100%;object-fit:cover}
 .fst-sub{display:flex;align-items:center;gap:7px;min-width:0;height:12px;color:var(--fsv-text-3);font-size:11px;white-space:nowrap}
-.fst-meter{flex:1 1 40px;max-width:72px;height:4px;border-radius:3px;background:var(--chip);overflow:hidden}
+.fst-meter{flex:1 1 18px;min-width:14px;max-width:72px;height:4px;border-radius:3px;background:var(--chip);overflow:hidden}
 .fst-meter i{display:block;height:100%;border-radius:3px;background:var(--fm-success,#17a34a);transition:width .25s var(--fsv-ease)}
 .fst-meter.over i{background:var(--bad)}
-.fst-drive{overflow:hidden;text-overflow:ellipsis}
+.fst-drive{flex:none}
 .fst-drive i{font-size:9.5px;opacity:.75}
 .fst-track{position:relative;flex:1;min-width:0;background-image:linear-gradient(90deg,var(--faint) 1px,transparent 1px);background-size:var(--h) 100%}
 .fst-row.week .fst-track{background:none}
@@ -54,6 +60,10 @@
 .fst-n{flex:none;display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--c);color:#fff;font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums}
 .fst-mark{flex:none;font-size:9.5px;color:var(--fsv-text-3)}
 .fst-mark.bad{color:var(--bad)}
+.fst-mark.fsv-sky-stop{color:var(--fm-warning,#b54708)}
+.fst-head .fmf-day{pointer-events:auto}
+.fst-day .fmf-day{margin-left:5px;vertical-align:-3px}
+.fst-corner{display:flex;align-items:center;padding:0 10px}
 .fst-size{position:absolute;right:0;top:0;bottom:0;width:8px;cursor:ew-resize}
 .fst-size::after{content:'';position:absolute;right:3px;top:30%;bottom:30%;width:2px;border-radius:2px;background:currentColor;opacity:0;transition:opacity .15s var(--fsv-ease)}
 :is(.fst-stop,.fst-bar):hover .fst-size::after{opacity:.35}
@@ -64,7 +74,7 @@
 :is(.fst-stop,.fst-bar,.fst-li).clash{box-shadow:inset 0 0 0 1.5px var(--bad)}
 :is(.fst-stop,.fst-bar,.fst-li).done{opacity:.62}
 :is(.fst-stop,.fst-bar,.fst-li).out{opacity:.45;border-left-style:dashed;background:transparent;box-shadow:inset 0 0 0 1px var(--fm-border-strong,#d0d5dd);z-index:1}
-:is(.fst-stop,.fst-bar,.fst-li).ghost{border:1.5px dashed var(--fsv-brand-text);background:color-mix(in srgb,var(--fsv-brand) 7%,var(--fsv-surface))}
+:is(.fst-stop,.fst-bar,.fst-li).ghost{border:1.5px dashed color-mix(in srgb,var(--c) 82%,var(--fsv-text));background:color-mix(in srgb,var(--c) 12%,var(--fsv-surface))}
 :is(.fst-stop,.fst-bar,.fst-li).lifted{opacity:.35}
 .fst.placing .fst-track{cursor:crosshair}
 .fst .fst-off-btn{flex:none;display:grid;place-items:center;width:18px;height:18px;margin-left:auto;padding:0;border:0;border-radius:5px;background:transparent;color:var(--fsv-text-3);cursor:pointer;font-size:10.5px}
@@ -75,7 +85,9 @@
   .fst-stop:not(.whole) .fst-text b{font-size:11px;letter-spacing:-.01em}
   .fst-stop:not(.whole) .fst-n+.fst-text small{padding-left:19px}
   .fst-stop:not(.whole) small span{display:none}
-  .fst-stop:not(.whole) .fst-mark{position:absolute;right:5px;top:6px}
+  .fst-stop:not(.whole) .fst-mark{position:absolute;right:5px;bottom:7px}
+  .fst-stop:not(.whole) .fst-mark + .fst-mark{bottom:auto;top:6px}
+  .fst-stop:not(.whole):is(.locked,.clash) .fst-text b{padding-right:12px}
 }
 @container stop (max-width:34px){.fst-stop .fst-text{display:none}}
 
@@ -133,12 +145,12 @@
 .fst-pins{position:absolute;left:0;top:0;width:0;height:0}
 .fst .fst-pin{position:absolute;left:-12px;top:-12px;display:grid;place-items:center;width:24px;height:24px;padding:0;border:2px solid #fff;border-radius:50%;background:var(--c);color:#fff;font:700 11.5px/1 inherit;font-variant-numeric:tabular-nums;box-shadow:0 2px 6px rgba(15,23,42,.32);cursor:pointer;transition:scale .16s var(--fsv-ease),opacity .16s var(--fsv-ease)}
 .fst .fst-pin i{font-size:9.5px}
-.fst .fst-pin.ghost{border:2px dashed var(--fsv-brand);background:var(--fsv-surface);color:var(--fsv-text)}
+.fst .fst-pin.ghost{border:2px dashed var(--c);background:#fff;color:var(--c)}
 .fst .fst-pin.hot{scale:1.3;z-index:5}
 .fst .fst-pin.dim{opacity:.35}
 
 /* The plan */
-.fst-foot{position:absolute;left:12px;right:12px;bottom:12px;z-index:8;display:flex;justify-content:center;pointer-events:none}
+.fst-foot{container:foot / inline-size;position:absolute;left:12px;right:12px;bottom:12px;z-index:8;display:flex;justify-content:center;pointer-events:none}
 .fst.map-beside .fst-foot{right:calc(var(--map-w) + 12px)}
 .fst-plan{pointer-events:auto;width:min(100%,760px);border-radius:12px;background:#101828;color:#fff;box-shadow:0 12px 32px rgba(15,23,42,.3);overflow:hidden}
 html[data-fm-theme="dark"] .fst-plan{background:var(--fm-surface-3,#252c3a);box-shadow:0 0 0 1px var(--fm-border-strong,#3a4354),0 12px 32px rgba(0,0,0,.5)}
@@ -163,8 +175,8 @@ html[data-fm-theme="dark"] .fst-plan{background:var(--fm-surface-3,#252c3a);box-
 .fst-plan .fst-left button{display:flex;align-items:center;gap:12px;width:100%;height:34px;padding:0 16px;border:0;border-radius:0;text-align:left}
 .fst-left b{flex:1;overflow:hidden;text-overflow:ellipsis;font-weight:600}
 .fst-left span{color:rgba(255,255,255,.62);font-weight:500;font-size:12px}
-@container fsv (max-width:760px){.fst-plan-count{display:none}}
-@container fsv (max-width:440px){.fst-plan-row{flex-wrap:wrap;gap:8px 12px;padding:10px 12px}.fst-plan-go{width:100%}.fst-plan-go button{flex:1;height:38px}}
+@container foot (max-width:640px){.fst-plan-count{display:none}}
+@container foot (max-width:430px){.fst-plan-row{flex-wrap:wrap;gap:8px 12px;padding:10px 12px}.fst-plan-go{width:100%}.fst-plan-go button{flex:1;height:38px}}
 
 /* One person at a time */
 .fst.one .fst-scroll{overflow-x:hidden}
@@ -177,7 +189,10 @@ html[data-fm-theme="dark"] .fst-plan{background:var(--fm-surface-3,#252c3a);box-
 .fst .fst-pick.on .fst-face{box-shadow:0 0 0 2px var(--fsv-surface),0 0 0 4px var(--fsv-brand)}
 .fst .fst-pick em{position:absolute;left:calc(50% + 8px);top:0;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--fsv-surface);box-shadow:0 0 0 1px var(--line);color:var(--fsv-text);font-size:10px;font-style:normal;font-weight:700;line-height:16px;text-align:center}
 .fst .fst-pick.over-me .fst-face{box-shadow:0 0 0 3px var(--fsv-brand)}
-.fst-one{min-height:calc(100% - 76px);touch-action:pan-y;padding-bottom:16px}
+/* The person fills the screen: a swipe starts anywhere, on an empty day too. */
+.fst.one .fst-grid{display:flex;flex-direction:column}
+.fst-phone{flex:1;display:flex;flex-direction:column;min-width:0}
+.fst-one{flex:1;touch-action:pan-y;padding-bottom:16px}
 .fst-one-head{display:flex;align-items:center;gap:12px;min-height:48px;padding:4px 14px 0}
 .fst-hands{flex:none;display:flex;gap:2px;margin-right:-8px}
 .fst-one-head b{flex:0 1 auto;min-width:0;font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -200,6 +215,7 @@ html[data-fm-theme="dark"] .fst-plan{background:var(--fm-surface-3,#252c3a);box-
 .fst-pday.today .fst-pday-name b{background:var(--fsv-brand);color:var(--fsv-on-brand)}
 .fst-pday-list{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;padding:3px 0}
 .fst-pday .fst-li{min-height:46px;margin:0 6px 0 0;padding:4px}
+.fst-pday .fst-li+.fst-li{margin-top:3px}
 .fst-pday .fst-free{padding:0 4px;text-align:left}
 
 /* The tray */
@@ -210,7 +226,10 @@ html[data-fm-theme="dark"] .fst-plan{background:var(--fm-surface-3,#252c3a);box-
 .fst-tray-head b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:700}
 .fst-tray-head button{width:40px;height:42px;border:0;border-radius:10px;background:none;color:var(--fsv-text-3);font-size:15px;cursor:pointer}
 .fst-tray-when{flex:none;display:flex;align-items:center;gap:6px;padding:2px 16px 12px}
-.fst-tray-when strong{min-width:96px;text-align:center;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.fst-when{position:relative;display:grid;place-items:center;min-width:104px;height:38px;border-radius:10px;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;cursor:pointer}
+.fst-when input{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;opacity:0;cursor:pointer}
+.fst-when:focus-within{box-shadow:0 0 0 2px var(--fsv-brand)}
+.fst-tray-top{flex:none;touch-action:none;cursor:grab}
 .fst-tray-when button{height:38px;min-width:42px;border:1px solid var(--line);border-radius:10px;background:none;cursor:pointer}
 .fst-tray-when .fst-go{margin-left:auto;padding:0 18px;font-weight:600}
 .fst-tray-who{overflow:auto;padding:4px 8px max(12px,env(safe-area-inset-bottom));border-top:1px solid var(--line)}

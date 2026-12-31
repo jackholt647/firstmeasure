@@ -21,29 +21,9 @@
   const initials = (name) => { const words = String(name || '').replace(/\(.*?\)/g, ' ').match(/[\p{L}\p{N}]+/gu) || []; return (words.length ? words[0][0] + (words.length > 1 ? words[words.length - 1][0] : '') : '?').toUpperCase(); };
   /* A visit is known by where it is; what kind it is comes after. A job and anything without an address by its name. */
   const called = (item) => (item.kind === 'visit' && (street(item.address) || item.project_title)) || item.title;
+  /* On a tile the street without its number: there is little room, and the tooltip has the rest. */
+  const tiled = (item) => (item.kind === 'visit' ? called(item).replace(/^\d+[a-z]?\s+(?=\S)/i, '') : called(item));
   const round = (value) => Math.round(value * 1000) / 1000;
-
-  /* ---- A lane's colour: the same hue as its face everywhere, dark enough for white numbers, apart from its neighbours ---- */
-  function hueOf(seed){ let hash = 0; for (const char of String(seed || '')) hash = (hash * 31 + char.charCodeAt(0)) % 360; return hash; }
-  function tone(hue){
-    for (let light = .47; ; light -= .02) {
-      const part = (n) => { const k = (n + hue / 30) % 12; return light - .6 * Math.min(light, 1 - light) * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
-      const rgb = [part(0), part(8), part(4)];
-      const [r, g, b] = rgb.map((value) => (value <= .03928 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4));
-      if (1.05 / (.2126 * r + .7152 * g + .0722 * b + .05) >= 4.6 || light < .2) return `#${rgb.map((value) => Math.round(value * 255).toString(16).padStart(2, '0')).join('')}`;
-    }
-  }
-  function colours(lanes){
-    const taken = [], found = new Map();
-    lanes.forEach((lane) => {
-      if (/^#[0-9a-f]{6}$/i.test(lane.color || '')) { found.set(lane.key, lane.color); return; }
-      let hue = hueOf(lane.id);
-      for (let tries = 0; tries < 24 && taken.some((other) => Math.min(Math.abs(other - hue), 360 - Math.abs(other - hue)) < Math.min(26, 300 / lanes.length)); tries += 1) hue = (hue + 47) % 360;
-      taken.push(hue);
-      found.set(lane.key, tone(hue));
-    });
-    return found;
-  }
 
   /* ---- Things side by side in one row: each takes the first level that is free ---- */
   function levels(entries, startOf, endOf){
@@ -115,9 +95,8 @@
       // Somebody who left still holds what they were given.
       items.forEach((item) => item.assignees.forEach((who) => { if (!known.has(who.key) && given.has(who.key)) { const lane = { key:who.key, id:who.id, kind:'person', name:who.name || who.id, department_ids:[], works:{} }; known.set(who.key, lane); listed.push(lane); } }));
       listed.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, undefined, { numeric:true }));
-      const color = colours(listed.filter((lane) => lane.kind !== 'equipment'));
       const drive = isDay() && source.routes ? source.routes.drive(dayList[0].key) : () => null;
-      const lanes = [{ key:'', kind:'none', name:T('team_unassigned', 'Unassigned'), color:'#667085' }, ...listed.map((lane) => ({ ...lane, color:color.get(lane.key) || '#667085' }))]
+      const lanes = [{ key:'', kind:'none', name:T('team_unassigned', 'Unassigned'), color:'#667085' }, ...listed.map((lane) => ({ ...lane, color:lane.color || '#667085' }))]
         .map((lane) => (isDay() ? dayLane(lane, given.get(lane.key) || [], dayList[0], drive) : weekLane(lane, given.get(lane.key) || [], dayList)));
       return { days:dayList, lanes, items, invited:everyLane.filter((lane) => lane.kind !== 'equipment' && invited(lane)).map((lane) => lane.key) };
     }
@@ -178,16 +157,23 @@
       const { item, leg } = entry;
       return [...new Set([item.title, item.project_title, clock(item), item.address])].concat(
         leg?.short ? T('team_late', '{n} min short after {name}', { n:leg.short, name:called(leg.after) }) : '',
-        entry.clash ? T('team_clash', 'Booked twice') : '', entry.out ? T('team_leaves', 'Moves to {name}', { name:nameOf(plan?.changes.find((change) => change.event_id === item.id)?.to) }) : '', item.locked ? T('team_locked', 'Locked') : '').filter(Boolean).join('\n');
+        entry.clash ? T('team_clash', 'Booked twice') : '', hands(entry), item.locked ? T('team_locked', 'Locked') : '').filter(Boolean).join('\n');
+    }
+    /* What a plan does with it: who gets it, or whom it comes from. */
+    function hands(entry){
+      const change = entry.out || entry.ghost ? plan?.changes?.find((one) => one.event_id === entry.item.id) : null;
+      return !change ? '' : entry.out ? T('team_leaves', 'Moves to {name}', { name:nameOf(change.to) }) : change.from ? T('team_comes', 'From {name}', { name:nameOf(change.from) }) : T('team_comes_new', 'Had nobody');
     }
     const nameOf = (key) => model?.lanes.find((lane) => lane.key === key)?.name || source.lanes({ equipment:true }).find((lane) => lane.key === key)?.name || '';
-    const marks = (entry) => `${entry.item.locked ? '<i class="fas fa-lock fst-mark" aria-hidden="true"></i>' : ''}${entry.clash ? '<i class="fas fa-triangle-exclamation fst-mark bad" aria-hidden="true"></i>' : ''}`;
+    const marks = (entry) => `${entry.item.locked ? '<i class="fas fa-lock fst-mark" aria-hidden="true"></i>' : ''}${entry.clash ? '<i class="fas fa-triangle-exclamation fst-mark bad" aria-hidden="true"></i>' : ''}${sky(entry.item)}`;
+    /* The forecast (source.sky): '' without one. A plan being tried and somebody else's things say nothing about it. */
+    const sky = (item) => (source.sky?.warning(item) || '').replace('fsv-sky-stop', 'fst-mark fsv-sky-stop');
+    const dayIcon = (day, density = 'icon') => source.sky?.html(source.sky.day(model.items, day.key), density) || '';
     const off = (entry, lane) => (lane.kind === 'equipment' && editable() && !entry.item.locked ? `<button type="button" class="fst-off-btn" data-take="${esc(entry.item.id)}" aria-label="${esc(T('team_take_off', 'Take off'))}" title="${esc(T('team_take_off', 'Take off'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : '');
     const stopAttrs = (entry, lane) => `role="button" tabindex="0" data-item="${esc(entry.item.id)}" data-key="${esc(`item:${entry.item.id}@${entry.ghost ? 'plan' : lane.key}`)}" title="${esc(tip(entry, lane))}" aria-label="${esc(tip(entry, lane).replace(/\n/g, ', '))}"`;
     const canSize = (entry) => editable() && !entry.item.locked && !entry.ghost && !entry.out && entry.item.kind !== 'delivery';
     function stopHtml(entry, lane, day, top){
-      // The street without its number: a tile is narrow, and the tooltip has the rest.
-      const { item } = entry, name = item.kind === 'visit' ? called(item).replace(/^\d+[a-z]?\s+(?=\S)/i, '') : called(item);
+      const { item } = entry, name = tiled(item);
       const more = item.title !== called(item) ? item.title : street(item.address);
       return `<div class="fst-stop${flags(entry, lane)}" ${stopAttrs(entry, lane)} style="${place(item.start, item.end, day)};top:${top}px;--k:${kindColor(item)}">`
         + `${entry.n ? `<span class="fst-n">${entry.n}</span>` : ''}<span class="fst-text"><b>${esc(name)}</b><small>${esc(brief(item.start))}${more ? `<span> · ${esc(more)}</span>` : ''}</small></span>${marks(entry)}${off(entry, lane)}${canSize(entry) ? '<i class="fst-size" data-size></i>' : ''}</div>`;
@@ -208,13 +194,13 @@
     }
     const whoHtml = (lane, meter) => `<div class="fst-who">${face(lane)}<span class="fst-id"><b title="${esc(lane.name)}">${esc(lane.name)}</b>${meter}</span></div>`;
     const rowAttrs = (lane, extra = '') => `data-lane="${esc(lane.key)}" data-key="${esc(`lane:${lane.key}`)}" style="--c:${lane.color}${extra}"`;
-    const STOP = 42, GAP = 4, PAD = 7, STRIP = 24;
+    const STOP = 42, GAP = 4, PAD = 7, STRIP = 24, THIN = 32;
     const stripsTop = (lane) => PAD + lane.whole.length * (STRIP + GAP);
     function dayRow(lane, day){
       const top = stripsTop(lane), quiet = !lane.whole.length && !lane.timed.length;
-      const height = lane.key === '' && quiet ? 34 : Math.max(STOP + PAD * 2, top + lane.depth * (STOP + GAP) - GAP + PAD);
+      const height = quiet ? THIN : Math.max(lane.timed.length ? STOP + PAD * 2 : STRIP + PAD * 2, top + lane.depth * (STOP + GAP) - GAP + PAD);
       const shade = lane.work.off ? [[+day.start, +day.end]] : lane.work.spans ? lane.work.spans.reduce((rest, [from, until]) => rest.flatMap(([a, b]) => [[a, Math.min(b, from)], [Math.max(a, until), b]].filter(([x, y]) => y > x)), [[+day.start, +day.end]]) : [];
-      return `<div class="fst-row${lane.key === '' ? ' none' : ''}${lane.work.off ? ' off' : ''}" ${rowAttrs(lane, `;height:${height}px`)}>${whoHtml(lane, dayMeter(lane))}<div class="fst-track">`
+      return `<div class="fst-row${quiet ? ' thin' : ''}${lane.key === '' ? ' none' : ''}${lane.work.off ? ' off' : ''}" ${rowAttrs(lane, `;height:${height}px`)}>${whoHtml(lane, quiet && !lane.work.off ? '' : dayMeter(lane))}<div class="fst-track">`
         + shade.map(([from, until]) => `<i class="fst-shade" style="${place(from, until, day)}"></i>`).join('')
         + lane.whole.map((entry, index) => `<div class="fst-stop whole${flags(entry, lane)}" ${stopAttrs(entry, lane)} style="top:${PAD + index * (STRIP + GAP)}px;--k:${kindColor(entry.item)}"><span class="fst-text"><b>${esc(entry.item.title)}</b>${street(entry.item.address) ? `<small>${esc(street(entry.item.address))}</small>` : ''}${marks(entry)}${off(entry, lane)}</span></div>`).join('')
         + lane.timed.map((entry) => `${entry.leg ? legHtml(entry, day, top + entry.level * (STOP + GAP)) : ''}${stopHtml(entry, lane, day, top + entry.level * (STOP + GAP))}`).join('')
@@ -223,7 +209,7 @@
     function dayHtml(){
       const day = model.days[0], count = Math.round((day.end - day.start) / HOUR), now = Date.now();
       const ticks = Array.from({ length:count }, (_, index) => `<span style="--x:${index}">${esc(days.date(+day.start + index * HOUR).toLocaleTimeString(globalThis.PlatformLanguage?.formatLocale?.() || undefined, { hour:'numeric' }))}</span>`).join('');
-      return `<div class="fst-head"><div class="fst-corner"></div><div class="fst-ticks">${ticks}</div></div>${model.lanes.map((lane) => dayRow(lane, day)).join('')}${nobodyHtml()}`
+      return `<div class="fst-head"><div class="fst-corner">${dayIcon(day, 'chip')}</div><div class="fst-ticks">${ticks}</div></div>${model.lanes.map((lane) => dayRow(lane, day)).join('')}${nobodyHtml()}`
         + (day.today ? `<div class="fst-now" style="--x:${round((now - day.start) / HOUR)}"></div>` : '');
     }
     const nobodyHtml = () => (model.lanes.length > 1 ? '' : `<div class="fst-empty"><i class="fas fa-users" aria-hidden="true"></i>${esc(T('team_nobody', 'Nobody to schedule yet'))}</div>`);
@@ -234,7 +220,7 @@
       const weight = model.days.map((day, index) => (day.weekend && !model.lanes.some((lane) => lane.cells[index].count) ? .42 : 1));
       const all = weight.reduce((sum, value) => sum + value, 0);
       let at = 0;
-      return weight.map((value) => { const column = { left:at / all, width:value / all }; at += value; return column; });
+      return weight.map((value) => { const column = { left:at / all, width:value / all, small:value < 1 }; at += value; return column; });
     }
     const percent = (value) => `${round(value * 100)}%`;
     const BAR = 24, BAR_GAP = 3;
@@ -246,18 +232,18 @@
     }
     function weekRow(lane, at){
       const shown = Math.min(lane.depth, LEVELS), more = lane.cells.some((cell) => cell.more);
-      const height = !lane.key && !lane.bars.length ? 34 : Math.max(52, 14 + shown * (BAR + BAR_GAP) - BAR_GAP + (more ? 18 : 0));
+      const quiet = !lane.bars.length, height = quiet ? THIN : Math.max(52, 14 + shown * (BAR + BAR_GAP) - BAR_GAP + (more ? 18 : 0));
       const edge = (bar) => `left:calc(${percent(at[bar.from].left)} + 2px);width:calc(${percent(at[bar.until - 1].left + at[bar.until - 1].width - at[bar.from].left)} - 4px)`;
-      return `<div class="fst-row week${lane.key === '' ? ' none' : ''}" ${rowAttrs(lane, `;height:${height}px`)}>${whoHtml(lane, weekMeter(lane))}<div class="fst-track">`
+      return `<div class="fst-row week${quiet ? ' thin' : ''}${lane.key === '' ? ' none' : ''}" ${rowAttrs(lane, `;height:${height}px`)}>${whoHtml(lane, quiet ? '' : weekMeter(lane))}<div class="fst-track">`
         + lane.cells.map((cell, index) => `<div class="fst-cell${cell.off ? ' off' : ''}${cell.clash ? ' clash' : ''}${cell.day.today ? ' today' : ''}" style="left:${percent(at[index].left)};width:${percent(at[index].width)}">${cell.more ? `<button type="button" class="fst-more" data-open-day="${cell.day.key}">+${cell.more}</button>` : ''}</div>`).join('')
         + lane.bars.filter((bar) => bar.level < LEVELS).map((bar) => {
           const { item } = bar;
-          return `<div class="fst-bar${flags(bar, lane)}${bar.before ? ' before' : ''}${bar.after ? ' after' : ''}" ${stopAttrs(bar, lane)} style="${edge(bar)};top:${7 + bar.level * (BAR + BAR_GAP)}px;--k:${kindColor(item)}">${item.all_day ? '' : `<small>${esc(days.time(item.start).replace(/:00/, ''))}</small>`}<b>${esc(called(item))}</b>${marks(bar)}${off(bar, lane)}${canSize(bar) && item.all_day && !bar.after ? '<i class="fst-size" data-size></i>' : ''}</div>`;
+          return `<div class="fst-bar${flags(bar, lane)}${bar.before ? ' before' : ''}${bar.after ? ' after' : ''}" ${stopAttrs(bar, lane)} style="${edge(bar)};top:${7 + bar.level * (BAR + BAR_GAP)}px;--k:${kindColor(item)}">${item.all_day ? '' : `<small>${esc(brief(item.start))}</small>`}<b>${esc(tiled(item))}</b>${marks(bar)}${off(bar, lane)}${canSize(bar) && item.all_day && !bar.after ? '<i class="fst-size" data-size></i>' : ''}</div>`;
         }).join('') + '</div></div>';
     }
     function weekHtml(){
       const at = columns();
-      const head = model.days.map((day, index) => `<button type="button" class="fst-day${day.today ? ' today' : ''}" data-open-day="${day.key}" style="left:${percent(at[index].left)};width:${percent(at[index].width)}"><span>${esc(days.format(day.start, { weekday:'short' }))}</span> <b>${day.start.getDate()}</b></button>`).join('');
+      const head = model.days.map((day, index) => `<button type="button" class="fst-day${day.today ? ' today' : ''}" data-open-day="${day.key}" style="left:${percent(at[index].left)};width:${percent(at[index].width)}"><span>${esc(days.format(day.start, { weekday:at[index].small ? 'narrow' : 'short' }))}</span> <b>${day.start.getDate()}</b>${at[index].small ? '' : dayIcon(day)}</button>`).join('');
       return `<div class="fst-head"><div class="fst-corner"></div><div class="fst-ticks">${head}</div></div>${model.lanes.map((lane) => weekRow(lane, at)).join('')}${nobodyHtml()}`;
     }
 
@@ -268,12 +254,12 @@
       const button = (name, icon, label, more) => `<button type="button" class="fst-hand${more}" ${name} aria-label="${esc(label)}"><i class="fas ${icon}" aria-hidden="true"></i></button>`;
       return `<span class="fst-hands">${canPlan() ? button('data-plan', planning ? 'fa-spinner fa-spin' : 'fa-route', T('team_plan', 'Plan route'), '') : ''}${button(`data-map aria-pressed="${mapOn()}"`, 'fa-map', T('team_map', 'Map'), mapOn() ? ' on' : '')}</span>`;
     }
-    const worked = (lane) => (isDay() ? lane.whole.length + lane.timed.length : lane.bars.length);
+    const worked = (lane) => ((isDay() ? [...lane.whole, ...lane.timed] : lane.bars).filter((entry) => !entry.out).length);
     function personShown(){
       return model.lanes.find((lane) => lane.key === state().person) || model.lanes.find((lane) => lane.key && worked(lane)) || model.lanes[1] || model.lanes[0];
     }
     function pieceHtml(entry, lane){
-      const { item } = entry, name = called(item), where = item.title !== name ? item.title : street(item.address);
+      const { item } = entry, name = called(item), where = hands(entry) || (item.title !== name ? item.title : street(item.address));
       return `<div class="fst-li${flags(entry, lane)}" ${stopAttrs(entry, lane)} style="--k:${kindColor(item)}">${entry.n ? `<span class="fst-n">${entry.n}</span>` : '<span class="fst-n dot"></span>'}`
         + `<span class="fst-text"><b>${esc(name)}</b><small>${[item.all_day ? T('team_all_day', 'All day') : clock(item), where].filter(Boolean).map(esc).join(' · ')}</small></span>${marks(entry)}`
         + `${editable() && !item.locked && !entry.out && !entry.ghost ? `<button type="button" class="fst-hand" data-hand="${esc(item.id)}" aria-label="${esc(T('team_hand', 'Move'))}"><i class="fas fa-arrow-right-arrow-left" aria-hidden="true"></i></button>` : ''}</div>`;
@@ -281,13 +267,13 @@
     function oneHtml(){
       const lane = personShown();
       const faces = `<div class="fst-faces" role="tablist">${model.lanes.map((other) => `<button type="button" role="tab" class="fst-pick${other.key === lane.key ? ' on' : ''}" aria-selected="${other.key === lane.key}" data-pick="${esc(other.key)}" data-lane="${esc(other.key)}" style="--c:${other.color}">${face(other)}${worked(other) ? `<em>${worked(other)}</em>` : ''}<span>${esc(other.kind === 'person' ? other.name.split(/\s+/)[0] : other.name)}</span></button>`).join('')}</div>`;
-      const head = `<div class="fst-one-head"><b>${esc(lane.name)}</b>${isDay() ? dayMeter(lane) : weekMeter(lane)}${isDay() && ctx.phone() ? phoneButtons() : ''}</div>`;
+      const head = `<div class="fst-one-head"><b>${esc(lane.name)}</b>${isDay() ? dayIcon(model.days[0], 'chip') : ''}${isDay() ? dayMeter(lane) : weekMeter(lane)}${isDay() && ctx.phone() ? phoneButtons() : ''}</div>`;
       let list = '';
       if (isDay()) {
         list = [...lane.whole, ...lane.timed].map((entry) => `${entry.leg ? `<div class="fst-li-leg${entry.leg.short ? ' short' : ''}" data-key="${esc(`leg:${entry.leg.after.id}>${entry.item.id}`)}"><i class="fas fa-car" aria-hidden="true"></i> ${esc(span(entry.leg.minutes))}${entry.leg.short ? ` · ${esc(T('team_short', '{n} min short', { n:entry.leg.short }))}` : ''}</div>` : ''}${pieceHtml(entry, lane)}`).join('')
           || `<div class="fst-free">${esc(lane.work.off ? T('team_off', 'Off') : lane.key ? T('team_free', 'Free') : T('team_all_given', 'Everything has somebody'))}</div>`;
       } else {
-        list = lane.cells.map((cell, index) => `<div class="fst-pday${cell.off ? ' off' : ''}${cell.clash ? ' clash' : ''}${cell.day.today ? ' today' : ''}" data-drop-day="${cell.day.key}" data-key="day:${cell.day.key}"><button type="button" class="fst-pday-name" data-open-day="${cell.day.key}"><span>${esc(days.format(cell.day.start, { weekday:'short' }))}</span><b>${cell.day.start.getDate()}</b></button><div class="fst-pday-list">${lane.bars.filter((bar) => bar.from <= index && bar.until > index).map((bar) => pieceHtml(bar, lane).replace(/data-key="[^"]*"/, `data-key="${esc(`item:${bar.item.id}@${lane.key}/${index}`)}"`)).join('') || `<span class="fst-free">${esc(cell.off ? T('team_off', 'Off') : lane.key ? T('team_free', 'Free') : '')}</span>`}</div></div>`).join('');
+        list = lane.cells.map((cell, index) => `<div class="fst-pday${cell.off ? ' off' : ''}${cell.clash ? ' clash' : ''}${cell.day.today ? ' today' : ''}" data-drop-day="${cell.day.key}" data-key="day:${cell.day.key}"><button type="button" class="fst-pday-name" data-open-day="${cell.day.key}"><span>${esc(days.format(cell.day.start, { weekday:'short' }))}</span><b>${cell.day.start.getDate()}</b>${dayIcon(cell.day)}</button><div class="fst-pday-list">${lane.bars.filter((bar) => bar.from <= index && bar.until > index).map((bar) => pieceHtml(bar, lane).replace(/data-key="[^"]*"/, `data-key="${esc(`item:${bar.item.id}@${lane.key}/${index}`)}"`)).join('') || `<span class="fst-free">${esc(cell.off ? T('team_off', 'Off') : lane.key ? T('team_free', 'Free') : '')}</span>`}</div></div>`).join('');
       }
       return `<div class="fst-phone">${faces}<div class="fst-one" data-lane="${esc(lane.key)}" style="--c:${lane.color}">${head}<div class="fst-list">${list}</div></div></div>`;
     }
@@ -323,7 +309,7 @@
       return { first, last:Math.min(24, Math.max(17, ...timed.map((entry) => at(entry.item.end)).filter((value) => value <= 24)) + .25) };
     }
     function size(){
-      const width = scroll.clientWidth, who = width < 620 ? 128 : width < 1100 ? 188 : 208;
+      const width = scroll.clientWidth, who = width < 620 ? 150 : width < 1100 ? 188 : 208;
       grid.style.setProperty('--who', `${who}px`);
       if (narrow()) { grid.style.minWidth = ''; return; }
       if (isDay()) {
@@ -345,13 +331,15 @@
         stops:[...lane.whole, ...lane.timed].filter((entry) => !entry.out && (entry.item.place || entry.item.address)).map((entry) => ({ id:entry.item.id, label:entry.n || '', icon:entry.n ? '' : lane.key ? 'fa-helmet-safety' : 'fa-question', title:[called(entry.item), clock(entry.item)].filter(Boolean).join(' · '), place:entry.item.place, address:entry.item.address, ghost:entry.ghost }))
       })).filter((route) => route.stops.length);
     }
+    /* Where the company works, for a map with nothing of its own to show. */
+    const around = () => { const near = model.items.filter((item) => item.place); return (near.length ? near : source.items({ from:days.addDays(model.days[0].start, -45), until:days.addDays(model.days[0].start, 45) }).filter((item) => item.place)).slice(0, 60).map((item) => item.place); };
     function syncMap(){
       const on = mapOn(), under = on && (narrow() || el.clientWidth < MAP_BESIDE);
       root.classList.toggle('map-under', under);
       root.classList.toggle('map-beside', on && !under);
       if (on !== !side.hidden && !side.dataset.moving) slideMap(on, under, !settled);
       if (!on) return;
-      if (map) { map.update(routes(), { scope:`${model.days[0].key}${narrow() ? `|${personShown().key}` : ''}` }); return; }
+      if (map) { map.update(routes(), { scope:`${model.days[0].key}${narrow() ? `|${personShown().key}` : ''}`, around:around() }); return; }
       if (mapLoading) return;
       mapLoading = true;
       Views.file('team-map.js').then(() => {
@@ -360,7 +348,7 @@
           hover:(id, lane) => { map.hot(id, lane); warm(id, lane); },
           tap:(id, lane) => { reveal(id, lane); if (!narrow()) return; const node = grid.querySelector(`[data-item="${CSS.escape(id)}"]`); if (node) source.actions.open(id, node); }
         });
-        if (isDay()) map.update(routes(), { scope:model.days[0].key });
+        if (isDay()) map.update(routes(), { scope:model.days[0].key, around:around() });
       }).catch(() => { mapLoading = false; });
     }
     const toggleMap = () => { ctx.set({ state:{ map:!mapOn() } }); ctx.headerChanged(); };
@@ -535,10 +523,19 @@
         column = Math.max(0, columns().findIndex((entry, index, all) => share < entry.left + entry.width || index === all.length - 1));
       }
       let spot = null;
-      const track = (point) => { spot = spotAt(point, item, { grab, column, from }); showLanding(spot, item); };
+      let last = null;
+      const track = (point) => { last = point; spot = spotAt(point, item, { grab, column, from }); showLanding(spot, item); };
+      // Held at an end of the faces, the ones out of sight come in.
+      const glide = () => {
+        const strip = held && last && grid.querySelector('.fst-faces');
+        if (!strip) return;
+        const area = strip.getBoundingClientRect(), pull = last.y < area.top || last.y > area.bottom ? 0 : last.x < area.left + 44 ? last.x - area.left - 44 : last.x > area.right - 44 ? last.x - area.right + 44 : 0;
+        if (pull) { const at = strip.scrollLeft; strip.scrollLeft += pull / 5; if (strip.scrollLeft !== at) track(last); }
+        requestAnimationFrame(glide);
+      };
       drag(event, {
         ghost(){ const chip = document.createElement('div'); chip.textContent = called(item); return chip; },
-        start(point){ hold(true); swiping = false; node.classList.add('lifted'); window.PlatformUI?.hideTooltip?.(); track(point); },
+        start(point){ hold(true); swiping = false; node.classList.add('lifted'); window.PlatformUI?.hideTooltip?.(); track(point); if (narrow()) requestAnimationFrame(glide); },
         move:track,
         drop(){ node.classList.remove('lifted'); clearLanding(); const to = spot; hold(false); if (to) settle(item, to, from); },
         cancel(){ node.classList.remove('lifted'); clearLanding(); hold(false); },
@@ -684,7 +681,23 @@
       tray = null;
       document.removeEventListener('keydown', escape, true);
       motion.run(shade, [{ opacity:1 }, { opacity:0 }], { duration:180, fill:'forwards' }).then(() => shade.remove());
-      motion.run(sheet, [{ transform:'none' }, { transform:'translateY(100%)' }], { duration:200, fill:'forwards' }).then(() => sheet.remove());
+      motion.run(sheet, [{ transform:sheet.style.transform || 'none' }, { transform:'translateY(100%)' }], { duration:200, fill:'forwards' }).then(() => sheet.remove());
+    }
+    /* The tray follows a finger down, and closes when it is let go far enough or fast enough. */
+    function pull(down, sheet){
+      let dy = 0;
+      const started = performance.now();
+      const move = (event) => { if (event.pointerId !== down.pointerId) return; dy = Math.max(0, event.clientY - down.clientY); sheet.style.transform = dy ? `translateY(${dy}px)` : ''; };
+      const end = (event) => {
+        if (event.pointerId !== down.pointerId) return;
+        window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end);
+        if (tray?.sheet !== sheet) return;
+        if (event.type === 'pointerup' && (dy > sheet.clientHeight * .3 || (dy > 30 && performance.now() - started < 260))) { closeTray(); return; }
+        const from = sheet.style.transform;
+        sheet.style.transform = '';
+        if (from) motion.run(sheet, [{ transform:from }, { transform:'none' }], { duration:180 });
+      };
+      window.addEventListener('pointermove', move); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
     }
     function openTray(id, from){
       closeTray();
@@ -696,13 +709,15 @@
       sheet.setAttribute('role', 'dialog');
       sheet.setAttribute('aria-label', item.title);
       let start = item.start;
-      const length = item.end - item.start, step = (by) => (item.all_day || !isDay() ? moveDays(start, by) : days.date(+start + by * SNAP * MINUTE));
-      const words = () => (item.all_day || !isDay() ? days.format(start, { weekday:'short', month:'short', day:'numeric' }) : days.time(start));
+      const byDay = item.all_day || !isDay(), length = item.end - item.start, step = (by) => (byDay ? moveDays(start, by) : days.date(+start + by * SNAP * MINUTE));
+      const words = () => (byDay ? days.format(start, { weekday:'short', month:'short', day:'numeric' }) : days.time(start));
+      const clockOf = (value) => { const at = days.date(value); return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`; };
+      const typed = () => (byDay ? days.dayKey(start) : clockOf(start));
       const endAt = () => (item.all_day ? moveDays(item.end, days.between(item.start, start)) : days.date(+start + length));
       const draw = () => {
         const lanes = model.lanes.filter((lane) => lane.kind !== 'equipment' && (!lane.key || lane.key === from || model.invited.includes(lane.key)));
-        const html = `<div class="fst-tray-grip"></div><div class="fst-tray-head"><b>${esc(called(item))}</b><button type="button" data-close aria-label="${esc(T('close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>`
-          + `<div class="fst-tray-when"><button type="button" data-step="-1" aria-label="${esc(T('team_earlier', 'Earlier'))}"><i class="fas fa-minus" aria-hidden="true"></i></button><strong>${esc(words())}</strong><button type="button" data-step="1" aria-label="${esc(T('team_later', 'Later'))}"><i class="fas fa-plus" aria-hidden="true"></i></button>${+start !== +item.start ? `<button type="button" class="fst-go" data-save>${esc(T('team_save', 'Save'))}</button>` : ''}</div>`
+        const html = `<div class="fst-tray-top"><div class="fst-tray-grip"></div><div class="fst-tray-head"><b>${esc(called(item))}</b><button type="button" data-close aria-label="${esc(T('close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div></div>`
+          + `<div class="fst-tray-when"><button type="button" data-step="-1" aria-label="${esc(T('team_earlier', 'Earlier'))}"><i class="fas fa-minus" aria-hidden="true"></i></button><label class="fst-when"><span>${esc(words())}</span><input type="${byDay ? 'date' : 'time'}" data-when value="${typed()}" aria-label="${esc(byDay ? T('team_day', 'Day') : T('team_time', 'Time'))}"></label><button type="button" data-step="1" aria-label="${esc(T('team_later', 'Later'))}"><i class="fas fa-plus" aria-hidden="true"></i></button>${+start !== +item.start ? `<button type="button" class="fst-go" data-save>${esc(T('team_save', 'Save'))}</button>` : ''}</div>`
           + `<div class="fst-tray-who">${lanes.map((lane) => { const seen = judge(item, lane, { start, end:endAt(), all_day:item.all_day }); return `<button type="button" data-give="${esc(lane.key)}" class="${lane.key === from ? 'on' : ''}" style="--c:${lane.color}">${face(lane)}<span>${esc(lane.name)}</span>${seen.clash ? `<em class="bad">${esc(T('team_busy', 'Busy'))}</em>` : seen.away ? `<em>${esc(T('team_off', 'Off'))}</em>` : ''}${lane.key === from ? '<i class="fas fa-check" aria-hidden="true"></i>' : ''}</button>`; }).join('')}</div>`;
         if (window.PlatformUI?.patchChildren && sheet.childElementCount) window.PlatformUI.patchChildren(sheet, html); else sheet.innerHTML = html;
       };
@@ -716,6 +731,15 @@
         closeTray();
         settle(item, { lane:to, start, end:endAt(), all_day:item.all_day }, from);
       });
+      // The shared date and time picker opens from the field; a cleared one keeps what it was.
+      sheet.addEventListener('change', (event) => {
+        if (!event.target.matches('[data-when]')) return;
+        const value = event.target.value;
+        if (value && byDay) start = moveDays(start, days.between(start, days.fromKey(value)));
+        else if (value) { const [h, m] = value.split(':').map(Number), at = days.date(start); at.setHours(h, m, 0, 0); start = at; }
+        draw();
+      });
+      sheet.addEventListener('pointerdown', (event) => { if (!event.button && event.target.closest('.fst-tray-top') && !event.target.closest('button')) pull(event, sheet); });
       shade.addEventListener('click', closeTray);
       const escape = (event) => { if (event.key === 'Escape') { event.stopPropagation(); closeTray(); } };
       document.addEventListener('keydown', escape, true);

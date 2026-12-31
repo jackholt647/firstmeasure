@@ -1,8 +1,8 @@
 import { assertAgentWakeupLease } from "./wakeups.js";
 import { invokeAgentAction, agentRuntimeTools } from "../platform/publication/agent-actions.js";
-import { platformAgentTools, platformAgentInstructions } from "./platform_tools.js";
+import { platformAgentTools, platformAgentInstructionsFor } from "./platform_tools.js";
 import { SUGGEST_REPLIES_TOOL, distinctReplies, suggestRepliesInstructions } from "./reply-options.js";
-import { compiledValidator, validateJson } from "../platform/publication/validation.js";
+import { schemaProblem, validateJson } from "../platform/publication/validation.js";
 // The shared agent runtime: ONE implementation of the OpenAI Responses tool
 // loop (history replay, function-call parsing, per-tool permission gates,
 // trace, report_result contract, failure epilogue + revert hook, usage
@@ -75,7 +75,7 @@ function declaredTools(definition: AgentDefinition, run: AgentRun, conversation 
 
 /** The system prompt: the agent's own, then the shared platform rules, then suggested replies in a conversation (GP-553). */
 async function systemPrompt(definition: AgentDefinition, run: AgentRun, conversation = false) {
-  return `${await definition.systemPrompt(run)}${run.ctx && definition.platformTools !== false ? `\n\n${platformAgentInstructions}` : ""}${conversation && run.ctx ? `\n\n${suggestRepliesInstructions}` : ""}`;
+  return `${await definition.systemPrompt(run)}${run.ctx && definition.platformTools !== false ? `\n\n${await platformAgentInstructionsFor(run.orgId)}` : ""}${conversation && run.ctx ? `\n\n${suggestRepliesInstructions}` : ""}`;
 }
 
 function openAIToolDeclarations(tools: AgentTool[]) {
@@ -128,13 +128,8 @@ async function executeTool(run: AgentRun, tools: AgentTool[], name: string, args
 
 /** What is wrong with a tool's input, said so the model can put it right: where, and what is taken there instead. */
 export function inputProblem(tool: Pick<AgentTool, "parameters">, args: JsonObject): string {
-  const validate = compiledValidator(tool.parameters);
-  if (validate(args) || !validate.errors?.length) return "";
-  const said = validate.errors.slice(0, 4).map(({ instancePath, message, params }) => {
-    const { allowedValues, additionalProperty } = params as { allowedValues?: unknown[]; additionalProperty?: string };
-    return `${instancePath.slice(1).replace(/\//g, ".") || "the input"} ${cleanText(message)}${allowedValues ? `: ${allowedValues.join(", ")}` : ""}${additionalProperty ? `: ${additionalProperty}` : ""}`;
-  });
-  return `This was not done: agent tool input does not match its declared schema. ${[...new Set(said)].join("; ")}.`.slice(0, 1200);
+  const said = schemaProblem(tool.parameters, args);
+  return said && `This was not done: agent tool input does not match its declared schema. ${said}.`.slice(0, 1200);
 }
 
 /**

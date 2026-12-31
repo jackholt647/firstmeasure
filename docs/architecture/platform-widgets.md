@@ -25,6 +25,9 @@ then mounts it at once instead of reading `sources[0]` first, which stays as wha
 widgets are these (`payroll-widgets.js`): each mounts a Payroll view (`libraries/apps/payroll/core.js`), which draws its
 small, middle and full form by the width it gets and does the same actions as the tab.
 
+An entry that belongs to a feature a company may not have names it: `"feature": "weather.forecast"`. `FirstMateWidgets.list()`
+leaves it out for a company without that feature, so no library or dashboard offers it (agents are already held to its sources).
+
 Agents discover permitted definitions with `platform_widgets` and request display with `platform_show_widget`. Tool access also respects agent data-scope restrictions and requires a current human context. Messages contain a versioned widget reference, not a stored copy of authorized data. Both shared agent chat and the global assistant render it through `fm-platform-widget`; rendering and reopening fetch fresh authorized data. Cross-organization references are rejected. Automatic runs cannot obtain a privileged presentation context.
 
 Existing document widgets enter the registry through an adapter. Documents retain their existing bindings, pagination, live/frozen snapshots and replay authorization; a widget registry entry does not replace those contracts. These document definitions are available on document/dashboard surfaces, not automatically published as agent tools.
@@ -88,13 +91,11 @@ path (`availability.js` with the form's endpoints) and never read these publicat
 
 The initial migration covers Scope, Reports, shared agent chat, the global assistant and the document-registry bridge. Other app features can adopt this shared host without being rewritten into widgets all at once.
 
-## Day widgets
+## Schedule widgets
 
-`schedule.day_timeline`, `schedule.day_availability` and `schedule.day_stats` (version 1, app `scheduling`, surface
-`dashboard`) take `{ date: 'YYYY-MM-DD' }` and an organization target; `day_stats` also takes `stats` (ids, in order).
-Their renderers are in `libraries/day-view/day-view.js`. The timeline and the numbers draw what the host has loaded
-(`context.day`); Who's on reads `assignee-availability.effective` through `FirstMateAvailability`. They are drawn in
-[the day window](dashboards.md#the-day-window).
+`schedule.view`, `schedule.today`, `schedule.waiting` and `schedule.day_availability` (app `scheduling`) draw anywhere
+([schedule widgets](schedule-views.md#widgets)). `schedule.day_stats` draws what
+[the day window](dashboards.md#the-day-window) has loaded (`context.day`) and is offered only there.
 
 ## Project workspace widgets
 

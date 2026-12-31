@@ -1,14 +1,14 @@
 {
   "kind": "crm_view_default",
   "id": "schedule",
-  "revision": 1,
-  "sha256": "bc1715166bd6b7fce39a0a4a70676982485e0675f1580e805a434f64f1caba55",
+  "revision": 2,
+  "sha256": "13491576e980eb80538c094c70fe8801867c4d6ddf5bbdcfd3a4da6be66a382b",
   "title": "Schedule",
-  "updated_at": "2026-12-30T05:29:26.566Z",
-  "updated_by": "gp-774",
+  "updated_at": "2026-12-31T05:49:54.773Z",
+  "updated_by": "gp-787",
   "data": {
     "name": "Schedule",
-    "collection": "appointments",
+    "collection": "schedule",
     "order": 20,
     "pinned": true,
     "definition": {
@@ -16,6 +16,8 @@
       "layout": "calendar",
       "layouts": [
         "calendar",
+        "team",
+        "jobs",
         "list"
       ],
       "sort": [
@@ -25,19 +27,53 @@
         }
       ],
       "quick": [
-        "type",
-        "assigned_user_ids"
+        "kind",
+        "assigned_user_ids",
+        "crew_ids"
       ],
-      "segment": "upcoming",
       "segments": [
         {
-          "id": "upcoming",
-          "name": "Upcoming",
+          "id": "sales",
+          "name": "Visits",
           "filter": {
             "match": "all",
             "rules": [
               {
-                "field": "upcoming",
+                "field": "kind",
+                "operator": "in",
+                "value": [
+                  "visit"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "production",
+          "name": "Work",
+          "filter": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "kind",
+                "operator": "in",
+                "value": [
+                  "job",
+                  "delivery",
+                  "equipment"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "nobody",
+          "name": "Nobody on it",
+          "filter": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "nobody",
                 "operator": "equals",
                 "value": true
               }
@@ -51,30 +87,16 @@
             "match": "all",
             "rules": [
               {
-                "field": "upcoming",
-                "operator": "equals",
-                "value": true
-              },
-              {
                 "field": "confirmation",
                 "operator": "in",
                 "value": [
                   "pending"
                 ]
-              }
-            ]
-          }
-        },
-        {
-          "id": "past",
-          "name": "Past",
-          "filter": {
-            "match": "all",
-            "rules": [
+              },
               {
                 "field": "upcoming",
                 "operator": "equals",
-                "value": false
+                "value": true
               }
             ]
           }

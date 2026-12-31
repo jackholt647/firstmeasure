@@ -94,6 +94,44 @@ test("the read answers for the range, with names, counts, filters and what each 
   assert.equal((await read("items", { from: MON, until: D(6) }, viewer)).items.find((item: any) => item.id === "visit").can_edit, false);
 });
 
+test("people are named the way they are spoken of, and a filter on them is the rows Team has", async () => {
+  const { red } = await setup(), week = { from: MON, until: D(6) }, ids = (value: any) => value.items.map((item: any) => item.id);
+  assert.deepEqual(ids(await read("items", { ...week, who: ["Ana"] })), ["visit", "tear", "roof"]);
+  assert.deepEqual(ids(await read("items", { ...week, who: ["red crew"] })), ["tear", "roof"]);
+  assert.deepEqual(ids(await read("items", { ...week, who: ["me"] }, auth("ben", { "*": true }))), ["floating_meeting", "gutters"]);
+  const lanes = (await read("items", { ...week, who: ["Ana", `resource_group:${red}`], include: ["lanes"] })).lanes.map((lane: any) => lane.key);
+  assert.deepEqual([...lanes].sort(), ["organization_user:ana", `resource_group:${red}`].sort());
+});
+
+test("a saved view reads the same schedule under its own filter, a page at a time", async () => {
+  const { red } = await setup();
+  const { runKindPage } = await import("../crm/views.js"), { scheduleKind } = await import("../crm/kinds/schedule.js");
+  const range = { from: at(MON), to: at(D(7)) }, all = { match: "all", rules: [] as any[] };
+  const page = (rules: any[], more: any = {}, who: any = owner) => runKindPage({ ctx: who, orgId: ORG, range } as any, "schedule", { definition: { filter: { ...all, rules } }, limit: 100, ...more } as any) as Promise<any>;
+  const ids = (value: any) => value.rows.map((row: any) => row.id);
+  assert.deepEqual(ids(await page([])), ["delivery", "visit", "floating_meeting", "tear", "roof", "gutters"]);
+  assert.deepEqual(ids(await page([{ field: "kind", operator: "in", value: ["job"] }])), ["tear", "roof", "gutters"]);
+  assert.deepEqual(ids(await page([{ field: "crew_ids", operator: "in", value: [`resource_group:${red}`] }])), ["tear", "roof"]);
+  assert.deepEqual(ids(await page([{ field: "assigned_user_ids", operator: "in", value: ["$me"] }], {}, auth("ben", { "*": true }))), ["floating_meeting"]);
+  assert.deepEqual(ids(await page([{ field: "locked", operator: "equals", value: true }])), ["gutters"]);
+  const seen: string[] = [];
+  let cursor = "", turns = 0;
+  do { const next = await page([], { limit: 4, cursor }); seen.push(...ids(next)); assert.equal(next.total, 6); cursor = next.next; } while (cursor && ++turns < 5);
+  assert.deepEqual(seen, ["delivery", "visit", "floating_meeting", "tear", "roof", "gutters"], "pages neither repeat nor skip");
+  assert.equal((await page([])).rows[1].item.title, "1 Oak St", "a row brings the item a schedule view draws");
+  assert.equal(scheduleKind.offered!(auth("nobody", { view_projects: true }) as any), false, "someone who may not see the schedule has no view of it");
+});
+
+test("a suggested question is offered while what it asks about is so", async () => {
+  await setup();
+  const { scheduleFacts } = await import("../scheduling/schedule-facts.js");
+  const before = Date.parse(at(D(-1), "12:00")), facts = await scheduleFacts(owner as any, before);
+  assert.deepEqual([facts.can_change, facts.anything_tomorrow, facts.waiting, facts.double_booked_tomorrow, facts.nobody_tomorrow], [true, true, true, false, false]);
+  assert.equal((await scheduleFacts(viewer as any, before)).can_change, false);
+  assert.equal((await scheduleFacts(owner as any, Date.parse(at(D(20), "12:00")))).anything_tomorrow, false);
+  assert.deepEqual(await scheduleFacts(auth("nobody", {}) as any, before), {});
+});
+
 test("moving an item moves what sits under it and what is linked to it, warns, and one undo puts it all back", async () => {
   await setup();
   const before = await stored("frank");
@@ -217,6 +255,22 @@ test("the assistant asks once: it cannot save without a plan, nor in the turn th
   assert.equal(days((await stored("brandt")).visit)[0], D(0));
   const nothing = await act("schedule.changes.preview", { changes: [{ id: "visit", start: D(0) }] }, owner, agent("t3"));
   assert.deepEqual([nothing.can_apply, nothing.plan_id, nothing.problems[0].code], [false, "", "nothing_changes"]);
+});
+
+test("worked out again unchanged after they answered, it is still the plan they were asked about", async () => {
+  await setup();
+  const turn = (id: string) => ({ executionKind: "agent", turnId: `talk/${id}` }), shown = await act("schedule.changes.preview", { changes: [{ id: "visit", by_days: 2 }] }, owner, turn("1"));
+  assert.equal(shown.asked, undefined);
+  // The same turn asks nothing new; another conversation has not been asked.
+  assert.equal((await act("schedule.changes.preview", { changes: [{ id: "visit", by_days: 2 }] }, owner, { executionKind: "agent", turnId: "other/1" })).asked, undefined);
+  const again = await act("schedule.changes.preview", { changes: [{ id: "visit", start: D(2) }], label: "Said another way" }, owner, turn("2"));
+  assert.deepEqual([again.asked, again.plan_id], [true, shown.plan_id]);
+  const other = await act("schedule.changes.preview", { changes: [{ id: "visit", by_days: 3 }] }, owner, turn("2"));
+  assert.equal(other.asked, undefined, "something else has to be asked first");
+  await assert.rejects(() => act("schedule.changes.apply", { plan_id: other.plan_id }, owner, turn("2")), /wait for the person/);
+  const saved = await act("schedule.changes.apply", { plan_id: again.plan_id }, owner, turn("2"));
+  assert.equal(days((await stored("brandt")).visit)[0], D(2));
+  await act("schedule.changes.undo", { change_id: saved.change_id });
 });
 
 test("when one save is refused, the ones before it are taken back", async () => {

@@ -73,7 +73,7 @@ const rowsOf = (properties: Record<string, JsonSchema>): JsonSchema => ({
 const DOOR_FIELDS: Record<string, JsonSchema> = {
   id: str, branch_id: str, lat: num, lng: num, address: str, place_id: str, territory_id: str, outcome_id: str, outcome_label: str,
   outcome_at: str, knock_count: num, last_knock_user_id: str, revisit_after: str, do_not_knock: bool, contact_ids: strings, project_id: str,
-  notes: str, created_by: str, created_at: str, updated_at: str, archived_at: str, revision: num
+  notes: str, created_by: str, created_at: str, updated_at: str, archived_at: str, revision: num, hail_in: num, hail_day: str
 };
 
 async function doorRows(ctx: PublicationContext, ref: SourceRef) {
@@ -82,9 +82,10 @@ async function doorRows(ctx: PublicationContext, ref: SourceRef) {
   const territoryId = text(args.territory_id);
   const bbox = text(args.bbox) ? parseBbox(args.bbox) : territoryId ? undefined : { south: -90, west: -180, north: 90, east: 180 };
   const listed = await listDoors(person(ctx), branchOf(ctx, ref.target, args), {
-    ...(bbox ? { bbox } : {}), ...(territoryId ? { territoryId } : {}), ...(args.due === true ? { dueBy: new Date().toISOString() } : {})
+    ...(bbox ? { bbox } : {}), ...(territoryId ? { territoryId } : {}), ...(args.due === true ? { dueBy: new Date().toISOString() } : {}),
+    ...(text(args.storm) ? { storm: text(args.storm), minHailIn: Number(args.min_in) || 0 } : {})
   });
-  return listed.doors.map((door) => Object.fromEntries(Object.keys(DOOR_FIELDS).map((field) => [field, (door as Obj)[field]])));
+  return listed.doors.map((door) => Object.fromEntries(Object.keys(DOOR_FIELDS).filter((field) => (door as Obj)[field] !== undefined).map((field) => [field, (door as Obj)[field]])));
 }
 
 // --- Knocks ---------------------------------------------------------------------------------------------------------
@@ -193,7 +194,7 @@ export function registerCanvassingPublication() {
     doors: {
       description: "Canvassed doors of the branch, as the map shows them: an area (args.bbox \"south,west,north,east\"), a territory (args.territory_id), or, with neither, the whole branch; at most 2,000. args.due: only doors due for a revisit. Each door: location, address, the last knock's outcome (id, label, when, rep), knock count, territory, revisit date, do not knock, its contacts and lead project.",
       schema: rowsOf(DOOR_FIELDS), schemaVersion: "1", access: readAccess(),
-      argsSchema: { type: "object", properties: { bbox: str, territory_id: str, due: bool, branch_id: str }, additionalProperties: false },
+      argsSchema: { type: "object", properties: { bbox: str, territory_id: str, due: bool, storm: str, min_in: num, branch_id: str }, additionalProperties: false },
       read: async (ctx, ref) => ({ value: await doorRows(ctx, ref) })
     },
     knocks: {

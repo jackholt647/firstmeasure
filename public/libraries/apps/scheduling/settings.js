@@ -27,7 +27,8 @@
 
   // ---- How long, and when, in words -----------------------------------------------------------------------------------------
   const unit = (count, name, style = 'short') => new Intl.NumberFormat(locale(), { style:'unit', unit:name, unitDisplay:style, maximumFractionDigits:2 }).format(count);
-  const unitWord = (name) => new Intl.NumberFormat(locale(), { style:'unit', unit:name, unitDisplay:'long' }).formatToParts(2).filter((one) => one.type === 'unit').map((one) => one.value).join('');
+  /** The unit alone, as it is said with that many: 1 hour, 2 hours. */
+  const unitWord = (name, count = 2) => new Intl.NumberFormat(locale(), { style:'unit', unit:name, unitDisplay:'long' }).formatToParts(count).filter((one) => one.type === 'unit').map((one) => one.value).join('');
   const lasts = (minutes) => minutes >= 1440 && minutes % 1440 === 0 ? unit(minutes / 1440, 'day') : [[Math.floor(minutes / 60), 'hour'], [minutes % 60, 'minute']].filter(([count]) => count).map(([count, name]) => unit(count, name)).join(' ') || unit(0, 'minute');
   const clock = (value) => { const [hour, minute] = clean(value).split(':').map(Number); return new Intl.DateTimeFormat(locale(), { hour:'numeric', minute:'2-digit', timeZone:'UTC' }).format(new Date(Date.UTC(2024, 0, 1, hour || 0, minute || 0))); };
   const dayName = (day, style = 'short') => new Intl.DateTimeFormat(locale(), { weekday:style, timeZone:'UTC' }).format(new Date(Date.UTC(2024, 8, 1 + Number(day))));
@@ -85,17 +86,17 @@
 
   // ---- Controls only these pages have ------------------------------------------------------------------------------------------
   const PARTS = {
-    /* One of several, from a menu: options.items [[value, label, icon?]]. */
-    pick(host, at){
-      const { items = [], label = '' } = at.options, of = () => items.find(([value]) => same(value, at.get())) || items.find(([value]) => value === '') || items[0];
-      const draw = () => { const one = of(); host.innerHTML = `<button type="button" class="fmst-pick" aria-label="${esc(label)}: ${esc(one[1])}">${one[2] ? fa(one[2]) : ''}<span>${esc(one[1])}</span>${fa('fa-chevron-down')}</button>`; };
+    /* One of several, from a menu: options.items [[value, label, icon?, label for one?]]; options.count is the path of how many. */
+    pick(host, at, ctx){
+      const { items = [], label = '' } = at.options, word = (one) => one[3] && Number(at.doc.get(at.options.count)) === 1 ? one[3] : one[1], of = () => items.find(([value]) => same(value, at.get())) || items.find(([value]) => value === '') || items[0];
+      const draw = () => { const one = of(); host.innerHTML = `<button type="button" class="fmst-pick" aria-label="${esc(label)}: ${esc(word(one))}">${one[2] ? fa(one[2]) : ''}<span>${esc(word(one))}</span>${fa('fa-chevron-down')}</button>`; };
       draw(); at.redraw(() => { if (!host.contains(doc.activeElement)) draw(); });
-      host.addEventListener('click', (event) => { const hit = event.target.closest('button'); if (hit) menu(hit, items.map((one) => ({ id:one[0], label:one[1], icon:one[2], on:same(one[0], of()[0]) })), (item) => { at.set(item.id === '' ? null : item.id); draw(); host.firstElementChild.focus({ preventScroll:true }); }, { label }); });
+      host.addEventListener('click', (event) => { const hit = event.target.closest('button'); if (hit) menu(hit, items.map((one) => ({ id:one[0], label:word(one), icon:one[2], on:same(one[0], of()[0]) })), (item) => { at.set(item.id === '' ? null : item.id); draw(); ctx.fill(host.closest('.fmst-view')); host.firstElementChild.focus({ preventScroll:true }); }, { label }); });
     },
     /* Any of several: options.items [[value, label]], and what is said when the last one is taken off (options.least). */
     several(host, at, ctx){
-      const { items = [], least = '' } = at.options;
-      host.innerHTML = `<span class="fmst-inline wrap">${items.map(([value, label], index) => `<button type="button" class="fmst-choice" data-one="${index}">${esc(label)}</button>`).join('')}</span>`;
+      const { items = [], least = '', week = false } = at.options;
+      host.innerHTML = `<span class="fmst-inline wrap${week ? ' fmss-days' : ''}">${items.map(([value, label], index) => `<button type="button" class="fmst-choice" data-one="${index}">${esc(label)}</button>`).join('')}</span>`;
       const draw = () => host.querySelectorAll('[data-one]').forEach((one) => one.setAttribute('aria-pressed', String(array(at.get()).includes(items[one.dataset.one][0]))));
       draw(); at.redraw(draw);
       host.addEventListener('click', (event) => {
@@ -113,23 +114,41 @@
       const fits = (minutes) => [...units].reverse().find((one) => minutes && minutes % SIZE[one] === 0) || (minutes ? units[0] : units.includes('hour') && min === 0 && units.length > 2 ? 'hour' : units[0]);
       let in_ = fits(Number(at.get()) || 0);
       host.classList.add('fmst-inline');
-      const draw = () => { host.innerHTML = `<span class="fmst-input" style="width:68px"><input type="number" inputmode="decimal" min="0" step="any" value="${esc((Number(at.get()) || 0) / SIZE[in_])}" aria-label="${esc(label)}"></span>${units.length > 1 ? `<button type="button" class="fmst-pick" aria-label="${esc(label)}: ${esc(unitWord(in_))}"><span>${esc(unitWord(in_))}</span>${fa('fa-chevron-down')}</button>` : `<span class="fmst-note">${esc(unitWord(in_))}</span>`}${after ? `<span class="fmst-note">${esc(after)}</span>` : ''}`; };
+      const count = (field) => Number(field ? field.value : (Number(at.get()) || 0) / SIZE[in_]), said = (field) => unitWord(in_, count(field));
+      const draw = () => { host.innerHTML = `<span class="fmst-input" style="width:68px"><input type="number" inputmode="decimal" min="0" step="any" value="${esc((Number(at.get()) || 0) / SIZE[in_])}" aria-label="${esc(label)}"></span>${units.length > 1 ? `<button type="button" class="fmst-pick" aria-label="${esc(label)}: ${esc(said())}"><span data-unit>${esc(said())}</span>${fa('fa-chevron-down')}</button>` : `<span class="fmst-note" data-unit>${esc(said())}</span>`}${after ? `<span class="fmst-note">${esc(after)}</span>` : ''}`; };
       const give = (field, soon) => {
         const minutes = Math.round(Number(field.value) * SIZE[in_]);
         if (field.value === '' || !Number.isFinite(minutes) || minutes < min || minutes > max) { if (!soon) { ctx.say('wait', t('set_from_to', 'From {min} to {max}', { min:lasts(min), max:lasts(max) })); field.value = (Number(at.get()) || 0) / SIZE[in_]; } return; }
         if (minutes !== Number(at.get())) at.set(minutes, { soon }); else if (!soon) void at.doc.flush();
       };
       draw(); at.redraw(() => { if (!host.contains(doc.activeElement)) { in_ = fits(Number(at.get()) || 0); draw(); } });
-      host.addEventListener('input', (event) => { event.stopPropagation(); give(event.target, true); });
-      host.addEventListener('change', (event) => { event.stopPropagation(); give(event.target, false); });
+      const speak = (field) => { host.querySelector('[data-unit]').textContent = said(field); };
+      host.addEventListener('input', (event) => { event.stopPropagation(); give(event.target, true); speak(event.target); });
+      host.addEventListener('change', (event) => { event.stopPropagation(); give(event.target, false); speak(event.target); });
       host.addEventListener('click', (event) => {
         const hit = event.target.closest('button');
         if (!hit) return;
-        menu(hit, units.map((one) => ({ id:one, label:unitWord(one), on:one === in_ })), (item) => {
+        menu(hit, units.map((one) => ({ id:one, label:unitWord(one, count(host.querySelector('input'))), on:one === in_ })), (item) => {
           // The number stays and counts something else: 2 hours becomes 2 days.
           const field = host.querySelector('input'), count = Number(field.value) || 0, minutes = Math.round(count * SIZE[item.id]);
           in_ = item.id; at.set(Math.max(min, Math.min(max, minutes))); if (minutes < min || minutes > max) in_ = fits(Number(at.get())); draw(); host.querySelector('button').focus({ preventScroll:true });
         }, { label });
+      });
+    },
+    /* What a number beside it counts, as it is said with that many. */
+    counted(host, at){ const draw = () => { host.innerHTML = `<span class="fmst-note">${esc(unitWord(at.options.unit, Number(at.get()) || 0))}</span>`; }; draw(); at.redraw(draw); },
+    /* Which appointment types ask the customer to confirm. Each keeps it itself; one that says what the company says follows the company. */
+    asks(host, at, ctx){
+      const types = array(now(ctx).types), docs = types.map((type) => typeDoc(ctx, type.id)), all = () => String(at.doc.get('default_required')) === 'true';
+      const asked = (which) => object(which.value.configuration.customer_texts).confirm ?? all();
+      host.innerHTML = `<span class="fmst-inline wrap">${types.map((type, index) => `<button type="button" class="fmst-choice" data-one="${index}">${esc(type.label)}</button>`).join('')}</span>`;
+      const draw = () => host.querySelectorAll('[data-one]').forEach((one) => one.setAttribute('aria-pressed', String(asked(docs[one.dataset.one]))));
+      draw(); at.redraw(draw);
+      host.addEventListener('click', (event) => {
+        const hit = event.target.closest('[data-one]');
+        if (!hit) return;
+        const which = docs[hit.dataset.one], wanted = !asked(which);
+        which.set('configuration.customer_texts.confirm', wanted === all() ? null : wanted); draw();
       });
     },
     /* The hours of each day that is open. */
@@ -159,7 +178,7 @@
       const KIND = () => ({ any:t('set_anyone', 'Anyone'), organization_user:t('set_a_person', 'A person'), resource_group:t('set_a_group', 'A group') });
       const who = (need) => need.mode === 'specific' ? array(need.subject_keys).map(named).join(', ') || t('set_choose_who', 'Choose who') : need.department_id ? departments().find((one) => one.id === need.department_id)?.label || t('set_gone', 'No longer here') : KIND()[need.subject_type || 'any'];
       const many = (need) => need.mode === 'all' ? t('set_all_of_them', 'All of them') : need.mode === 'percent' ? new Intl.NumberFormat(locale(), { style:'percent' }).format(Number(need.percent) / 100) : new Intl.NumberFormat(locale()).format(Number(need.count) || 1);
-      const share = (need) => Number(need.crew_member_percent) ? t('set_members_free', '{share} of the group free', { share:new Intl.NumberFormat(locale(), { style:'percent' }).format(Number(need.crew_member_percent) / 100) }) : t('set_members_any', 'Whole group counts as one');
+      const share = (need) => Number(need.crew_member_percent) === 100 ? t('set_members_all', 'Whole group free') : Number(need.crew_member_percent) ? t('set_members_free', '{share} of the group free', { share:new Intl.NumberFormat(locale(), { style:'percent' }).format(Number(need.crew_member_percent) / 100) }) : t('set_members_any', 'Whole group counts as one');
       const pick = (name, words, icon = '') => `<button type="button" class="fmst-pick" data-pick="${name}">${icon ? fa(icon) : ''}<span>${esc(words)}</span>${fa('fa-chevron-down')}</button>`;
       const fresh = () => ({ subject_type:'any', mode:'count', count:1, percent:100, subject_keys:[], crew_member_percent:0 });
       const list = () => array(at.get());
@@ -260,11 +279,11 @@
       config.recurrence = repeats ? config.recurrence || { frequency:'weekly', interval:1, occurrence_count:8 } : null;
       return { ...one, arrival, repeats };
     };
-    const company = object(ctx.data.messages), texts = (config) => { const own = object(config.customer_texts); return { confirm:own.confirm ?? (company.default_required === true), reminder:own.reminder ?? true, on_my_way:own.on_my_way ?? true }; };
+    const texts = (config) => { const own = object(config.customer_texts); return { confirm:own.confirm ?? (object(ctx.data.messages).default_required === true), reminder:own.reminder ?? true, on_my_way:own.on_my_way ?? true }; };
     const which = saver(ctx, `type:${id || 'new'}`, {
       action:'scheduling.types.save', value, keys:['label', 'color', 'icon', 'configuration'], deep:1, settle,
       view:(one) => { const config = one.configuration, office = object(config.location).mode === 'company_office'; config.customer_texts = texts(config); config.requires_project ??= !office && (['sales_appointment', 'sales_follow_up', 'project_work'].includes(config.event_type_id) || config.department_ids.some((dep) => ['sales', 'production'].includes(dep))); config.visit_timing ??= 'manual'; config.event_type_id ??= ''; return { ...one, saved:!!one.id }; },
-      before(draft, path){ if (path.startsWith('configuration.customer_texts')) draft.configuration.customer_texts = texts(draft.configuration); if (path === 'configuration.location.mode') draft.configuration.location = { mode:'project', address:'', ...draft.configuration.location }; },
+      before(draft, path){ if (path === 'configuration.location.mode') draft.configuration.location = { mode:'project', address:'', ...draft.configuration.location }; },
       valid:(one) => !clean(one.label) ? t('set_name_first', 'Give it a name to save it.') : one.configuration.location.mode === 'custom' && !clean(one.configuration.location.address) ? t('set_address_first', 'Enter the address.') : '',
       more:(_next, base) => base.id ? { id:base.id } : {},
       take(answer){ Object.assign(now(ctx), only(answer, ['types', 'archived'])); return { ...answer.type, configuration:{ ...clone(FRESH), ...answer.type.configuration } }; }
@@ -310,10 +329,10 @@
       tools:`${icon('fa-copy', 'copy', t('set_copy', 'Copy'))}${icon('fa-box-archive', 'archive', t('set_archive', 'Archive'))}`,
       html:`<div data-doc="${esc(name)}">
         ${group('', `<div class="fmst-block">${part('look', '')}</div>`)}
-        ${group(labelOf, `${row({ icon:'fa-calendar-day', label:t('set_books', 'Books'), control:seg(`${C}timing_mode`, [['timed', t('set_books_time', 'A time')], ['days', t('set_books_days', 'Whole days')]], t('set_books', 'Books')) })}
+        ${group(t('set_time', 'Time'), `${row({ icon:'fa-calendar-day', label:t('set_books', 'Books'), control:seg(`${C}timing_mode`, [['timed', t('set_books_time', 'A time')], ['days', t('set_books_days', 'Whole days')]], t('set_books', 'Books')) })}
           ${fold(`${C}timing_mode=timed`, `${row({ icon:'fa-stopwatch', label:labelOf, control:part('span', `${C}duration_minutes`, { units:['minute', 'hour'], min:5, max:1440, label:labelOf }) })}${row({ icon:'fa-clock', label:t('set_customer_told', 'The customer is told'), control:seg('arrival', [['exact', t('set_exact', 'The time')], ['window', t('set_window', 'A window')]], t('set_customer_told', 'The customer is told')) })}${fold('arrival=window', row({ label:t('set_window_length', 'Window'), control:part('span', `${C}window_minutes`, { units:['minute', 'hour'], min:5, max:1440, label:t('set_window_length', 'Window') }) }))}${row({ icon:'fa-list-ol', label:t('set_starts_every', 'Start times every'), control:part('pick', `${C}slot_minutes`, { label:t('set_starts_every', 'Start times every'), items:stepItems(which.get('configuration.slot_minutes')) }) })}`)}
-          ${fold(`${C}timing_mode=days`, row({ icon:'fa-stopwatch', label:labelOf, control:input(`${C}duration_days`, { type:'number', label:labelOf, after:unitWord('day'), width:'104px', attrs:'min="1" max="31" step="1"' }) }))}
-          ${toggle('repeats', t('set_repeats', 'Repeats'), { icon:'fa-repeat' })}${fold('repeats', row({ label:t('set_every', 'Every'), control:`<span class="fmst-inline wrap">${input(`${C}recurrence.interval`, { type:'number', label:t('set_every', 'Every'), width:'58px', attrs:'min="1" max="52" step="1"' })}${part('pick', `${C}recurrence.frequency`, { label:t('set_every', 'Every'), items:[['daily', unitWord('day')], ['weekly', unitWord('week')], ['monthly', unitWord('month')], ['quarterly', t('set_quarters', 'quarters')], ['yearly', unitWord('year')]] })}${input(`${C}recurrence.occurrence_count`, { type:'number', label:t('set_visits_in_all', 'visits in all'), after:t('set_visits_in_all', 'visits in all'), width:'138px', attrs:'min="2" max="52" step="1"' })}</span>` }))}`)}
+          ${fold(`${C}timing_mode=days`, row({ icon:'fa-stopwatch', label:labelOf, control:`<span class="fmst-inline">${input(`${C}duration_days`, { type:'number', label:labelOf, width:'68px', attrs:'min="1" max="31" step="1"' })}${part('counted', `${C}duration_days`, { unit:'day' })}</span>` }))}
+          ${toggle('repeats', t('set_repeats', 'Repeats'), { icon:'fa-repeat' })}${fold('repeats', row({ label:t('set_every', 'Every'), control:`<span class="fmst-inline wrap">${input(`${C}recurrence.interval`, { type:'number', label:t('set_every', 'Every'), width:'58px', attrs:'min="1" max="52" step="1"' })}${part('pick', `${C}recurrence.frequency`, { label:t('set_every', 'Every'), count:`${C}recurrence.interval`, items:[['daily', 'day'], ['weekly', 'week'], ['monthly', 'month'], ['quarterly', ''], ['yearly', 'year']].map(([id, one]) => [id, one ? unitWord(one) : t('set_quarters', 'quarters'), '', one ? unitWord(one, 1) : t('set_quarter', 'quarter')]) })}${input(`${C}recurrence.occurrence_count`, { type:'number', label:t('set_visits_in_all', 'visits in all'), after:t('set_visits_in_all', 'visits in all'), width:'138px', attrs:'min="2" max="52" step="1"' })}</span>` }))}`)}
         ${group(t('set_who', 'Who can take it'), `<div class="fmst-block">${part('staff', `${C}requirements`)}</div>${departments.length > 1 ? row({ icon:'fa-sitemap', label:t('set_belongs', 'Belongs to'), control:part('several', `${C}department_ids`, { items:departments.map((one) => [one.id, one.label]) }) }) : ''}`)}
         ${group(t('set_where', 'Where'), `${row({ icon:'fa-location-dot', label:t('set_place', 'Place'), control:part('pick', `${C}location.mode`, { label:t('set_place', 'Place'), items:[['project', t('set_place_project', 'The project’s address'), 'fa-house'], ['company_office', t('set_place_office', 'Our office'), 'fa-building'], ['custom', t('set_place_other', 'Another address'), 'fa-map-pin'], ['none', t('set_place_none', 'No place'), 'fa-phone']] }) })}
           ${fold(`${C}location.mode=custom`, `<div class="fmst-block">${input(`${C}location.address`, { label:t('set_address', 'Address'), placeholder:t('set_address', 'Address'), width:'min(420px,100%)' })}</div>`)}
@@ -410,7 +429,7 @@
       const events = Object.entries(object(ctx.data.eventTypes)).filter(([, type]) => object(type).status !== 'archived'), own = array(now(ctx).assignee_rules);
       const hours = t('set_hours', 'Hours'), between = t('set_between', 'Time between visits'), number = (path, label, attrs, more = {}) => input(path, { type:'number', label, attrs, width:'76px', ...more });
       return `<div data-doc="rules">
-        ${group(hours, `<div class="fmst-block">${part('several', 'days', { items:WEEK.map((day) => [day, dayName(day)]), least:t('set_one_day', 'Keep at least one day open.') })}</div>
+        ${group(hours, `<div class="fmst-block">${part('several', 'days', { items:WEEK.map((day) => [day, dayName(day)]), week:true, least:t('set_one_day', 'Keep at least one day open.') })}</div>
           ${fold('!different_by_day', row({ icon:'fa-clock', label:t('set_visits_from', 'Visits are between'), control:`<span class="fmst-span"><input type="time" data-picker-near data-path="start" data-as="text" aria-label="${esc(t('set_from', 'From'))}"><i>–</i><input type="time" data-picker-near data-path="end" data-as="text" aria-label="${esc(t('set_to', 'To'))}"></span>` }))}
           ${toggle('different_by_day', t('set_by_day', 'Different hours on some days'), { icon:'fa-calendar-week' })}${fold('different_by_day', `<div class="fmst-block">${part('week', 'by_day')}</div>`)}
           ${toggle('limits_team', t('set_limits_team', 'Your team’s bookings follow these rules too'), { icon:'fa-user-lock' })}`)}
@@ -479,6 +498,8 @@
   const messagesDoc = (ctx) => saver(ctx, 'messages', {
     action:'scheduling.messages.save', value:ctx.data.messages, deep:2,
     keys:['enabled', 'default_required', 'channels', 'include_portal_link', 'no_response_action', 'confirmation_deadline_minutes_before', 'response_window_hours', 'schedule', 'reminder', 'messages', 'visibility'],
+    // Which types ask is shown while only some do.
+    view:(one) => ({ ...one, some_types:one.default_required !== true || array(now(ctx).types).some((type) => object(object(type.configuration).customer_texts).confirm === false) }),
     settle:(one) => ({ ...one, default_required:String(one.default_required) === 'true', wait_minutes:one.wait_minutes ?? one.response_window_hours * 60, response_window_hours:one.wait_minutes === undefined ? one.response_window_hours : Math.max(1, Math.round(one.wait_minutes / 60)) }),
     valid:(one) => (one.enabled && !one.channels.sms && !one.channels.email) || (one.reminder.enabled && !one.reminder.channels.sms && !one.reminder.channels.email) ? t('set_one_way', 'Choose text, email or both.') : '',
     take(answer){ const { settings, revision } = answer, next = settings ? { ...settings, revision } : answer; ctx.data.messages = next; root.PlatformScheduling?.setConfirmationSettings?.(next); return next; }
@@ -544,7 +565,7 @@
     const NONE = [['keep_reserved', t('set_none_keep', 'Keep the visit')], ['notify_staff', t('set_none_tell', 'Tell the team')], ['release_to_unscheduled', t('set_none_release', 'Take it off the schedule')], ['cancel', t('set_none_cancel', 'Cancel the visit')]];
     const asks = page !== 'confirm' ? '' : `${group(t('set_no_answer', 'If they don’t answer'), `${row({ icon:'fa-circle-question', label:t('set_then', 'Then'), control:part('pick', 'no_response_action', { label:t('set_then', 'Then'), items:NONE }) })}${fold('!no_response_action=keep_reserved', `${row({ label:t('set_wait_for', 'Give them'), control:part('span', 'wait_minutes', { units:['hour', 'day'], min:60, max:10080, label:t('set_wait_for', 'Give them') }) })}${row({ label:t('set_wait_until', 'But no later than'), control:part('span', 'confirmation_deadline_minutes_before', { label:t('set_wait_until', 'But no later than'), after:t('set_before_visit', 'before the visit') }) })}`)}`)}
       ${group(t('set_who_sees', 'Who sees whether they confirmed'), `<div class="fmst-block">${seg('visibility.mode', [['everyone', t('set_everyone', 'Everyone')], ['permission', t('set_only_some', 'Only some')]], t('set_who_sees', 'Who sees whether they confirmed'))}</div>${fold('visibility.mode=permission', `<div class="fmst-block">${part('several', 'visibility.role_ids', { items:roleItems(ctx, which.get('visibility.role_ids')) })}</div>`)}`)}`;
-    const body = `${page === 'way' ? '' : group(t('set_when', 'When'), `${whenRows(`${base}schedule`)}${page === 'confirm' ? row({ icon:'fa-calendar-check', label:t('set_which_visits', 'Which visits'), control:seg('default_required', [['true', t('set_every_visit', 'Every visit')], ['false', t('set_some_types', 'Some types')]], t('set_which_visits', 'Which visits')) }) : ''}`)}
+    const body = `${page === 'way' ? '' : group(t('set_when', 'When'), `${whenRows(`${base}schedule`)}${page === 'confirm' && array(now(ctx).types).length ? row({ icon:'fa-calendar-check', label:t('set_which_visits', 'Which visits'), control:seg('default_required', [['true', t('set_every_visit', 'Every visit')], ['false', t('set_some_types', 'Some types')]], t('set_which_visits', 'Which visits')) }) : ''}${page === 'confirm' && array(now(ctx).types).length ? fold('some_types', `<div class="fmst-block">${part('asks', 'default_required')}</div>`) : ''}`)}
       ${group(t('set_message', 'Message'), `${page === 'way' ? '' : `${toggle(`${base}channels.sms`, t('set_by_text', 'Text'), { icon:'fa-message' })}${toggle(`${base}channels.email`, t('set_by_email', 'Email'), { icon:'fa-envelope' })}`}${editor ? `<div class="fmst-block">${editor}</div>` : ''}${page === 'confirm' && ctx.can('platform.customer_portal') ? toggle('include_portal_link', t('set_portal_link', 'Add the link to their portal'), { icon:'fa-link' }) : ''}`)}${asks}`;
     return {
       title, tools:on ? `<span data-doc="messages">${K.sw(on, title)}</span>` : '',
@@ -586,8 +607,7 @@
         <div class="fmst-fold fmss-open" data-when="any"><div>
         ${group(t('set_until', 'Until'), `${row({ icon:'fa-hourglass-end', label:t('set_until_when', 'No later than'), control:part('span', 'change_notice_minutes', { label:t('set_until_when', 'No later than'), after:t('set_before_visit', 'before the visit') }) })}${fold('can_move', `${row({ label:t('set_times', 'Times one visit can move'), control:input('max_changes', { type:'number', label:t('set_times', 'Times one visit can move'), width:'76px', attrs:'min="1" max="20" step="1"' }) })}`)}`)}
         ${group(t('set_how', 'How'), `${toggle('portal', t('set_in_portal', 'In their portal'), { icon:'fa-window-maximize' })}${fold('can_move', `${toggle('replies', t('set_by_reply', 'By answering a text or email'), { icon:'fa-reply' })}${toggle('agent_read', t('set_agent_read', 'AI agents see open times'), { icon:'fa-robot' })}${fold('agent_read', toggle('agent_write', t('set_agent_write', 'AI agents move visits')))}<div data-doc="rules">${row({ icon:'fa-list-ol', label:t('set_offered_every', 'Offer times every'), control:part('pick', 'slot_minutes', { label:t('set_offered_every', 'Offer times every'), items:stepItems(object(now(ctx).rules).slot_minutes) }) })}</div>${row({ icon:'fa-lock', label:t('set_hold', 'Hold a chosen time for'), control:part('span', 'hold_minutes', { units:['minute'], min:1, max:30, label:t('set_hold', 'Hold a chosen time for') }) })}`)}`)}
-        ${group(t('set_then_what', 'What happens'), `${fold('can_move', row({ icon:'fa-bolt', label:t('set_a_move', 'A move'), control:seg('approval', [['automatic', t('set_at_once', 'Happens at once')], ['required', t('set_waits', 'Waits for your OK')]], t('set_a_move', 'A move')) }))}${fold('reviewed', `${toggle('review_todo', t('set_todo', 'Make a to-do'))}${fold('review_todo', `<div class="fmst-block"><span class="fmst-label">${esc(t('set_todo_for', 'For'))}</span>${part('several', 'review_role_ids', { items:roleItems(ctx, which.get('review_role_ids')) })}</div>`)}${row({ label:t('set_tell_customer', 'Tell the customer by'), control:part('pick', 'tell_customer', { label:t('set_tell_customer', 'Tell the customer by'), items:[['none', t('set_portal_only', 'Portal only')], ['sms', t('set_by_text', 'Text')], ['email', t('set_by_email', 'Email')], ['both', t('set_text_email', 'Text and email')]] }) })}`)}
-          ${toggle('tell_team', t('set_tell_team', 'Tell the team'), { icon:'fa-bell' })}${fold('can_move', row({ tag:'button', icon:'fa-message', label:t('set_words', 'What customers read'), attrs:'data-go="rescheduling|words"', chevron:true }))}`)}
+        ${group(t('set_then_what', 'What happens'), `${toggle('tell_team', t('set_tell_team', 'Tell the team'), { icon:'fa-bell' })}${fold('can_move', row({ icon:'fa-bolt', label:t('set_a_move', 'A move'), control:seg('approval', [['automatic', t('set_at_once', 'Happens at once')], ['required', t('set_waits', 'Waits for your OK')]], t('set_a_move', 'A move')) }))}${fold('reviewed', `${toggle('review_todo', t('set_todo', 'Make a to-do'))}${fold('review_todo', `<div class="fmst-block"><span class="fmst-label">${esc(t('set_todo_for', 'For'))}</span>${part('several', 'review_role_ids', { items:roleItems(ctx, which.get('review_role_ids')) })}</div>`)}${row({ label:t('set_tell_customer', 'Tell the customer by'), control:part('pick', 'tell_customer', { label:t('set_tell_customer', 'Tell the customer by'), items:[['none', t('set_portal_only', 'Portal only')], ['sms', t('set_by_text', 'Text')], ['email', t('set_by_email', 'Email')], ['both', t('set_text_email', 'Text and email')]] }) })}`)}${fold('can_move', row({ tag:'button', icon:'fa-message', label:t('set_words', 'What customers read'), attrs:'data-go="rescheduling|words"', chevron:true }))}`)}
         </div></div></div>`;
     }
   });
@@ -606,4 +626,7 @@
       }
     };
   }
+
+  // Weather's page is weather's own (libraries/platform-weather/settings.js), last in the list for a company that has the forecast.
+  root.FirstMateWeather?.settingsPage?.(S);
 })(window);

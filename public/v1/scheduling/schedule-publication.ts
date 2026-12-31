@@ -50,7 +50,7 @@ const plan = {
   timezone: str, label: str, changes: array(object({ id: str, project_id: str, kind, title: str, project_title: str, because: { enum: ["asked", "under", "linked"] }, action: { enum: ["added", "removed", "changed"] }, before: held, after: held })),
   days_off: array(object({ assignee: str, name: str, from: str, until: str, off: bool, reason: str, when: str })), warnings: array(note), problems: array(note), can_apply: bool, signature: str
 };
-const planSchema = object({ ...plan, plan_id: str });
+const planSchema = object({ ...plan, plan_id: str, asked: bool }, ["asked"]);
 const appliedSchema = object({ ...plan, change_id: str, undo: object({ action: str, input: { type: "object" }, label: str }) });
 /** GP-783's plan, as `routing/service.ts previewDayRoutes` returns it, with the changes that would save it. */
 const routeSchema = { type: "object", required: ["date", "status", "drive_minutes", "changes", "left_out", "routes", "apply"], additionalProperties: true, properties: { date: str, status: str, drive_minutes: { type: "object" }, changes: { type: "array" }, left_out: { type: "array" }, routes: { type: "array" }, apply: { type: "array" } } };

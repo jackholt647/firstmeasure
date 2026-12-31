@@ -1,0 +1,51 @@
+{
+  "kind": "crm_view_default",
+  "id": "schedule_unassigned",
+  "revision": 1,
+  "sha256": "fd8b4269ca572921cdfeddcccd0a6e7c46f208e3d7cbe0d24db857118e581ed3",
+  "title": "Unassigned",
+  "updated_at": "2026-12-31T05:49:54.773Z",
+  "updated_by": "gp-787",
+  "data": {
+    "name": "Unassigned",
+    "collection": "schedule",
+    "order": 23,
+    "pinned": false,
+    "definition": {
+      "icon": "fa-user-slash",
+      "layout": "list",
+      "layouts": [
+        "calendar",
+        "team",
+        "jobs",
+        "list"
+      ],
+      "sort": [
+        {
+          "key": "start_at",
+          "dir": "asc"
+        }
+      ],
+      "quick": [
+        "kind",
+        "assigned_user_ids",
+        "crew_ids"
+      ],
+      "filter": {
+        "match": "all",
+        "rules": [
+          {
+            "field": "nobody",
+            "operator": "equals",
+            "value": true
+          },
+          {
+            "field": "upcoming",
+            "operator": "equals",
+            "value": true
+          }
+        ]
+      }
+    }
+  }
+}

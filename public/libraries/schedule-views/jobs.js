@@ -12,7 +12,10 @@
   const DAY = 86400000;
   const YEARS = 5; // how far the days run either side of where the view was opened
   const SORTS = ['start', 'finish', 'crew'];
-  const HUES = { job:'#5b7ca8', visit:'#16a34a', delivery:'#0f766e', equipment:'#b45309', other:'#64748b' };
+  // Stages nobody gave a colour: no red or pink (red is trouble here), no green or teal (visits and deliveries).
+  const STAGE_HUES = ['#2563eb', '#7c3aed', '#0891b2', '#d97706', '#c026d3'];
+  const ASK_DAYS = 7; // how long a job that is over is asked about; after that it counts as finished
+  const HUES = { job:'#2563eb', visit:'#16a34a', delivery:'#0f766e', equipment:'#b45309', other:'#64748b' };
   const ICONS = { job:'fa-helmet-safety', visit:'fa-handshake', delivery:'fa-truck', equipment:'fa-truck-pickup', other:'fa-calendar' };
   const REACH = 7; // lines kept drawn past each edge, so a flick does not outrun them
 
@@ -49,6 +52,8 @@
   const rangeText = (a, b) => (b - a === 1 ? say(a, 'day') : `${say(a, 'short')} - ${say(b - 1, 'short')}`);
   const collator = new Intl.Collator(undefined, { numeric:true, sensitivity:'base' });
   const countText = (count) => T('days_count', plural(count, '{count} day', '{count} days'), { count });
+  const norm = (text) => clean(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const street = (address) => clean(address).split(',')[0].trim();
   // Near enough for deciding where a label goes, without asking the page to lay anything out.
   const textWidth = (text) => text.length * 6.9;
   const lateText = (count) => T('days_late', plural(count, '{count} day late', '{count} days late'), { count });
@@ -79,6 +84,8 @@
       let gesture = false, stale = false, own = false, alive = true, glideTimer = 0;
       let drawnScale = [0, 0], settleTimer = 0, frame = 0, fingers = 0, flash = '';
       let known = null, dropped = 0;
+      let grow = 0;              // how much taller a job's row is than its least, when there is room
+      const stageHues = new Map();
       let settled = 0, laidOut = 0; // the first day once a scroll has ended, and the one the rows were chosen for
 
       const today = () => dayOf(new Date());
@@ -102,8 +109,19 @@
       const lineHeight = (line) => {
         if (line.kind === 'group') return 30;
         if (line.kind === 'part') return over ? 46 : 34;
-        return (over ? 50 : 46) + (line.job.tracks - 1) * 26;
+        return (over ? 50 : 46) + grow + (line.job.tracks - 1) * (barHeight(line) + 3);
       };
+      const barHeight = (line) => (line.kind === 'part' ? 22 : 26 + Math.round(grow * .55));
+      const barTop = (line) => (over ? 22 : line.kind === 'part' ? 6 : Math.round((46 + grow - barHeight(line)) / 2));
+      /* Few jobs share the height there is, in steps, so a job more or less seldom changes every row. Rows that open do
+       * not count: opening one moves the rest down and resizes nothing. */
+      function fitRows(list){
+        const count = list.filter((line) => line.kind === 'job').length, groups = list.filter((line) => line.kind === 'group').length;
+        const spare = count && !single ? (scroller.clientHeight - head - groups * 30) / count - (over ? 50 : 46) : 0;
+        grow = Math.max(0, Math.min(over ? 12 : 24, Math.floor(spare / 6) * 6));
+        el.style.setProperty('--tj-bar', `${barHeight({})}px`);
+        el.classList.toggle('roomy', grow >= 18 && !over);
+      }
       function recentre(){
         origin = left - weekday(left) - 7 * 52 * YEARS; // a Sunday, so the shaded weekends fall where they are
         extent = 7 * 52 * YEARS * 2;
@@ -115,13 +133,16 @@
 
       /* ---- What there is to show ---- */
       const ours = (item) => item.kind === 'job' || item.kind === 'delivery' || item.kind === 'equipment';
-      let read = null;
-      const seen = (items) => [...items].concat(source.lanes(), Object.values(source.typesShown?.() || {}));
+      let read = null, skyItems = [], skyDrawn = 0;
+      const seen = (items) => [...items].concat(source.lanes(), Object.values(source.typesShown?.() || {}), source.sky?.version || 0);
       /* False when nothing differs from what is drawn: an unchanged item is the same object. */
       function build(force){
+        ask();
         const items = source.items({}), now = seen(items);
         if (!force && read && read.length === now.length && now.every((entry, at) => entry === read[at])) return false;
         read = now;
+        skyItems = items;
+        if (skyDrawn !== (source.sky?.version || 0)) { skyDrawn = source.sky.version; drawnScale = [0, 0]; }
         const byProject = new Map();
         byItem = new Map(items.map((item) => [item.id, item]));
         // Work, or while work is filtered out, the visits that are left.
@@ -138,6 +159,24 @@
         if (single && !jobs.length) jobs.push(makeJob(`p:${source.single}`, []));
         return true;
       }
+      /* A source that reads as it goes is asked for the days in view and a screen either side. */
+      function ask(){ if (source.status) source.items({ from:dateOf(left - shownDays), until:dateOf(left + shownDays * 2) }); }
+      /* A stage's own colour, else one it is given the first time it is drawn and keeps: the one its id points at, or the
+       * next no other stage here has. */
+      function stageHue(stage){
+        if (!stage || stage.color) return stage?.color || '';
+        if (!stageHues.has(stage.id)) {
+          let at = [...String(stage.id)].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) % 9973, 7);
+          const taken = new Set(stageHues.values());
+          for (let tries = 0; tries < STAGE_HUES.length && taken.has(STAGE_HUES[at % STAGE_HUES.length]); tries += 1) at += 1;
+          stageHues.set(stage.id, STAGE_HUES[at % STAGE_HUES.length]);
+        }
+        return stageHues.get(stage.id);
+      }
+      /* Work is in the colour it was given itself, else its job's stage's, else its kind of work's (what `item.color` also
+       * holds: one colour for every roof says nothing here). Anything else is in the colour of what it is. */
+      const given = ({ raw }) => raw?.presentation?.color || raw?.event_color || raw?.color || '';
+      const colourOf = (item, job) => (item.kind === 'job' && (given(item) || stageHue(job && projectOf(job)?.stage))) || hue(item);
       function makeJob(key, items){
         const ids = new Set(items.map((item) => item.id));
         let bars = items.filter((item) => item.kind === 'job' && !ids.has(item.parent_id));
@@ -161,19 +200,46 @@
         const crew = [...new Map(bars.flatMap((item) => item.assignees).map((who) => [who.key, who])).values()];
         const job = { key, items, bars, marks, tracked, tracks:Math.max(1, ends.length), a, b, from, until, lead, crew,
           project_id:clean(lead?.project_id) || (single ? clean(source.single) : ''), info:undefined, parts:null };
-        job.title = clean(lead?.project_title) || clean(lead?.title) || projectOf(job)?.title || '';
+        nameJob(job);
         return job;
       }
       const projectOf = (job) => (job.info === undefined ? (job.info = (job.project_id && source.project?.(job.project_id)) || null) : job.info);
-      const isDone = (job) => projectOf(job)?.done === true || (job.bars.length > 0 && job.bars.every((item) => item.done));
-      const lateBy = (job) => (job.bars.length && job.until <= today() && !isDone(job) ? today() - job.until + 1 : 0);
+      /* What the job is called, and where it is. Many projects are named by their address: the work's own name leads then. */
+      function nameJob(job){
+        const { lead } = job, project = clean(lead?.project_title) || projectOf(job)?.title || '', address = clean(lead?.address) || clean(projectOf(job)?.address);
+        const isPlace = !project || (!!address && (norm(project) === norm(address) || norm(street(project)) === norm(street(address))));
+        const own = job.bars.length === 1 ? clean(job.bars[0].title) : '';
+        job.title = (!isPlace && project) || own || street(project) || clean(lead?.title);
+        job.place = norm(street(address)) === norm(job.title) ? '' : street(address);
+      }
+      /* Where a job stands once its last day has passed. The platform takes work for finished when its time is up, so
+       * `done` alone says little; `finished` is what a person said (true, false, or nothing yet).
+       *   late   some of its work is known to be left: a part without a date, or one that was said not to be finished
+       *   ask    it is over since a few days and nobody said: one press finishes or extends it
+       *   done   somebody said so, its project is closed, or nobody objected */
+      function standing(job){
+        if (job.standing !== undefined) return job.standing;
+        const work = job.bars.filter((item) => item.kind === 'job'), ago = today() - job.until + 1;
+        let is = '';
+        if (projectOf(job)?.done === true || (work.length && work.every((item) => item.finished === true))) is = 'done';
+        else if (work.length && ago > 0) {
+          const open = partsOf(job).all.some((item) => item.kind === 'job' && !item.span && (item.finished === false || !item.start)) || work.some((item) => item.finished === false);
+          is = open ? 'late' : canEdit() && source.actions.finish && ago <= ASK_DAYS ? 'ask' : 'done';
+        }
+        return (job.standing = is);
+      }
+      const isDone = (job) => standing(job) === 'done';
+      const lateBy = (job) => (standing(job) === 'late' ? today() - job.until + 1 : 0);
+      // Over is finished, except for what is being asked about or was said to be left.
+      const finished = (item, job) => item.finished ?? (item.done && !(['ask', 'late'].includes(standing(job)) && spanOf(item)?.b === job.until));
+      const lastBar = (job) => job.bars.reduce((last, item) => (!last || spanOf(item).b >= spanOf(last).b ? item : last), null);
       /* How far along, from the pieces of work marked finished; null when nothing says. */
       function progress(job){
         if (isDone(job)) return 1;
         const work = partsOf(job).all.filter((item) => item.kind === 'job' && !item.span);
         const size = (item) => { const span = spanOf(item); return span ? span.b - span.a : Math.max(1, Math.round(item.minutes / 1440)); };
-        const whole = work.reduce((sum, item) => sum + size(item), 0), finished = work.filter((item) => item.done).reduce((sum, item) => sum + size(item), 0);
-        return whole && finished ? finished / whole : null;
+        const whole = work.reduce((sum, item) => sum + size(item), 0), behind = work.filter((item) => finished(item, job)).reduce((sum, item) => sum + size(item), 0);
+        return whole && behind ? behind / whole : null;
       }
       /* What the row opens into, in the order it happens: work under a section stays under it. */
       function partsOf(job){
@@ -207,14 +273,14 @@
           const place = known.findIndex((entry) => entry.id === id);
           return place < 0 ? null : { id, label:known[place].name, order:place };
         },
-        stage(job){ const stage = projectOf(job)?.stage; return stage ? { id:stage.id, label:stage.label, color:stage.color, order:0 } : null; }
+        stage(job){ const stage = projectOf(job)?.stage; return stage ? { id:stage.id, label:stage.label, color:stageHue(stage), order:0 } : null; }
       };
       const groupIn = () => (!single && groupers[ctx.state().group] ? ctx.state().group : '');
       function layout(){
         const until = left + shownDays;
         laidOut = left;
         const sort = SORTS.includes(ctx.state().sort) ? ctx.state().sort : 'start';
-        const shown = jobs.filter((job) => single || (job.a < until && job.b > left)).sort((x, y) => sorters[sort](x, y) || byText(x.title, y.title));
+        const shown = jobs.filter((job) => single || (job.a < until && (job.b > left || (left <= today() && job.until > left - shownDays && ['late', 'ask'].includes(standing(job)))))).sort((x, y) => sorters[sort](x, y) || byText(x.title, y.title));
         const list = [];
         const addJob = (job) => {
           list.push({ kind:'job', key:job.key, job });
@@ -233,6 +299,7 @@
             group.jobs.forEach(addJob);
           });
         } else shown.forEach(addJob);
+        fitRows(list);
         let top = 0;
         list.forEach((line) => { line.top = top; line.height = lineHeight(line); top += line.height; });
         lines = list;
@@ -247,11 +314,8 @@
         if (!list.length) return none;
         const face = (who) => {
           const lane = laneOf(who), label = clean(lane.name || who.name), words = label.split(/[\s–-]+/).filter(Boolean);
-          let turn = 0;
-          for (const ch of String(who.key)) turn = (turn * 31 + ch.charCodeAt(0)) % 360;
-          const look = lane.color ? `background:${esc(lane.color)}` : `background:hsl(${turn} 42% 46%)`;
           return lane.photo ? `<img class="tj-face" src="${esc(lane.photo)}" alt="" loading="lazy" draggable="false">`
-            : `<span class="tj-face${lane.kind === 'person' ? '' : ' team'}" style="${look}">${esc(((words[0]?.[0] || '?') + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase())}</span>`;
+            : `<span class="tj-face${lane.kind === 'person' ? '' : ' team'}" style="background:${esc(lane.color || '#667085')}">${esc(((words[0]?.[0] || '?') + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase())}</span>`;
         };
         const more = list.length - most;
         return `<span class="tj-faces" title="${esc(list.map((who) => clean(laneOf(who).name || who.name)).join('\n'))}">${list.slice(0, more === 1 ? most + 1 : most).map(face).join('')}${more > 1 ? `<span class="tj-face more">+${more}</span>` : ''}</span>`;
@@ -269,31 +333,33 @@
         (item.warnings || []).forEach((warning) => { const text = clean(warning?.message || warning?.label || warning?.title || (typeof warning === 'string' ? warning : '')); if (text) { level ||= 'warn'; says.push(text); } });
         return { level, says };
       }
-      function itemSpec(item, { line, top, kind, key = item.id, label = '', extra = [], ghost = false, span = placed(item), part = null, room = 0 }){
+      function itemSpec(item, { line, top, kind, key = item.id, label = '', extra = [], ghost = false, span = placed(item), part = null }){
         const alerts = ghost ? { level:'', says:[] } : [item, ...extra].map(trouble).reduce((all, one) => ({ level:all.level === 'bad' || one.level === 'bad' ? 'bad' : all.level || one.level, says:[...all.says, ...one.says] }), { level:'', says:[] });
         const wide = (span.b - span.a) * d, movable = canEdit() && !item.locked && !ghost;
-        const late = !ghost && line.kind === 'job' && kind === 'bar' && item === line.job.bars[line.job.bars.length - 1] ? lateBy(line.job) : 0;
-        const says = [item.title, item.start ? rangeText(span.a, span.b) + (item.all_day ? '' : `, ${clock(item)}`) : '', item.assignees.map((who) => who.name).join(', '), late ? lateText(late) : '', ...alerts.says].filter(Boolean).join('\n');
-        const classes = [`tj-${kind}`, ghost ? 'ghost' : '', alerts.level, item.done || part === 1 ? 'done' : '', movable ? 'movable' : '', draft?.id === item.id && !ghost ? 'held' : '', !ghost && draft?.moves.has(item.id) ? 'follows' : '', flash === item.id ? 'flash' : ''].filter(Boolean).join(' ');
-        const badge = wide > 24 && alerts.level ? '<i class="fas fa-triangle-exclamation" aria-hidden="true"></i>' : wide > 24 && item.locked ? '<i class="fas fa-lock" aria-hidden="true"></i>' : wide > 24 && (item.done || part === 1) ? '<i class="fas fa-check" aria-hidden="true"></i>' : '';
+        const late = !ghost && line.kind === 'job' && kind === 'bar' && item === lastBar(line.job) ? lateBy(line.job) : 0;
+        const weather = ghost ? [] : [item, ...extra].flatMap((one) => source.sky?.stops(one) || []);
+        const isOver = finished(item, line.job) || part === 1, look = `--c:${esc(colourOf(item, line.job))}`;
+        const says = [item.title, item.start ? rangeText(span.a, span.b) + (item.all_day ? '' : `, ${clock(item)}`) : '', item.assignees.map((who) => who.name).join(', '), item.kind === 'job' ? projectOf(line.job)?.stage?.label : '', late ? lateText(late) : '', ...alerts.says, ...weather.map((stop) => stop.says)].filter(Boolean).join('\n');
+        const classes = [`tj-${kind}`, ghost ? 'ghost' : '', alerts.level, isOver ? 'done' : '', movable ? 'movable' : '', draft?.id === item.id && !ghost ? 'held' : '', !ghost && draft?.moves.has(item.id) ? 'follows' : '', flash === item.id ? 'flash' : ''].filter(Boolean).join(' ');
+        const badge = wide > 24 && alerts.level ? '<i class="fas fa-triangle-exclamation" aria-hidden="true"></i>' : wide > 24 && item.locked ? '<i class="fas fa-lock" aria-hidden="true"></i>' : wide > 24 && isOver ? '<i class="fas fa-check" aria-hidden="true"></i>' : '';
         const inner = kind === 'mark' ? `<i class="fas ${esc(icon(item))}" aria-hidden="true"></i>${extra.length ? `<b>${extra.length + 1}</b>` : ''}`
-          : `${part && part < 1 ? `<span class="tj-part" style="width:${Math.round(part * 100)}%"></span>` : ''}<span class="tj-in">${badge}${label && wide >= textWidth(label) + (badge ? 30 : 18) ? `<span>${esc(label)}</span>` : ''}</span>${label && wide < textWidth(label) + (badge ? 30 : 18) && room > textWidth(label) + 14 ? `<span class="tj-beside"${late ? ` style="--skip:${today() + 1 - span.b}"` : ''}>${esc(label)}</span>` : ''}${movable ? '<span class="tj-edge start" data-edge="start"></span><span class="tj-edge end" data-edge="end"></span><span class="tj-grip" data-grip></span>' : ''}`;
+          : `${part && part < 1 ? `<span class="tj-part" style="width:${Math.round(part * 100)}%"></span>` : ''}<span class="tj-in">${badge}${label && wide >= textWidth(label) + (badge ? 30 : 18) ? `<span>${esc(label)}</span>` : ''}</span>${movable && wide >= 26 ? '<span class="tj-edge start" data-edge="start"></span><span class="tj-edge end" data-edge="end"></span>' : ''}${movable ? '<span class="tj-grip" data-grip></span>' : ''}`;
         return { key:`${ghost ? 'ghost:' : ''}${key}`, a:span.a, n:span.b - span.a, top,
-          html:ghost ? `<span class="${classes}" style="--c:${esc(hue(item))}" aria-hidden="true">${inner}</span>`
-            : `<button type="button" class="${classes}" style="--c:${esc(hue(item))}" data-item="${esc(item.id)}"${extra.length ? ' data-many' : ''} title="${esc(says)}" aria-label="${esc(says)}">${inner}</button>`,
+          html:ghost ? `<span class="${classes}" style="${look}" aria-hidden="true">${inner}</span>`
+            : `<button type="button" class="${classes}" style="${look}" data-item="${esc(item.id)}"${extra.length ? ' data-many' : ''} title="${esc(says)}" aria-label="${esc(says)}">${inner}</button>`,
+          sky:kind === 'bar' && !draft ? weather.map((stop) => dayOf(stop.day)) : [],
           tail:late && !draft ? { a:span.b, n:today() + 1 - span.b } : null };
       }
       function laneSpecs(line){
-        const specs = [], add = (spec) => { specs.push(spec); if (spec.tail) specs.push({ key:`late:${spec.key}`, a:spec.tail.a, n:spec.tail.n, top:spec.top, html:'<span class="tj-tail" aria-hidden="true"></span>' }); };
-        const barTop = over ? 22 : line.kind === 'part' ? 6 : 10;
+        const specs = [], add = (spec) => { specs.push(spec); if (spec.tail) specs.push({ key:`late:${spec.key}`, a:spec.tail.a, n:spec.tail.n, top:spec.top, html:'<span class="tj-tail" aria-hidden="true"></span>' }); (spec.sky || []).forEach((day) => specs.push({ key:`sky:${day}:${spec.key}`, a:day, n:1, top:spec.top, html:'<span class="tj-stop" aria-hidden="true"></span>' })); };
+        const first = barTop(line), high = barHeight(line);
         const ghosted = (item, kind, top) => { if (draft?.moves.has(item.id)) { add(itemSpec(item, { line, top, kind, span:spanOf(item) })); add(itemSpec(item, { line, top, kind, ghost:true })); return true; } return false; };
         if (off && line.kind !== 'group') daysOff(line).forEach((run) => specs.push({ key:`off:${run.a}`, a:run.a, n:run.n, top:0, html:'<span class="tj-off" aria-hidden="true"></span>' }));
         if (line.kind === 'job') {
           const { job } = line, along = progress(job);
           job.tracked.forEach(({ item, track }) => {
-            const next = Math.min(...job.items.filter((other) => other !== item && spanOf(other).b > spanOf(item).b).map((other) => spanOf(other).a), Infinity);
-            const top = barTop + track * 26, own = job.bars.length > 1 || clean(item.title) !== job.title ? item.title : '';
-            if (!ghosted(item, 'bar', top)) add(itemSpec(item, { line, top, kind:'bar', label:own, room:over || d < 14 ? 0 : (next - spanOf(item).b) * d, part:job.bars.length === 1 ? along : item.done ? 1 : null }));
+            const top = first + track * (high + 3), own = job.bars.length > 1 || clean(item.title) !== job.title ? item.title : '';
+            if (!ghosted(item, 'bar', top)) add(itemSpec(item, { line, top, kind:'bar', label:own, part:job.bars.length === 1 ? along : finished(item, job) ? 1 : null }));
           });
           // Marks too close to tell apart at this scale are one, with how many it stands for.
           const near = Math.max(1, Math.ceil((d >= 20 ? 24 : d >= 9 ? 18 : 9) / d));
@@ -304,16 +370,34 @@
             if (!loose && held && spanOf(item).a - held.day < near) held.list.push(item);
             else { const group = { day:placed(item).a, list:[item] }; groups.push(group); if (!loose) held = group; }
           });
-          groups.forEach(({ list:[item, ...extra] }) => { if (!ghosted(item, 'mark', barTop)) add(itemSpec(item, { line, top:barTop, kind:'mark', extra })); });
+          groups.forEach(({ list:[item, ...extra] }) => { const top = first + Math.round((high - 26) / 2); if (!ghosted(item, 'mark', top)) add(itemSpec(item, { line, top, kind:'mark', extra })); });
+          const answer = draft ? null : answerSpec(job, first + Math.round((high - 26) / 2));
+          if (answer) specs.push(answer);
         } else if (line.kind === 'part') {
           const { item } = line, span = placed(item);
           if (!span) add({ key:item.id, a:null, top:0, html:`<button type="button" class="tj-wait${canPlace(item) ? ' movable' : ''}" data-item="${esc(item.id)}" data-wait aria-label="${esc(`${item.title}, ${T('no_date', 'No date')}`)}" title="${esc(item.title)}"><i class="fas ${esc(icon(item))}" aria-hidden="true"></i>${esc(item.minutes >= 1440 ? countText(Math.round(item.minutes / 1440)) : T('no_date', 'No date'))}</button>` });
           else {
             const kind = item.kind === 'job' || span.b - span.a > 1 ? 'bar' : 'mark';
-            if (!ghosted(item, kind, barTop)) add(itemSpec(item, { line, top:barTop, kind }));
+            if (!ghosted(item, kind, first)) add(itemSpec(item, { line, top:first, kind }));
           }
         }
         return specs;
+      }
+      /* A job that is over and not known to be finished: one press says it is, one gives it today. It stands past the bar,
+       * and stays in view when the bar is not. */
+      function answerSpec(job, top){
+        const is = standing(job);
+        if (!canEdit() || !['ask', 'late'].includes(is) || !source.actions.finish) return null;
+        const last = lastBar(job), button = (what, icon, label) => `<button type="button" data-${what}="${esc(job.key)}" title="${esc(label)}" aria-label="${esc(`${label}: ${job.title}`)}"><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(label)}</span></button>`;
+        return { key:'answer', a:is === 'late' ? today() + 1 : spanOf(last).b, n:1, top:0, // it sticks sideways, so its place down the row is a margin
+          html:`<span class="tj-answer" style="margin-top:${top}px">${button('finish', 'fa-check', T('finished', 'Finished'))}${last.locked ? '' : button('extend', 'fa-arrow-right', T('extend', 'Extend'))}</span>` };
+      }
+      const jobAt = (key) => jobs.find((job) => job.key === key);
+      function answer(key, isFinished){
+        const job = jobAt(key), last = job && lastBar(job);
+        if (!last) return;
+        if (isFinished) void source.actions.finish(partsOf(job).all.filter((item) => item.kind === 'job' && item.start && item.finished !== true).map((item) => item.id), true);
+        else void source.actions.move(last.id, { start:last.start, end:days.addDays(days.startOfDay(new Date()), 1), all_day:last.all_day });
       }
       const canPlace = (item) => {
         if (!canEdit() || item.locked) return false;
@@ -339,19 +423,25 @@
         const { job } = line;
         if (line.kind === 'part') {
           const { item } = line, says = !item.start ? '' : item.all_day ? '' : clock(item);
-          return `<button type="button" class="tj-name" data-open="${esc(item.id)}" style="--in:${line.depth}"><i class="fas ${esc(icon(item))} tj-kind" style="--c:${esc(hue(item))}" aria-hidden="true"></i><span class="tj-title">${esc(item.title)}</span>${says ? `<span class="tj-sub">${esc(says)}</span>` : ''}${faces(item.assignees, 1)}</button>`;
+          const tick = item.kind === 'job' && !item.span && item.start && canEdit() && source.actions.finish, is = finished(item, job), tip = is ? T('not_finished', 'Not finished') : T('finished', 'Finished');
+          const mark = tick ? `<button type="button" class="tj-tick${is ? ' on' : ''}" style="--in:${line.depth};--c:${esc(colourOf(item, job))}" data-tick="${esc(item.id)}" aria-pressed="${is}" aria-label="${esc(`${T('finished', 'Finished')}: ${item.title}`)}" title="${esc(tip)}"><i class="fas fa-check" aria-hidden="true"></i></button>` : '';
+          return `${mark}<button type="button" class="tj-name${tick ? ' ticks' : ''}" data-open="${esc(item.id)}" style="--in:${line.depth}">${tick ? '' : `<i class="fas ${esc(icon(item))} tj-kind" style="--c:${esc(colourOf(item, job))}" aria-hidden="true"></i>`}<span class="tj-title">${esc(item.title)}</span>${says ? `<span class="tj-sub">${esc(says)}</span>` : ''}${faces(item.assignees, 1)}</button>`;
         }
         const opens = partsOf(job).opens && !single, late = lateBy(job);
-        const sub = late ? lateText(late) : job.crew.map((who) => clean(laneOf(who).name || who.name)).join(', ');
-        return `<button type="button" class="tj-name" ${opens ? `data-toggle="${esc(job.key)}" aria-expanded="${isOpen(job)}"` : job.project_id && !single ? `data-project="${esc(job.project_id)}"` : 'tabindex="-1"'}>${single ? '' : `<i class="fas fa-chevron-right tj-turn"${opens ? '' : ' hidden'} aria-hidden="true"></i>`}${faces(job.crew, 2, '<span class="tj-faces" aria-hidden="true"><span class="tj-face none"></span></span>')}<span class="tj-words"><span class="tj-title">${esc(job.title)}</span>${sub ? `<span class="tj-sub${late ? ' late' : ''}">${esc(sub)}</span>` : ''}</span></button>${opens && job.project_id ? `<button type="button" class="tj-go" data-project="${esc(job.project_id)}" aria-label="${esc(T('open_project', 'Open project'))}" title="${esc(T('open_project', 'Open project'))}"><i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></button>` : ''}`;
+        const crew = job.crew.map((who) => clean(laneOf(who).name || who.name)).join(', '), ended = standing(job) === 'ask' ? (job.until === today() ? T('ended_yesterday', 'Ended yesterday') : T('ended_on', 'Ended {day}', { day:say(job.until - 1, 'day') })) : '';
+        const subs = [late ? lateText(late) : ended, job.place || crew, job.place ? crew : ''].filter(Boolean).slice(0, el.classList.contains('roomy') ? 2 : 1);
+        return `<button type="button" class="tj-name" ${opens ? `data-toggle="${esc(job.key)}" aria-expanded="${isOpen(job)}"` : job.project_id && !single ? `data-project="${esc(job.project_id)}"` : 'tabindex="-1"'}>${single ? '' : `<i class="fas fa-chevron-right tj-turn"${opens ? '' : ' hidden'} aria-hidden="true"></i>`}${faces(job.crew, 2, '<span class="tj-faces" aria-hidden="true"><span class="tj-face none"></span></span>')}<span class="tj-words"><span class="tj-title">${esc(job.title)}</span>${subs.map((sub, at) => `<span class="tj-sub${late && !at ? ' late' : ''}">${esc(sub)}</span>`).join('')}</span></button>${opens && job.project_id ? `<button type="button" class="tj-go" data-project="${esc(job.project_id)}" aria-label="${esc(T('open_project', 'Open project'))}" title="${esc(T('open_project', 'Open project'))}"><i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></button>` : ''}`;
       }
       const make = (html) => { const box = document.createElement('template'); box.innerHTML = html; return box.content.firstElementChild; };
       function keepFocus(node, change){
         const active = document.activeElement, held = active && node.contains(active) ? active : null;
-        const same = held && ['item', 'toggle', 'open', 'project'].find((key) => held.dataset[key]);
+        const same = held && ['item', 'toggle', 'tick', 'open', 'project'].find((key) => held.dataset[key]);
         change();
         if (held && !held.isConnected && same) node.querySelector(`[data-${same}="${CSS.escape(held.dataset[same])}"]`)?.focus({ preventScroll:true });
       }
+      /* A held finger drags instead of scrolling. The bar says so itself: it is drawn again as the drag begins, and a touch
+       * keeps talking to the node it began on, which the page no longer holds. */
+      const holdStill = (event) => { if (gesture && event.cancelable) event.preventDefault(); };
       function drawLine(line, node){
         const cell = cellHtml(line);
         node.style.top = `${line.top}px`;
@@ -375,6 +465,7 @@
             const next = make(spec.html);
             next.__html = spec.html;
             next.dataset.key = spec.key;
+            if (next.classList.contains('movable')) next.addEventListener('touchmove', holdStill, { passive:false });
             if (child) child.replaceWith(next); else lane.append(next);
             // Drawn where the old one was, so it still glides to its new place.
             if (child && child.__a !== spec.a && el.classList.contains('glide') && child.__a != null) { set(next, { ...spec, a:child.__a, n:child.__n }); next.getBoundingClientRect(); }
@@ -404,7 +495,7 @@
       function newNode(line){
         const node = document.createElement('div');
         node.className = `tj-line ${line.kind}`;
-        node.dataset.line = line.key;
+        node.dataset.line = node.__line = line.key;
         node.setAttribute('role', 'listitem');
         node.innerHTML = `<div class="tj-cell"></div>${line.kind === 'group' ? '' : `<div class="tj-lane"${line.job?.crew.length === 1 ? ` data-lane="${esc(line.job.crew[0].key)}"` : ''}></div>`}`;
         return node;
@@ -413,15 +504,20 @@
       function paint(all = false){
         const want = visible(), keep = new Set(want.map((line) => line.key));
         nodes.forEach((node, key) => { if (!keep.has(key)) { node.remove(); nodes.delete(key); } });
-        const fresh = document.createDocumentFragment();
+        // The page holds the lines in the order they are seen, for a keyboard and a screen reader.
+        let after = linesEl.firstElementChild;
+        const skip = () => { while (after && !(after.__line && keep.has(after.__line))) after = after.nextElementSibling; };
         want.forEach((line) => {
           let node = nodes.get(line.key);
           const added = !node;
           if (added) { node = newNode(line); nodes.set(line.key, node); }
           if (added || all) drawLine(line, node);
-          if (added) fresh.append(node);
+          skip();
+          if (node === after) { after = after.nextElementSibling; return; }
+          const held = node.contains(document.activeElement) ? document.activeElement : null;
+          linesEl.insertBefore(node, after);
+          held?.focus({ preventScroll:true });
         });
-        if (fresh.childNodes.length) linesEl.append(fresh);
         drawLinks();
         return want;
       }
@@ -436,7 +532,7 @@
           const week = weekday(day);
           // A narrow scale names the weeks, and today.
           if (big === 'weeks' && day !== now && (week !== 0 || Math.abs(day - now) * d < 22)) continue;
-          const label = big === 'wide' ? `${esc(say(day, 'week'))} <b>${date}</b>` : `<b>${date}</b>`;
+          const label = big === 'wide' ? `${esc(say(day, 'week'))} <b>${date}</b>${d >= 62 && source.sky ? source.sky.html(source.sky.day(skyItems, utc.toISOString().slice(0, 10)), 'icon') : ''}` : `<b>${date}</b>`;
           cells.push(`<span class="${week % 6 === 0 && big !== 'weeks' ? 'rest ' : ''}${day === now ? 'now' : ''}" style="--a:${day};--n:${big === 'weeks' ? 7 : 1}">${label}</span>`);
         }
         const year = new Date(now * DAY).getUTCFullYear();
@@ -455,7 +551,7 @@
         const mark = item.kind !== 'job' && span.b - span.a === 1;
         const half = mark ? (d >= 20 ? 11 : d >= 9 ? 8 : 4) : 0;
         const x = mark ? (span.a - origin + .5) * d + (end ? half : -half) : ((end ? span.b : span.a) - origin) * d;
-        return { x, y:line.top + (over ? 22 : line.kind === 'part' ? 6 : 10) + (line.kind === 'part' ? 11 : 13), line };
+        return { x, y:line.top + barTop(line) + barHeight(line) / 2, line };
       }
       function drawLinks(){
         const open = new Map();
@@ -562,6 +658,7 @@
         own = true;
         try { ctx.set({ date:dateOf(left) }, { quiet:true }); } finally { own = false; }
         shownDate = left;
+        ask();
         refresh({ data:false, anchor:true });
       }
       function goTo(day, { smooth = true } = {}){
@@ -658,7 +755,7 @@
             const lane = nodes.get(line.key)?.lastElementChild;
             let bar = lane?.querySelector('.tj-bar.ghost');
             if (day === null) { bar?.remove(); hold(null); return; }
-            if (!bar && lane) { bar = make(`<span class="tj-bar ghost" style="--c:${esc(hue(item))};top:${over ? 22 : 6}px"></span>`); bar.dataset.key = 'landing'; lane.append(bar); }
+            if (!bar && lane) { bar = make(`<span class="tj-bar ghost" style="--c:${esc(colourOf(item, line.job))};top:${over ? 22 : 6}px"></span>`); bar.dataset.key = 'landing'; lane.append(bar); }
             bar?.style.setProperty('--a', day);
             bar?.style.setProperty('--n', n);
             hold({ a:day, b:day + n });
@@ -696,16 +793,23 @@
           drop(){ const to = target?.id; clear(); done(); if (to) void source.actions.link(to, item.id, true); }
         });
       }
+      /* What a press is on. A browser hands a finger to a button nearby, which for a small bar is the name above it; the
+       * press still says where the finger is. */
+      function pressed(event){
+        if (event.pointerType !== 'touch') return event.target;
+        const under = document.elementFromPoint(event.clientX, event.clientY);
+        return under && scroller.contains(under) && under.closest('[data-item]') ? under : event.target;
+      }
       function onDown(event){
         if (event.button || !canEdit()) return;
-        const node = event.target.closest?.('[data-item]');
+        const under = pressed(event), node = under.closest?.('[data-item]');
         if (!node || node.dataset.many !== undefined) return;
         const item = byItem.get(node.dataset.item) || source.item(node.dataset.item);
         if (!item) return;
-        if (event.target.closest('[data-grip]')) { dragLink(event, item); return; }
+        if (under.closest('[data-grip]')) { dragLink(event, item); return; }
         if (!node.classList.contains('movable')) return;
         if (!item.start) { dragWaiting(event, item, node); return; }
-        dragItem(event, item, event.target.closest('[data-edge]')?.dataset.edge || 'move');
+        dragItem(event, item, under.closest('[data-edge]')?.dataset.edge || 'move');
       }
 
       /* ---- Placing work from the column ---- */
@@ -738,7 +842,7 @@
 
       /* ---- Presses ---- */
       function onClick(event){
-        const hit = (key) => event.target.closest?.(`[data-${key}]`);
+        const under = pressed(event), hit = (key) => under.closest?.(`[data-${key}]`);
         const placing = source.placing?.();
         if (placing && canEdit() && event.target.closest('.tj-canvas') && !event.target.closest('.tj-cell,.tj-head')) {
           const drop = target({ x:event.clientX, y:event.clientY }, placing, false);
@@ -746,6 +850,10 @@
         }
         const link = hit('link');
         if (link) { void source.actions.link(link.dataset.link, link.dataset.after, false); return; }
+        const said = hit('finish') || hit('extend');
+        if (said) { answer(said.dataset.finish || said.dataset.extend, !!said.dataset.finish); return; }
+        const tick = hit('tick');
+        if (tick) { void source.actions.finish([tick.dataset.tick], tick.getAttribute('aria-pressed') !== 'true'); return; }
         const go = hit('project');
         if (go) { source.actions.openProject?.(go.dataset.project); return; }
         const turn = hit('toggle');

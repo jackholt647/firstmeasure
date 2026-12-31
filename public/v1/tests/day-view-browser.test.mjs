@@ -28,11 +28,21 @@ window.itemsFor = (day) => {
 };
 window.people = (day) => Array.from({ length: 6 + (Number(day.slice(-2)) % 7) * 3 }, (_, i) => ({ assignee_id: 'organization_user:' + i, name: 'Person ' + i, kind: 'organization_user', status: i % 5 === 0 ? 'off' : 'on', off: i % 5 === 0 ? [{ source: 'block', reason: 'Day off' }] : [], available: [], hours_defined: false }));
 window.saved = [];
-window.PlatformAPI = { preferences: { get: async () => ({ preferences: {} }), patch: async (body) => { window.saved.push(body); return {}; } } };
+// The published schedule the day's first tile reads (schedule-views/source.js), from the same items.
+window.scheduleRead = (name, args) => {
+  if (name !== 'items') return { status: 'ready', value: { rows: [] } };
+  const items = [];
+  for (let d = new Date(args.from + 'T00:00:00'); key(d) <= args.until; d.setDate(d.getDate() + 1)) for (const one of window.itemsFor(key(d))) {
+    const end = one.allDay ? at(key(d), 24) : one.end;
+    items.push({ id: one.id, kind: one.allDay ? 'job' : 'visit', span: false, type_id: '', type: '', title: one.title, project_id: 'p_' + one.id, project_title: one.title, address: '', place: null, department_ids: [], branch_id: 'default', start: one.start.toISOString(), end: end.toISOString(), all_day: !!one.allDay, minutes: (end - one.start) / 60000, parent_id: '', depends_on: [], assignees: [], equipment: [], color: one.color, icon: '', status: 'scheduled', locked: false, done: false, floating: false, repeats: false, confirmation: '', revision: 1, can_edit: true });
+  }
+  return { status: 'ready', value: { timezone: 'America/New_York', can_edit: true, items, lanes: [], departments: [] } };
+};
+window.PlatformAPI = { publication: { read: async (orgId, { export: name, args }) => window.scheduleRead(name, args) }, preferences: { get: async () => ({ preferences: {} }), patch: async (body) => { window.saved.push(body); return {}; } } };
 window.FirstMateAvailability = { effective: async (orgId, { date }) => ({ rows: window.people(date) }), toggleDay: async () => {}, openWindow() {}, categoryLabel: () => '' };
 window.host = {
   items: (day) => window.itemsFor(day),
-  openItem() {},
+  openItem(item) { window.openedItem = item.id; },
   statChoices: () => [{ id: 'sales_made', label: 'Sales', icon: 'fa-handshake' }, { id: 'jobs_done', label: 'Jobs done', icon: 'fa-check' }],
   stats: (day) => ({ defs: window.host.statChoices(), format: (id) => id === 'sales_made' ? String(Number(day.slice(-2)) % 4) : '2' }),
   subscribe: () => () => {}
@@ -50,7 +60,8 @@ window.store = []; window.invoked = [];
 const local = (date, clock) => { const [h, m] = (clock || '00:00').split(':').map(Number); const d = new Date(date + 'T00:00:00'); d.setHours(h, m, 0, 0); return d; };
 const nextDay = (date) => { const d = new Date(date + 'T12:00:00'); d.setDate(d.getDate() + 1); return key(d); };
 window.PlatformAPI.publication = {
-  async read(orgId, { export: name, args }) {
+  async read(orgId, { provider, export: name, args }) {
+    if (provider === 'schedule') return window.scheduleRead(name, args);
     if (name === 'entries') return { status: 'ready', value: window.store.slice() };
     const dayStart = local(args.date), dayEnd = local(nextDay(args.date));
     const rows = ['ana', 'ben'].map((id) => {
@@ -92,7 +103,7 @@ async function open(width, height, harness = HARNESS) {
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === '/h.html') return route.fulfill({ status: 200, contentType: 'text/html', body: harness });
-    const type = url.pathname.endsWith('.json') ? 'application/json' : 'application/javascript';
+    const type = url.pathname.endsWith('.css') ? 'text/css' : url.pathname.endsWith('.json') ? 'application/json' : 'application/javascript';
     try { return route.fulfill({ status: 200, contentType: type, body: await readFile(path.join(PUBLIC, url.pathname)) }); }
     catch { return route.fulfill({ status: 404, body: '' }); }
   });
@@ -110,7 +121,8 @@ const measure = (page) => page.evaluate(() => {
     tiles: [...document.querySelectorAll('.fdv .fmd-tile')].map((t) => Math.round(t.getBoundingClientRect().height)),
     held: !!document.querySelector('[data-fmd-held]'),
     outerScroll: main.scrollHeight - main.clientHeight,
-    allDay: [...document.querySelectorAll('.fdv-tl-item.flat')].map((b) => b.scrollHeight - b.clientHeight),
+    drawn: /Visit|Roof/.test(document.querySelector('.fdv .fsw-body')?.innerText || ''),
+    own: document.querySelectorAll('.fdv .fsw-head :is([data-fsw-step],[data-fsw-range])').length,
     title: document.querySelector('.fdv-title')?.textContent || ''
   };
 });
@@ -132,10 +144,10 @@ for (const [width, height] of [[1280, 720], [1280, 800], [1920, 1080]]) {
       assert.equal(now.held, false, `no held layout on ${now.title}`);
       assert.ok(now.outerScroll <= 1, `no outer scroll on ${now.title}`);
       assert.ok(now.tiles[2] > 40, `the numbers are shown on ${now.title}`);
-      assert.ok(now.allDay.every((h) => h <= 1), `all-day items are not squashed on ${now.title} (${now.allDay})`);
+      assert.equal(now.own, 0, 'the window moves the day, not its schedule tile');
     }
     // The window's size does not change with the day, so neither do the rows.
-    assert.ok(seen.some((s) => s.allDay.length), 'a day with all-day work was seen');
+    assert.ok(seen.filter((s) => s.drawn).length >= 6, 'the schedule tile follows the day');
     const rows = new Set(seen.map((s) => s.tiles.join(',')));
     assert.ok(rows.size <= 2, `tile heights hold across days (saw ${[...rows].join(' | ')})`);
     const top = seen.map((s) => s.tiles[0]);
@@ -157,6 +169,18 @@ test('the numbers show the schedule\'s stats, or the standard placeholder when i
   await page.evaluate(() => { window.host.statChoices = () => []; window.FirstMateDayView.active()?.refresh?.(); });
   await page.click('.fdv [aria-label="Next day"]');
   await page.waitForSelector('.fdv .fmd-placeholder');
+  await page.close();
+});
+
+test('a window saved with the old timeline opens with the schedule, and an item opens in the schedule behind it', async () => {
+  const page = await open(1280, 800, HARNESS.replace("preferences: {} })", "preferences: { dashboard_layouts: { schedule_day: { widgets: [{ id: 'old', kind: 'platform_widget', span: 7, options: { widget: 'schedule.day_timeline@1' } }, { id: 'who', kind: 'platform_widget', span: 5, options: { widget: 'schedule.day_availability@1' } }] } } } })"));
+  await page.evaluate(() => window.FirstMateDayView.active().close({ quiet: true }));
+  await page.evaluate(() => window.FirstMateDayView.open({ orgId: 'org_1', date: '2026-12-12', host: window.host }));
+  await page.waitForSelector('.fdv .fsw-body');
+  await page.locator('.fdv .fsw-body').getByText('Visit 0').first().click();
+  await page.waitForFunction(() => window.openedItem);
+  assert.equal(await page.evaluate(() => window.openedItem), '2026-12-12-0');
+  assert.deepEqual(page.errors, []);
   await page.close();
 });
 

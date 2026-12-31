@@ -149,8 +149,8 @@ export async function registerApiAccess(app: FastifyInstance) {
       return { ok: true, result, ...warn(reply, notices) };
     } catch (error) { logCall(request, who, body.action, Date.now() - started, false); throw error; }
   });
-  app.get("/how-tos", async (request, reply) => { await caller(request, reply); return { ok: true, ...howTos((request.query as Record<string, string | undefined>).q) }; });
-  app.get("/how-tos/:id", async (request, reply) => { await caller(request, reply); const result = howTo(param(request, "id")); if (!result.found) reply.code(404); return { ok: result.found, how_to: result }; });
+  app.get("/how-tos", async (request, reply) => { const { auth } = await caller(request, reply); return { ok: true, ...(await howTos(auth.orgId, (request.query as Record<string, string | undefined>).q)) }; });
+  app.get("/how-tos/:id", async (request, reply) => { const { auth } = await caller(request, reply); const result = await howTo(auth.orgId, param(request, "id")); if (!result.found) reply.code(404); return { ok: result.found, how_to: result }; });
 
   // --- The signed-in person managing connections
   const person = (request: FastifyRequest) => requirePlatformAuth(request, { orgId: param(request, "orgId"), csrf: !["GET", "HEAD"].includes(request.method) });

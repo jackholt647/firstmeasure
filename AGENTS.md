@@ -621,7 +621,8 @@ gear, or the main Settings. An app has one set of settings pages, drawn with one
 same behind its gear and in Settings: never a second frame, tab row, save status or kind of switch, and never a page in only
 one of the two. Everything saves itself; rows, not paragraphs. A category names its group in `settingsSections`
 (`apps/settings/company.js`). After a change regenerate the search index. Run `tests/settings-layout-contract.test.mjs`,
-`tests/comms-settings-browser.test.mjs` and `tests/finance-settings-browser.test.mjs` in `public/v1` for changes here.
+`tests/comms-settings-browser.test.mjs`, `tests/finance-settings-browser.test.mjs` and
+`tests/personal-settings-browser.test.mjs` in `public/v1` for changes here.
 
 ## Dashboards
 
@@ -844,8 +845,9 @@ Read [weather](docs/architecture/weather.md) before changing storms, hail on a d
 paid weather report. Two switches, `weather.storms` and `weather.forecast`, off by default: off means no trace (`requireWeather`,
 `FirstMateWeather.on`). Every reader goes through `weather/storms.ts`, so a house has one answer; many houses are one read. Hail
 on a house is an estimate and is worded as one. Sizes, colours and limits are config library data (`weather_defaults`). A limit
-warns and never blocks. Run `tests/weather-storms.test.ts`, `tests/weather-comprehensive.test.ts` and `tests/route-access.test.ts`
-in `public/v1` for changes here.
+warns and never blocks. The forecast's pieces, settings page and widget are one set for every screen ("Forecast pieces"). Run `tests/weather-storms.test.ts`,
+`tests/weather-comprehensive.test.ts`, `tests/weather-forecast.test.ts`, `tests/weather-forecast-browser.test.mjs` and
+`tests/route-access.test.ts` in `public/v1` for changes here.
 
 ## Schedule events
 

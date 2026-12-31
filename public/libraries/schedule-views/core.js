@@ -249,6 +249,49 @@
     return ids;
   }
 
+  /* ---- A lane's colour: its own when it has one, else one of these, all dark enough for white numbers. Both sources give
+   * their lanes through this, so a crew is one colour in every view. A colour is used twice only when all are taken. ---- */
+  const TONES = [
+    ['#b43368', '#ba3728', '#9e5806', '#846807', '#63750b', '#00823a', '#0a7d6e', '#087988', '#0c73a9', '#4760cd', '#7d4dbe', '#9f3e99'],
+    ['#772934', '#762f06', '#614004', '#4f4a05', '#2b5409', '#05553c', '#075353', '#045066', '#164781', '#433c80', '#5d3270', '#6f2b55']
+  ];
+  function colored(lanes){
+    const used = new Map(), found = new Map(), size = TONES[0].length;
+    const own = (lane) => /^#[0-9a-f]{6}$/i.test(lane.color || ''), idle = (lane) => (lane.works?.sales || lane.works?.production ? 0 : 1);
+    // Whoever takes work first, then by key: the same company gives the same colours whatever order it was read in.
+    lanes.filter((lane) => !own(lane) && lane.kind !== 'equipment').sort((a, b) => idle(a) - idle(b) || (a.key < b.key ? -1 : 1)).forEach((lane) => {
+      let at = 0;
+      for (const char of String(lane.key)) at = (at * 31 + char.charCodeAt(0)) % size;
+      const ring = TONES.flatMap((tones) => tones.map((_, step) => tones[(at + step * 5) % size]));
+      const color = ring.reduce((best, tone) => ((used.get(tone) || 0) < (used.get(best) || 0) ? tone : best));
+      used.set(color, (used.get(color) || 0) + 1);
+      found.set(lane.key, color);
+    });
+    return lanes.map((lane) => (found.has(lane.key) ? { ...lane, color:found.get(lane.key) } : lane));
+  }
+
+  /* ---- The forecast (forecast.js): nothing is loaded or asked for a company without the switch `weather.forecast`. ---- */
+  function sky({ orgId, changed }){
+    let reader = null, loading = null;
+    const on = () => { const has = window.Portal?.appFlags?.has || window.PlatformAPI?.appFlags?.has; return typeof has === 'function' && has('weather', 'forecast') === true; };
+    const get = () => {
+      if (!on()) return null;
+      if (!reader) loading ||= file('forecast.js').then(() => { reader = window.FirstMateScheduleViews.skyReader({ orgId, changed }); changed?.(); }).catch(() => {});
+      return reader;
+    };
+    return {
+      on,
+      /** Changes when there is something else to ask or draw: a view that skips what did not change compares it. */
+      get version(){ return reader ? 1 + reader.version : 0; },
+      at:(item, day) => get()?.at(item, day) || null,
+      day:(items, day) => get()?.day(items, day) || null,
+      html:(value, density, options) => (value && reader ? reader.html(value, density, options) : ''),
+      stops:(item) => get()?.stops(item) || [],
+      warning:(value) => (value && get()?.warning(value)) || '',
+      destroy(){ reader?.destroy(); reader = null; }
+    };
+  }
+
   /* ---- Mounting ---- */
   /* options: { source, date, range, state, onChange(patch), onHeader() }. The host keeps date, range and state (the
    * view's own settings, plain data a saved view can hold) and draws the header from the handle's `header()`. */
@@ -326,7 +369,7 @@
 
   window.FirstMateScheduleViews = {
     define, get, load, mount, file, has:(id) => !!FILES[id], ids:() => Object.keys(FILES),
-    T, esc, clean, motion, drag, doubleBooked, RANGES, period, periodTitle, step,
+    T, esc, clean, motion, drag, doubleBooked, colored, sky, RANGES, period, periodTitle, step,
     days:{ date, startOfDay, addDays, weekStart, dayKey, fromKey, between:daysBetween, same:sameDay, format, time }
   };
 })();

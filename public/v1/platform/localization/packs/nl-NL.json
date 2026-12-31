@@ -164,7 +164,35 @@
     "m_4f524800833039": " Vernieuwen",
     "m_d220fd8b0204c9": " App",
     "m_0d3ee333048643": "Vernieuwen mislukt",
-    "m_5998d9f05fec0a": "Prospectie niet beschikbaar"
+    "m_5998d9f05fec0a": "Prospectie niet beschikbaar",
+    "storm_pin": {
+      "message": "{size} hagel",
+      "format": "icu"
+    },
+    "storm_door_hit": "1 deur geraakt",
+    "storm_doors_hit": {
+      "message": "{count} deuren geraakt",
+      "format": "icu"
+    },
+    "storm_size_up": {
+      "message": "{size}+",
+      "format": "icu"
+    },
+    "storm_load_failed": "Stormen konden niet laden",
+    "storm_make_tip": "Teken af waar deze storm schade heeft aangericht en sla het op als territorium",
+    "storm_make": "Territorium maken",
+    "storm_covered": "Je territoria dekken dit gebied al",
+    "storm_no_outline": {
+      "message": "Geen {size} hagel in beeld",
+      "format": "icu"
+    },
+    "storm_territory_name": {
+      "message": "{date} hagel, {size}+",
+      "format": "icu"
+    },
+    "storm_outline_failed": "De storm kon niet worden omlijnd",
+    "storm_button": "Stormen",
+    "storm_none_hit": "Hier geen deuren geraakt"
   },
   "channels": {
     "m_15c39359df33c7": "Gespreksvenster",
@@ -8184,7 +8212,218 @@
     "contacts_settings_title": "Contactinstellingen",
     "contacts_settings_saved": "Opgeslagen.",
     "contacts_tag_new": "Nieuwe tag",
-    "financials": "Financiën"
+    "financials": "Financiën",
+    "my_agents": "Agents",
+    "my_adaptive": "Opent als je ernaartoe wijst",
+    "my_tooltip": "Klein, met namen",
+    "my_locked": "Blijft zoals je het achterlaat",
+    "my_small": "Altijd klein",
+    "my_wide": "Altijd breed",
+    "my_language_group": "Taal",
+    "my_language_tip": "Rapporten gebruiken de bedrijfstaal.",
+    "my_translate_to": "Berichten vertalen naar",
+    "my_shows": "Toont",
+    "my_opens_on": "Opent op",
+    "my_behavior": "Grootte",
+    "my_shrinks": "Klapt vanzelf in na",
+    "my_expands": "Als het opent",
+    "my_push": "Pagina verschuiven",
+    "my_over": "Pagina bedekken",
+    "my_drag": "Sleep de rand om de breedte te wijzigen",
+    "ai_assistant": "Assistent",
+    "ai_about_hint": "Wat je doet, waar je werkt, wie je klanten zijn",
+    "ai_messages_tip": "Het vraagt altijd eerst voordat het verstuurt.",
+    "ai_you": "Voor jou",
+    "ai_memory_empty": "Verwijder het in plaats van het leeg te laten.",
+    "ai_memory": "Geheugen",
+    "ai_forget": "Vergeten",
+    "ai_with_you": "Hoe het met jou moet werken",
+    "ai_remembers": "Onthoudt dingen over jou",
+    "ai_add_memory": "Iets om te onthouden",
+    "ai_add": "Toevoegen",
+    "ai_forget_all": "Alles vergeten",
+    "ai_forget_sure": "Alles vergeten?",
+    "ai_in_apps": "In je apps",
+    "ai_on": "Aan",
+    "ai_every_company": "Elk bedrijf",
+    "nt_general": "Algemeen",
+    "nt_messages": "Berichten",
+    "nt_work": "Werk",
+    "nt_mine": "Door jou toegevoegd",
+    "nt_bell": "In de bel",
+    "nt_badge": "Telt als ongelezen",
+    "nt_email": "E-mail",
+    "nt_text": "Tekst",
+    "nt_toast": "Pop-up",
+    "nt_confetti": "Confetti",
+    "nt_other": "Overig",
+    "nt_free": "Hun keuze",
+    "nt_keep": "Kan niet worden verwijderd",
+    "nt_locked": "Vergrendeld",
+    "nt_paused": "Gepauzeerd",
+    "nt_off": "Uit",
+    "nt_silent": "In de app",
+    "nt_loud": "In de app, met geluid",
+    "nt_more": "Meer",
+    "nt_for_everyone": "Voor iedereen",
+    "nt_remove": "Verwijderen",
+    "nt_none_found": "Niets met die naam",
+    "nt_none": "Hier is nog niets",
+    "nt_add": "Melding toevoegen",
+    "nt_all": "Alles",
+    "nt_add_short": "Toevoegen",
+    "nt_this_phone": "Push op deze telefoon",
+    "nt_turn_on": "Aanzetten",
+    "nt_turn_off": "Uitzetten",
+    "nt_find": "Meldingen zoeken",
+    "nt_find_short": "Zoeken",
+    "nt_phone_off": "Push staat uit op deze telefoon",
+    "nt_phone_on": "Push staat aan op deze telefoon",
+    "nt_phone_settings": "Sta meldingen toe in de instellingen van je telefoon.",
+    "nt_remove_sure": "Verwijderen?",
+    "nt_by_project": "Project",
+    "nt_by_document": "Document",
+    "nt_by_template": "Documentsjabloon",
+    "nt_by_flow": "Documentworkflow",
+    "nt_by_scope": "Werkomschrijving",
+    "nt_by_plan": "Workflow",
+    "nt_sound": "Geluid",
+    "nt_any_scope": "Elke werkomschrijving",
+    "nt_any_flow": "Elke documentworkflow",
+    "nt_separate": "Apart houden",
+    "nt_every": "Elke keer",
+    "nt_first": "Eén keer per groep",
+    "nt_digest": "Als de tijd om is",
+    "nt_from": "Van",
+    "nt_when": "Wanneer",
+    "nt_tags": "Documenttags",
+    "nt_how": "Meld me via",
+    "nt_group_by": "Groeperen op",
+    "nt_when_more": "Als er meer komen",
+    "nt_window": "Groeperen voor",
+    "nt_seconds": "seconden",
+    "nt_need_way": "Kies minstens één manier om meldingen te krijgen.",
+    "nt_need_name": "Geef het een naam.",
+    "nt_need_seconds": "Tussen 1 seconde en een dag.",
+    "nt_quiet": "Stille uren",
+    "nt_between": "Tussen",
+    "nt_from_time": "Vanaf",
+    "nt_until": "Tot",
+    "nt_zone": "Tijdzone",
+    "nt_holds": "Houdt tegen",
+    "nt_changes": "Recente wijzigingen",
+    "nt_show_more": "Meer tonen",
+    "nt_managed": "Je bedrijf beheert deze.",
+    "nt_new_people": "Nieuwe mensen",
+    "nt_start_with": "Nieuwe mensen starten met",
+    "nt_use_mine": "Dezelfde meldingen als jij",
+    "nt_only_new": "Alleen mensen die vanaf nu worden toegevoegd. Niemand z’n eigen keuzes veranderen.",
+    "nt_use": "Gebruik die van mij",
+    "nt_use_ours": "Waar FirstMate iedereen mee laat starten",
+    "nt_reset": "Resetten",
+    "nt_locked_for_all": "Vergrendeld voor iedereen",
+    "nt_unlock": "Ontgrendelen",
+    "nt_mine_sure": "Gebruiken voor nieuwe mensen?",
+    "nt_reset_sure": "Resetten voor nieuwe mensen?",
+    "bl_paid": "Betaald",
+    "bl_paid_tip": "Oudere aankopen zonder geregistreerd bedrag tellen niet mee.",
+    "bl_due": "Te betalen",
+    "bl_not_recorded": "Niet geregistreerd",
+    "bl_some_unavailable": "Sommige facturatiegegevens zijn niet beschikbaar.",
+    "bl_nothing": "Niets in deze maand.",
+    "bl_until": {
+      "message": "Toegang tot {date}",
+      "format": "icu"
+    },
+    "bl_renews": {
+      "message": "Verlengt op {date}",
+      "format": "icu"
+    },
+    "bl_pending": "Betaling in behandeling",
+    "bl_sms": "Sms-berichten",
+    "bl_sms_paused_tip": "Wijzig je SMS-abonnement of wacht tot het verlengt.",
+    "bl_paused": "Gepauzeerd",
+    "bl_of": {
+      "message": "{used} van {limit}",
+      "format": "icu"
+    },
+    "bl_units": {
+      "message": "{used} gebruikt, {included} inbegrepen",
+      "format": "icu"
+    },
+    "bl_topup": {
+      "message": "{amount} bij onder {threshold}",
+      "format": "icu"
+    },
+    "bl_off": "Uit",
+    "bl_card_credits": "Kaart voor tegoed",
+    "bl_no_card": "Geen opgeslagen kaart",
+    "bl_card_subscriptions": "Kaart voor abonnementen",
+    "bl_attention": "Vereist aandacht",
+    "bl_saved": "Opgeslagen",
+    "bl_card_first": "Je voegt die toe als je je eerste abonnement betaalt.",
+    "bl_unavailable": "Niet beschikbaar",
+    "bl_included": "Inbegrepen",
+    "bl_subs_unavailable": "Abonnementen niet beschikbaar",
+    "bl_payment": "Betaling",
+    "bl_statement_tip": {
+      "message": "Wat is geboekt in {month}. Verbruik wordt gefactureerd nadat de maand is afgelopen.",
+      "format": "icu"
+    },
+    "dm_no_website": "Geen website",
+    "dm_expires": {
+      "message": "Verloopt op {date}",
+      "format": "icu"
+    },
+    "dm_connect_only": "Alleen domeinen die je al hebt kun je hier nu koppelen.",
+    "dm_add_domain": "Domein toevoegen",
+    "dm_none": "Nog geen domeinen",
+    "dm_unchecked": "Niet gecontroleerd",
+    "dm_nameservers": "Nameservers",
+    "dm_records": "E-mailrecords",
+    "dm_check": "Records controleren",
+    "dm_checked": {
+      "message": "Laatst gecontroleerd {date}",
+      "format": "icu"
+    },
+    "dm_slow": "DNS-wijzigingen kunnen tot een dag duren voordat ze verschijnen.",
+    "dm_elsewhere": "Instellen waar het domein is geregistreerd",
+    "dm_used_for": "Gebruikt voor",
+    "dm_no_email": "Niet ingesteld",
+    "dm_renew_tip": "Wordt verlengd voordat het verloopt.",
+    "dm_lock_tip": "Niemand kan het domein verplaatsen zolang het vergrendeld is.",
+    "dm_on": "Aan",
+    "dm_privacy_tip": "Je naam en adres blijven uit de openbare directory waar dat kan.",
+    "dm_transfer": "Verplaatsen naar een andere registrar",
+    "dm_transfer_tip": "Ontgrendelt het domein en mailt de verhuiscode naar het geregistreerde contact. Het annuleert het domein niet.",
+    "dm_disconnect": "Uit FirstMate halen",
+    "dm_disconnect_do": "Ontkoppelen",
+    "dm_disconnect_tip": "De website stopt met gebruiken. Het domein zelf wordt niet geannuleerd.",
+    "bst_get_more": "Meer opslag",
+    "bst_bar_label": "Opslag gebruikt per soort",
+    "bst_per_month": " / maand",
+    "bst_free": "Gratis",
+    "bst_storage": "Opslag",
+    "bst_loading": "Opslag meten…",
+    "bst_load_error": "Opslag kon niet worden gemeten.",
+    "bst_retry": "Opnieuw proberen",
+    "bst_ends": "eindigt",
+    "bst_no_plan_detail": "Alleen gratis opslag",
+    "bst_not_measured": "Niet gemeten",
+    "bst_free_included": "Gratis opslag",
+    "bst_breakdown": "Wat je opslag gebruikt",
+    "bst_incomplete_retry": "Sommige opslag kon net niet worden gemeten, dus het totaal kan te laag zijn.",
+    "bst_where": "Waar het is opgeslagen",
+    "bst_trash": "Prullenbak",
+    "bst_trash_checking": "Controleren…",
+    "bst_go_trash": "Naar Prullenbak",
+    "bst_empty_trash": "Prullenbak legen",
+    "nt_failed": "Meldingen konden niet worden geladen.",
+    "my_failed": "Je instellingen konden niet worden geladen.",
+    "rp_portrait": "Staand",
+    "rp_landscape": "Liggend",
+    "rp_group_customer": "Klant-PDF",
+    "rp_group_customer_note": "Kies ook wat er in de klant-PDF staat. De interne PDF heeft altijd alle pagina’s."
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Werk toevoegen",
@@ -12763,7 +13002,9 @@
     "android_test": "Android-testversie downloaden",
     "ios_test": "iPhone-testversie installeren met TestFlight",
     "testing_note": "Testversies gebruiken de ontwikkelomgeving. Voor installatie op een iPhone is TestFlight of een door Apple ondertekende versie voor uw geregistreerde apparaat vereist.",
-    "retry": "Opnieuw proberen"
+    "retry": "Opnieuw proberen",
+    "not_yet": "Nog niet gepubliceerd",
+    "your_device": "Je apparaat"
   },
   "google-auth": {
     "m_f9f23fe0070310": "Doorgaan met aanmelden via browser"
@@ -13149,5 +13390,160 @@
     "set_saved": "Opgeslagen",
     "kit_try_again": "Opnieuw proberen",
     "group_you": "U"
+  },
+  "weather": {
+    "speed_kmh": {
+      "message": "{speed} km/h",
+      "format": "icu"
+    },
+    "speed_mph": {
+      "message": "{speed} mph",
+      "format": "icu"
+    },
+    "amount_mm": {
+      "message": "{amount} mm",
+      "format": "icu"
+    },
+    "amount_in": {
+      "message": "{amount} in",
+      "format": "icu"
+    },
+    "sky_clear": "Helder",
+    "sky_partly_cloudy": "Halfbewolkt",
+    "sky_cloudy": "Bewolkt",
+    "sky_fog": "Mist",
+    "sky_rain": "Regen",
+    "sky_storms": "Onweer",
+    "sky_snow": "Sneeuw",
+    "sky_ice": "IJzel",
+    "sky_wind": "Winderig",
+    "reason_falls": {
+      "message": "{what} {value}",
+      "format": "icu"
+    },
+    "reason_gusts": {
+      "message": "Windstoten {speed}",
+      "format": "icu"
+    },
+    "reason_wind": {
+      "message": "Wind {speed}",
+      "format": "icu"
+    },
+    "reason_high": {
+      "message": "Hoog {temperature}",
+      "format": "icu"
+    },
+    "reason_low": {
+      "message": "Laag {temperature}",
+      "format": "icu"
+    },
+    "alert_until": {
+      "message": "tot {when}",
+      "format": "icu"
+    },
+    "night_rain": {
+      "message": "Nacht {value}",
+      "format": "icu"
+    },
+    "hours_label": "Uur voor uur",
+    "house_reported": {
+      "message": "{size} gemeld {distance} verderop",
+      "format": "icu"
+    },
+    "house_near": {
+      "message": "{size} dichtbij",
+      "format": "icu"
+    },
+    "house_failed": "Hagelgeschiedenis kon niet worden geladen",
+    "house_none": "Hier is geen hagel geregistreerd",
+    "house_about": {
+      "message": "Ongeveer {size}",
+      "format": "icu"
+    },
+    "house_count": {
+      "message": "{count} stormen",
+      "format": "icu"
+    },
+    "unit_mm": "mm",
+    "unit_in": "in",
+    "unit_kmh": "km/h",
+    "unit_mph": "mph",
+    "limit_about_rain_chance": "De kans op regen tijdens de werkdag",
+    "limit_about_rain_in": "De hoeveelheid regen die die dag valt",
+    "limit_about_gust": "De zwaarste windstoot tijdens de werkdag",
+    "limit_about_wind": "De hardste wind tijdens de werkdag",
+    "limit_about_high": "De hoogste temperatuur tijdens de werkdag",
+    "limit_about_low": "De laagste temperatuur tijdens de werkdag",
+    "limit_rain": "Regen",
+    "limit_wind": "Windstoten",
+    "limit_cold": "Koud",
+    "limit_heat": "Warm",
+    "limit_between": {
+      "message": "{limit} ligt tussen {min} en {max}.",
+      "format": "icu"
+    },
+    "settings_title": "Weer",
+    "settings_failed": "Deze instellingen konden niet worden geladen.",
+    "limits_reset": "Gebruik de standaardinstellingen van FirstMate",
+    "limits_title": "Markeer een dag als risicovol bij",
+    "map_house": "Het huis",
+    "map_failed": "De kaart kon niet laden",
+    "mark_hail": {
+      "message": "{size} hagel gemeld",
+      "format": "icu"
+    },
+    "mark_hail_any": "Hagel gemeld",
+    "mark_wind": {
+      "message": "{speed} wind gemeld",
+      "format": "icu"
+    },
+    "mark_wind_damage": "Windschade gemeld",
+    "mark_tornado": "Tornado gemeld",
+    "mark_warning_tornado": "Tornadowaarschuwing",
+    "mark_warning_severe": "Waarschuwing zware onweersbuien",
+    "strip_all": "Alles",
+    "strip_storms": "Stormen",
+    "strip_sizes": "Hagelgrootte",
+    "strip_failed": "Stormen konden niet worden geladen",
+    "strip_too_far": "Zoom in om stormen te zien",
+    "strip_live": "Nu",
+    "strip_up_to": {
+      "message": "tot {size}",
+      "format": "icu"
+    },
+    "strip_not_here": "niet in beeld",
+    "strip_none": "Hier geen hagel",
+    "strip_one": "1 storm",
+    "strip_many": {
+      "message": "{count} stormen",
+      "format": "icu"
+    },
+    "strip_since": {
+      "message": "sinds {date}",
+      "format": "icu"
+    },
+    "strip_size_up": {
+      "message": "{name}, {size} en groter",
+      "format": "icu"
+    },
+    "strip_all_storms": "Alle stormen",
+    "read_failed": "Weer kon niet worden geladen.",
+    "size_cm": {
+      "message": "{size} cm",
+      "format": "icu"
+    },
+    "size_in": {
+      "message": "{size} in",
+      "format": "icu"
+    },
+    "distance_km": {
+      "message": "{distance} km",
+      "format": "icu"
+    },
+    "distance_mi": {
+      "message": "{distance} mi",
+      "format": "icu"
+    },
+    "map_open": "Openen in Canvassing"
   }
 }
