@@ -604,8 +604,8 @@ contract (`work/conditions.ts`):
 - `eligibility` is what the organization **has and the person may do**, decided on the server like a step's:
   `capabilities`, `permissions`, and a `when` over the chooser's facts or facts an app registers with
   `registerGuidedFacts(name, read)` (`sources.ts`). `comms` gives `texts`, `calls`, `email`, `chat` and `calling`, each
-  `off`, `ready` or what is left to do (`setup`, `pending`, `attention`). Such facts are read only when a question on the
-  tab names them. The page never receives `eligibility`.
+  `off`, `ready` or what is left to do (`setup`, `pending`, `attention`); `storms` gives counts of storms and what they hit ([weather](weather.md)). Such
+  facts are read only when a question on the tab names them. The page never receives `eligibility`.
 
 An entry holds up to 40 questions; at most 8 may be without a `when`, and at most 8 show at once. Where a sub-tab's set
 has nothing that fits, its app's set is tried.

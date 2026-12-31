@@ -118,12 +118,13 @@
     "settings-scopes",
     "app-settings",
     "settings-developer",
-    "settings-work"
+    "settings-work",
+    "weather"
   ],
   "namespaces": {
     "assignee-tracking": "assignee-tracking.e1c75af7b7d2bf21.json",
     "billing": "billing.7aa55f2b61e0a538.json",
-    "canvassing": "canvassing.630103234b0cdd9b.json",
+    "canvassing": "canvassing.3c9c5e7c4ff45f0e.json",
     "channels": "channels.0a1e8c8a958a3b23.json",
     "chat": "chat.2acef255fb0f3ac9.json",
     "checklists": "checklists.fe1775dce9c3fe0c.json",
@@ -264,6 +265,7 @@
     "settings-scopes": "settings-scopes.208899a04d440839.json",
     "app-settings": "app-settings.b9359f642af64b1b.json",
     "settings-developer": "settings-developer.ff6a9e244f6eacc1.json",
-    "settings-work": "settings-work.e5e71cc17b7e5d52.json"
+    "settings-work": "settings-work.e5e71cc17b7e5d52.json",
+    "weather": "weather.18317be6770c372b.json"
   }
 }

@@ -164,7 +164,35 @@
     "m_4f524800833039": " Odśwież",
     "m_d220fd8b0204c9": " Aplikacja",
     "m_0d3ee333048643": "Nie udało się odświeżyć",
-    "m_5998d9f05fec0a": "Prospecting jest niedostępny"
+    "m_5998d9f05fec0a": "Prospecting jest niedostępny",
+    "storm_pin": {
+      "message": "Grad {size}",
+      "format": "icu"
+    },
+    "storm_door_hit": "1 dom trafiony",
+    "storm_doors_hit": {
+      "message": "{count} domów trafionych",
+      "format": "icu"
+    },
+    "storm_size_up": {
+      "message": "{size}+",
+      "format": "icu"
+    },
+    "storm_load_failed": "Nie udało się wczytać burz",
+    "storm_make_tip": "Obrysuj, gdzie uderzył ten grad, i zapisz jako terytorium",
+    "storm_make": "Utwórz terytorium",
+    "storm_covered": "Twoje terytoria już to obejmują",
+    "storm_no_outline": {
+      "message": "Brak gradu {size} w widoku",
+      "format": "icu"
+    },
+    "storm_territory_name": {
+      "message": "Grad {date}, {size}+",
+      "format": "icu"
+    },
+    "storm_outline_failed": "Nie udało się obrysować burzy",
+    "storm_button": "Burze",
+    "storm_none_hit": "Żaden dom nie został trafiony"
   },
   "channels": {
     "m_15c39359df33c7": "Okno rozmowy",
@@ -14433,5 +14461,160 @@
     "ev_happens_on": "Występuje w",
     "ev_takes": "Co wymaga",
     "ev_carries": "Co przenosi"
+  },
+  "weather": {
+    "speed_kmh": {
+      "message": "{speed} km/h",
+      "format": "icu"
+    },
+    "speed_mph": {
+      "message": "{speed} mph",
+      "format": "icu"
+    },
+    "amount_mm": {
+      "message": "{amount} mm",
+      "format": "icu"
+    },
+    "amount_in": {
+      "message": "{amount} in",
+      "format": "icu"
+    },
+    "sky_clear": "Bezchmurnie",
+    "sky_partly_cloudy": "Częściowe zachmurzenie",
+    "sky_cloudy": "Pochmurnie",
+    "sky_fog": "Mgła",
+    "sky_rain": "Deszcz",
+    "sky_storms": "Burze",
+    "sky_snow": "Śnieg",
+    "sky_ice": "Oblodzenie",
+    "sky_wind": "Wietrznie",
+    "reason_falls": {
+      "message": "{what} {value}",
+      "format": "icu"
+    },
+    "reason_gusts": {
+      "message": "Porywy {speed}",
+      "format": "icu"
+    },
+    "reason_wind": {
+      "message": "Wiatr {speed}",
+      "format": "icu"
+    },
+    "reason_high": {
+      "message": "Maks. {temperature}",
+      "format": "icu"
+    },
+    "reason_low": {
+      "message": "Min. {temperature}",
+      "format": "icu"
+    },
+    "alert_until": {
+      "message": "do {when}",
+      "format": "icu"
+    },
+    "night_rain": {
+      "message": "Noc {value}",
+      "format": "icu"
+    },
+    "hours_label": "Godzina po godzinie",
+    "house_reported": {
+      "message": "Zgłoszono {size} w odległości {distance}",
+      "format": "icu"
+    },
+    "house_near": {
+      "message": "{size} w pobliżu",
+      "format": "icu"
+    },
+    "house_failed": "Nie udało się odczytać historii gradu",
+    "house_none": "Brak zapisów o gradzie w tej okolicy",
+    "house_about": {
+      "message": "Około {size}",
+      "format": "icu"
+    },
+    "house_count": {
+      "message": "{count} burz",
+      "format": "icu"
+    },
+    "unit_mm": "mm",
+    "unit_in": "in",
+    "unit_kmh": "km/h",
+    "unit_mph": "mph",
+    "limit_about_rain_chance": "Szansa na deszcz w dniu roboczym",
+    "limit_about_rain_in": "Suma opadów tego dnia",
+    "limit_about_gust": "Najsilniejszy poryw w dniu roboczym",
+    "limit_about_wind": "Najsilniejszy wiatr w dniu roboczym",
+    "limit_about_high": "Najwyższa temperatura w dniu roboczym",
+    "limit_about_low": "Najniższa temperatura w dniu roboczym",
+    "limit_rain": "Deszcz",
+    "limit_wind": "Porywy wiatru",
+    "limit_cold": "Zimno",
+    "limit_heat": "Upał",
+    "limit_between": {
+      "message": "{limit} od {min} do {max}.",
+      "format": "icu"
+    },
+    "settings_title": "Pogoda",
+    "settings_failed": "Nie udało się wczytać tych ustawień.",
+    "limits_reset": "Użyj domyślnych FirstMate",
+    "limits_title": "Oznacz dzień, gdy osiągnie",
+    "map_house": "Ten dom",
+    "map_failed": "Nie udało się wczytać mapy",
+    "mark_hail": {
+      "message": "Zgłoszono grad {size}",
+      "format": "icu"
+    },
+    "mark_hail_any": "Zgłoszono grad",
+    "mark_wind": {
+      "message": "Zgłoszono wiatr {speed}",
+      "format": "icu"
+    },
+    "mark_wind_damage": "Zgłoszono szkody wiatrowe",
+    "mark_tornado": "Zgłoszono tornado",
+    "mark_warning_tornado": "Ostrzeżenie przed tornadem",
+    "mark_warning_severe": "Ostrzeżenie przed silną burzą",
+    "strip_all": "Wszystko",
+    "strip_storms": "Burze",
+    "strip_sizes": "Wielkość gradu",
+    "strip_failed": "Nie udało się odczytać burz",
+    "strip_too_far": "Przybliż, aby zobaczyć burze",
+    "strip_live": "Teraz",
+    "strip_up_to": {
+      "message": "do {size}",
+      "format": "icu"
+    },
+    "strip_not_here": "poza widokiem",
+    "strip_none": "Brak gradu tutaj",
+    "strip_one": "1 burza",
+    "strip_many": {
+      "message": "{count} burz",
+      "format": "icu"
+    },
+    "strip_since": {
+      "message": "od {date}",
+      "format": "icu"
+    },
+    "strip_size_up": {
+      "message": "{name}, {size} i więcej",
+      "format": "icu"
+    },
+    "strip_all_storms": "Wszystkie burze",
+    "read_failed": "Nie udało się odczytać pogody.",
+    "size_cm": {
+      "message": "{size} cm",
+      "format": "icu"
+    },
+    "size_in": {
+      "message": "{size} in",
+      "format": "icu"
+    },
+    "distance_km": {
+      "message": "{distance} km",
+      "format": "icu"
+    },
+    "distance_mi": {
+      "message": "{distance} mi",
+      "format": "icu"
+    },
+    "map_open": "Otwórz w Canvassing"
   }
 }

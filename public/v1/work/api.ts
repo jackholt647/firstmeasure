@@ -321,7 +321,8 @@ export const registerWorkApi: FastifyPluginAsync = async (app) => {
     const orgId = getParam(request.params, "orgId");
     await requirePlatformAuth(request, { orgId, permission: "view_projects" });
     const { listWorkEventDefinitions } = await import("./events.js");
-    return { ok: true, events: listWorkEventDefinitions() };
+    const { eventsTurnedOff } = await import("./events-off.js");
+    return { ok: true, events: listWorkEventDefinitions(await eventsTurnedOff(orgId)) };
   });
 
   // Human-relevant activity feeds built on the same event store the engine

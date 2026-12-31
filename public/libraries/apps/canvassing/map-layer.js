@@ -58,6 +58,12 @@
     .cv-pin.is-list-skipped{opacity:.6}
     .cv-pin.is-list-skipped .cv-pin-n{background:#667085;color:#fff}
     .cv-app.in-list .cv-pin:not(.is-listed):not(.is-selected){opacity:.4}
+    /* A storm is shown (storms.js): the size at the pin's foot; with one picked, the doors it missed step back. */
+    .cv-pin-hail{position:absolute;left:50%;bottom:-9px;min-width:20px;height:15px;box-sizing:border-box;padding:0 4px;border-radius:8px;background:var(--c);color:var(--ink);font-size:9.5px;font-weight:800;line-height:15px;text-align:center;white-space:nowrap;box-shadow:0 0 0 1.5px #fff,0 2px 5px rgba(15,23,42,.3);transform:translateX(-50%);pointer-events:none;animation:cv-hail-in .26s ${OVERSHOOT} both}
+    @keyframes cv-hail-in{from{opacity:0;transform:translate(-50%,-5px) scale(.6)}to{opacity:1;transform:translateX(-50%)}}
+    .cv-pin,.cv-cluster{transition:opacity .26s ease}
+    .cv-layer.is-storm-pick .cv-pin.is-hailed{z-index:2}
+    .cv-layer.is-storm-pick .cv-pin:not(.is-hailed):not(.is-selected):not(.is-hot),.cv-layer.is-storm-pick .cv-cluster:not(.is-hailed){opacity:.38}
     /* The hover tip (mouse only): the address and what happened there */
     .cv-pin-tip{position:absolute;left:14px;bottom:44px;max-width:260px;box-sizing:border-box;padding:6px 10px 7px;border-radius:9px;background:var(--fm-elevated,#fff);box-shadow:0 8px 22px rgba(15,23,42,.2),0 0 0 1px rgba(15,23,42,.06);transform:translateX(-50%);pointer-events:none;white-space:nowrap;text-align:left;animation:cv-tip-in .14s ease both}
     .cv-pin-tip::after{content:"";position:absolute;left:50%;bottom:-4px;width:8px;height:8px;margin-left:-4px;background:var(--fm-elevated,#fff);transform:rotate(45deg)}
@@ -253,7 +259,7 @@
     ensureStyles();
     const state = {
       map: null, layer: null, markers: new Map(), clusters: new Map(), outcomes: new Map(),
-      territories: new Map(), hiddenTerritories: new Set(), selectedId: '', hotId: '', location: null, locationEl: null, drawing: null, listMarks: new Map(),
+      territories: new Map(), hiddenTerritories: new Set(), selectedId: '', hotId: '', location: null, locationEl: null, drawing: null, listMarks: new Map(), hail: null, stepBack: false,
       mapType: 'roadmap', destroyed: false, listeners: [], insets: { top: 0, right: 0, bottom: 0, left: 0 },
       flightToken: 0, cameraAnimating: false, tipEl: null, tipId: '', draft: null, adopt: null
     };
@@ -349,8 +355,9 @@
       const door = entry.door;
       const outcome = outcomeOf(door);
       const mark = state.listMarks.get(String(door.id)) || null;
+      const hail = state.hail?.get(String(door.id)) || null;
       const color = colorOf(door);
-      const look = `${door.outcome_id || ''}|${door.do_not_knock ? 1 : 0}|${color}|${outcome?.icon || ''}|${door.project_id ? 1 : 0}|${mark ? `${mark.state}:${mark.n}` : ''}`;
+      const look = `${door.outcome_id || ''}|${door.do_not_knock ? 1 : 0}|${color}|${outcome?.icon || ''}|${door.project_id ? 1 : 0}|${mark ? `${mark.state}:${mark.n}` : ''}|${hail ? `${hail.text}:${hail.color}` : ''}`;
       if (!force && entry.look === look) return;
       // A door whose outcome changed (a knock here or by someone else) pops, so the change is seen.
       if (entry.color && entry.color !== color && !entry.el.classList.contains('is-entering') && !reducedMotion()) {
@@ -377,7 +384,13 @@
       if (badgeText && !badge) { badge = document.createElement('b'); badge.className = 'cv-pin-n'; badge.setAttribute('aria-hidden', 'true'); body.appendChild(badge); }
       if (badge && !badgeText) badge.remove();
       else if (badge && badge.textContent !== badgeText) badge.textContent = badgeText;
-      const label = [door.address, outcome?.label || t('map_not_knocked', 'Not knocked'), door.project_id ? t('map_lead', 'Lead') : '', mark?.label].filter(Boolean).join(', ');
+      // A storm is shown: the size that fell here, in the storm's colour, at the pin's foot.
+      let size = body.querySelector('.cv-pin-hail');
+      if (hail && !size) { size = document.createElement('b'); size.className = 'cv-pin-hail'; size.setAttribute('aria-hidden', 'true'); body.appendChild(size); }
+      if (size && !hail) size.remove();
+      else if (hail) { if (size.textContent !== hail.text) size.textContent = hail.text; size.style.setProperty('--c', hail.color); size.style.setProperty('--ink', hail.ink); }
+      entry.el.classList.toggle('is-hailed', !!hail);
+      const label = [door.address, outcome?.label || t('map_not_knocked', 'Not knocked'), door.project_id ? t('map_lead', 'Lead') : '', mark?.label, hail?.label].filter(Boolean).join(', ');
       if (entry.el.getAttribute('aria-label') !== label) entry.el.setAttribute('aria-label', label);
     }
 
@@ -389,6 +402,20 @@
       state.listMarks = marks instanceof Map ? marks : new Map();
       for (const entry of state.markers.values()) paintMarker(entry);
     }
+
+    /**
+     * The doors a storm hit: Map(door id → { text, color, ink, label }), or null with no storm shown. `stepBack` fades the
+     * doors that are not in it.
+     */
+    function setHail(marks, { stepBack = false } = {}){
+      state.hail = marks instanceof Map && marks.size ? marks : null;
+      state.stepBack = !!stepBack;
+      state.layer?.div?.classList.toggle('is-storm-pick', state.stepBack);
+      for (const entry of state.markers.values()) paintMarker(entry);
+      for (const cluster of state.clusters.values()) hailCluster(cluster);
+    }
+    /** A cluster steps back when the storm hit none of its doors. */
+    function hailCluster(cluster){ cluster.el.classList.toggle('is-hailed', !!state.hail && cluster.ids.some((id) => state.hail.has(id))); }
 
     function adoptsDraft(door){
       const adopt = state.adopt;
@@ -575,6 +602,7 @@
           state.clusters.set(key, cluster);
         }
         cluster.ids = ids;
+        hailCluster(cluster);
         let x = 0, y = 0;
         const colors = new Map();
         for (const id of ids) {
@@ -1197,7 +1225,7 @@
     }
 
     return {
-      ready, bbox, setOutcomes, upsertDoors, removeDoor, retainDoors, select, setHot, setTerritories, setHiddenTerritories, setListMarks,
+      ready, bbox, setOutcomes, upsertDoors, removeDoor, retainDoors, select, setHot, setTerritories, setHiddenTerritories, setListMarks, setHail,
       startDrawing, undoDrawPoint, stopDrawing, previewOutline, setDrawOverlap, drawnShape, territoryOutlines: (kind, hideId) => [...state.territories.entries()].filter(([id, entry]) => id !== String(hideId || '') && (entry.territory?.kind === 'no_knock') === (kind === 'no_knock')).map(([, entry]) => (entry.territory.polygon || []).map((pair) => ({ lat: Number(pair[0]), lng: Number(pair[1]) }))), isDrawing: () => !!state.drawing, setLocation, panTo, flyTo, fitPoints,
       setInsets, setDraft, draftPoint: () => state.draft ? { ...state.draft.point } : null, cancelCamera, setMapType,
       mapType: () => state.mapType, map: () => state.map, markerCount: () => state.markers.size,

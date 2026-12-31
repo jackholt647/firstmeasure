@@ -10,6 +10,7 @@ import { applyExplainerPatch, extractAutomationInventory } from "./inventory.js"
 import { registerScopeAgentRoutes } from "./agent/api.js";
 import { readIntakeRouting, saveIntakeRouting, startEntryScope } from "./router.js";
 import { registerBuiltinWorkAutomations } from "../work/automations/builtins.js";
+import { eventsTurnedOff } from "../work/events-off.js";
 import { buildScopeArtifactMap } from "./artifacts.js";
 import { writeScopeArtifact } from "./artifact-writes.js";
 import { automationCatalog } from "../work/catalog.js";
@@ -204,7 +205,7 @@ export const registerScopesApi: FastifyPluginAsync = async (app) => {
     const orgId = getParam(request.params, "orgId");
     await requirePlatformAuth(request, { orgId, permission: "manage_company_settings" });
     const query = objectSchema.parse(request.query ?? {});
-    return { ok: true, catalog: automationCatalog({ includeInternal: ["1", "true", "yes"].includes(String(query.include_internal ?? "").toLowerCase()) }) };
+    return { ok: true, catalog: automationCatalog({ includeInternal: ["1", "true", "yes"].includes(String(query.include_internal ?? "").toLowerCase()), eventsOff: await eventsTurnedOff(orgId) }) };
   });
 
   // Dry run: replays events against a definition and reports what would
@@ -251,7 +252,7 @@ export const registerScopesApi: FastifyPluginAsync = async (app) => {
     const { readAutomationRules } = await import("../work/rules.js");
     const { rules } = await readAutomationRules(orgId, branchId);
     registerBuiltinWorkAutomations();
-    return { ok:true, template:{ id:template.id, name:template.name, version:template.version }, ...buildScopeArtifactMap(template.definition as Record<string, unknown>, rules) };
+    return { ok:true, template:{ id:template.id, name:template.name, version:template.version }, ...buildScopeArtifactMap(template.definition as Record<string, unknown>, rules, [], await eventsTurnedOff(orgId)) };
   });
 
   app.get("/organizations/:orgId/branches/:branchId/templates/:templateId/artifacts", async (request) => {
@@ -262,7 +263,7 @@ export const registerScopesApi: FastifyPluginAsync = async (app) => {
     const { listSites, listSitePages } = await import("../websites/storage.js");
     const sites = (await listSites(orgId)).filter(site => site.site_kind === "customer_portal");
     const pages = (await Promise.all(sites.map(async site => (await listSitePages(orgId, String(site.id))).map(page => ({ ...page, site_active:site.status === "active" }))))).flat();
-    const catalog = buildScopeArtifactMap(template.definition as Record<string, unknown>, [], pages);
+    const catalog = buildScopeArtifactMap(template.definition as Record<string, unknown>, [], pages, await eventsTurnedOff(orgId));
     const { readDocumentTemplate } = await import("../documents/storage.js");
     await Promise.all(catalog.artifacts.filter((item) => item.type === "documents" && item.config.template_id && !String(item.config.template_id).includes("{{")).map(async (item) => {
       try {

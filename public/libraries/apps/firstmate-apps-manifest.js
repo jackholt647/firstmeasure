@@ -690,11 +690,12 @@
         versionedBundle('../select-list/select-list.js', '20261118-fm-576'),
         versionedBundle('../phone-input/phone-input.js', '20261118-fm-576'),
         versionedBundle('../vendor/polygon-clipping-0.15.7/polygon-clipping.umd.min.js', '0.15.7'),
-        versionedBundle('canvassing/map-layer.js', '20261215-ui7'),
-        versionedBundle('canvassing/knock-sheet.js', '20261215-ui8'),
-        versionedBundle('canvassing/territories.js', '20261215-ui3'),
+        versionedBundle('canvassing/map-layer.js', '20261230-storms'),
+        versionedBundle('canvassing/knock-sheet.js', '20261230-storms'),
+        versionedBundle('canvassing/territories.js', '20261230-storms'),
         versionedBundle('canvassing/appointment.js', '20261215-ui3'),
-        versionedBundle('canvassing/app.js', '20261230-gp781')
+        versionedBundle('canvassing/storms.js', '20261230-1'),
+        versionedBundle('canvassing/app.js', '20261231-gp750')
       ]
     },
     {
@@ -1129,7 +1130,7 @@
     timesheets: { payrollWhy:{ history:'push' }, payrollWhyTab:{ history:'replace' }, payrollWeek:{ history:'replace', about:'the week it shows: the date of its Monday' }, payrollPerson:{ history:'push', who:'user', about:'whose hours are open: their name or user id, then ~<date> for one day' } },
     chat: { callQueue:{ history:'push' },callIndex:{ history:'replace' },callStep:{ history:'replace' },chatConversation:{ history:'push', about:'one conversation, by its conversation_id' },chatFilter:{history:'replace',about:'which conversations: a comms_view entry of the config library',values:['inbox','needs_reply','mine','unassigned','missed_calls','calls','upcoming','snoozed','closed','open','unclaimed']},chatChannel:{history:'replace',values:['all','email','sms','call','webchat']} },
     channels: { channel:{ history:'push' }, channelThread:{ history:'replace' }, channelMessage:{ history:'replace' }, channelsView:{ default:'channel', values:['channel','saved','search'], history:'replace' } },
-    canvassing: { door:{ history:'push' }, door_list:{ history:'push' } },
+    canvassing: { door:{ history:'push' }, door_list:{ history:'push' }, storm:{ history:'replace', about:'a storm by its day (YYYY-MM-DD): its hail on the map and the doors it hit' } },
     settings: { sub:{ history:'push' }, settingsView:{ history:'push' }, settingsEntity:{ history:'push' }, scopeTemplateView:{ default:'details', values:['details','boards','scheduling','developer','automations','todos','checklists','documents','materials','events','notifications','communications','resources','fields','calls','transitions','workflows','portal','payments','other','assistant'], history:'push' }, scopeArtifact:{ history:'replace' }, scopeArtifactFilter:{ default:'all', values:['all','conditional','inactive'], history:'replace' }, scopeAutomation:{ history:'push' }, scopeEventFocus:{ history:'push' }, scopeEventFilter:{ default:'all', values:['all','connected','unused','actions','documents','todos','events','materials','checklists','notifications'], history:'replace' }, previewMode:{ history:'replace' }, terminologyQuery:{ history:'replace' }, terminologySection:{ history:'replace' }, terminologyStatus:{ history:'replace' }, workflow:{ history:'push' }, workflow_step:{ history:'push' } },
     // Financials in a project (GP-750). moneyView and receipt are links made before it: read once and rewritten (finance/app.js).
     money: { financeList:{ history:'push', about:'the list: all, in or out' }, financeRecord:{ history:'push', about:'one record: its type and id, like invoice:inv_1' }, financeNew:{ history:'push', values:financeForms, about:'a form to fill in. payment, invoice, statement, bill, expense and receipt make a new record; the others are about the record in financeRecord' }, moneyView:{ history:'replace' }, receipt:{ history:'replace' } },
