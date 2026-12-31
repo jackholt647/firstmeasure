@@ -1,0 +1,80 @@
+{
+  "kind": "visual_material",
+  "id": "hardwood_plank",
+  "revision": 1,
+  "sha256": "e257e54d82c8f7758818a42b330eb03820c44a424ac428a7b815ec1206d946d0",
+  "title": "Hardwood, 5 in",
+  "updated_at": "2026-12-31T07:09:43.080Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Hardwood, 5 in",
+    "about": "Solid wood planks",
+    "trades": [
+      "kitchen"
+    ],
+    "tags": [],
+    "terms": [
+      "hardwood",
+      "oak",
+      "walnut"
+    ],
+    "sort": "floor",
+    "look": {
+      "type": "image",
+      "image": "asset:57c6372a8882aa56734f24ee54bb1c2743f1055f58c4572cf5538786c6f067b7",
+      "w": 12,
+      "h": 5.00004,
+      "normal": "asset:54af3713663a2c794bee5826c46cd4d66400e12857e0afc90b39b1a2c9d9f51c",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "white_oak",
+        "name": "White Oak",
+        "hex": "#c9a878",
+        "look": {
+          "type": "image",
+          "image": "asset:57c6372a8882aa56734f24ee54bb1c2743f1055f58c4572cf5538786c6f067b7",
+          "w": 12,
+          "h": 5.00004,
+          "normal": "asset:54af3713663a2c794bee5826c46cd4d66400e12857e0afc90b39b1a2c9d9f51c",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "walnut",
+        "name": "Walnut",
+        "hex": "#6f4537",
+        "look": {
+          "type": "image",
+          "image": "asset:1a48f6d2e3e4ad5e0e499b392741a36e10f78bcf023eb1cf462b595f74908045",
+          "w": 12,
+          "h": 5.00004,
+          "normal": "asset:a803e177d95a798e3401bf35d96cedeace14565f2b634967fe4482c460d7b866",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.5,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.75,
+    "matches": []
+  }
+}

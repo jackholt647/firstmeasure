@@ -1,0 +1,49 @@
+{
+  "kind": "visual_material",
+  "id": "ridge_vent",
+  "revision": 1,
+  "sha256": "44aeb2496c4918c4d5c173926fbe430f059146bba61f217c3cf22fde0dc92207",
+  "title": "Ridge vent",
+  "updated_at": "2026-12-31T07:10:14.288Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Ridge vent",
+    "about": "Lets hot, damp attic air out along the peak",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "attic",
+      "exhaust"
+    ],
+    "sort": "ridge_vent",
+    "look": {
+      "type": "image",
+      "image": "asset:900dd2fddc2ba3db8473beb7e885e022272c6cee30c8b0efd25c698d0d1b9f97",
+      "w": 2,
+      "h": 1,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "black",
+        "name": "Black",
+        "hex": "#2b2d2f"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.75,
+    "matches": []
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "kind": "visual_material",
+  "id": "elevate_rubbergard_epdm",
+  "revision": 1,
+  "sha256": "1d9d77527b6c21678bf11175e39baf74cc725fdccb5671e66a02cc875a491dfa",
+  "title": "Elevate RubberGard EPDM",
+  "updated_at": "2026-12-31T07:09:34.012Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Elevate RubberGard EPDM",
+    "brand": "elevate",
+    "about": "Black rubber in very wide sheets",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "epdm"
+    ],
+    "terms": [
+      "epdm",
+      "rubber",
+      "flat roof",
+      "single ply",
+      "membrane"
+    ],
+    "sort": "membrane",
+    "look": {
+      "type": "image",
+      "image": "asset:0fbca64415ad62fcbcc8b49c65423160d089c9184016cc1a2a662da6467c685a",
+      "w": 10,
+      "h": 10,
+      "tint": true,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "black",
+        "name": "Black",
+        "hex": "#2c2d2e"
+      }
+    ],
+    "finish": {
+      "roughness": 0.7,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.06,
+    "matches": [
+      "epdm",
+      "firestone rubbergard",
+      "rubbergard epdm"
+    ]
+  }
+}

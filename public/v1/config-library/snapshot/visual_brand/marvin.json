@@ -1,0 +1,22 @@
+{
+  "kind": "visual_brand",
+  "id": "marvin",
+  "revision": 1,
+  "sha256": "6c7b959f80535e66e777572c16e3d15932149b43c111e6b7f521ab0357fbb904",
+  "title": "Marvin",
+  "updated_at": "2026-12-31T07:09:12.447Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Marvin",
+    "url": "https://www.marvin.com/",
+    "trades": [
+      "windows_doors"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "Marvin",
+      "url": "https://www.marvin.com/",
+      "permission": "ask"
+    }
+  }
+}

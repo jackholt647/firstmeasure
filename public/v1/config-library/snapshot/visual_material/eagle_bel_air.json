@@ -1,0 +1,116 @@
+{
+  "kind": "visual_material",
+  "id": "eagle_bel_air",
+  "revision": 1,
+  "sha256": "893717d0e72e98c5e37fabf4a49fce094f9a2d3d99342969ba314936d94714fb",
+  "title": "Eagle Roofing Bel Air",
+  "updated_at": "2026-12-31T07:09:33.292Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Eagle Roofing Bel Air",
+    "brand": "eagle",
+    "about": "Flat, smooth concrete tile",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "flat tile",
+      "concrete tile"
+    ],
+    "sort": "tile_roof",
+    "look": {
+      "type": "image",
+      "image": "asset:ef2837910d9390028ac55bdc8d98b0acf28fd2dab3b6adbdd07b1415d74b2dcc",
+      "w": 6,
+      "h": 5.6667,
+      "normal": "asset:af20e4a1234ff3c693ded39e42d7d1cbaafea7d8881281262120010804c1ff4b",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "brown_gray_range",
+        "name": "Brown Gray Range 4687",
+        "hex": "#928372",
+        "look": {
+          "type": "image",
+          "image": "asset:ef2837910d9390028ac55bdc8d98b0acf28fd2dab3b6adbdd07b1415d74b2dcc",
+          "w": 6,
+          "h": 5.6667,
+          "normal": "asset:af20e4a1234ff3c693ded39e42d7d1cbaafea7d8881281262120010804c1ff4b",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "hillsborough_blend",
+        "name": "Hillsborough Blend 4883",
+        "hex": "#989491",
+        "look": {
+          "type": "image",
+          "image": "asset:3d396dad1859a73388dbe276719f2945f2544f4c9c939e966efe69e5bb5656fd",
+          "w": 6,
+          "h": 5.6667,
+          "normal": "asset:af20e4a1234ff3c693ded39e42d7d1cbaafea7d8881281262120010804c1ff4b",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "walnut_creek_blend",
+        "name": "Walnut Creek Blend 4773",
+        "hex": "#9d856d",
+        "look": {
+          "type": "image",
+          "image": "asset:026f5fd5d09761111b0aa936831a37f159fd1dc3d612cc418f1100719a8b00e6",
+          "w": 6,
+          "h": 5.6667,
+          "normal": "asset:af20e4a1234ff3c693ded39e42d7d1cbaafea7d8881281262120010804c1ff4b",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "dark_charcoal",
+        "name": "Dark Charcoal 4595",
+        "hex": "#565857",
+        "look": {
+          "type": "image",
+          "image": "asset:073eff39928ba3cdaefa186005bbb4ea2caf92a69efb34a808ca7bb8281b34a1",
+          "w": 6,
+          "h": 5.6667,
+          "normal": "asset:af20e4a1234ff3c693ded39e42d7d1cbaafea7d8881281262120010804c1ff4b",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 1,
+    "matches": [
+      "bel air"
+    ]
+  }
+}

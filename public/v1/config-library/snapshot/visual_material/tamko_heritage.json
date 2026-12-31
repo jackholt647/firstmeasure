@@ -1,0 +1,259 @@
+{
+  "kind": "visual_material",
+  "id": "tamko_heritage",
+  "revision": 1,
+  "sha256": "eda4ad0c271e04d00a3e4393ed43db16c2903d75f367ae31902e48069609fad5",
+  "title": "TAMKO Heritage",
+  "updated_at": "2026-12-31T07:10:19.017Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "TAMKO Heritage",
+    "brand": "tamko",
+    "about": "Laminated architectural asphalt shingle, Class 3 impact rated",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "impact",
+      "architectural"
+    ],
+    "terms": [
+      "asphalt",
+      "architectural",
+      "laminate",
+      "composition"
+    ],
+    "sort": "shingle",
+    "look": {
+      "type": "image",
+      "image": "asset:02777070dd923f19298a0dc8a7a39be6c7f0cc3b32fe2f15866f2a9fdb6d966e",
+      "w": 6.5625,
+      "h": 3.75,
+      "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "antique_slate",
+        "name": "Antique Slate",
+        "hex": "#5d6269",
+        "look": {
+          "type": "image",
+          "image": "asset:02777070dd923f19298a0dc8a7a39be6c7f0cc3b32fe2f15866f2a9fdb6d966e",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "desert_sand",
+        "name": "Desert Sand",
+        "hex": "#9e8978",
+        "look": {
+          "type": "image",
+          "image": "asset:6eb9c30521ea7a4e1ac39237fccdcea27f576b9c974d182b1a27e5f9d99e58ec",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "olde_english_pewter",
+        "name": "Olde English Pewter",
+        "hex": "#8d9193",
+        "look": {
+          "type": "image",
+          "image": "asset:6d5591223e6310d6fa96d8fdc6df43094527a28d382e25277c45ea3b2099d938",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "oxford_grey",
+        "name": "Oxford Grey",
+        "hex": "#5c5f5f",
+        "look": {
+          "type": "image",
+          "image": "asset:b3166c30e10b18a7ad839d66a85d5bfc011e2a8e9461646e9991a26ea613547c",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "rustic_black",
+        "name": "Rustic Black",
+        "hex": "#303438",
+        "look": {
+          "type": "image",
+          "image": "asset:1d7bf077f5c4566c941cf56ecfc3bece01125567ea7ef2b5a5c02e5dab1aaf1b",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "rustic_cedar",
+        "name": "Rustic Cedar",
+        "hex": "#93755c",
+        "look": {
+          "type": "image",
+          "image": "asset:ac7b396b6b3fa30e9042f9141537f0aeb5d2798430d2d1885b5c5de95bf54f88",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "rustic_hickory",
+        "name": "Rustic Hickory",
+        "hex": "#65453c",
+        "look": {
+          "type": "image",
+          "image": "asset:9952ebb0ead2311eccd346de61620d9234ed9a88eec5cfdc423f413fb964694b",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "rustic_redwood",
+        "name": "Rustic Redwood",
+        "hex": "#5f4138",
+        "look": {
+          "type": "image",
+          "image": "asset:237591921f9f22854ef8038c8631267a7f73024a4633ad4ef8772073d4129eb0",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "shadow_grey",
+        "name": "Shadow Grey",
+        "hex": "#5c6264",
+        "look": {
+          "type": "image",
+          "image": "asset:a49dd5ed09d5db4309c4fb52ce2163b892ff76af05bf527063a0d9fdeae1de50",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "virginia_slate",
+        "name": "Virginia Slate",
+        "hex": "#5e6365",
+        "look": {
+          "type": "image",
+          "image": "asset:544a5c3fa6223572b19ce6dd721b5299d5e1532d922669672770de1fa10412fd",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "weathered_wood",
+        "name": "Weathered Wood",
+        "hex": "#6a6058",
+        "look": {
+          "type": "image",
+          "image": "asset:36d8236810b261c45b58a126eb7037e8354961e23bc0ac4587d3d21929e40d0f",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "rustic_brown",
+        "name": "Rustic Brown",
+        "hex": "#3f3631",
+        "look": {
+          "type": "image",
+          "image": "asset:c7cd68a5a7804733194472f3e2d1e40a33fd3c8e669de4353dd8b46d8239028b",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.25,
+    "matches": [
+      "heritage",
+      "heritage series",
+      "tamko heritage"
+    ]
+  }
+}

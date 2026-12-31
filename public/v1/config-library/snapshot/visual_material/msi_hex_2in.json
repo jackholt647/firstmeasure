@@ -1,0 +1,82 @@
+{
+  "kind": "visual_material",
+  "id": "msi_hex_2in",
+  "revision": 1,
+  "sha256": "8e0568b9197e46de77339e7c289717acaef5b7196a9ce6102cae6f2fb2b9ea80",
+  "title": "MSI Hexagon, 2 in",
+  "updated_at": "2026-12-31T07:09:58.034Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "MSI Hexagon, 2 in",
+    "brand": "msi",
+    "about": "Two inch hexagons on sheets",
+    "trades": [
+      "kitchen",
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "hexagon",
+      "mosaic",
+      "shower floor"
+    ],
+    "sort": "floor_tile",
+    "look": {
+      "type": "image",
+      "image": "asset:6ecc38b3544e7101cb1f4c7526ba9fbc5983d9e4bf689fc184cf621045f17ee6",
+      "w": 1.33333,
+      "h": 1.1546976465819998,
+      "normal": "asset:6cc19869e20e9d2aca9910d785800975ed9c01b27e18224b37492ec27731155d",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "carrara_white_honed",
+        "name": "Carrara White Honed",
+        "hex": "#d9d9d4",
+        "look": {
+          "type": "image",
+          "image": "asset:6ecc38b3544e7101cb1f4c7526ba9fbc5983d9e4bf689fc184cf621045f17ee6",
+          "w": 1.33333,
+          "h": 1.1546976465819998,
+          "normal": "asset:6cc19869e20e9d2aca9910d785800975ed9c01b27e18224b37492ec27731155d",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "black_matte",
+        "name": "Black Matte",
+        "hex": "#1b1b1a",
+        "look": {
+          "type": "image",
+          "image": "asset:164f88b366d5f0d5d5ae6cd9f91581b3f44114a6b8771062ea57b8dc00c14cd4",
+          "w": 1.33333,
+          "h": 1.1546976465819998,
+          "normal": "asset:6cc19869e20e9d2aca9910d785800975ed9c01b27e18224b37492ec27731155d",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.55,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.3,
+    "matches": []
+  }
+}

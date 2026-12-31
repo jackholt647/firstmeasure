@@ -1,0 +1,109 @@
+{
+  "kind": "visual_material",
+  "id": "mcelroy_medallion",
+  "revision": 1,
+  "sha256": "dd141a84bea02b395e959fcf48a3234637f607a14dcf5fcb6fa553a4a25b9f80",
+  "title": "McElroy Medallion",
+  "updated_at": "2026-12-31T09:12:42.046Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "McElroy Medallion",
+    "brand": "mcelroy",
+    "about": "Long steel panels with raised seams; no screws showing",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "standing seam"
+    ],
+    "terms": [
+      "standing seam",
+      "steel",
+      "metal roof"
+    ],
+    "sort": "metal_roof",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "matte_black",
+        "name": "Matte Black",
+        "hex": "#545257"
+      },
+      {
+        "id": "charcoal",
+        "name": "Charcoal",
+        "hex": "#524e50"
+      },
+      {
+        "id": "slate_gray",
+        "name": "Slate Gray",
+        "hex": "#6f6769"
+      },
+      {
+        "id": "ash_gray",
+        "name": "Ash Gray",
+        "hex": "#887f7f"
+      },
+      {
+        "id": "dark_bronze",
+        "name": "Dark Bronze",
+        "hex": "#312c2f"
+      },
+      {
+        "id": "mansard_brown",
+        "name": "Mansard Brown",
+        "hex": "#3c2b28"
+      },
+      {
+        "id": "colonial_red",
+        "name": "Colonial Red",
+        "hex": "#5c2d2c"
+      },
+      {
+        "id": "copper_penny",
+        "name": "Copper Penny",
+        "hex": "#85492b"
+      },
+      {
+        "id": "hartford_green",
+        "name": "Hartford Green",
+        "hex": "#2f3532"
+      },
+      {
+        "id": "regal_blue",
+        "name": "Regal Blue",
+        "hex": "#23455d"
+      },
+      {
+        "id": "regal_white",
+        "name": "Regal White",
+        "hex": "#dfdedc"
+      },
+      {
+        "id": "sandstone",
+        "name": "Sandstone",
+        "hex": "#a9a09e"
+      }
+    ],
+    "finish": {
+      "roughness": 0.42,
+      "metalness": 0.3,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.1,
+    "ribs": {
+      "every_in": 16,
+      "width_in": 0.6,
+      "height_in": 1
+    },
+    "matches": [
+      "medallion i and ii",
+      "medallion ii",
+      "standing seam"
+    ]
+  }
+}

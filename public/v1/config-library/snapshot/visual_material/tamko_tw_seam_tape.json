@@ -1,0 +1,54 @@
+{
+  "kind": "visual_material",
+  "id": "tamko_tw_seam_tape",
+  "revision": 1,
+  "sha256": "d29ca8326f5f0a8e2a3181e6cae6fef3fe1c5724c30010ae1b648c0a3903b213",
+  "title": "TAMKO TW Seam Tape",
+  "updated_at": "2026-12-31T07:10:21.074Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "TAMKO TW Seam Tape",
+    "brand": "tamko",
+    "about": "Seals every joint in the deck",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "fortified"
+    ],
+    "terms": [
+      "seam tape",
+      "sealed deck"
+    ],
+    "sort": "tape",
+    "look": {
+      "type": "image",
+      "image": "asset:ee0e59b3486dc969194265dbabbed112ec59a00f1317c7219facd6467ff3fc6f",
+      "w": 4,
+      "h": 1,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "black",
+        "name": "Black",
+        "hex": "#1b1c1f"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0,
+    "matches": [
+      "tw seam tape"
+    ]
+  }
+}

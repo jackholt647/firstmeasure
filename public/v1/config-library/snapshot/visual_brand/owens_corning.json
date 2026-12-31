@@ -1,0 +1,23 @@
+{
+  "kind": "visual_brand",
+  "id": "owens_corning",
+  "revision": 2,
+  "sha256": "fcb1a34022d8d66d8d6c77c3ca00c02c49840ef46ee6e5f4b0007beb2d35cd08",
+  "title": "Owens Corning",
+  "updated_at": "2026-12-31T07:52:47.520Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Owens Corning",
+    "logo": "asset:4c0e9d7e65e6e62a2849d5bc1db1e60a7520713923d709c22d8381779568f109",
+    "url": "https://www.owenscorning.com/en-us/roofing",
+    "trades": [
+      "roofing"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "Owens Corning",
+      "url": "https://www.owenscorning.com/en-us/roofing",
+      "permission": "ask"
+    }
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "kind": "visual_set",
+  "id": "roof_soft_wood",
+  "revision": 1,
+  "sha256": "558badc548f579024f89af13e43ed72a381470046fa5445434a546a3950bd7c3",
+  "title": "Soft wood under a roof",
+  "updated_at": "2026-12-31T08:32:38.637Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Soft wood under a roof",
+    "about": "What is found when the old roof comes off",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "before",
+      "layers"
+    ],
+    "terms": [
+      "rot",
+      "leak",
+      "bad wood",
+      "decking",
+      "plywood",
+      "damage"
+    ],
+    "source": "property",
+    "scene": "house_gable",
+    "choices": [],
+    "layers": [
+      {
+        "id": "old_deck",
+        "name": "Soft wood",
+        "about": "Dark, soft sheets that no longer hold a nail",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "material": "plywood_old"
+      }
+    ],
+    "views": [],
+    "start": {
+      "show": "finished"
+    }
+  }
+}

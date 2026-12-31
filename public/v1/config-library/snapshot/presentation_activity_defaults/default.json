@@ -1,0 +1,45 @@
+{
+  "kind": "presentation_activity_defaults",
+  "id": "default",
+  "revision": 1,
+  "sha256": "307ccabd666612a92f8d6cf821f138a1293100444e05c2a7ea58291542eee54d",
+  "title": "Presentation activity",
+  "updated_at": "2026-12-31T09:12:56.924Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "attention": {
+      "in_person": {
+        "gap_s": 360,
+        "keep_s": 60
+      },
+      "link": {
+        "gap_s": 120,
+        "keep_s": 30
+      },
+      "glance_ms": 1000,
+      "new_sitting_s": 1800,
+      "embed_s": 300
+    },
+    "send": {
+      "every_s": 20
+    },
+    "limits": {
+      "body_kb": 16,
+      "batches_per_minute": 20,
+      "batches_per_day": 600,
+      "sittings_per_day": 40,
+      "parts_per_sitting": 800
+    },
+    "keep": {
+      "events_days": 90,
+      "sittings_days": 730,
+      "late_days": 14
+    },
+    "report": {
+      "counts_from_s": 5,
+      "share_from": 10,
+      "typical_from": 5,
+      "live_s": 150
+    }
+  }
+}

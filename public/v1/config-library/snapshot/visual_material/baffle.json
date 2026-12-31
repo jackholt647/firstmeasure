@@ -1,0 +1,41 @@
+{
+  "kind": "visual_material",
+  "id": "baffle",
+  "revision": 1,
+  "sha256": "6884462fe0d8728d41f56d1f7d2240c72ff94be699179a43f013d1a6d9305f13",
+  "title": "Baffles",
+  "updated_at": "2026-12-31T07:09:22.591Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Baffles",
+    "about": "Keep a clear path for air over the insulation",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "rafter vent",
+      "chute"
+    ],
+    "sort": "baffle",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "white",
+        "name": "White",
+        "hex": "#dfe6ec"
+      }
+    ],
+    "finish": {
+      "roughness": 0.55,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0,
+    "matches": []
+  }
+}

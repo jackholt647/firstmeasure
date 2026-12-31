@@ -1,0 +1,242 @@
+{
+  "kind": "visual_material",
+  "id": "oc_duration_designer",
+  "revision": 1,
+  "sha256": "67298f2ba6c56bd64489cac3c447f65a5d5eb61467748e7a41824358a5515269",
+  "title": "Owens Corning Duration Designer",
+  "updated_at": "2026-12-31T07:10:02.456Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Owens Corning Duration Designer",
+    "brand": "owens_corning",
+    "about": "Laminated asphalt shingle in designer color blends",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "designer"
+    ],
+    "terms": [
+      "asphalt",
+      "architectural",
+      "laminate",
+      "composition"
+    ],
+    "sort": "shingle",
+    "look": {
+      "type": "image",
+      "image": "asset:3ba0ecc7458c4c0784d0dfc2dd1a313e5f5c7ea7a46f2be98bf20bcf040720b9",
+      "w": 6.5625,
+      "h": 3.75,
+      "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "aged_copper",
+        "name": "Aged Copper",
+        "hex": "#746558",
+        "look": {
+          "type": "image",
+          "image": "asset:3ba0ecc7458c4c0784d0dfc2dd1a313e5f5c7ea7a46f2be98bf20bcf040720b9",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "black_sable",
+        "name": "Black Sable",
+        "hex": "#716b65",
+        "look": {
+          "type": "image",
+          "image": "asset:461ee683649d1f6d503a553527e684713b1554e751c897e6486d4867bdf32d53",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "bourbon",
+        "name": "Bourbon",
+        "hex": "#625355",
+        "look": {
+          "type": "image",
+          "image": "asset:7611111f2fac00e205b412c79913a67f7d544912d90ebe174ac489bbc2d23aa8",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "evergreen_mist",
+        "name": "Evergreen Mist",
+        "hex": "#7d8077",
+        "look": {
+          "type": "image",
+          "image": "asset:5af6d0c70f01b140870a3582c6c499a4292e81194a3c02b962534015190b6cf2",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "gray_tweed",
+        "name": "Gray Tweed",
+        "hex": "#535251",
+        "look": {
+          "type": "image",
+          "image": "asset:34f8f9299d5c6638d1974d53b886452721171b6a27f4cccd3c0ef3618f13c448",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "merlot",
+        "name": "Merlot",
+        "hex": "#695757",
+        "look": {
+          "type": "image",
+          "image": "asset:570d96efcb30815fe9d14259c4d6085ab5b78bff6d8ffec9f8d43e0e329ae982",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "mountain_pine",
+        "name": "Mountain Pine",
+        "hex": "#6c6c68",
+        "look": {
+          "type": "image",
+          "image": "asset:107c7c57841b26eeedd24002299c4978b013b3dfde94ae2fc31b03e03b84ae82",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "pacific_wave",
+        "name": "Pacific Wave",
+        "hex": "#646d72",
+        "look": {
+          "type": "image",
+          "image": "asset:3bcc4ec4408675f43345f8b81210ec0cf1b9e30c9415ca93b8fb6bc821179370",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "sand_dune",
+        "name": "Sand Dune",
+        "hex": "#84796d",
+        "look": {
+          "type": "image",
+          "image": "asset:404eaa98c149c97da50d1bef6f6bcbef64b52847b13eb3c82a04465dd430584e",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "sedona_canyon",
+        "name": "Sedona Canyon",
+        "hex": "#766054",
+        "look": {
+          "type": "image",
+          "image": "asset:5884358a4d1b55952c2b57b6955ec78aaac2a07aa586a8dcd648c715980e0894",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "summer_harvest",
+        "name": "Summer Harvest",
+        "hex": "#8e827a",
+        "look": {
+          "type": "image",
+          "image": "asset:d2d854d044f8f303d26e1e1f26110ed1cf3f77261ef2dff4fa6323eff7afc75a",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.25,
+    "matches": [
+      "designer colors collection",
+      "duration designer",
+      "owens corning duration designer",
+      "trudefinition duration designer"
+    ]
+  }
+}

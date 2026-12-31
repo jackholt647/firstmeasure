@@ -1,0 +1,186 @@
+{
+  "kind": "visual_material",
+  "id": "decra_spanish_tile",
+  "revision": 1,
+  "sha256": "f960454a37a4b1ac0827c0432fb304dcdc1bd720dc8f6d5a9c728772b6fecd22",
+  "title": "DECRA Spanish Tile",
+  "updated_at": "2026-12-31T07:09:32.205Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "DECRA Spanish Tile",
+    "brand": "decra",
+    "about": "Steel with a stone surface, shaped like tile",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "stone-coated"
+    ],
+    "terms": [
+      "stone coated steel",
+      "tile"
+    ],
+    "sort": "metal_roof",
+    "look": {
+      "type": "image",
+      "image": "asset:8ff3b74e1ccfa68d41570ce0db4ee569f34cd3e9ac70c7b7ff5c52f7c0511d80",
+      "w": 4,
+      "h": 4,
+      "normal": "asset:d8c74d4dbe3e462e936483dae308a7f31ba6d2077bd9c4b7fbb65b32ceb04f7e",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "bronzed_oak",
+        "name": "Bronzed Oak",
+        "hex": "#624939",
+        "look": {
+          "type": "image",
+          "image": "asset:8ff3b74e1ccfa68d41570ce0db4ee569f34cd3e9ac70c7b7ff5c52f7c0511d80",
+          "w": 4,
+          "h": 4,
+          "normal": "asset:d8c74d4dbe3e462e936483dae308a7f31ba6d2077bd9c4b7fbb65b32ceb04f7e",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "canyon_terra",
+        "name": "Canyon Terra",
+        "hex": "#844839",
+        "look": {
+          "type": "image",
+          "image": "asset:bb3fb034fde70d89924086ba36f042360b5674534341c763cefdc6df2419ed14",
+          "w": 4,
+          "h": 4,
+          "normal": "asset:d8c74d4dbe3e462e936483dae308a7f31ba6d2077bd9c4b7fbb65b32ceb04f7e",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "carbon",
+        "name": "Carbon",
+        "hex": "#242323",
+        "look": {
+          "type": "image",
+          "image": "asset:56245fc61a7b798a395aaa51e96a672920e51a4149c0a9046d3771892d963626",
+          "w": 4,
+          "h": 4,
+          "normal": "asset:d8c74d4dbe3e462e936483dae308a7f31ba6d2077bd9c4b7fbb65b32ceb04f7e",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "cathedral_stone",
+        "name": "Cathedral Stone",
+        "hex": "#6e6e6e",
+        "look": {
+          "type": "image",
+          "image": "asset:2a0614ed1cfa7c570e4897e603a007d319bd327e497b89569e04acdb41027a31",
+          "w": 4,
+          "h": 4,
+          "normal": "asset:d8c74d4dbe3e462e936483dae308a7f31ba6d2077bd9c4b7fbb65b32ceb04f7e",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "cordova_clay",
+        "name": "Cordova Clay",
+        "hex": "#724333",
+        "look": {
+          "type": "image",
+          "image": "asset:ad9e03c0ed338d0f902467b44d9356efedc1cae50cdd29e042cd82b594f5a143",
+          "w": 4,
+          "h": 4,
+          "normal": "asset:d8c74d4dbe3e462e936483dae308a7f31ba6d2077bd9c4b7fbb65b32ceb04f7e",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "sienna_clay",
+        "name": "Sienna Clay",
+        "hex": "#8a5641",
+        "look": {
+          "type": "image",
+          "image": "asset:f565c29e9cca182ee0c5e5bf65688dc59b91406036db62e901416ed48c0720f5",
+          "w": 4,
+          "h": 4,
+          "normal": "asset:d8c74d4dbe3e462e936483dae308a7f31ba6d2077bd9c4b7fbb65b32ceb04f7e",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "valencia_sand",
+        "name": "Valencia Sand",
+        "hex": "#9a7c5d",
+        "look": {
+          "type": "image",
+          "image": "asset:58b599249e7c9db631fa93dd59f2558782a6111c2895690a05dd0949f7d91e5c",
+          "w": 4,
+          "h": 4,
+          "normal": "asset:d8c74d4dbe3e462e936483dae308a7f31ba6d2077bd9c4b7fbb65b32ceb04f7e",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "woodland_pine",
+        "name": "Woodland Pine",
+        "hex": "#43473e",
+        "look": {
+          "type": "image",
+          "image": "asset:5640d36809e14f42cb0f8e1b5f2d949a42eca295c78eed47a9b9321208be90f9",
+          "w": 4,
+          "h": 4,
+          "normal": "asset:d8c74d4dbe3e462e936483dae308a7f31ba6d2077bd9c4b7fbb65b32ceb04f7e",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 1.2,
+    "matches": [
+      "decra spanish tile"
+    ]
+  }
+}

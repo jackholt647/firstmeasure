@@ -1,0 +1,57 @@
+{
+  "kind": "visual_material",
+  "id": "flashing",
+  "revision": 2,
+  "sha256": "825cfe2124d5fdad8ec81f3a7fc702ebf30e219a75bf6623244400c44a484d00",
+  "title": "Metal flashing",
+  "updated_at": "2026-12-31T07:26:42.678Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Metal flashing",
+    "about": "Bent metal where the roof meets something else",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "step flashing",
+      "counter flashing",
+      "valley metal"
+    ],
+    "sort": "flashing",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "mill",
+        "name": "Mill finish",
+        "hex": "#b9bec2"
+      },
+      {
+        "id": "copper",
+        "name": "Copper",
+        "hex": "#a8643f"
+      },
+      {
+        "id": "black",
+        "name": "Black",
+        "hex": "#2a2c2e"
+      },
+      {
+        "id": "bronze",
+        "name": "Dark bronze",
+        "hex": "#3b342d"
+      }
+    ],
+    "finish": {
+      "roughness": 0.6,
+      "metalness": 0.15,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.03,
+    "matches": []
+  }
+}

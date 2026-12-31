@@ -1,0 +1,149 @@
+{
+  "kind": "visual_set",
+  "id": "windows_doors",
+  "revision": 1,
+  "sha256": "a7c34dbd83dbfff691cec229f33a1f352c20743db6471a0b6af861f1665468a5",
+  "title": "Windows and doors",
+  "updated_at": "2026-12-31T09:12:50.544Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Windows and doors",
+    "about": "New windows and a new front door on the house",
+    "trades": [
+      "windows_doors"
+    ],
+    "tags": [
+      "windows",
+      "doors",
+      "choices"
+    ],
+    "terms": [
+      "replacement windows",
+      "entry door",
+      "black windows",
+      "vinyl windows",
+      "front door"
+    ],
+    "source": "property",
+    "scene": "house_two_story",
+    "choices": [
+      {
+        "id": "windows",
+        "name": "Windows",
+        "options": [
+          "andersen_windows",
+          "marvin_elevate",
+          "pella_250"
+        ],
+        "sorts": [
+          "window_frame"
+        ],
+        "start": "andersen_windows#black"
+      },
+      {
+        "id": "door",
+        "name": "Front door",
+        "options": [
+          "provia_craftsman",
+          "provia_six_panel",
+          "provia_full_glass",
+          "provia_craftsman_stained",
+          "provia_full_glass_stained"
+        ],
+        "sorts": [
+          "front_door"
+        ],
+        "start": "provia_craftsman"
+      },
+      {
+        "id": "trim",
+        "name": "Trim",
+        "options": [
+          "trim_plain"
+        ],
+        "sorts": [],
+        "start": "trim_plain#white"
+      },
+      {
+        "id": "siding",
+        "name": "House color",
+        "options": [
+          "siding_plain"
+        ],
+        "sorts": [],
+        "start": "siding_plain#warm_white"
+      }
+    ],
+    "layers": [
+      {
+        "id": "siding",
+        "name": "House",
+        "about": "",
+        "on": {
+          "surface": "walls",
+          "cover": "all"
+        },
+        "choice": "siding"
+      },
+      {
+        "id": "casing",
+        "name": "Trim",
+        "about": "",
+        "on": {
+          "surface": "openings",
+          "types": [
+            "window",
+            "door",
+            "garage"
+          ],
+          "piece": "trim"
+        },
+        "choice": "trim"
+      },
+      {
+        "id": "windows",
+        "name": "Windows",
+        "about": "Sealed all the way round",
+        "on": {
+          "surface": "openings",
+          "types": [
+            "window"
+          ],
+          "piece": "frame"
+        },
+        "choice": "windows"
+      },
+      {
+        "id": "glass",
+        "name": "Glass",
+        "about": "Double pane",
+        "on": {
+          "surface": "openings",
+          "types": [
+            "window"
+          ],
+          "piece": "glass"
+        },
+        "material": "window_glass"
+      },
+      {
+        "id": "door",
+        "name": "Front door",
+        "about": "",
+        "on": {
+          "surface": "openings",
+          "types": [
+            "door"
+          ],
+          "piece": "panel"
+        },
+        "choice": "door"
+      }
+    ],
+    "views": [],
+    "start": {
+      "show": "finished",
+      "view": "front"
+    }
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "kind": "visual_material",
+  "id": "gaf_cobra_snowcountry_adv",
+  "revision": 1,
+  "sha256": "ab714f75686de816ab45fd94ef39e3613a2947df486ca498a1af75c2e3900402",
+  "title": "GAF Cobra SnowCountry Advanced",
+  "updated_at": "2026-12-31T07:09:37.138Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "GAF Cobra SnowCountry Advanced",
+    "brand": "gaf",
+    "about": "Lets hot, damp attic air out along the peak",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "ridge vent",
+      "attic",
+      "exhaust"
+    ],
+    "sort": "ridge_vent",
+    "look": {
+      "type": "image",
+      "image": "asset:900dd2fddc2ba3db8473beb7e885e022272c6cee30c8b0efd25c698d0d1b9f97",
+      "w": 2,
+      "h": 1,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "black",
+        "name": "Black",
+        "hex": "#2b2d2f"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.75,
+    "matches": [
+      "cobra ridge vent",
+      "cobra snowcountry advanced"
+    ]
+  }
+}

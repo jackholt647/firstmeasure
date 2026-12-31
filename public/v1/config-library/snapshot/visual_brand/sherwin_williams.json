@@ -1,0 +1,24 @@
+{
+  "kind": "visual_brand",
+  "id": "sherwin_williams",
+  "revision": 1,
+  "sha256": "a0d13847fa79b54c239cd3204d58feed15c2a18468d4f02719bc9fa51ab492af",
+  "title": "Sherwin-Williams",
+  "updated_at": "2026-12-31T07:09:16.030Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Sherwin-Williams",
+    "url": "https://www.sherwin-williams.com/",
+    "trades": [
+      "painting",
+      "siding",
+      "kitchen"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "Sherwin-Williams",
+      "url": "https://www.sherwin-williams.com/",
+      "permission": "ask"
+    }
+  }
+}

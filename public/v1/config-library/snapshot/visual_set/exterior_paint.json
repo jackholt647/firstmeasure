@@ -1,0 +1,159 @@
+{
+  "kind": "visual_set",
+  "id": "exterior_paint",
+  "revision": 1,
+  "sha256": "a676e739d4a3faeae4c39b7f673d674ee735e1b3b3d37eaa1f1cf4e4e72a8554",
+  "title": "Exterior paint",
+  "updated_at": "2026-12-31T09:13:02.963Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Exterior paint",
+    "about": "Body, trim and front door colors on the house",
+    "trades": [
+      "painting"
+    ],
+    "tags": [
+      "paint",
+      "colors",
+      "choices"
+    ],
+    "terms": [
+      "paint colors",
+      "repaint",
+      "house painting",
+      "color consultation",
+      "trim"
+    ],
+    "source": "property",
+    "scene": "house_two_story",
+    "choices": [
+      {
+        "id": "body",
+        "name": "Body",
+        "options": [
+          "sherwin_williams_house",
+          "benjamin_moore_house"
+        ],
+        "sorts": [
+          "house_paint"
+        ],
+        "start": "sherwin_williams_house#gauntlet_gray"
+      },
+      {
+        "id": "trim",
+        "name": "Trim",
+        "options": [
+          "sherwin_williams_trim",
+          "benjamin_moore_trim"
+        ],
+        "sorts": [
+          "trim_paint"
+        ],
+        "start": "sherwin_williams_trim#pure_white"
+      },
+      {
+        "id": "door",
+        "name": "Front door",
+        "options": [
+          "sherwin_williams_trim",
+          "benjamin_moore_trim"
+        ],
+        "sorts": [],
+        "start": "sherwin_williams_trim#rookwood_red"
+      },
+      {
+        "id": "roof",
+        "name": "Roof",
+        "options": [
+          "gaf_timberline_hdz",
+          "oc_duration",
+          "ct_landmark"
+        ],
+        "sorts": [],
+        "start": "gaf_timberline_hdz#charcoal"
+      }
+    ],
+    "layers": [
+      {
+        "id": "body",
+        "name": "Body",
+        "about": "Washed, scraped, primed, then two coats",
+        "on": {
+          "surface": "walls",
+          "cover": "all"
+        },
+        "choice": "body"
+      },
+      {
+        "id": "corners",
+        "name": "Corners",
+        "about": "",
+        "on": {
+          "surface": "walls",
+          "cover": "corners",
+          "width_in": 5
+        },
+        "choice": "trim"
+      },
+      {
+        "id": "casing",
+        "name": "Window trim",
+        "about": "",
+        "on": {
+          "surface": "walls",
+          "cover": "around_openings",
+          "width_in": 4
+        },
+        "choice": "trim"
+      },
+      {
+        "id": "fascia",
+        "name": "Roof edge",
+        "about": "",
+        "on": {
+          "surface": "trim",
+          "piece": "fascia"
+        },
+        "choice": "trim"
+      },
+      {
+        "id": "door",
+        "name": "Front door",
+        "about": "",
+        "on": {
+          "surface": "openings",
+          "types": [
+            "door"
+          ],
+          "piece": "panel"
+        },
+        "choice": "door"
+      },
+      {
+        "id": "roof",
+        "name": "Roof",
+        "about": "",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "choice": "roof"
+      },
+      {
+        "id": "ridge_caps",
+        "name": "Ridge caps",
+        "about": "",
+        "on": {
+          "surface": "trim",
+          "piece": "ridge_cap"
+        },
+        "choice": "roof"
+      }
+    ],
+    "views": [],
+    "start": {
+      "show": "finished",
+      "view": "front"
+    }
+  }
+}

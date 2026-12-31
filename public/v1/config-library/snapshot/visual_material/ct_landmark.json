@@ -1,0 +1,291 @@
+{
+  "kind": "visual_material",
+  "id": "ct_landmark",
+  "revision": 1,
+  "sha256": "60bd951c100dbf18ecc274eab9300601f8d4729051f6eb83eba12a8e88c19f66",
+  "title": "CertainTeed Landmark",
+  "updated_at": "2026-12-31T07:09:28.037Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "CertainTeed Landmark",
+    "brand": "certainteed",
+    "about": "Dual-layer asphalt shingle on a fiberglass base, algae resistant",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "architectural"
+    ],
+    "terms": [
+      "asphalt",
+      "architectural",
+      "laminate",
+      "composition"
+    ],
+    "sort": "shingle",
+    "look": {
+      "type": "image",
+      "image": "asset:fed64b1a59db1a9099f375c860bbea96aab03cb361403911baac61fa6997361f",
+      "w": 6.5625,
+      "h": 3.75,
+      "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "weathered_wood",
+        "name": "Weathered Wood",
+        "hex": "#6b6458",
+        "look": {
+          "type": "image",
+          "image": "asset:fed64b1a59db1a9099f375c860bbea96aab03cb361403911baac61fa6997361f",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "moire_black",
+        "name": "Moire Black",
+        "hex": "#4e4c4c",
+        "look": {
+          "type": "image",
+          "image": "asset:7ae74c4ce6dccbbbbf8f4d01aa8d7be6561679a855bc8a83f1e6f9569489b833",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "charcoal_black",
+        "name": "Charcoal Black",
+        "hex": "#474445",
+        "look": {
+          "type": "image",
+          "image": "asset:4d3d4fe228cdcfdac5e4a740acaeb0492ad3b2e8481993bb9e81f2e7f103869c",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "pewterwood",
+        "name": "Pewterwood",
+        "hex": "#535959",
+        "look": {
+          "type": "image",
+          "image": "asset:123e90ec186c66aa122fb8a8f6aba871688ffc8baa5b8aa414e68ebdabd9bd8d",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "georgetown_gray",
+        "name": "Georgetown Gray",
+        "hex": "#6c6b66",
+        "look": {
+          "type": "image",
+          "image": "asset:d53355ded3840b981812d5ff38e189570f3b54f8dacfe9332e7689715fc857c1",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "driftwood",
+        "name": "Driftwood",
+        "hex": "#5d5954",
+        "look": {
+          "type": "image",
+          "image": "asset:a40626d6c348cd7db5e973589bbed2f56c214bbb16c58b1db154ff01cf1f6f8c",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "heather_blend",
+        "name": "Heather Blend",
+        "hex": "#6d5e4f",
+        "look": {
+          "type": "image",
+          "image": "asset:104612d67a1e10821dc7392ce15d0a5555010c9ba98f9fdccefe1fec5e741071",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "resawn_shake",
+        "name": "Resawn Shake",
+        "hex": "#906f58",
+        "look": {
+          "type": "image",
+          "image": "asset:c72b160316ce579321e4bbb3cbabe9aa2ab946982c4580edfa0ed9a845c46f46",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "burnt_sienna",
+        "name": "Burnt Sienna",
+        "hex": "#5f4d3f",
+        "look": {
+          "type": "image",
+          "image": "asset:58fcf4143b8c46eb0a254c0609ab5b889ffa7ad498a5f1b871400f4c4abeac4d",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "colonial_slate",
+        "name": "Colonial Slate",
+        "hex": "#726b68",
+        "look": {
+          "type": "image",
+          "image": "asset:7c4425d82e9ce4d7ad687b4db52aeef85ed457c33ad4f95bd88a28ce7ed0720a",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "cobblestone_gray",
+        "name": "Cobblestone Gray",
+        "hex": "#77756c",
+        "look": {
+          "type": "image",
+          "image": "asset:64734aeeb6334cd086c935121f872397a89617a7b060556c693f73082c2dd9f3",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "black_walnut",
+        "name": "Black Walnut",
+        "hex": "#3f3632",
+        "look": {
+          "type": "image",
+          "image": "asset:8ccce135ce7741d0862f5ac00cab2c46015eecc58039c071b62f24f698e7783b",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "silver_birch",
+        "name": "Silver Birch",
+        "hex": "#abb0ae",
+        "look": {
+          "type": "image",
+          "image": "asset:527a2f6c05eb6db99be5ff89b3dda57ff906ee6b4c595c55aa061883931bf5c9",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "mojave_tan",
+        "name": "Mojave Tan",
+        "hex": "#9d8d80",
+        "look": {
+          "type": "image",
+          "image": "asset:e55f8f21453fc30124839c215261f365b4cf34b753ffda61647313a05aa37644",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.25,
+    "matches": [
+      "certainteed landmark",
+      "landmark"
+    ]
+  }
+}

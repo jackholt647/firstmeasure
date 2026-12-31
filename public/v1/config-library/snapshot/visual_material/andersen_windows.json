@@ -1,0 +1,52 @@
+{
+  "kind": "visual_material",
+  "id": "andersen_windows",
+  "revision": 1,
+  "sha256": "9a52aea11cb1d6246bd5747baba3277d3b211f4d2845feb8b414b36290de875d",
+  "title": "Andersen windows",
+  "updated_at": "2026-12-31T07:09:18.576Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Andersen windows",
+    "brand": "andersen",
+    "about": "100 and 400 Series, in white or black",
+    "trades": [
+      "windows_doors"
+    ],
+    "tags": [],
+    "terms": [
+      "windows",
+      "replacement windows"
+    ],
+    "sort": "window_frame",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "white",
+        "name": "White",
+        "hex": "#f0f0ed"
+      },
+      {
+        "id": "black",
+        "name": "Black",
+        "hex": "#26272a"
+      }
+    ],
+    "finish": {
+      "roughness": 0.55,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 1,
+    "matches": [
+      "andersen 400",
+      "andersen 100",
+      "400 series",
+      "100 series"
+    ]
+  }
+}

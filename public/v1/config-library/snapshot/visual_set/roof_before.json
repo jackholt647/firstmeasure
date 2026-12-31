@@ -1,0 +1,162 @@
+{
+  "kind": "visual_set",
+  "id": "roof_before",
+  "revision": 1,
+  "sha256": "727b6ce215a600b6e4d86b3ef33b1e98165a163d527702686e9ffbbcd2b27c01",
+  "title": "Under a bad roof",
+  "updated_at": "2026-12-31T07:54:45.730Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Under a bad roof",
+    "about": "What years of water do, and what replaces it",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "before",
+      "layers"
+    ],
+    "terms": [
+      "rot",
+      "leak",
+      "old roof",
+      "decking",
+      "tear off",
+      "damage",
+      "inspection"
+    ],
+    "source": "property",
+    "scene": "house_gable",
+    "choices": [
+      {
+        "id": "shingle",
+        "name": "Shingle",
+        "options": [
+          "gaf_timberline_ns",
+          "gaf_timberline_hdz",
+          "gaf_timberline_uhdz",
+          "gaf_timberline_as_ii",
+          "gaf_camelot_ii",
+          "oc_oakridge",
+          "oc_duration",
+          "oc_duration_flex",
+          "oc_duration_storm",
+          "oc_duration_designer",
+          "mal_highlander",
+          "mal_vista",
+          "mal_legacy",
+          "mal_windsor",
+          "ct_landmark",
+          "ct_landmark_pro",
+          "ct_presidential_shake",
+          "iko_cambridge",
+          "iko_dynasty",
+          "iko_nordic",
+          "tamko_heritage",
+          "tamko_titan_xt",
+          "tamko_stormfighter_flex",
+          "atlas_pinnacle_pristine",
+          "atlas_pinnacle_sun",
+          "atlas_pinnacle_impact",
+          "atlas_stormmaster_shake"
+        ],
+        "sorts": [],
+        "start": "gaf_timberline_hdz#charcoal"
+      }
+    ],
+    "layers": [
+      {
+        "id": "old_deck",
+        "name": "Soft wood",
+        "about": "Water gets past the felt and the deck goes soft",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "material": "plywood_old",
+        "old": true
+      },
+      {
+        "id": "old_felt",
+        "name": "Dried-out felt",
+        "about": "Brittle and torn, so it no longer sheds water",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "material": "felt_old",
+        "old": true
+      },
+      {
+        "id": "old_shingles",
+        "name": "Worn shingles",
+        "about": "Granules gone and tabs curling",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "material": "shingles_old",
+        "old": true
+      },
+      {
+        "id": "deck",
+        "name": "New wood",
+        "about": "Every soft sheet replaced",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "material": "plywood_new"
+      },
+      {
+        "id": "ice_water",
+        "name": "Ice and water",
+        "about": "At the eaves and valleys, where leaks start",
+        "on": {
+          "surface": "roof",
+          "cover": "edges",
+          "edges": [
+            "eave",
+            "valley"
+          ],
+          "width_in": 36
+        },
+        "material": "ice_water"
+      },
+      {
+        "id": "underlayment",
+        "name": "Underlayment",
+        "about": "A second roof under the shingles",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "material": "synthetic_underlayment"
+      },
+      {
+        "id": "shingles",
+        "name": "New shingles",
+        "about": "The part you see",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "choice": "shingle"
+      },
+      {
+        "id": "ridge_caps",
+        "name": "Ridge caps",
+        "about": "Covers the peak",
+        "on": {
+          "surface": "trim",
+          "piece": "ridge_cap"
+        },
+        "choice": "shingle"
+      }
+    ],
+    "views": [],
+    "start": {
+      "show": "before"
+    }
+  }
+}

@@ -1,0 +1,186 @@
+{
+  "kind": "visual_set",
+  "id": "gutter_guards",
+  "revision": 1,
+  "sha256": "730b39b72711a2635ec4ebdef9e931030dd133d6d6bb8bb29f59d27a64c4670d",
+  "title": "Gutter guards",
+  "updated_at": "2026-12-31T07:54:43.662Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Gutter guards",
+    "about": "See how each one deals with leaves, up close",
+    "trades": [
+      "gutters"
+    ],
+    "tags": [
+      "guards",
+      "detail",
+      "choices"
+    ],
+    "terms": [
+      "leaf guard",
+      "gutter cover",
+      "micro mesh",
+      "hood",
+      "clogged gutters",
+      "cleaning"
+    ],
+    "source": "scene",
+    "scene": "gutter_cutaway",
+    "choices": [
+      {
+        "id": "guard",
+        "name": "Guard",
+        "options": [
+          "guard_mesh",
+          "leaffilter_guard",
+          "gutter_helmet_guard",
+          "leafguard_guard",
+          "guard_none"
+        ],
+        "sorts": [],
+        "start": "guard_mesh"
+      },
+      {
+        "id": "gutter",
+        "name": "Gutter",
+        "options": [
+          "gutter_aluminum",
+          "quality_edge_gutter",
+          "gutter_copper"
+        ],
+        "sorts": [
+          "gutter"
+        ],
+        "start": "gutter_aluminum#white"
+      },
+      {
+        "id": "shingle",
+        "name": "Shingle",
+        "options": [
+          "gaf_timberline_hdz",
+          "oc_duration"
+        ],
+        "sorts": [],
+        "start": "gaf_timberline_hdz#charcoal"
+      }
+    ],
+    "layers": [
+      {
+        "id": "framing",
+        "name": "Rafters",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "framing"
+          ]
+        },
+        "material": "wood_framing"
+      },
+      {
+        "id": "deck",
+        "name": "Roof deck",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "deck"
+          ]
+        },
+        "material": "plywood_new"
+      },
+      {
+        "id": "walls",
+        "name": "Wall",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "walls"
+          ]
+        },
+        "material": "siding_plain#light_gray"
+      },
+      {
+        "id": "fascia",
+        "name": "Fascia",
+        "about": "Solid wood for the gutter to hang on",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "fascia",
+            "soffit"
+          ]
+        },
+        "material": "trim_plain#white"
+      },
+      {
+        "id": "ice_water",
+        "name": "Ice and water",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "ice_water"
+          ]
+        },
+        "material": "ice_water"
+      },
+      {
+        "id": "drip_edge",
+        "name": "Drip edge",
+        "about": "Sends water into the gutter",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "drip_edge"
+          ]
+        },
+        "material": "drip_edge#white"
+      },
+      {
+        "id": "shingles",
+        "name": "Shingles",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "shingles"
+          ]
+        },
+        "choice": "shingle"
+      },
+      {
+        "id": "gutter",
+        "name": "Gutter",
+        "about": "Hung on hidden brackets, sloped to the downspout",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "gutter",
+            "downspout"
+          ]
+        },
+        "choice": "gutter"
+      },
+      {
+        "id": "guard",
+        "name": "Guard",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "guard"
+          ]
+        },
+        "choice": "guard"
+      }
+    ],
+    "views": [],
+    "start": {
+      "show": "finished",
+      "view": "edge"
+    }
+  }
+}

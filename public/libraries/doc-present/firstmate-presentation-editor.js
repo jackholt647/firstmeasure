@@ -485,6 +485,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
       spot.hidden = true;
       const deck = Object.assign({}, doc, { pages: plan.pages });
       const instance = Present.mount(layer, {
+        orgId: orgId(),
         document: resolved(deck), theme: opts.theme, themeContext: opts.themeContext, mediaUrl: obj(opts.media).url,
         controls: false, autofocus: false, start: plan.start, live: sample ? { state: clone(sample), readonly: true } : undefined
       });
@@ -521,6 +522,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
       });
     }
 
+    const orgId = () => text(obj(opts.chrome).orgId) || text(global.Portal?.cfg?.userOrgId) || text(global.__APP?.userOrgId);
     function present() {
       if (player) return;
       stopPlaying(); taps.stopPicking(); taps.stopEditing(true);
@@ -571,6 +573,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
         if (overlay.querySelector('.fmdp-pop')) { wentFull = false; instance.close(); } else close();
       };
       const instance = Present.mount(place, {
+        orgId: orgId(), // what a widget needs to read its own data: nobody filled these slides on the server
         document: resolved(doc), theme: opts.theme, themeContext: opts.themeContext, mediaUrl: obj(opts.media).url,
         start: { page: taps.slideId(doc), step: 0 },
         presenter: true, fullscreenEl: overlay, openPresentation: opts.openPresentation,
@@ -1077,7 +1080,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
       ctx.target.querySelector('.fmde-empty')?.closest('.fmde-section')?.remove();
       if (visualPanel?.id !== node.id) {
         visualPanel?.handle.destroy();
-        const orgId = obj(opts.chrome).orgId;
+        const orgId = text(obj(opts.chrome).orgId);
         const save = (config) => apply([{ type: 'node.set', node_id: node.id, prop: 'props.config', value: config }], 'visual-settings');
         const configNow = () => obj(obj(obj(findNode(getDoc(), node.id)).props).config);
         const handle = global.FMVisualSettings.mount({

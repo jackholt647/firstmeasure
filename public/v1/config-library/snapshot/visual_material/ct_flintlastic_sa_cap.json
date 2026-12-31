@@ -1,0 +1,176 @@
+{
+  "kind": "visual_material",
+  "id": "ct_flintlastic_sa_cap",
+  "revision": 1,
+  "sha256": "db1ecf449bda0086a762b1b239b97b5396c15f13d5eb5ab49814fb2d9fc0687c",
+  "title": "CertainTeed Flintlastic SA",
+  "updated_at": "2026-12-31T07:09:28.010Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "CertainTeed Flintlastic SA",
+    "brand": "certainteed",
+    "about": "Self-sticking roll with a shingle surface",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "modified bitumen"
+    ],
+    "terms": [
+      "modified bitumen",
+      "rolled roofing",
+      "flat roof"
+    ],
+    "sort": "membrane",
+    "look": {
+      "type": "image",
+      "image": "asset:f77b6f181a72b6d8904c11e6bc4d1a37069269f52d23746ecdbc470813e94c1d",
+      "w": 9.84,
+      "h": 9.84,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "moire_black",
+        "name": "Moire Black",
+        "hex": "#434040",
+        "look": {
+          "type": "image",
+          "image": "asset:f77b6f181a72b6d8904c11e6bc4d1a37069269f52d23746ecdbc470813e94c1d",
+          "w": 9.84,
+          "h": 9.84,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "weathered_wood",
+        "name": "Weathered Wood",
+        "hex": "#675a4e",
+        "look": {
+          "type": "image",
+          "image": "asset:afca82f8c0aa4d7c864697a89284a0535ac68e881928518ea98535d6241f8c1b",
+          "w": 9.84,
+          "h": 9.84,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "colonial_slate",
+        "name": "Colonial Slate",
+        "hex": "#63615e",
+        "look": {
+          "type": "image",
+          "image": "asset:9dafe89dbb9181af32b0396cfc5ada3b8f3e3d15bacf18c238a666b3cacaa612",
+          "w": 9.84,
+          "h": 9.84,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "heather_blend",
+        "name": "Heather Blend",
+        "hex": "#6b5645",
+        "look": {
+          "type": "image",
+          "image": "asset:dacb7aee3ccc6d61f7727087c1bc33c5feacd70e1e6c6e68622effc30488d1b1",
+          "w": 9.84,
+          "h": 9.84,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "burnt_sienna",
+        "name": "Burnt Sienna",
+        "hex": "#6b4f3e",
+        "look": {
+          "type": "image",
+          "image": "asset:4a418c3c7f750a744b71bb8ac6e931a0e7aeee7f8371f8072a7bf559558ca54f",
+          "w": 9.84,
+          "h": 9.84,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "resawn_shake",
+        "name": "Resawn Shake",
+        "hex": "#8b6d4d",
+        "look": {
+          "type": "image",
+          "image": "asset:9fdda8f3168a41c78cb749bf3fe427e62a841af39512c9b9b7379919584a86a6",
+          "w": 9.84,
+          "h": 9.84,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "white",
+        "name": "White",
+        "hex": "#bbbab8",
+        "look": {
+          "type": "image",
+          "image": "asset:00c2f884e6897b49625fd597efab338a8cc786138808b1b9bb07736e5c03db1e",
+          "w": 9.84,
+          "h": 9.84,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "terra_cotta",
+        "name": "Terra Cotta",
+        "hex": "#553f31",
+        "look": {
+          "type": "image",
+          "image": "asset:fd5dfdd61ce67debfc215f904c0720daf2b6cabc35cf9f67963fb182172800c3",
+          "w": 9.84,
+          "h": 9.84,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.12,
+    "matches": []
+  }
+}

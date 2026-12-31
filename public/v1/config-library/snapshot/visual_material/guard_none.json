@@ -1,0 +1,41 @@
+{
+  "kind": "visual_material",
+  "id": "guard_none",
+  "revision": 1,
+  "sha256": "dd1dfebd56af01ff720163e81c3b8d494f4db363a98ff497fd8b70c9824a1918",
+  "title": "No guard",
+  "updated_at": "2026-12-31T07:09:41.485Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "No guard",
+    "about": "Open on top; cleaned by hand",
+    "trades": [
+      "gutters"
+    ],
+    "tags": [],
+    "terms": [
+      "open",
+      "cleaning"
+    ],
+    "sort": "gutter_guard",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "none",
+        "name": "None",
+        "hex": "#e5e7ea"
+      }
+    ],
+    "finish": {
+      "roughness": 0.85,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0,
+    "matches": []
+  }
+}

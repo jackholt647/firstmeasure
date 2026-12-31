@@ -1,0 +1,23 @@
+{
+  "kind": "visual_brand",
+  "id": "jm",
+  "revision": 2,
+  "sha256": "1775b13844196cc2aa0d2c45ff059bbf5b0212914f69f5c2472cd34fd0fea0e3",
+  "title": "Johns Manville",
+  "updated_at": "2026-12-31T07:52:47.502Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Johns Manville",
+    "logo_dark": "asset:a4e5851110cbfd270c832db483b70abc8978b71ed66b50bacbcfa545bd0effe1",
+    "url": "https://www.jm.com/en/commercial-roofing/",
+    "trades": [
+      "roofing"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "Johns Manville",
+      "url": "https://www.jm.com/en/commercial-roofing/",
+      "permission": "ask"
+    }
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "kind": "visual_material",
+  "id": "steel",
+  "revision": 1,
+  "sha256": "bb3cac8fee2f5b56c7fafaee5737f5d481ec2ab146e9b0fc674bd81df20b6f8d",
+  "title": "Stainless steel",
+  "updated_at": "2026-12-31T07:10:18.934Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Stainless steel",
+    "about": "",
+    "trades": [
+      "kitchen",
+      "bath"
+    ],
+    "tags": [],
+    "terms": [],
+    "sort": "appliance",
+    "look": {
+      "type": "image",
+      "image": "asset:5362445fd487294131203e7014d6b414c203cd4078312650fd64b66b7f6a77d9",
+      "w": 4,
+      "h": 4,
+      "tint": true,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "stainless",
+        "name": "Stainless",
+        "hex": "#d3d6d8"
+      }
+    ],
+    "finish": {
+      "roughness": 0.42,
+      "metalness": 0.25,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0,
+    "matches": []
+  }
+}

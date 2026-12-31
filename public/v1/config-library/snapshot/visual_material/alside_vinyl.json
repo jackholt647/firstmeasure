@@ -1,0 +1,123 @@
+{
+  "kind": "visual_material",
+  "id": "alside_vinyl",
+  "revision": 1,
+  "sha256": "ed2967c447f88710b96d54ea97445641489fc7f01c2b416f2164547c760a8bca",
+  "title": "Alside vinyl siding",
+  "updated_at": "2026-12-31T07:09:18.394Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Alside vinyl siding",
+    "brand": "alside",
+    "about": "Vinyl boards; the color goes all the way through",
+    "trades": [
+      "siding"
+    ],
+    "tags": [
+      "lap"
+    ],
+    "terms": [
+      "vinyl",
+      "clapboard"
+    ],
+    "sort": "siding",
+    "look": {
+      "type": "image",
+      "image": "asset:ed41d3b93eab080cc244b31a378a6785eec40a8d3b745abd6fc826fc0837d99e",
+      "w": 8,
+      "h": 3.3333,
+      "normal": "asset:cfdc2558374d6edb6c32280cae23fe0db0c77a6e60227f51c8b4fb70fcdf66db",
+      "tint": true,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "glacier_white",
+        "name": "Glacier White",
+        "hex": "#ffffff"
+      },
+      {
+        "id": "natural_linen",
+        "name": "Natural Linen",
+        "hex": "#e9e5d5"
+      },
+      {
+        "id": "platinum_gray",
+        "name": "Platinum Gray",
+        "hex": "#d2cfc4"
+      },
+      {
+        "id": "cape_cod_gray",
+        "name": "Cape Cod Gray",
+        "hex": "#aab4ab"
+      },
+      {
+        "id": "mystic_blue",
+        "name": "Mystic Blue",
+        "hex": "#7f9aa5"
+      },
+      {
+        "id": "coastal_sage",
+        "name": "Coastal Sage",
+        "hex": "#8e9589"
+      },
+      {
+        "id": "monterey_sand",
+        "name": "Monterey Sand",
+        "hex": "#cbc0aa"
+      },
+      {
+        "id": "vintage_wicker",
+        "name": "Vintage Wicker",
+        "hex": "#c5b89f"
+      },
+      {
+        "id": "flagship_brown",
+        "name": "Flagship Brown",
+        "hex": "#615349"
+      },
+      {
+        "id": "fired_brick",
+        "name": "Fired Brick",
+        "hex": "#713e36"
+      },
+      {
+        "id": "midnight_blue",
+        "name": "Midnight Blue",
+        "hex": "#576162"
+      },
+      {
+        "id": "sterling_gray",
+        "name": "Sterling Gray",
+        "hex": "#818582"
+      },
+      {
+        "id": "charcoal_smoke",
+        "name": "Charcoal Smoke",
+        "hex": "#616258"
+      },
+      {
+        "id": "cast_iron",
+        "name": "Cast Iron",
+        "hex": "#444542"
+      }
+    ],
+    "finish": {
+      "roughness": 0.85,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.31,
+    "matches": [
+      "vinyl siding",
+      "clapboard",
+      "dutch lap",
+      "vertical vinyl"
+    ]
+  }
+}

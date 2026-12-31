@@ -1,0 +1,293 @@
+{
+  "kind": "visual_material",
+  "id": "oc_duration",
+  "revision": 1,
+  "sha256": "11915182fba5d18b1506b1f28474c50bc824c6b6f9181f0592aa125bb1e7700b",
+  "title": "Owens Corning Duration",
+  "updated_at": "2026-12-31T07:10:01.413Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Owens Corning Duration",
+    "brand": "owens_corning",
+    "about": "Laminated asphalt shingle with a woven nailing strip and contrasting color blends",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "architectural"
+    ],
+    "terms": [
+      "asphalt",
+      "architectural",
+      "laminate",
+      "composition"
+    ],
+    "sort": "shingle",
+    "look": {
+      "type": "image",
+      "image": "asset:54e4faf28bd75ae8459b03376c1ab46231a9bde4d0dbc6ae53e82dcf1c1a694b",
+      "w": 6.5625,
+      "h": 3.75,
+      "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "onyx_black",
+        "name": "Onyx Black",
+        "hex": "#373c3f",
+        "look": {
+          "type": "image",
+          "image": "asset:54e4faf28bd75ae8459b03376c1ab46231a9bde4d0dbc6ae53e82dcf1c1a694b",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "estate_gray",
+        "name": "Estate Gray",
+        "hex": "#62696a",
+        "look": {
+          "type": "image",
+          "image": "asset:9ffa3c7951087d54e6ea8d030de5a9836992fe75867f7204a268e24dc3b31f80",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "driftwood",
+        "name": "Driftwood",
+        "hex": "#79746c",
+        "look": {
+          "type": "image",
+          "image": "asset:c943ac85b951c7de413071fe0dde968644b566063f8035c488db9aa73b865392",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "teak",
+        "name": "Teak",
+        "hex": "#66564f",
+        "look": {
+          "type": "image",
+          "image": "asset:e0ae72d644894d712618e098d8317351e6bc9d9269d8180de9774e70bb3a9036",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "brownwood",
+        "name": "Brownwood",
+        "hex": "#654d44",
+        "look": {
+          "type": "image",
+          "image": "asset:77912395621fe37fc33d73258dd3ae6b3a128afc49d5b2eab702179099c3693f",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "sierra_gray",
+        "name": "Sierra Gray",
+        "hex": "#9f9f9f",
+        "look": {
+          "type": "image",
+          "image": "asset:ba2f6ad3899db1a4a6d23f279d28fa43cf08513dbf2fbdef2e97b5fa31ed4fd4",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "williamsburg_gray",
+        "name": "Williamsburg Gray",
+        "hex": "#5a5c5f",
+        "look": {
+          "type": "image",
+          "image": "asset:544e62710dc577888d71bd5a2c3ef7e39e65e87aad5076fb10134c5e4b9b6d43",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "colonial_slate",
+        "name": "Colonial Slate",
+        "hex": "#736e6a",
+        "look": {
+          "type": "image",
+          "image": "asset:dfdd1342c2dbc74d791dd6c2c8946a736a0a6b0e85d3d3a0e13e2c9828d20d66",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "desert_rose",
+        "name": "Desert Rose",
+        "hex": "#7f6657",
+        "look": {
+          "type": "image",
+          "image": "asset:68e07b1a351502f02dc0692f726fa5a6a962601ced8532e440309301f120cec1",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "chateau_green",
+        "name": "Chateau Green",
+        "hex": "#465b52",
+        "look": {
+          "type": "image",
+          "image": "asset:c4702a295af38cba6e9c086d0f94937fdf3fb4bd0288c4e27b56d3e909dab194",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "harbor_blue",
+        "name": "Harbor Blue",
+        "hex": "#5e6e7a",
+        "look": {
+          "type": "image",
+          "image": "asset:449e59a5f8002100a4fe210eebc67a63a12c49c26a32eb4a5330aae56dda9148",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "slatestone_gray",
+        "name": "Slatestone Gray",
+        "hex": "#737677",
+        "look": {
+          "type": "image",
+          "image": "asset:df2066df42a534108a2b58b29263dc78500f2f208164d1b6a60366d8df105965",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "terra_cotta",
+        "name": "Terra Cotta",
+        "hex": "#945c4c",
+        "look": {
+          "type": "image",
+          "image": "asset:d78986daedadd5bb3be65e7e2c3f6783855dcd5aee06b7c28e255b0e6d4b60c3",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "sand_castle",
+        "name": "Sand Castle",
+        "hex": "#a2937e",
+        "look": {
+          "type": "image",
+          "image": "asset:a9eb2718d49187e91ef7d79068a91a62a0d528f51c039cbf6ba825b82cc2e0fa",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.25,
+    "matches": [
+      "duration",
+      "oc duration",
+      "owens corning duration",
+      "trudefinition duration"
+    ]
+  }
+}

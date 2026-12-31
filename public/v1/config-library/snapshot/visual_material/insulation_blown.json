@@ -1,0 +1,55 @@
+{
+  "kind": "visual_material",
+  "id": "insulation_blown",
+  "revision": 1,
+  "sha256": "f1122be195314968498a8cd2634e8a4035dc1b95dbb3f8d38535a789f2a0745a",
+  "title": "Attic insulation",
+  "updated_at": "2026-12-31T07:09:45.934Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Attic insulation",
+    "about": "Keeps the heat in the rooms below",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "blown in",
+      "fiberglass"
+    ],
+    "sort": "insulation",
+    "look": {
+      "type": "image",
+      "image": "asset:ce9c4f50cc27c78e28360f130abcaab02b824359aa9aaa34a7f7f598859c7a17",
+      "w": 3,
+      "h": 3,
+      "normal": "asset:252f4bf28e204e12ec673ee2d3c5f3ecd12bf4970466c5a18bc5d023f4f03afa",
+      "tint": true,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "pink",
+        "name": "Pink",
+        "hex": "#e3a9b1"
+      },
+      {
+        "id": "white",
+        "name": "White",
+        "hex": "#e9e7e1"
+      }
+    ],
+    "finish": {
+      "roughness": 0.85,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0,
+    "matches": []
+  }
+}

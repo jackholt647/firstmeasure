@@ -1,0 +1,53 @@
+{
+  "kind": "visual_material",
+  "id": "atlas_truridge",
+  "revision": 1,
+  "sha256": "f9dd1155f26d9ccd4f39387a986881c568e215538817ab0cff7dc92cb06b464b",
+  "title": "Atlas Roofing TruRidge Standard Exhaust Vent",
+  "updated_at": "2026-12-31T07:09:21.530Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Atlas Roofing TruRidge Standard Exhaust Vent",
+    "brand": "atlas",
+    "about": "Lets hot, damp attic air out along the peak",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "ridge vent",
+      "attic",
+      "exhaust"
+    ],
+    "sort": "ridge_vent",
+    "look": {
+      "type": "image",
+      "image": "asset:900dd2fddc2ba3db8473beb7e885e022272c6cee30c8b0efd25c698d0d1b9f97",
+      "w": 2,
+      "h": 1,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "black",
+        "name": "Black",
+        "hex": "#2b2d2f"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.75,
+    "matches": [
+      "truridge standard exhaust vent"
+    ]
+  }
+}

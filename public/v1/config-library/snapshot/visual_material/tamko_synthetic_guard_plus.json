@@ -1,0 +1,53 @@
+{
+  "kind": "visual_material",
+  "id": "tamko_synthetic_guard_plus",
+  "revision": 1,
+  "sha256": "b09b6b79871dcd85c3ae2d2c91c158d7e5cf0f2472260d8d00bee4c141881f9d",
+  "title": "TAMKO Synthetic Guard Plus",
+  "updated_at": "2026-12-31T07:10:20.098Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "TAMKO Synthetic Guard Plus",
+    "brand": "tamko",
+    "about": "Woven synthetic sheet",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "synthetic",
+      "felt",
+      "underlayment"
+    ],
+    "sort": "underlayment",
+    "look": {
+      "type": "image",
+      "image": "asset:3490b05df9c64f093848adc16d3a3fe09a4d281349e6e6240fcb5d008b577b87",
+      "w": 8,
+      "h": 8,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "sheet",
+        "name": "Sheet",
+        "hex": "#a9acae"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.05,
+    "matches": [
+      "synthetic guard plus"
+    ]
+  }
+}

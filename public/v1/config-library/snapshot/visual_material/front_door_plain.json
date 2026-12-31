@@ -1,0 +1,129 @@
+{
+  "kind": "visual_material",
+  "id": "front_door_plain",
+  "revision": 1,
+  "sha256": "62cfc622a0d1408d2c885778bbdb37425d54ed1c0ae747eb208f0775f2cdb3dd",
+  "title": "Front door",
+  "updated_at": "2026-12-31T09:12:40.398Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Front door",
+    "about": "A painted front door",
+    "trades": [
+      "windows_doors"
+    ],
+    "tags": [],
+    "terms": [
+      "entry door"
+    ],
+    "sort": "front_door",
+    "look": {
+      "type": "image",
+      "image": "asset:3a1765af07c91c39641ba975dbfb3111c1de21fb24fd56dcdc7fcffc7160b982",
+      "w": 3,
+      "h": 6.667,
+      "tint": false,
+      "fit": true,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "red",
+        "name": "Red",
+        "hex": "#7a3b34",
+        "look": {
+          "type": "image",
+          "image": "asset:3a1765af07c91c39641ba975dbfb3111c1de21fb24fd56dcdc7fcffc7160b982",
+          "w": 3,
+          "h": 6.667,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "navy",
+        "name": "Navy",
+        "hex": "#33455c",
+        "look": {
+          "type": "image",
+          "image": "asset:b4d93ce95dfb50571b1003cdd1752200da11b58d132bb004b04b55b27d7af589",
+          "w": 3,
+          "h": 6.667,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "black",
+        "name": "Black",
+        "hex": "#2b2c2e",
+        "look": {
+          "type": "image",
+          "image": "asset:c80c9b36ae455209f11fda12131f75f3552b9c60add265710ad712713ab52522",
+          "w": 3,
+          "h": 6.667,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "sage",
+        "name": "Sage",
+        "hex": "#7f8d79",
+        "look": {
+          "type": "image",
+          "image": "asset:7a554cb162a308e089829c0d8630c2f3fdc631ff1ebf1b3979c19bcd34e3f6ec",
+          "w": 3,
+          "h": 6.667,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "white",
+        "name": "White",
+        "hex": "#eeeeea",
+        "look": {
+          "type": "image",
+          "image": "asset:1400e0a799f4db0667d4a8ba7d0586c73dbf836bb1f97322f36166c997693b0e",
+          "w": 3,
+          "h": 6.667,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.55,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 1.75,
+    "matches": []
+  }
+}

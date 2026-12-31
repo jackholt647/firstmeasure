@@ -1,0 +1,61 @@
+{
+  "kind": "visual_material",
+  "id": "wall_paint",
+  "revision": 1,
+  "sha256": "3cb12b4ecf6657f6a26d86712d2927611b6683056b5feec2287bb4062b6bb9ca",
+  "title": "Wall paint",
+  "updated_at": "2026-12-31T07:10:22.955Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Wall paint",
+    "about": "",
+    "trades": [
+      "kitchen",
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "paint"
+    ],
+    "sort": "wall_paint",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "soft_white",
+        "name": "Soft white",
+        "hex": "#eceae4"
+      },
+      {
+        "id": "pale_gray",
+        "name": "Pale gray",
+        "hex": "#dcdedd"
+      },
+      {
+        "id": "pale_sage",
+        "name": "Pale sage",
+        "hex": "#cfd6c8"
+      },
+      {
+        "id": "pale_blue",
+        "name": "Pale blue",
+        "hex": "#cdd8de"
+      },
+      {
+        "id": "clay",
+        "name": "Clay",
+        "hex": "#dccbbb"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0,
+    "matches": []
+  }
+}

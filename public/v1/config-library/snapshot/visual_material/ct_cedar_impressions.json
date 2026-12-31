@@ -1,0 +1,122 @@
+{
+  "kind": "visual_material",
+  "id": "ct_cedar_impressions",
+  "revision": 1,
+  "sha256": "ef425eb891b1d28e71600a2b576b56e634595483ee170f27a8d2cd84ef326621",
+  "title": "CertainTeed Cedar Impressions",
+  "updated_at": "2026-12-31T07:09:26.880Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "CertainTeed Cedar Impressions",
+    "brand": "certainteed",
+    "about": "Molded shingles that never need stain",
+    "trades": [
+      "siding"
+    ],
+    "tags": [
+      "shake"
+    ],
+    "terms": [
+      "vinyl shake",
+      "polymer"
+    ],
+    "sort": "siding",
+    "look": {
+      "type": "image",
+      "image": "asset:d07dbc8ecef306cd1c256502a03b41727b5870cfeffc1931628dc295856967b1",
+      "w": 6,
+      "h": 3.5,
+      "normal": "asset:2bf1fdcd0566f8c4a64b09e4311b37188ba749a929d83c49e4f75bfc09328594",
+      "tint": true,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "colonial_white",
+        "name": "Colonial White",
+        "hex": "#f6f5f2"
+      },
+      {
+        "id": "desert_tan",
+        "name": "Desert Tan",
+        "hex": "#e7dcc2"
+      },
+      {
+        "id": "savannah_wicker",
+        "name": "Savannah Wicker",
+        "hex": "#cbbea2"
+      },
+      {
+        "id": "natural_clay",
+        "name": "Natural Clay",
+        "hex": "#b6ab9b"
+      },
+      {
+        "id": "sterling_gray",
+        "name": "Sterling Gray",
+        "hex": "#c5c6c3"
+      },
+      {
+        "id": "granite_gray",
+        "name": "Granite Gray",
+        "hex": "#a8a39c"
+      },
+      {
+        "id": "cypress",
+        "name": "Cypress",
+        "hex": "#a7a688"
+      },
+      {
+        "id": "weathered_wood",
+        "name": "Weathered Wood",
+        "hex": "#96847b"
+      },
+      {
+        "id": "hearthstone",
+        "name": "Hearthstone",
+        "hex": "#807960"
+      },
+      {
+        "id": "charcoal_gray",
+        "name": "Charcoal Gray",
+        "hex": "#838583"
+      },
+      {
+        "id": "pacific_blue",
+        "name": "Pacific Blue",
+        "hex": "#606d74"
+      },
+      {
+        "id": "sable_brown",
+        "name": "Sable Brown",
+        "hex": "#6c5e4d"
+      },
+      {
+        "id": "forest",
+        "name": "Forest",
+        "hex": "#596658"
+      },
+      {
+        "id": "autumn_red",
+        "name": "Autumn Red",
+        "hex": "#905045"
+      }
+    ],
+    "finish": {
+      "roughness": 0.85,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.31,
+    "matches": [
+      "cedar impressions",
+      "vinyl shake",
+      "polymer shake"
+    ]
+  }
+}

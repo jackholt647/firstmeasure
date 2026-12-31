@@ -1,0 +1,50 @@
+{
+  "kind": "visual_material",
+  "id": "leafguard_guard",
+  "revision": 1,
+  "sha256": "d24f64378b100400dd934a5ca0d79a173c96cabb9300e08ed849a83ca3b73239",
+  "title": "LeafGuard",
+  "updated_at": "2026-12-31T07:09:49.799Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "LeafGuard",
+    "brand": "leafguard",
+    "about": "Gutter and hood made in one piece",
+    "trades": [
+      "gutters"
+    ],
+    "tags": [],
+    "terms": [
+      "gutter guard",
+      "gutter cover",
+      "leaves",
+      "clog",
+      "hood"
+    ],
+    "sort": "gutter_guard",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "white",
+        "name": "White",
+        "hex": "#eceeed"
+      },
+      {
+        "id": "brown",
+        "name": "Brown",
+        "hex": "#4c3b30"
+      }
+    ],
+    "finish": {
+      "roughness": 0.4,
+      "metalness": 0.2,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.05,
+    "matches": []
+  }
+}

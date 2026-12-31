@@ -1,0 +1,55 @@
+{
+  "kind": "visual_material",
+  "id": "atlas_summit",
+  "revision": 1,
+  "sha256": "ae7e7969607e9c6f2296fb8720a297ceb5261414ab2a2bc5d7fa05fcfe06e2be",
+  "title": "Atlas Roofing Summit Synthetic Underlayment",
+  "updated_at": "2026-12-31T07:09:21.009Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Atlas Roofing Summit Synthetic Underlayment",
+    "brand": "atlas",
+    "about": "Woven synthetic with lay lines",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "synthetic",
+      "felt",
+      "underlayment"
+    ],
+    "sort": "underlayment",
+    "look": {
+      "type": "image",
+      "image": "asset:d462723d04a1eafae53a08a00b20afda83257dd5f955491d0f2857ab79b32b76",
+      "w": 8,
+      "h": 8,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "sheet",
+        "name": "Sheet",
+        "hex": "#aca7a6"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.05,
+    "matches": [
+      "summit 180",
+      "summit 60",
+      "summit synthetic underlayment"
+    ]
+  }
+}

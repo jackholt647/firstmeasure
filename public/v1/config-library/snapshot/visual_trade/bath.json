@@ -1,0 +1,24 @@
+{
+  "kind": "visual_trade",
+  "id": "bath",
+  "revision": 1,
+  "sha256": "bd7a9c13ab533ad674b7d278ef6d3032918f338a93bc8b8722a2605bdf1dc835",
+  "title": "Bathrooms",
+  "updated_at": "2026-12-31T06:32:23.611Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Bathrooms",
+    "icon": "fa-bath",
+    "order": 70,
+    "services": [
+      "bathroom_remodeling",
+      "remodeling",
+      "tile"
+    ],
+    "terms": [
+      "shower",
+      "vanity",
+      "tub"
+    ]
+  }
+}

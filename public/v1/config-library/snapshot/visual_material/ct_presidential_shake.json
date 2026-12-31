@@ -1,0 +1,156 @@
+{
+  "kind": "visual_material",
+  "id": "ct_presidential_shake",
+  "revision": 1,
+  "sha256": "a7b18ff6348682b7cdcc5346df7a9f79a740d29dd33f480d717518250341de75",
+  "title": "CertainTeed Presidential Shake",
+  "updated_at": "2026-12-31T07:09:29.209Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "CertainTeed Presidential Shake",
+    "brand": "certainteed",
+    "about": "Multi-layer asphalt shingle styled after wood shakes",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "designer"
+    ],
+    "terms": [
+      "asphalt",
+      "architectural",
+      "laminate",
+      "composition"
+    ],
+    "sort": "shingle",
+    "look": {
+      "type": "image",
+      "image": "asset:e7a787d20f31177237472c3c7e97a1bd682e5b1baf76c469f5bf4bd81e3b3f30",
+      "w": 6.5625,
+      "h": 2.6667,
+      "normal": "asset:b205b53af93954cbd0d9077d971864a2c5829e430d12d8b3e1ad13bc3e3eb453",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "shadow_gray",
+        "name": "Shadow Gray",
+        "hex": "#484847",
+        "look": {
+          "type": "image",
+          "image": "asset:e7a787d20f31177237472c3c7e97a1bd682e5b1baf76c469f5bf4bd81e3b3f30",
+          "w": 6.5625,
+          "h": 2.6667,
+          "normal": "asset:b205b53af93954cbd0d9077d971864a2c5829e430d12d8b3e1ad13bc3e3eb453",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "autumn_blend",
+        "name": "Autumn Blend",
+        "hex": "#51433b",
+        "look": {
+          "type": "image",
+          "image": "asset:858571bcee5028e741941bac9907e07b30584274e120941903ac8de413591101",
+          "w": 6.5625,
+          "h": 2.6667,
+          "normal": "asset:b205b53af93954cbd0d9077d971864a2c5829e430d12d8b3e1ad13bc3e3eb453",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "charcoal_black",
+        "name": "Charcoal Black",
+        "hex": "#313031",
+        "look": {
+          "type": "image",
+          "image": "asset:e560833147b08df6cab5ad889546517db9341de9bf1cffd4e45b717dceade12e",
+          "w": 6.5625,
+          "h": 2.6667,
+          "normal": "asset:b205b53af93954cbd0d9077d971864a2c5829e430d12d8b3e1ad13bc3e3eb453",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "aged_bark",
+        "name": "Aged Bark",
+        "hex": "#543d31",
+        "look": {
+          "type": "image",
+          "image": "asset:8d012c3ef05fd3cef926d75589b981f594938294ffb954693c4e409fd97ee450",
+          "w": 6.5625,
+          "h": 2.6667,
+          "normal": "asset:b205b53af93954cbd0d9077d971864a2c5829e430d12d8b3e1ad13bc3e3eb453",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "country_gray",
+        "name": "Country Gray",
+        "hex": "#53524d",
+        "look": {
+          "type": "image",
+          "image": "asset:8787a3a73d2332e77e9393bc23826af7d37ca21c3136307a31022e55630da4fd",
+          "w": 6.5625,
+          "h": 2.6667,
+          "normal": "asset:b205b53af93954cbd0d9077d971864a2c5829e430d12d8b3e1ad13bc3e3eb453",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "weathered_wood",
+        "name": "Weathered Wood",
+        "hex": "#5d5349",
+        "look": {
+          "type": "image",
+          "image": "asset:3e8ab5fe508844ed72a0458d28e1efbc2bc24c5e754a6c40ea4405dd58094d32",
+          "w": 6.5625,
+          "h": 2.6667,
+          "normal": "asset:b205b53af93954cbd0d9077d971864a2c5829e430d12d8b3e1ad13bc3e3eb453",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.25,
+    "matches": [
+      "certainteed presidential shake",
+      "presidential",
+      "presidential shake"
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "kind": "visual_trade",
+  "id": "windows_doors",
+  "revision": 1,
+  "sha256": "9e6b33eb4c019de0ea6a71c80eb7e04250acbb76446bb04e6ae83f1e11439092",
+  "title": "Windows and doors",
+  "updated_at": "2026-12-31T06:32:28.031Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Windows and doors",
+    "icon": "fa-door-open",
+    "order": 40,
+    "services": [
+      "windows",
+      "doors",
+      "patio_doors",
+      "garage_doors",
+      "skylights"
+    ],
+    "terms": [
+      "glass",
+      "entry",
+      "garage"
+    ]
+  }
+}

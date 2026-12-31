@@ -1,0 +1,44 @@
+{
+  "kind": "visual_material",
+  "id": "kohler_archer",
+  "revision": 1,
+  "sha256": "6a1dc6204ef4e64124ce3617782b9773287f64cc1b2e1d99ed5de815c01ce704",
+  "title": "Kohler Archer tub",
+  "updated_at": "2026-12-31T07:09:48.689Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Kohler Archer tub",
+    "brand": "kohler",
+    "about": "60 x 32 in tub and shower in one",
+    "trades": [
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "alcove tub",
+      "bathtub"
+    ],
+    "sort": "bathing",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "white",
+        "name": "White",
+        "hex": "#fbfbf9"
+      }
+    ],
+    "finish": {
+      "roughness": 0.18,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0,
+    "matches": [
+      "archer"
+    ]
+  }
+}

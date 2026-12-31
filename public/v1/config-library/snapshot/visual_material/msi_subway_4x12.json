@@ -1,0 +1,62 @@
+{
+  "kind": "visual_material",
+  "id": "msi_subway_4x12",
+  "revision": 1,
+  "sha256": "5f2e9d584c5908489850db7c716c4306ce04ce50c1f7f14901aaf65448871b7c",
+  "title": "MSI Subway 4 x 12",
+  "updated_at": "2026-12-31T07:09:59.829Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "MSI Subway 4 x 12",
+    "brand": "msi",
+    "about": "A longer subway tile",
+    "trades": [
+      "kitchen",
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "subway tile",
+      "ceramic"
+    ],
+    "sort": "backsplash",
+    "look": {
+      "type": "image",
+      "image": "asset:b98cf8e0752ab383c7a384eb7cb3dcf0ffae0fd58994138a35bcf0b9b8299987",
+      "w": 4,
+      "h": 2.66667,
+      "normal": "asset:18f64aadd1d3cf3a967c40ae3a219cfda3db6f84b38d9a8b6001702d323d9f27",
+      "tint": true,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "white_glossy",
+        "name": "White Glossy",
+        "hex": "#faf9f7"
+      },
+      {
+        "id": "antique_white",
+        "name": "Antique White",
+        "hex": "#dbd5c1"
+      },
+      {
+        "id": "bay_blue",
+        "name": "Bay Blue",
+        "hex": "#2a404f"
+      }
+    ],
+    "finish": {
+      "roughness": 0.18,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.375,
+    "matches": []
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "kind": "visual_material",
+  "id": "gaf_weatherblocker",
+  "revision": 1,
+  "sha256": "3fc24de89b4c0e327c16748375e38ea512ea8734b405e2ece3dce05491c2115e",
+  "title": "GAF WeatherBlocker",
+  "updated_at": "2026-12-31T07:09:39.852Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "GAF WeatherBlocker",
+    "brand": "gaf",
+    "about": "Glues the first row down so wind cannot lift it",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "starter",
+      "wind",
+      "edge"
+    ],
+    "sort": "starter",
+    "look": {
+      "type": "image",
+      "image": "asset:be454dd2f4274a7086a39bb2cae5ea3de58d45fc31efac315c8cc19dc14a65ca",
+      "w": 4,
+      "h": 2,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "dark",
+        "name": "Dark granules",
+        "hex": "#3b3832"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.15,
+    "matches": [
+      "weather blocker",
+      "weatherblocker"
+    ]
+  }
+}

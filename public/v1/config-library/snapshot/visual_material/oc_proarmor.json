@@ -1,0 +1,54 @@
+{
+  "kind": "visual_material",
+  "id": "oc_proarmor",
+  "revision": 1,
+  "sha256": "ef130a41c2a71ec4bfc0240e11aad550f074600c7790d3b45905a8ac1c06846c",
+  "title": "Owens Corning ProArmor",
+  "updated_at": "2026-12-31T07:10:03.802Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Owens Corning ProArmor",
+    "brand": "owens_corning",
+    "about": "Tough synthetic sheet in place of felt",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "synthetic",
+      "felt",
+      "underlayment"
+    ],
+    "sort": "underlayment",
+    "look": {
+      "type": "image",
+      "image": "asset:dcb0ee436de39f974dd67e6032d9e6743babee79ca842b190c51b0b7f2685f74",
+      "w": 8,
+      "h": 8,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "sheet",
+        "name": "Sheet",
+        "hex": "#c2aead"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.05,
+    "matches": [
+      "proarmor",
+      "proarmor synthetic underlayment"
+    ]
+  }
+}

@@ -1,0 +1,106 @@
+{
+  "kind": "visual_set",
+  "id": "tile_slate_shake",
+  "revision": 1,
+  "sha256": "0581ceeb4e6c161b926dc8c1266e3ef7ebdddf615bece1845a025a57a81953f4",
+  "title": "Tile, slate and shake",
+  "updated_at": "2026-12-31T07:54:47.584Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Tile, slate and shake",
+    "about": "Concrete tile, natural stone and split cedar",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "premium",
+      "choices",
+      "layers"
+    ],
+    "terms": [
+      "tile roof",
+      "slate roof",
+      "cedar",
+      "spanish tile"
+    ],
+    "source": "property",
+    "scene": "house_gable",
+    "choices": [
+      {
+        "id": "roofing",
+        "name": "Roof",
+        "options": [
+          "eagle_capistrano",
+          "eagle_bel_air",
+          "eagle_ponderosa",
+          "natural_slate",
+          "cedar_shake"
+        ],
+        "sorts": [
+          "tile_roof",
+          "slate_roof",
+          "shake_roof"
+        ],
+        "start": "natural_slate#gray"
+      },
+      {
+        "id": "underlayment",
+        "name": "Barrier",
+        "options": [
+          "atlas_wm_tile",
+          "oc_weatherlock_specialty",
+          "tamko_tw_metal_tile"
+        ],
+        "sorts": [],
+        "start": "atlas_wm_tile"
+      }
+    ],
+    "layers": [
+      {
+        "id": "deck",
+        "name": "Solid deck",
+        "about": "Checked for the extra weight",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "material": "plywood_new"
+      },
+      {
+        "id": "underlayment",
+        "name": "Barrier",
+        "about": "The part that keeps water out for good",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "choice": "underlayment"
+      },
+      {
+        "id": "roofing",
+        "name": "Roof",
+        "about": "The part you see",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "choice": "roofing"
+      },
+      {
+        "id": "ridge_caps",
+        "name": "Ridge",
+        "about": "Covers the peak",
+        "on": {
+          "surface": "trim",
+          "piece": "ridge_cap"
+        },
+        "choice": "roofing"
+      }
+    ],
+    "views": [],
+    "start": {
+      "show": "finished",
+      "view": "front"
+    }
+  }
+}

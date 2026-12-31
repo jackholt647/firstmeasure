@@ -1,0 +1,50 @@
+{
+  "kind": "visual_material",
+  "id": "plywood_old",
+  "revision": 3,
+  "sha256": "ad8598938f98ce73e1c0273210ef5aa3d9342943a572ea0c32b1978cffdc53ee",
+  "title": "Old plywood",
+  "updated_at": "2026-12-31T08:37:12.590Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Old plywood",
+    "about": "Water gets in and the wood goes soft",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "rot",
+      "soft",
+      "stained"
+    ],
+    "sort": "decking",
+    "look": {
+      "type": "image",
+      "image": "asset:7e0a6e4b327b8c8fe47b38e7d1fb20230d9c290d8c357b8a8de20b49d289e0cb",
+      "w": 24,
+      "h": 16,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "old",
+        "name": "Weathered",
+        "hex": "#8a7560"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.5,
+    "matches": []
+  }
+}

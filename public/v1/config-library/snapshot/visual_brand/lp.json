@@ -1,0 +1,22 @@
+{
+  "kind": "visual_brand",
+  "id": "lp",
+  "revision": 1,
+  "sha256": "c52a97449ceaf8131662a0b4333dd7ccab1bdec8f0c6f2f1d4af76c6ff09f87b",
+  "title": "LP SmartSide",
+  "updated_at": "2026-12-31T07:09:11.507Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "LP SmartSide",
+    "url": "https://www.lpcorp.com/products/siding-trim",
+    "trades": [
+      "siding"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "LP SmartSide",
+      "url": "https://www.lpcorp.com/products/siding-trim",
+      "permission": "ask"
+    }
+  }
+}

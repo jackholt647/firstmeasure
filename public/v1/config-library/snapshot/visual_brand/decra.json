@@ -1,0 +1,23 @@
+{
+  "kind": "visual_brand",
+  "id": "decra",
+  "revision": 2,
+  "sha256": "b602d41a3bced4dac780123453b5a553e752e9dfcbbc5d163743d2b5149457d0",
+  "title": "DECRA",
+  "updated_at": "2026-12-31T07:52:46.359Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "DECRA",
+    "logo": "asset:f2df5ba9d5bd995bbda00b2559b13fe10d076853bb8b5438afeefaef3f07bb71",
+    "url": "https://www.decra.com/",
+    "trades": [
+      "roofing"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "DECRA",
+      "url": "https://www.decra.com/",
+      "permission": "ask"
+    }
+  }
+}

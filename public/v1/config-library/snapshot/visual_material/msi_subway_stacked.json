@@ -1,0 +1,63 @@
+{
+  "kind": "visual_material",
+  "id": "msi_subway_stacked",
+  "revision": 1,
+  "sha256": "7fdc11fc5e34ed8e9b9d9a467e20435a3c804af0591817d647f6790630ef2857",
+  "title": "MSI Subway, stacked",
+  "updated_at": "2026-12-31T07:09:59.875Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "MSI Subway, stacked",
+    "brand": "msi",
+    "about": "Set upright in straight columns",
+    "trades": [
+      "kitchen",
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "vertical",
+      "stacked",
+      "subway tile"
+    ],
+    "sort": "backsplash",
+    "look": {
+      "type": "image",
+      "image": "asset:ae002b81297e9a77e706bd108a4d79c0736d06aaeee84c06c6d3f2f0932aa275",
+      "w": 2,
+      "h": 3,
+      "normal": "asset:54c09a1de85c93c166111e18c4a9d5eb0e6b66239e0e7f12ea70a612f940a930",
+      "tint": true,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "white_glossy",
+        "name": "White Glossy",
+        "hex": "#faf9f7"
+      },
+      {
+        "id": "antique_white",
+        "name": "Antique White",
+        "hex": "#dbd5c1"
+      },
+      {
+        "id": "bay_blue",
+        "name": "Bay Blue",
+        "hex": "#2a404f"
+      }
+    ],
+    "finish": {
+      "roughness": 0.18,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.375,
+    "matches": []
+  }
+}

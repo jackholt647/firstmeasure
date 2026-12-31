@@ -1,0 +1,59 @@
+{
+  "kind": "visual_material",
+  "id": "carlisle_sureseal_epdm",
+  "revision": 1,
+  "sha256": "7fe262c3197d74862a94b3057c05d3cf37d94d27ffdcc006716e85250cdbc5fd",
+  "title": "Carlisle SynTec Sure-Seal EPDM",
+  "updated_at": "2026-12-31T07:09:25.035Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Carlisle SynTec Sure-Seal EPDM",
+    "brand": "carlisle",
+    "about": "Black rubber in very wide sheets",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "epdm"
+    ],
+    "terms": [
+      "epdm",
+      "rubber",
+      "flat roof",
+      "single ply",
+      "membrane"
+    ],
+    "sort": "membrane",
+    "look": {
+      "type": "image",
+      "image": "asset:0fbca64415ad62fcbcc8b49c65423160d089c9184016cc1a2a662da6467c685a",
+      "w": 10,
+      "h": 10,
+      "tint": true,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "black",
+        "name": "Black",
+        "hex": "#2c2d2e"
+      }
+    ],
+    "finish": {
+      "roughness": 0.7,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.06,
+    "matches": [
+      "epdm",
+      "rubber roof",
+      "sure-seal epdm"
+    ]
+  }
+}

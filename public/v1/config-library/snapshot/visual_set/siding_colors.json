@@ -1,0 +1,187 @@
+{
+  "kind": "visual_set",
+  "id": "siding_colors",
+  "revision": 1,
+  "sha256": "1972b1ee75c4ca971f585c9900d4a1637a9490b3bac62205615c541df89f4b77",
+  "title": "Siding colors",
+  "updated_at": "2026-12-31T09:12:49.741Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Siding colors",
+    "about": "See boards, stone and trim on the house",
+    "trades": [
+      "siding"
+    ],
+    "tags": [
+      "colors",
+      "choices"
+    ],
+    "terms": [
+      "siding color",
+      "visualizer",
+      "curb appeal",
+      "stone",
+      "brick"
+    ],
+    "source": "property",
+    "scene": "house_two_story",
+    "choices": [
+      {
+        "id": "siding",
+        "name": "Siding",
+        "options": [
+          "jh_hardieplank",
+          "jh_hardiepanel",
+          "jh_hardieshingle",
+          "lp_smartside_lap",
+          "lp_smartside_panel",
+          "lp_smartside_shake",
+          "alside_vinyl",
+          "ct_monogram",
+          "ct_monogram_dutch",
+          "ct_cedar_impressions"
+        ],
+        "sorts": [
+          "siding"
+        ],
+        "start": "jh_hardieplank"
+      },
+      {
+        "id": "accent",
+        "name": "Stone or brick",
+        "options": [
+          "provia_precisionfit",
+          "generic_brick"
+        ],
+        "sorts": [
+          "masonry"
+        ],
+        "start": "provia_precisionfit"
+      },
+      {
+        "id": "trim",
+        "name": "Trim",
+        "options": [
+          "trim_plain"
+        ],
+        "sorts": [],
+        "start": "trim_plain#white"
+      },
+      {
+        "id": "door",
+        "name": "Front door",
+        "options": [
+          "front_door_plain"
+        ],
+        "sorts": [
+          "front_door"
+        ],
+        "start": "front_door_plain#red"
+      },
+      {
+        "id": "roof",
+        "name": "Roof",
+        "options": [
+          "gaf_timberline_hdz",
+          "oc_duration",
+          "ct_landmark"
+        ],
+        "sorts": [],
+        "start": "gaf_timberline_hdz#charcoal"
+      }
+    ],
+    "layers": [
+      {
+        "id": "siding",
+        "name": "Siding",
+        "about": "",
+        "on": {
+          "surface": "walls",
+          "cover": "all"
+        },
+        "choice": "siding"
+      },
+      {
+        "id": "accent",
+        "name": "Stone or brick",
+        "about": "",
+        "on": {
+          "surface": "walls",
+          "cover": "base",
+          "width_in": 36
+        },
+        "choice": "accent"
+      },
+      {
+        "id": "corners",
+        "name": "Corners",
+        "about": "",
+        "on": {
+          "surface": "walls",
+          "cover": "corners",
+          "width_in": 5
+        },
+        "choice": "trim"
+      },
+      {
+        "id": "casing",
+        "name": "Window trim",
+        "about": "",
+        "on": {
+          "surface": "walls",
+          "cover": "around_openings",
+          "width_in": 4
+        },
+        "choice": "trim"
+      },
+      {
+        "id": "fascia",
+        "name": "Roof edge",
+        "about": "",
+        "on": {
+          "surface": "trim",
+          "piece": "fascia"
+        },
+        "choice": "trim"
+      },
+      {
+        "id": "door",
+        "name": "Front door",
+        "about": "",
+        "on": {
+          "surface": "openings",
+          "types": [
+            "door"
+          ],
+          "piece": "panel"
+        },
+        "choice": "door"
+      },
+      {
+        "id": "roof",
+        "name": "Roof",
+        "about": "",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "choice": "roof"
+      },
+      {
+        "id": "ridge_caps",
+        "name": "Ridge caps",
+        "about": "",
+        "on": {
+          "surface": "trim",
+          "piece": "ridge_cap"
+        },
+        "choice": "roof"
+      }
+    ],
+    "views": [],
+    "start": {
+      "show": "finished",
+      "view": "front"
+    }
+  }
+}

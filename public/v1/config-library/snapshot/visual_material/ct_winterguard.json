@@ -1,0 +1,57 @@
+{
+  "kind": "visual_material",
+  "id": "ct_winterguard",
+  "revision": 1,
+  "sha256": "25d661b1fd77ff21727b977dee701898a12f5e43d0704ebb31546fdd96cd7b98",
+  "title": "CertainTeed WinterGuard Sand and Granular",
+  "updated_at": "2026-12-31T07:09:30.664Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "CertainTeed WinterGuard Sand and Granular",
+    "brand": "certainteed",
+    "about": "Sticks down and seals round every nail",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "leak barrier",
+      "ice and water shield",
+      "membrane",
+      "peel and stick"
+    ],
+    "sort": "ice_water",
+    "look": {
+      "type": "image",
+      "image": "asset:a9bf437732e40722fa1aad74b77730dd705d2681a96910062a1b921ed4daafcb",
+      "w": 6,
+      "h": 6,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "sheet",
+        "name": "Sheet",
+        "hex": "#6d6d6b"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.06,
+    "matches": [
+      "winterguard granular",
+      "winterguard sand",
+      "winterguard sand and granular",
+      "winterguard sand x"
+    ]
+  }
+}

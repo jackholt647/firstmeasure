@@ -1,0 +1,23 @@
+{
+  "kind": "visual_brand",
+  "id": "kohler",
+  "revision": 1,
+  "sha256": "87e64510e495083e42d0d18aa73c48dcc403aa6db248e3d182f8f7f2391b7453",
+  "title": "Kohler",
+  "updated_at": "2026-12-31T07:09:10.325Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Kohler",
+    "url": "https://www.kohler.com",
+    "trades": [
+      "kitchen",
+      "bath"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "Kohler",
+      "url": "https://www.kohler.com",
+      "permission": "ask"
+    }
+  }
+}

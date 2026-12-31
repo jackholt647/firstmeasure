@@ -1,0 +1,23 @@
+{
+  "kind": "visual_brand",
+  "id": "alside",
+  "revision": 2,
+  "sha256": "955cd55780d21d0ad09d458f9d5de5c32166254cf4214bfb1e0bb9a09ae0d20c",
+  "title": "Alside",
+  "updated_at": "2026-12-31T07:52:45.432Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Alside",
+    "logo_dark": "asset:fcb9db72edfc7ea77925754828b6a9041d3c19c1e779c307987209f495dac41f",
+    "url": "https://www.alside.com/",
+    "trades": [
+      "siding"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "Alside",
+      "url": "https://www.alside.com/",
+      "permission": "ask"
+    }
+  }
+}

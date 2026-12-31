@@ -1,0 +1,72 @@
+{
+  "kind": "visual_material",
+  "id": "msi_zest",
+  "revision": 1,
+  "sha256": "90c4344c4c863168e1328a9715fa5688377be70cc9d9f5eee7e8665f02118672",
+  "title": "MSI Zest, 4 x 4",
+  "updated_at": "2026-12-31T07:10:00.872Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "MSI Zest, 4 x 4",
+    "brand": "msi",
+    "about": "Handmade look, no two alike",
+    "trades": [
+      "kitchen",
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "zellige",
+      "handmade"
+    ],
+    "sort": "backsplash",
+    "look": {
+      "type": "image",
+      "image": "asset:1a5424be4441b0adb2ad8696144baa26fe4b7715fdc5bae3f9244995d64c876b",
+      "w": 2.66667,
+      "h": 2.66667,
+      "normal": "asset:e577dc324711015659a8f827c8624298e1b6920388419c780965ade919177227",
+      "tint": true,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "aloe",
+        "name": "Aloe",
+        "hex": "#a9a599"
+      },
+      {
+        "id": "midnight",
+        "name": "Midnight",
+        "hex": "#332e2a"
+      },
+      {
+        "id": "sand",
+        "name": "Sand",
+        "hex": "#e6d2b7"
+      },
+      {
+        "id": "sky",
+        "name": "Sky",
+        "hex": "#98abad"
+      },
+      {
+        "id": "star",
+        "name": "Star",
+        "hex": "#e4e5e6"
+      }
+    ],
+    "finish": {
+      "roughness": 0.18,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.375,
+    "matches": []
+  }
+}

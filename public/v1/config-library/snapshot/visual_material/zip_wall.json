@@ -1,0 +1,52 @@
+{
+  "kind": "visual_material",
+  "id": "zip_wall",
+  "revision": 1,
+  "sha256": "7079470d80dcb3ad61f4a4ff18b6d28450e4dd5600a5c0858a2e4ba287dedd29",
+  "title": "ZIP System wall panel",
+  "updated_at": "2026-12-31T07:10:23.580Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "ZIP System wall panel",
+    "brand": "huber",
+    "about": "Sheathing with the weather barrier built in",
+    "trades": [
+      "siding"
+    ],
+    "tags": [],
+    "terms": [
+      "sheathing",
+      "osb"
+    ],
+    "sort": "sheathing",
+    "look": {
+      "type": "image",
+      "image": "asset:3ab1ac0b32325225e4f446371eb81ffcb40acac3d6374e2cf7c5cf1f49cafc9c",
+      "w": 8,
+      "h": 8,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "green",
+        "name": "Green",
+        "hex": "#56734c"
+      }
+    ],
+    "finish": {
+      "roughness": 0.85,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.45,
+    "matches": [
+      "zip"
+    ]
+  }
+}

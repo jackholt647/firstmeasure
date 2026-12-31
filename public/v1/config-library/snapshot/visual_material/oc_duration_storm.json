@@ -1,0 +1,175 @@
+{
+  "kind": "visual_material",
+  "id": "oc_duration_storm",
+  "revision": 1,
+  "sha256": "612f0cb73213be1bbd7bec719e818dba234a70e468a2da3b1ec5fe4b021e6739",
+  "title": "Owens Corning Duration STORM",
+  "updated_at": "2026-12-31T07:10:02.748Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Owens Corning Duration STORM",
+    "brand": "owens_corning",
+    "about": "Impact-resistant shingle with a polymer backing layer, Class 4 rated",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "impact",
+      "architectural"
+    ],
+    "terms": [
+      "asphalt",
+      "architectural",
+      "laminate",
+      "composition"
+    ],
+    "sort": "shingle",
+    "look": {
+      "type": "image",
+      "image": "asset:3a1b00f3f129355b52eeb54910ba84711e3b8b560b64463f8fd6a4d4f1b5cd05",
+      "w": 6.5625,
+      "h": 3.75,
+      "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "antique_silver",
+        "name": "Antique Silver",
+        "hex": "#a7abad",
+        "look": {
+          "type": "image",
+          "image": "asset:3a1b00f3f129355b52eeb54910ba84711e3b8b560b64463f8fd6a4d4f1b5cd05",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "brownwood",
+        "name": "Brownwood",
+        "hex": "#634d46",
+        "look": {
+          "type": "image",
+          "image": "asset:a7d3e3bebf1da882de16cd4abe45c15f4770801bb9d8e60feaab971a640fc1f8",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "desert_tan",
+        "name": "Desert Tan",
+        "hex": "#967863",
+        "look": {
+          "type": "image",
+          "image": "asset:84a41b69777fc4ec952dc0b93b23316ce4504f05e1827303871c8006ee249e44",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "driftwood",
+        "name": "Driftwood",
+        "hex": "#78736d",
+        "look": {
+          "type": "image",
+          "image": "asset:ab4747655339fa8d3d6611abf9dc8778a7473afe217746f32af238282c818a02",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "estate_gray",
+        "name": "Estate Gray",
+        "hex": "#64696a",
+        "look": {
+          "type": "image",
+          "image": "asset:04e74ad574cfd27336fa4134a8b2acc971caeccb07307f2e8d1bdc1db5a56c85",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "onyx_black",
+        "name": "Onyx Black",
+        "hex": "#363b3e",
+        "look": {
+          "type": "image",
+          "image": "asset:516db9c04e999d308098cef9ffa6487185aa498988d8eb9a5937afc264217096",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "teak",
+        "name": "Teak",
+        "hex": "#655750",
+        "look": {
+          "type": "image",
+          "image": "asset:709e4d01d21371aec3db37a6758d9f73d030d6a499b64cdf851973f4c835f148",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.25,
+    "matches": [
+      "duration storm",
+      "oc storm",
+      "owens corning duration storm",
+      "trudefinition duration storm"
+    ]
+  }
+}

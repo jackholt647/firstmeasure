@@ -1,0 +1,203 @@
+{
+  "kind": "visual_material",
+  "id": "provia_craftsman_stained",
+  "revision": 1,
+  "sha256": "fdba84aedc0b3fde130de8f3e50fb44e2fecb590e628dee150e25a334f49281e",
+  "title": "ProVia door, craftsman, stained",
+  "updated_at": "2026-12-31T09:12:43.311Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "ProVia door, craftsman, stained",
+    "brand": "provia",
+    "about": "Two tall panels under three small windows",
+    "trades": [
+      "windows_doors"
+    ],
+    "tags": [
+      "entry"
+    ],
+    "terms": [
+      "entry door",
+      "front door",
+      "stained",
+      "wood"
+    ],
+    "sort": "front_door",
+    "look": {
+      "type": "image",
+      "image": "asset:b5abc5184d949e75647261d5b0f48f153df960a4dba63554d89a172683f41291",
+      "w": 3,
+      "h": 6.667,
+      "tint": false,
+      "fit": true,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "cider",
+        "name": "Cider",
+        "hex": "#a97343",
+        "look": {
+          "type": "image",
+          "image": "asset:b5abc5184d949e75647261d5b0f48f153df960a4dba63554d89a172683f41291",
+          "w": 3,
+          "h": 6.667,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "toffee",
+        "name": "Toffee",
+        "hex": "#874122",
+        "look": {
+          "type": "image",
+          "image": "asset:601897e435cc7cbaeeec7a194220342092c5000bd46aa587b979f039d94296a5",
+          "w": 3,
+          "h": 6.667,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "american_cherry",
+        "name": "American Cherry",
+        "hex": "#804922",
+        "look": {
+          "type": "image",
+          "image": "asset:7000d167b6132e59a586eb2104fb8d092f99b4674ab3f20a8ed1370eba978583",
+          "w": 3,
+          "h": 6.667,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "natural_bark",
+        "name": "Natural Bark",
+        "hex": "#6b4928",
+        "look": {
+          "type": "image",
+          "image": "asset:e1886123528a697af295a03c915672bb18a6f3d9d04c8c905e382cd653902ea8",
+          "w": 3,
+          "h": 6.667,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "nutmeg",
+        "name": "Nutmeg",
+        "hex": "#4b3018",
+        "look": {
+          "type": "image",
+          "image": "asset:df48f40c34233f02bb849b6c256e72bb552e07fc7eb58286dd3ff1e8de7485e7",
+          "w": 3,
+          "h": 6.667,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "hazelnut",
+        "name": "Hazelnut",
+        "hex": "#532d1c",
+        "look": {
+          "type": "image",
+          "image": "asset:37caed3ece5e0d13fab5a0a59c07331fe50a9cfa20aefff8bde3010f2de7abff",
+          "w": 3,
+          "h": 6.667,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "cinnamon",
+        "name": "Cinnamon",
+        "hex": "#4f221b",
+        "look": {
+          "type": "image",
+          "image": "asset:b384ef53dae33aa438c9eadf373903c1d88857ce369b3a91df1a18b0647b9176",
+          "w": 3,
+          "h": 6.667,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "coffee_bean",
+        "name": "Coffee Bean",
+        "hex": "#2b221a",
+        "look": {
+          "type": "image",
+          "image": "asset:3101862e33eeae59d2e4029c16523e438ab8c1854da959aa1fc9e468decbf49b",
+          "w": 3,
+          "h": 6.667,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "ebony",
+        "name": "Ebony",
+        "hex": "#302a23",
+        "look": {
+          "type": "image",
+          "image": "asset:a3e3e54d7e71d03e0e44a3b3c50c754c54c01a172d4a1d3c88c23ef9ce25865c",
+          "w": 3,
+          "h": 6.667,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.55,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 1.75,
+    "matches": []
+  }
+}

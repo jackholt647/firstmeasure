@@ -1,0 +1,22 @@
+{
+  "kind": "visual_brand",
+  "id": "leafguard",
+  "revision": 1,
+  "sha256": "cc51c9989ff45c8d02c6f576596dbd62032b2e4a20c160d44cf3c0e769ec728f",
+  "title": "LeafGuard",
+  "updated_at": "2026-12-31T07:09:10.666Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "LeafGuard",
+    "url": "https://www.leafguard.com",
+    "trades": [
+      "gutters"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "LeafGuard",
+      "url": "https://www.leafguard.com",
+      "permission": "ask"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "kind": "visual_brand",
+  "id": "moen",
+  "revision": 1,
+  "sha256": "80a0539a2beb3aed30035a03fb39a52f14d363cacdb2c0d487a8e8a9c64f47eb",
+  "title": "Moen",
+  "updated_at": "2026-12-31T07:09:13.269Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Moen",
+    "url": "https://www.moen.com",
+    "trades": [
+      "kitchen",
+      "bath"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "Moen",
+      "url": "https://www.moen.com",
+      "permission": "ask"
+    }
+  }
+}

@@ -1,0 +1,191 @@
+{
+  "kind": "visual_set",
+  "id": "chimney_flashing",
+  "revision": 1,
+  "sha256": "25c8ab6eeefb1a68f1a2d2c5003a9a9e3cba5440879802840ad6a711544b575b",
+  "title": "Chimney flashing",
+  "updated_at": "2026-12-31T07:54:40.669Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Chimney flashing",
+    "about": "Two layers of metal that keep water out where roof meets brick",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "chimney",
+      "detail",
+      "layers"
+    ],
+    "terms": [
+      "flashing",
+      "step flashing",
+      "counter flashing",
+      "cricket",
+      "saddle",
+      "leak"
+    ],
+    "source": "scene",
+    "scene": "chimney_cutaway",
+    "choices": [
+      {
+        "id": "metal",
+        "name": "Metal",
+        "options": [
+          "flashing"
+        ],
+        "sorts": [],
+        "start": "flashing#mill"
+      },
+      {
+        "id": "shingle",
+        "name": "Shingle",
+        "options": [
+          "gaf_timberline_hdz",
+          "oc_duration"
+        ],
+        "sorts": [],
+        "start": "gaf_timberline_hdz#charcoal"
+      },
+      {
+        "id": "chimney",
+        "name": "Chimney",
+        "options": [
+          "generic_brick",
+          "provia_precisionfit"
+        ],
+        "sorts": [
+          "masonry"
+        ],
+        "start": "generic_brick#red"
+      }
+    ],
+    "layers": [
+      {
+        "id": "framing",
+        "name": "Rafters",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "framing"
+          ]
+        },
+        "material": "wood_framing"
+      },
+      {
+        "id": "deck",
+        "name": "Roof deck",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "deck"
+          ]
+        },
+        "material": "plywood_new"
+      },
+      {
+        "id": "chimney",
+        "name": "Chimney",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "chimney"
+          ]
+        },
+        "choice": "chimney"
+      },
+      {
+        "id": "ice_water",
+        "name": "Ice and water",
+        "about": "Turned up the brick on all four sides",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "ice_water"
+          ]
+        },
+        "material": "ice_water"
+      },
+      {
+        "id": "underlayment",
+        "name": "Underlayment",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "underlayment"
+          ]
+        },
+        "material": "synthetic_underlayment"
+      },
+      {
+        "id": "shingles",
+        "name": "Shingles",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "shingles"
+          ]
+        },
+        "choice": "shingle"
+      },
+      {
+        "id": "cricket",
+        "name": "Cricket",
+        "about": "A small ridge that splits the water around the chimney",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "cricket"
+          ]
+        },
+        "choice": "metal"
+      },
+      {
+        "id": "apron",
+        "name": "Front flashing",
+        "about": "Laps over the shingles below",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "apron"
+          ]
+        },
+        "choice": "metal"
+      },
+      {
+        "id": "step",
+        "name": "Step flashing",
+        "about": "One bent piece woven into every row",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "step_flashing"
+          ]
+        },
+        "choice": "metal"
+      },
+      {
+        "id": "counter",
+        "name": "Counter flashing",
+        "about": "Cut into the mortar and folded down over the steps",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "counter_flashing"
+          ]
+        },
+        "choice": "metal"
+      }
+    ],
+    "views": [],
+    "start": {
+      "show": "finished",
+      "view": "front"
+    }
+  }
+}

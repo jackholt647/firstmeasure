@@ -1,0 +1,22 @@
+{
+  "kind": "visual_brand",
+  "id": "malarkey",
+  "revision": 1,
+  "sha256": "48590d4b7e54ac44d577a0cf4c41fb0ac626b54012cdef3beea2854937b76adc",
+  "title": "Malarkey",
+  "updated_at": "2026-12-31T07:09:11.694Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Malarkey",
+    "url": "https://www.malarkeyroofing.com/",
+    "trades": [
+      "roofing"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "Malarkey",
+      "url": "https://www.malarkeyroofing.com/",
+      "permission": "ask"
+    }
+  }
+}

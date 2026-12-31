@@ -1,0 +1,174 @@
+{
+  "kind": "visual_material",
+  "id": "gaf_timberline_ns",
+  "revision": 1,
+  "sha256": "eac1ae650ed7a3c6abe3a501772ad145d9e9bdd48ef9fe14cd37b3268acb4da7",
+  "title": "GAF Timberline NS",
+  "updated_at": "2026-12-31T07:09:39.342Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "GAF Timberline NS",
+    "brand": "gaf",
+    "about": "Architectural asphalt shingle with a natural shadow look",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "architectural"
+    ],
+    "terms": [
+      "asphalt",
+      "architectural",
+      "laminate",
+      "composition"
+    ],
+    "sort": "shingle",
+    "look": {
+      "type": "image",
+      "image": "asset:eedf65d22c1d69180c0c9f79838503b73ee87d30d266c4ff0cecfa915934a042",
+      "w": 6.5625,
+      "h": 3.75,
+      "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "barkwood",
+        "name": "Barkwood",
+        "hex": "#655543",
+        "look": {
+          "type": "image",
+          "image": "asset:eedf65d22c1d69180c0c9f79838503b73ee87d30d266c4ff0cecfa915934a042",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "charcoal",
+        "name": "Charcoal",
+        "hex": "#414144",
+        "look": {
+          "type": "image",
+          "image": "asset:6dc37f4a77692ad7ba59a91fd0096174439ed4117d8ede56ae9cb58fbcdba441",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "hickory",
+        "name": "Hickory",
+        "hex": "#604738",
+        "look": {
+          "type": "image",
+          "image": "asset:80ef5c20d461af97a0ef78954da6a27e73a206de22926d833b45108f83a073d5",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "pewter_gray",
+        "name": "Pewter Gray",
+        "hex": "#596163",
+        "look": {
+          "type": "image",
+          "image": "asset:d224653de07c2ca4099149c63dea1c09aabd5a3455c5e0dea51f936bb2758050",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "shakewood",
+        "name": "Shakewood",
+        "hex": "#877158",
+        "look": {
+          "type": "image",
+          "image": "asset:72802fadad576bcb0ff665e592124f43669fc4e2ebbc24f5e234fb94d5335fa5",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "slate",
+        "name": "Slate",
+        "hex": "#69746c",
+        "look": {
+          "type": "image",
+          "image": "asset:35de6c6315b0ec1056021349c6e69d34b9c24dc474b050d43dd4b5c455941c2c",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "weathered_wood",
+        "name": "Weathered Wood",
+        "hex": "#615c4d",
+        "look": {
+          "type": "image",
+          "image": "asset:742c99d0c382eef523094572241531f131fa9b2bae5aefdea4d5fbb448ea3856",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.25,
+    "matches": [
+      "gaf ns",
+      "gaf timberline ns",
+      "timberline natural shadow",
+      "timberline ns"
+    ]
+  }
+}

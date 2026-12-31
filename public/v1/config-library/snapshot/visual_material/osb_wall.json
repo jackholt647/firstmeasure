@@ -1,0 +1,49 @@
+{
+  "kind": "visual_material",
+  "id": "osb_wall",
+  "revision": 1,
+  "sha256": "0d25266850105f8274d38ad0e3fdb2397362a85436c695456af04f851246d986",
+  "title": "Sheathing",
+  "updated_at": "2026-12-31T07:10:07.885Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Sheathing",
+    "about": "Solid wood behind the siding",
+    "trades": [
+      "siding"
+    ],
+    "tags": [],
+    "terms": [
+      "osb",
+      "plywood"
+    ],
+    "sort": "sheathing",
+    "look": {
+      "type": "image",
+      "image": "asset:9b478849da0d02e160637ca136ceec5a7c3d4979cb2cbd0c8d2ce1f7fdc2a898",
+      "w": 8,
+      "h": 8,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "new",
+        "name": "New",
+        "hex": "#cda873"
+      }
+    ],
+    "finish": {
+      "roughness": 0.85,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.45,
+    "matches": []
+  }
+}

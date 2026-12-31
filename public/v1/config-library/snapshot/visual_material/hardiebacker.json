@@ -1,0 +1,51 @@
+{
+  "kind": "visual_material",
+  "id": "hardiebacker",
+  "revision": 1,
+  "sha256": "82f839c047f92b2b1f9d77c040696f3d220306c884c4dd0168e26e3abcbf6ad8",
+  "title": "HardieBacker",
+  "updated_at": "2026-12-31T07:09:42.313Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "HardieBacker",
+    "about": "Cement board: will not rot behind tile",
+    "trades": [
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "cement board",
+      "backer"
+    ],
+    "sort": "backer_board",
+    "look": {
+      "type": "image",
+      "image": "asset:b7fe7dbaf5855a62506fb53f04f2174bab6c83f1494aa5c3753be45d5ca81cd4",
+      "w": 8,
+      "h": 8,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "gray",
+        "name": "Gray",
+        "hex": "#a3a29c"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.42,
+    "matches": [
+      "cement board"
+    ]
+  }
+}

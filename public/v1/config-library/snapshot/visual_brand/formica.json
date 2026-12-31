@@ -1,0 +1,22 @@
+{
+  "kind": "visual_brand",
+  "id": "formica",
+  "revision": 1,
+  "sha256": "58efaa9e394e1e2ad370a4749c684c61eb8f2679857fc31255e002e31f0b641f",
+  "title": "Formica",
+  "updated_at": "2026-12-31T07:09:07.516Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Formica",
+    "url": "https://formica.com",
+    "trades": [
+      "kitchen"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "Formica",
+      "url": "https://formica.com",
+      "permission": "ask"
+    }
+  }
+}

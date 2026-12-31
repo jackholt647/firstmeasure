@@ -1,0 +1,158 @@
+{
+  "kind": "visual_material",
+  "id": "gaf_timberline_uhdz",
+  "revision": 1,
+  "sha256": "73f19d64e166fec8b3ed44315571399cc56211d4a2fc7052bc019a38a3dffca0",
+  "title": "GAF Timberline UHDZ",
+  "updated_at": "2026-12-31T07:09:39.626Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "GAF Timberline UHDZ",
+    "brand": "gaf",
+    "about": "Thicker architectural asphalt shingle on a fiberglass mat, impact rated",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "impact",
+      "architectural"
+    ],
+    "terms": [
+      "asphalt",
+      "architectural",
+      "laminate",
+      "composition"
+    ],
+    "sort": "shingle",
+    "look": {
+      "type": "image",
+      "image": "asset:db5d9522352d5c69774a332c114145e47bdc06baefe4116fef44466be57458fc",
+      "w": 6.5625,
+      "h": 3.75,
+      "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "barkwood",
+        "name": "Barkwood",
+        "hex": "#54483b",
+        "look": {
+          "type": "image",
+          "image": "asset:db5d9522352d5c69774a332c114145e47bdc06baefe4116fef44466be57458fc",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "charcoal",
+        "name": "Charcoal",
+        "hex": "#313b37",
+        "look": {
+          "type": "image",
+          "image": "asset:55f403f906616b588c8e97152c826796b07fde983e877088d3d470649b27605d",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "pewter_gray",
+        "name": "Pewter Gray",
+        "hex": "#57605e",
+        "look": {
+          "type": "image",
+          "image": "asset:aa791c1430b38e74e30073674c213aaaec1ee2b2d48b509c5637a5909992f9a2",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "shakewood",
+        "name": "Shakewood",
+        "hex": "#806c51",
+        "look": {
+          "type": "image",
+          "image": "asset:715efe0e7afc907df761a44532a5a8fdb1ac352e76f6595e8d07a9fb82b126bb",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "slate",
+        "name": "Slate",
+        "hex": "#596259",
+        "look": {
+          "type": "image",
+          "image": "asset:ea8833ece9b913b1ea8156a6d2c57948cf83d999a36319a31428313bbf616afd",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "weathered_wood",
+        "name": "Weathered Wood",
+        "hex": "#5b5a4c",
+        "look": {
+          "type": "image",
+          "image": "asset:a5849bf8caaf5ec78914debdc7c96131b63f5e8f5b50c470e4f2cd5333dbfbd7",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.25,
+    "matches": [
+      "gaf timberline uhdz",
+      "gaf uhdz",
+      "timberline uhdz",
+      "timberline ultra hd"
+    ]
+  }
+}

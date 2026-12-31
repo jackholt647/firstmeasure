@@ -1,0 +1,193 @@
+{
+  "kind": "visual_material",
+  "id": "benjamin_moore_cabinet",
+  "revision": 1,
+  "sha256": "0851a2f709b62b4154cdc7879d906eee477b1d3906278015843bed69fd581118",
+  "title": "Benjamin Moore on cabinets",
+  "updated_at": "2026-12-31T07:09:22.886Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Benjamin Moore on cabinets",
+    "brand": "benjamin_moore",
+    "about": "Sprayed on for a smooth, hard finish",
+    "trades": [
+      "painting",
+      "kitchen"
+    ],
+    "tags": [],
+    "terms": [
+      "cabinet painting",
+      "refinish"
+    ],
+    "sort": "cabinet_paint",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "palladian_blue",
+        "name": "Palladian Blue HC-144",
+        "hex": "#c1d1c9"
+      },
+      {
+        "id": "wedgewood_gray",
+        "name": "Wedgewood Gray HC-146",
+        "hex": "#acbfbd"
+      },
+      {
+        "id": "lafayette_green",
+        "name": "Lafayette Green HC-135",
+        "hex": "#486055"
+      },
+      {
+        "id": "gentleman_s_gray",
+        "name": "Gentleman's Gray 2062-20",
+        "hex": "#304656"
+      },
+      {
+        "id": "three_piece_suit",
+        "name": "Three-Piece Suit 2062-10",
+        "hex": "#323a43"
+      },
+      {
+        "id": "pale_oak",
+        "name": "Pale Oak OC-20",
+        "hex": "#ddd9ce"
+      },
+      {
+        "id": "gray_owl",
+        "name": "Gray Owl OC-52",
+        "hex": "#d3d4cc"
+      },
+      {
+        "id": "cumulus_cloud",
+        "name": "Cumulus Cloud 1550",
+        "hex": "#c5c1b8"
+      },
+      {
+        "id": "october_mist",
+        "name": "October Mist 1495",
+        "hex": "#b6b8a5"
+      },
+      {
+        "id": "van_deusen_blue",
+        "name": "Van Deusen Blue HC-156",
+        "hex": "#485b6e"
+      },
+      {
+        "id": "silhouette",
+        "name": "Silhouette AF-655",
+        "hex": "#57504c"
+      },
+      {
+        "id": "steam",
+        "name": "Steam AF-15",
+        "hex": "#f0efe6"
+      },
+      {
+        "id": "jockey_hollow_gray",
+        "name": "Jockey Hollow Gray HC-108",
+        "hex": "#aea897"
+      },
+      {
+        "id": "white_dove",
+        "name": "White Dove OC-17",
+        "hex": "#efeee5"
+      },
+      {
+        "id": "chantilly_lace",
+        "name": "Chantilly Lace OC-65",
+        "hex": "#f4f6f1"
+      },
+      {
+        "id": "simply_white",
+        "name": "Simply White OC-117",
+        "hex": "#f6f6ed"
+      },
+      {
+        "id": "swiss_coffee",
+        "name": "Swiss Coffee OC-45",
+        "hex": "#eeece1"
+      },
+      {
+        "id": "natural_cream",
+        "name": "Natural Cream OC-14",
+        "hex": "#dad5c6"
+      },
+      {
+        "id": "classic_gray",
+        "name": "Classic Gray OC-23",
+        "hex": "#e3e0d7"
+      },
+      {
+        "id": "revere_pewter",
+        "name": "Revere Pewter HC-172",
+        "hex": "#cbc6b8"
+      },
+      {
+        "id": "edgecomb_gray",
+        "name": "Edgecomb Gray HC-173",
+        "hex": "#d9d3c4"
+      },
+      {
+        "id": "manchester_tan",
+        "name": "Manchester Tan HC-81",
+        "hex": "#dbd2bc"
+      },
+      {
+        "id": "bleeker_beige",
+        "name": "Bleeker Beige HC-80",
+        "hex": "#cdc0a8"
+      },
+      {
+        "id": "himalayan_trek",
+        "name": "Himalayan Trek 1542",
+        "hex": "#beb8ae"
+      },
+      {
+        "id": "coventry_gray",
+        "name": "Coventry Gray HC-169",
+        "hex": "#b8bab6"
+      },
+      {
+        "id": "stonington_gray",
+        "name": "Stonington Gray HC-170",
+        "hex": "#cacbc5"
+      },
+      {
+        "id": "wickham_gray",
+        "name": "Wickham Gray HC-171",
+        "hex": "#d4d8d2"
+      },
+      {
+        "id": "rockport_gray",
+        "name": "Rockport Gray HC-105",
+        "hex": "#a8a295"
+      },
+      {
+        "id": "heritage_red",
+        "name": "Heritage Red HC-181",
+        "hex": "#990a14"
+      },
+      {
+        "id": "sherwood_green",
+        "name": "Sherwood Green HC-118",
+        "hex": "#a9b595"
+      },
+      {
+        "id": "louisburg_green",
+        "name": "Louisburg Green HC-113",
+        "hex": "#9c9e87"
+      }
+    ],
+    "finish": {
+      "roughness": 0.4,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.02,
+    "matches": []
+  }
+}

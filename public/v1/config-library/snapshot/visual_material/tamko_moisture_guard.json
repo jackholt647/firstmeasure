@@ -1,0 +1,54 @@
+{
+  "kind": "visual_material",
+  "id": "tamko_moisture_guard",
+  "revision": 1,
+  "sha256": "c43faea3cbdf0af18b6ac645e0d6748e3b5902b764afb797b4dbd5dda41d9115",
+  "title": "TAMKO Moisture Guard",
+  "updated_at": "2026-12-31T07:10:19.264Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "TAMKO Moisture Guard",
+    "brand": "tamko",
+    "about": "Sticks down and seals round every nail",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "leak barrier",
+      "ice and water shield",
+      "membrane",
+      "peel and stick"
+    ],
+    "sort": "ice_water",
+    "look": {
+      "type": "image",
+      "image": "asset:1a202ab3188b444e315d641dd0cd69d7b5f429d3008986d58f4b2de1b3d2b504",
+      "w": 6,
+      "h": 6,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "sheet",
+        "name": "Sheet",
+        "hex": "#46474a"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.06,
+    "matches": [
+      "moisture guard"
+    ]
+  }
+}

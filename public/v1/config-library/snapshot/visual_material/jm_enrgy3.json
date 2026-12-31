@@ -1,0 +1,56 @@
+{
+  "kind": "visual_material",
+  "id": "jm_enrgy3",
+  "revision": 1,
+  "sha256": "9f7dace5278ac3a206dda9aaa8a4912b7f9579fa3f094d446452bc7e18173c2b",
+  "title": "Johns Manville ENRGY 3",
+  "updated_at": "2026-12-31T07:09:47.730Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Johns Manville ENRGY 3",
+    "brand": "jm",
+    "about": "Rigid foam that keeps heat in and cooling in",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "polyiso",
+      "iso",
+      "foam"
+    ],
+    "sort": "insulation",
+    "look": {
+      "type": "image",
+      "image": "asset:b10f93428b27712e79d6e4270c1ec2413a579723b981ce344951af03379fc03c",
+      "w": 8,
+      "h": 8,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "board",
+        "name": "Board",
+        "hex": "#d8c38f"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 2.5,
+    "matches": [
+      "enrgy 3",
+      "enrgy 3 cgf",
+      "iso board",
+      "polyiso"
+    ]
+  }
+}

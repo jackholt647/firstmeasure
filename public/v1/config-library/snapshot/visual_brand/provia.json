@@ -1,0 +1,23 @@
+{
+  "kind": "visual_brand",
+  "id": "provia",
+  "revision": 1,
+  "sha256": "fccf7b2008d0ffbf228cc8bece133220653d01a19cc9908a49da2a7399774fa1",
+  "title": "ProVia",
+  "updated_at": "2026-12-31T07:09:14.519Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "ProVia",
+    "url": "https://www.provia.com/",
+    "trades": [
+      "siding",
+      "windows_doors"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "ProVia",
+      "url": "https://www.provia.com/",
+      "permission": "ask"
+    }
+  }
+}

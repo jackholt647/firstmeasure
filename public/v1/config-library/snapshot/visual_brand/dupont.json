@@ -1,0 +1,22 @@
+{
+  "kind": "visual_brand",
+  "id": "dupont",
+  "revision": 1,
+  "sha256": "830474b22bca713c6b7710d11e37d4e3b874432e81d4198efd6bcd618c8b5bc1",
+  "title": "DuPont Tyvek",
+  "updated_at": "2026-12-31T07:09:06.346Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "DuPont Tyvek",
+    "url": "https://www.dupont.com/products/tyvek-homewrap.html",
+    "trades": [
+      "siding"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "DuPont Tyvek",
+      "url": "https://www.dupont.com/products/tyvek-homewrap.html",
+      "permission": "ask"
+    }
+  }
+}

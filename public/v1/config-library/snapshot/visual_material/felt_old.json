@@ -1,0 +1,49 @@
+{
+  "kind": "visual_material",
+  "id": "felt_old",
+  "revision": 2,
+  "sha256": "59620f020531abfbf39214091ded67499ceee69711b57932b9b472a54a4d4f83",
+  "title": "Old felt",
+  "updated_at": "2026-12-31T08:37:10.498Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Old felt",
+    "about": "Brittle, torn and dried out",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "tar paper",
+      "torn"
+    ],
+    "sort": "underlayment",
+    "look": {
+      "type": "image",
+      "image": "asset:bf2237a3447567ed27c163fbc59dbf89ebd04f4bb3ef7f25c6fa9669f7dfca0d",
+      "w": 6,
+      "h": 6,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "old",
+        "name": "Old",
+        "hex": "#3c3833"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0,
+    "matches": []
+  }
+}

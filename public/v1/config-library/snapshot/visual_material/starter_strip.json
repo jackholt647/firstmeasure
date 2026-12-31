@@ -1,0 +1,49 @@
+{
+  "kind": "visual_material",
+  "id": "starter_strip",
+  "revision": 1,
+  "sha256": "9a7459dd99af246515487ecbf9047e6e3ce4b8a175625060cda8ec1e51305d84",
+  "title": "Starter strip",
+  "updated_at": "2026-12-31T07:10:18.076Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Starter strip",
+    "about": "Glues the first row down so wind cannot lift it",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "wind",
+      "edge"
+    ],
+    "sort": "starter",
+    "look": {
+      "type": "image",
+      "image": "asset:be454dd2f4274a7086a39bb2cae5ea3de58d45fc31efac315c8cc19dc14a65ca",
+      "w": 4,
+      "h": 2,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "dark",
+        "name": "Dark granules",
+        "hex": "#3b3832"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.15,
+    "matches": []
+  }
+}

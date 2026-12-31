@@ -1,0 +1,49 @@
+{
+  "kind": "visual_material",
+  "id": "siding_old",
+  "revision": 1,
+  "sha256": "bcf99c26b2e977fd447b14c2395990076f54c7fa2ff7ce232ce0b5912c0cf801",
+  "title": "Old siding",
+  "updated_at": "2026-12-31T07:10:16.977Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Old siding",
+    "about": "Gaps, rot and peeling paint let water in",
+    "trades": [
+      "siding"
+    ],
+    "tags": [],
+    "terms": [
+      "tear off",
+      "rot"
+    ],
+    "sort": "old_siding",
+    "look": {
+      "type": "image",
+      "image": "asset:f428638eff9e43c9f8bc6a3c612be52bd4d4e785405e999362af86fb36c0bea8",
+      "w": 8,
+      "h": 3.5,
+      "tint": true,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "worn",
+        "name": "Worn",
+        "hex": "#a79f90"
+      }
+    ],
+    "finish": {
+      "roughness": 0.85,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.4,
+    "matches": []
+  }
+}
