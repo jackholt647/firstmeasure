@@ -44,6 +44,7 @@
     if (!window.FMDocModel) await loadScript('/libraries/doc-model/firstmate-doc-model.js');
     // Signatures, payment and other widgets draw as they do on the document, not as placeholders.
     if (!window.FMDocWidgets) await loadScript('/libraries/doc-widgets/firstmate-doc-widgets.js').catch(() => null);
+    if (!window.FMSlideWidgets) await loadScript('/libraries/doc-widgets/slide-widgets.js').catch(() => null);
     if (!window.FMDocRenderer) await loadScript('/libraries/doc-renderer/firstmate-doc-renderer.js');
   }
 

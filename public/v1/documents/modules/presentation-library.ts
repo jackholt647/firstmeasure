@@ -15,11 +15,13 @@ import { FMDocModel } from "../schemas.js";
 import { listDocumentTemplates, listDocumentWorkflows, readDocumentWorkflowVersion } from "../storage.js";
 import { libraryDeckItem, mayEditThumbnail, withThumbnails, type Thumbnail } from "../thumbnails.js";
 import { announcePresentation, definitionWith, keptOf, loadPresentation, requirePresentationEditor, tidySlides } from "./presentation-editing.js";
+import { slidesOf } from "./presentation-pages.js";
 import { deckDefinition, namedPresentation, presentationModuleRecords, scopePresentationDefinition, type PresentationDeckPreset } from "./presentation-service.js";
 import { storeModuleVersion } from "./service.js";
 import { getRecord, moduleRow, MODULES, saveRecord, VERSIONS } from "./storage.js";
 
-const pagesOf = (layout: unknown) => asArray(asObject(layout).pages);
+/** Slides are counted; a pop-up is not one of them. */
+const pagesOf = slidesOf;
 
 /** A fact about a published version, which never changes: read once in a process, not with every list. */
 const facts = new Map<string, unknown>();

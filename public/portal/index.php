@@ -2542,6 +2542,7 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/documents-api/documents-api.js?v=<?= portalAssetVersion('../libraries/documents-api/documents-api.js') ?>"></script>
   <script src="../libraries/doc-model/firstmate-doc-model.js?v=<?= portalAssetVersion('../libraries/doc-model/firstmate-doc-model.js') ?>"></script>
   <script src="../libraries/doc-widgets/firstmate-doc-widgets.js?v=<?= portalAssetVersion('../libraries/doc-widgets/firstmate-doc-widgets.js') ?>"></script>
+  <script src="../libraries/doc-widgets/slide-widgets.js?v=<?= portalAssetVersion('../libraries/doc-widgets/slide-widgets.js') ?>"></script>
   <script src="../libraries/doc-renderer/firstmate-doc-renderer.js?v=<?= portalAssetVersion('../libraries/doc-renderer/firstmate-doc-renderer.js') ?>"></script>
   <script src="../libraries/doc-parts/firstmate-doc-parts.js?v=<?= portalAssetVersion('../libraries/doc-parts/firstmate-doc-parts.js') ?>"></script>
   <script src="../libraries/visuals/firstmate-visuals.js?v=<?= portalAssetVersion('../libraries/visuals/firstmate-visuals.js') ?>"></script>
@@ -2563,6 +2564,8 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/doc-fields/doc-fields.js?v=<?= portalAssetVersion('../libraries/doc-fields/doc-fields.js') ?>"></script>
   <script src="../libraries/doc-inline-edit/doc-inline-edit.js?v=<?= portalAssetVersion('../libraries/doc-inline-edit/doc-inline-edit.js') ?>"></script>
   <script src="../libraries/visual-editor/firstmate-visual-editor.js?v=<?= portalAssetVersion('../libraries/visual-editor/firstmate-visual-editor.js') ?>"></script>
+  <script src="../libraries/doc-present/presentation-taps.js?v=<?= portalAssetVersion('../libraries/doc-present/presentation-taps.js') ?>"></script>
+  <script src="../libraries/doc-present/presentation-media.js?v=<?= portalAssetVersion('../libraries/doc-present/presentation-media.js') ?>"></script>
   <script src="../libraries/doc-present/firstmate-presentation-editor.js?v=<?= portalAssetVersion('../libraries/doc-present/firstmate-presentation-editor.js') ?>"></script>
   <script src="../libraries/apps/documents/presentation-editor.js?v=<?= portalAssetVersion('../libraries/apps/documents/presentation-editor.js') ?>"></script>
   <script src="../libraries/doc-workflow/firstmate-workflow-editor.js?v=<?= portalAssetVersion('../libraries/doc-workflow/firstmate-workflow-editor.js') ?>"></script>

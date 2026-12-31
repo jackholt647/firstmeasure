@@ -9,7 +9,7 @@ import {chromium} from 'playwright-core';
 const root=new URL('../../',import.meta.url);
 const launch=()=>chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
 const types={js:'application/javascript; charset=utf-8',css:'text/css; charset=utf-8',ttf:'font/ttf',html:'text/html; charset=utf-8'};
-const libraries=['doc-model/firstmate-doc-model','doc-widgets/firstmate-doc-widgets','doc-markdown/firstmate-markdown','doc-renderer/firstmate-doc-renderer','web-widgets/firstmate-web-widgets','visual-editor/firstmate-visual-editor','doc-editor/firstmate-doc-editor','site-runtime/firstmate-site-runtime'];
+const libraries=['doc-model/firstmate-doc-model','doc-widgets/firstmate-doc-widgets','doc-widgets/slide-widgets','doc-markdown/firstmate-markdown','doc-renderer/firstmate-doc-renderer','web-widgets/firstmate-web-widgets','visual-editor/firstmate-visual-editor','doc-editor/firstmate-doc-editor','site-runtime/firstmate-site-runtime'];
 
 async function open(browser,width,answers={}){
  const page=await browser.newPage({viewport:{width,height:900}}),errors=[];

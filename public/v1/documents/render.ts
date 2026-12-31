@@ -22,7 +22,8 @@ const LIBRARY_FILES = {
   docModel: "doc-model/firstmate-doc-model.js",
   docRenderer: "doc-renderer/firstmate-doc-renderer.js",
   docRendererCss: "doc-renderer/doc-renderer.css",
-  docWidgets: "doc-widgets/firstmate-doc-widgets.js"
+  docWidgets: "doc-widgets/firstmate-doc-widgets.js",
+  slideWidgets: "doc-widgets/slide-widgets.js"
 } as const;
 
 function librariesRootCandidates() {
@@ -41,6 +42,7 @@ type LibrarySources = {
   docRenderer: string;
   docRendererCss: string;
   docWidgets: string;
+  slideWidgets: string;
   loadedAt: number;
 };
 
@@ -87,14 +89,15 @@ async function librarySources(): Promise<LibrarySources> {
   // The renderer/widget libraries EMBED their own CSS — the harness only needs
   // the three JS files. A standalone doc-renderer.css is inlined when present
   // but is not required.
-  const [markdown, docModel, docRenderer, docWidgets, docRendererCss] = await Promise.all([
+  const [markdown, docModel, docRenderer, docWidgets, slideWidgets, docRendererCss] = await Promise.all([
     readLibraryFile(LIBRARY_FILES.markdown),
     readLibraryFile(LIBRARY_FILES.docModel),
     readLibraryFile(LIBRARY_FILES.docRenderer),
     readLibraryFile(LIBRARY_FILES.docWidgets),
+    readLibraryFile(LIBRARY_FILES.slideWidgets),
     readLibraryFile(LIBRARY_FILES.docRendererCss).catch(() => "")
   ]);
-  cachedSources = { markdown, docModel, docRenderer, docRendererCss, docWidgets, loadedAt: Date.now() };
+  cachedSources = { markdown, docModel, docRenderer, docRendererCss, docWidgets, slideWidgets, loadedAt: Date.now() };
   return cachedSources;
 }
 
@@ -218,6 +221,7 @@ ${languageBoot}
 <script>${escapeInlineScript(sources.docModel)}</script>
 <script>${escapeInlineScript(sources.docWidgets)}</script>
 ${visuals}
+<script>${escapeInlineScript(sources.slideWidgets)}</script>
 <script>${escapeInlineScript(sources.docRenderer)}</script>
 <script type="application/json" id="fmdoc-payload">${payload}</script>
 <script>${escapeInlineScript(boot)}</script>

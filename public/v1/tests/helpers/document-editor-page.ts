@@ -13,7 +13,7 @@ type Json = Record<string, any>;
 const PUBLIC = new URL("../../../", import.meta.url);
 const ORIGIN = "http://fm.test";
 export const SHOTS = process.env.DOCUMENT_EDITOR_SHOTS || "";
-const FILES = ["platform-api/platform-api.js", "documents-api/documents-api.js", "doc-model/firstmate-doc-model.js", "doc-widgets/firstmate-doc-widgets.js", "doc-renderer/firstmate-doc-renderer.js", "doc-markdown/firstmate-markdown.js",
+const FILES = ["platform-api/platform-api.js", "documents-api/documents-api.js", "doc-model/firstmate-doc-model.js", "doc-widgets/firstmate-doc-widgets.js", "doc-widgets/slide-widgets.js", "doc-renderer/firstmate-doc-renderer.js", "doc-markdown/firstmate-markdown.js",
   "editor-frame/editor-frame.js", "doc-editor/firstmate-doc-editor.js", "doc-widgets/widget-previews.js", "doc-editor/sample-previews.js", "doc-editor/document-values.js", "doc-editor/widget-tray.js", "doc-fields/variable-blocks.js", "doc-fields/doc-fields.js",
   "doc-inline-edit/doc-inline-edit.js", "visual-editor/firstmate-visual-editor.js", "apps/documents/template-editor.js", "apps/documents/document-editor.js"];
 const TYPES: Record<string, string> = { css: "text/css", js: "text/javascript", jpg: "image/jpeg", png: "image/png", webp: "image/webp", svg: "image/svg+xml", json: "application/json" };
@@ -157,7 +157,7 @@ export async function openInFolder(folderId: string, id: string, run: (opened: O
   assert.deepEqual(errors, []);
 }
 
-const PRESENTATION_FILES = ["app-runtime/app-slots.js", "doc-parts/firstmate-doc-parts.js", "doc-present/firstmate-doc-present.js", "doc-present/templates/roofing-presentation.js", "doc-present/firstmate-presentation-editor.js", "apps/documents/presentation-editor.js"];
+const PRESENTATION_FILES = ["app-runtime/app-slots.js", "doc-parts/firstmate-doc-parts.js", "doc-present/firstmate-present-actions.js", "doc-present/firstmate-doc-present.js", "doc-present/templates/roofing-presentation.js", "doc-present/presentation-taps.js", "doc-present/presentation-media.js", "doc-present/firstmate-presentation-editor.js", "apps/documents/presentation-editor.js"];
 export interface OpenedStudio { page: Page; org: Json; shot(name: string): Promise<unknown>; route(): Promise<Json>; calls: string[]; said(): Promise<Json[]> }
 /** Template Studio itself at an address (`{ studioSection, studioDocument }`), with a browser history of its own: `history.back()` works as in the portal. */
 export async function openStudio(route: Json, run: (opened: OpenedStudio) => Promise<void>, options: PageOptions & { agent?: boolean; designer?: boolean; mayUse?: boolean } = {}) {

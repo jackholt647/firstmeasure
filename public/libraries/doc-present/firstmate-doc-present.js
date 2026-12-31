@@ -140,7 +140,7 @@
 .fmdp-stage .fmdoc-scale{position:relative}
 .fmdp-stage .fmdoc-page{position:absolute!important;left:0;top:0;margin:0!important;box-shadow:none!important}
 .fmdp-stage .fmdoc-page:not([data-fmdp-on]){visibility:hidden;pointer-events:none}
-.fmdp-stage [data-fmdp-hidden]{visibility:hidden!important;pointer-events:none!important}
+.fmdp-stage [data-fmdp-hidden],.fmdp-box [data-fmdp-hidden]{visibility:hidden!important;pointer-events:none!important}
 .fmdp-stage [data-fmdp-dim]{opacity:.22;transition:opacity .45s ease}
 .fmdp-stage [data-fmdp-highlight]{filter:drop-shadow(0 0 10px var(--fm-primary,#2563eb)) drop-shadow(0 0 2px var(--fm-primary,#2563eb));transition:filter .45s ease}
 .fmdp-top{position:absolute;left:50%;top:0;transform:translate(-50%,-110%);display:flex;align-items:center;gap:4px;padding:6px 8px;border-radius:0 0 14px 14px;background:rgba(17,20,28,.86);backdrop-filter:blur(14px);color:#fff;z-index:20;transition:transform .22s ease,visibility 0s .22s;visibility:hidden}
@@ -514,8 +514,8 @@
       if (type && type !== 'open') note('action', { what: type, ...(from?.getAttribute?.('data-node-id') ? { node: from.getAttribute('data-node-id') } : {}) });
       if (type === 'open') openPopup(String(action.page || ''), from);
       else if (type === 'close') closePopup();
-      else if (type === 'visual' || type === 'play') command(action.node, type === 'play' ? { do: 'play' } : obj(action.command));
-      else if (type === 'show') showNodes(arr(action.nodes), action.mode);
+      else if (type === 'visual' || type === 'play') command(action.node, type === 'play' ? { do: 'play', ...(Number.isFinite(action.at) ? { at: action.at } : {}) } : obj(action.command));
+      else if (type === 'show') showNodes(arr(action.nodes), action.mode, action.effect);
       else if (type === 'link' || type === 'file') {
         const url = type === 'file' ? String(opts.mediaUrl?.(action.file) || obj(action.file).url || '') : taps?.safeLink(action.url);
         if (url) { if (/^(tel|sms|mailto):/i.test(url)) root.location.href = url; else root.open(url, '_blank', 'noopener,noreferrer'); }
@@ -534,15 +534,20 @@
         (target?.querySelector('[data-fmdp-commands]') || target)?.dispatchEvent(new CustomEvent('fmdp:command', { detail }));
       });
     }
-    /** Shows or hides elements where they are; `only` hides the rest of the same group (tabs). */
-    function showNodes(ids, mode) {
+    /** Shows or hides elements where they are; `only` hides the rest of the same group (tabs). `flip` turns a card over. */
+    function showNodes(ids, mode, effect) {
+      const flip = effect === 'flip', turned = (deg) => ({ transform: `perspective(1200px) rotateY(${deg}deg)` });
       const host = popup?.box || pageEl(pageIndex);
       const set = (id, visible) => {
         const node = nodeEl(host, id);
         if (!node || !node.hasAttribute('data-fmdp-hidden') === visible) return;
         tapped.set(id, visible);
-        if (visible) { node.removeAttribute('data-fmdp-hidden'); play(node, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: time(220, 220) }); return; }
-        const animation = play(node, [{ opacity: 1 }, { opacity: 0 }], { duration: time(140, 140) });
+        if (visible) {
+          node.removeAttribute('data-fmdp-hidden');
+          play(node, flip ? [turned(-90), { ...turned(-90), offset: .5 }, turned(0)] : [{ opacity: 0, ...(effect === 'fade' ? {} : { transform: 'translateY(8px)' }) }, { opacity: 1, transform: 'none' }], { duration: time(flip ? 460 : 220, 220) });
+          return;
+        }
+        const animation = play(node, flip ? [turned(0), turned(90)] : [{ opacity: 1 }, { opacity: 0 }], { duration: time(flip ? 230 : 140, 140) });
         const done = () => { if (tapped.get(id) === false) node.setAttribute('data-fmdp-hidden', ''); };
         if (animation) animation.finished.then(done, done); else done();
       };

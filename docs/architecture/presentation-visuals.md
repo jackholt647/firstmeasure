@@ -119,12 +119,58 @@ the editor offers it, the assistant and the server check with it. To add somethi
   hears `fmdp:command` and `fmdp:state` (the live choices and prices). Its page hears `fmdp:shown` and `fmdp:hidden`: play,
   draw and time only in between.
 
+Two optional words fit every action: `effect: "flip"` or `"fade"` on `show` (how the change looks), and `at` on an action a
+widget sends (where it grows from, in the page). `popupsOf`, `owners`, `opens`, `actionsOf` and `rewrite` in the same file
+read and change every tap on a page, those inside widgets included (a point, an answer, a chapter, a column). Copying,
+moving and deleting use them, in the editor and on the server (`documents/modules/presentation-pages.ts`), so a tap never
+points at something that is gone. Never look for `props.action` by hand.
+
+## Click widgets
+
+`libraries/doc-widgets/slide-widgets.js` holds them: video, a video you swipe, gallery, photo grid, before and after,
+hotspots, 360° photo, tabs, a list that opens, steps, comparison table, calculator, quiz, reviews, jobs nearby, number,
+countdown, PDF pages, web page, sound and a picture that opens. Each is an ordinary document widget with `define({...})`:
+`configPanel` is all its settings, `draw(box, config, on)` draws it once for the canvas (`on.edit`), a presentation
+(`on.live`) and paper (`on.still`). A new one gives `about`, `trades`, `tags` and `terms` (the search reads them), a line in `GUIDES` saying what goes in `config` (all the assistant sees), at least
+two looks, a still, and an entry in `starters`.
+
+- What can be changed where it stands is marked, never wired: `on.words(node, setting, value)` for words,
+  `on.picture(node, setting)` for a picture or a file, `data-fmsw-handle` for something to drag. The editor writes it.
+- It plays, turns and loads only while seen (`whenSeen`) and undoes what it started (`on.tidy`). A video stops when its
+  slide or pop-up goes and starts again if it plays by itself; with sound it starts only from a tap.
+- Words are light on a dark slide by themselves (`onDark`), unless a colour was chosen.
+- **Tabs, a list that opens and a card that turns hold anything.** They are a group: the row of heads (`doc.tabs`,
+  `doc.accordion`) and one frame per part, sharing a `props.group`. Change them with `panes` and `setPanes`, never by hand.
+- **The calculator** works out formulas over its own inputs (`evaluate`: arithmetic, comparisons, `pay`, `min`, `max`,
+  `round`, `if`; nothing else is reachable). It may start from the estimate's total and is never written back to it: what
+  the customer pays stays the estimate's.
+- **Reviews and jobs nearby are the company's own** (`documents/modules/slide-data.ts`), by the customer portal's rules:
+  from its rating threshold up, no words where feedback is kept private, first name and initial; only jobs marked to show,
+  roughly placed. With none there is nothing on the slide. Never put a sample review on one.
+- **A web page** asks its site first (`GET /v1/visuals/organizations/:orgId/embed?url=`, `visuals/embed.ts`): one that does
+  not let itself be shown inside another page is a link. Never work around a refusal.
+
+## Pictures and video
+
+The editor sends files with `libraries/doc-present/presentation-media.js` (`FMPresentationMedia`): the file plays from this
+computer at once while it uploads under an id made here, with its progress at the foot of the editor; a video over the
+upload limit (`MOST`) is made smaller in the browser first where the browser can. A video's still is stored with it.
+
+A customer's page reads media with its own link: `GET /v1/document-modules/public/presentations/:token/media/:id`
+gives out what that presentation shows (`publicPresentationMedia`) and nothing else, never a receipt, and what could run in
+a page only as a download. The answer the customer gets has those addresses in it and no speaker notes.
+
 ## Pop-ups
 
 A pop-up is a page with `popup: { style, w_pt?, h_pt?, scrim?, close? }`: anything a slide can hold, made in the same editor.
 It is never one of the slides (`FMPresentActions.slides(doc)`): not counted, not reached with Next, not a slide in a report.
 Anything that walks `pages` to mean slides uses that function. It opens over the slide with `{ type: "open", page }`, grows
 out of what was tapped, and closes the way it came. On a phone it uses the screen, not the small slide.
+
+In the editor (`libraries/doc-present/presentation-taps.js`) a pop-up hangs under the slide that opens it. "When clicked" >
+New pop-up makes it and goes there, at its own size (`FMDocModel.pagePaper(doc, page)`; a page is never assumed to be the
+deck's size). Copying a slide copies its pop-ups and points the copy at them; deleting one takes its pop-ups unless another
+slide opens them too.
 
 ## The finished presentations
 
@@ -168,3 +214,5 @@ not saved yet (`<kind>/<id>.json`, pictures in `_assets`) over the snapshot, so 
 assistant) in `public/v1`. To look at one set by itself:
 `/libraries/visuals/dev-visual.html?set=roof_layers` (`&still` leaves out the motion, `&scene=house_hip` lays it on another
 scene, `&house=<url>` on a report's house, `&dark` puts it on a dark slide).
+Every click widget in every look: `/libraries/doc-present/dev-slide-widgets.html` (`?sheet=1`, with `&mode=static` as printed and
+`&only=doc.video,doc.quiz`); its test is `tests/slide-widgets-browser.test.mjs`.

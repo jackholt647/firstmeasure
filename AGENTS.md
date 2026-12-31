@@ -374,9 +374,11 @@ presentation is shown. A trade, product, room or diagram is config library data 
 `visual_material`, `visual_scene`, `visual_set`), never code: there is one widget, `doc.visual`, and one engine. Materials
 are laid at their real size in each surface's own plane. A maker's picture or logo always carries a `credit` with its
 permission. What a tap can do is one list (`firstmate-present-actions.js`); a pop-up is a page that is not a slide, so count
-slides with `FMPresentActions.slides`. Run `tests/visuals.test.ts`, `tests/presentation-library.test.ts`, `tests/visual-geometry.test.ts`,
-`tests/visuals-browser.test.mjs`, `tests/visuals-print-browser.test.ts`, `tests/doc-present-popups-browser.test.mjs` and
-`tests/presentation-edit-flow.test.ts` in `public/v1` for changes here.
+slides with `FMPresentActions.slides`. What is tapped, swiped or played on a slide is a click widget (`slide-widgets.js`),
+drawn for the canvas, a presentation and paper by one `draw`. Run `tests/visuals.test.ts`, `tests/presentation-library.test.ts`,
+`tests/visual-geometry.test.ts`, `tests/visuals-browser.test.mjs`, `tests/visuals-print-browser.test.ts`,
+`tests/doc-present-popups-browser.test.mjs`, `tests/slide-widgets-browser.test.mjs` and `tests/presentation-edit-flow.test.ts`
+in `public/v1` for changes here.
 
 ## Website pages on phones and tablets
 

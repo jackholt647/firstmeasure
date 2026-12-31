@@ -1137,15 +1137,33 @@
     return ids;
   }
 
-  /** Reassign every node id in a fragment (used by paste/duplicate). */
+  /**
+   * Reassign every node id in a fragment (used by paste/duplicate). What the copied elements say about each other (what
+   * a tap shows, which part a tab opens) says it about the copies, and a set of which one shows is a set of its own.
+   */
   function reassignIds(fragment) {
-    const clone = deepClone(fragment);
-    const visit = (node) => {
-      node.id = generateId("nd");
-      if (Array.isArray(node.children)) node.children.forEach(visit);
+    const clone = deepClone(fragment), list = Array.isArray(clone) ? clone : [clone], ids = new Map(), groups = new Map();
+    const each = (nodes, fn) => { for (const node of nodes) { fn(node); if (Array.isArray(node.children)) each(node.children, fn); } };
+    each(list, (node) => {
+      const id = generateId("nd"), group = node.props && typeof node.props.group === "string" ? node.props.group : "";
+      if (node.id) ids.set(node.id, id);
+      if (group) groups.set(group, (groups.get(group) || 0) + 1);
+      node.id = id;
+    });
+    const named = (value) => {
+      if (typeof value === "string") return ids.get(value) || value;
+      if (Array.isArray(value)) return value.map(named);
+      if (isObject(value)) for (const key of Object.keys(value)) value[key] = named(value[key]);
+      return value;
     };
-    if (Array.isArray(clone)) clone.forEach(visit);
-    else visit(clone);
+    const fresh = new Map();
+    each(list, (node) => {
+      if (!isObject(node.props)) return;
+      if (node.props.action) node.props.action = named(node.props.action);
+      if (isObject(node.props.config)) node.props.config = named(node.props.config);
+      const group = node.props.group;
+      if (groups.get(group) > 1) { if (!fresh.has(group)) fresh.set(group, generateId("grp")); node.props.group = fresh.get(group); }
+    });
     return clone;
   }
 
@@ -2971,8 +2989,13 @@
     return paperDimensions(applyThemeLayout(doc, theme) || doc || {});
   }
 
-  /** The paper of one laid-out page (applyThemeLayout's page.layout), else the document's. */
+  /** The paper of one page: a presentation pop-up's own size, a laid-out page's (applyThemeLayout), else the document's. */
   function pagePaper(doc, page) {
+    const popup = page && page.popup;
+    if (popup && Number(popup.w_pt) > 0 && Number(popup.h_pt) > 0) {
+      const paper = paperDimensions(doc || {}), fit = (value, whole) => Math.round(Math.max(120, Math.min(whole, Number(value))));
+      return { w_pt: fit(popup.w_pt, paper.w_pt), h_pt: fit(popup.h_pt, paper.h_pt) };
+    }
     const layout = page && page.layout;
     if (layout && Number(layout.w_pt) > 0 && Number(layout.h_pt) > 0) return { w_pt: Number(layout.w_pt), h_pt: Number(layout.h_pt) };
     return paperDimensions(doc || {});

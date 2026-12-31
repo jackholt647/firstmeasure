@@ -18,7 +18,7 @@ async function open(page,{local=true}={}){
  });
  const fetched=[];page.on('request',r=>{if(r.url().includes('/media/'))fetched.push(new URL(r.url()).pathname);});
  await page.goto('http://preview.test/');
- for(const file of ['doc-model/firstmate-doc-model.js','doc-widgets/firstmate-doc-widgets.js','doc-renderer/firstmate-doc-renderer.js','doc-workflow/firstmate-doc-workflow.js'])await page.addScriptTag({url:'/libraries/'+file});
+ for(const file of ['doc-model/firstmate-doc-model.js','doc-widgets/firstmate-doc-widgets.js','doc-widgets/slide-widgets.js','doc-renderer/firstmate-doc-renderer.js','doc-workflow/firstmate-doc-workflow.js'])await page.addScriptTag({url:'/libraries/'+file});
  await page.evaluate(({local})=>{
   window.resolves=0;window.locals=0;window.answer='';
   // The document: a heading bound to the answer, and a picture.
@@ -81,20 +81,20 @@ test('without a local preview the page waits for the server, as before',async()=
  }finally{await browser.close();}
 });
 
-test('a media popup chip asks for the 320 px thumbnail, a picture that exists',async()=>{
+test('a picture that opens larger asks for a small copy that exists',async()=>{
  const browser=await launch();try{
   const page=await browser.newPage();
   await page.goto('about:blank');
-  for(const file of ['doc-model/firstmate-doc-model.js','doc-widgets/firstmate-doc-widgets.js','doc-renderer/firstmate-doc-renderer.js'])await page.addScriptTag({content:await readFile(new URL(file,libraries),'utf8')});
+  for(const file of ['doc-model/firstmate-doc-model.js','doc-widgets/firstmate-doc-widgets.js','doc-widgets/slide-widgets.js','doc-renderer/firstmate-doc-renderer.js'])await page.addScriptTag({content:await readFile(new URL(file,libraries),'utf8')});
   const asked=await page.evaluate(async()=>{
    const asked=[];const doc=FMDocModel.createDocument({kind:'document'});
    doc.pages[0].children=[{...FMDocModel.createNode('widget'),id:'nd_popup',frame:{x:20,y:20,w:96,h:84},props:{widget:'doc.media_popup@1',config:{media:{media_id:'m1'},caption:'Ridge'}}}];
    const host=document.createElement('div');document.body.append(host);
    const handle=FMDocRenderer.render(host,{document:doc,mode:'static',mediaUrl:(media,variant)=>{asked.push(variant);return '/media/'+media.media_id+'/'+variant;}});
    await handle.ready?.();
-   return {asked,src:host.querySelector('.fmdoc-media-popup img')?.getAttribute('src')||''};
+   return {asked,src:host.querySelector('.fmsw-w-media_popup img')?.getAttribute('src')||''};
   });
-  assert.ok(asked.src.endsWith('/thumb_320'),'chip picture: '+asked.src+' asked '+asked.asked.join(','));
+  assert.match(asked.src,/\/thumb_(320|640)$/,'its picture: '+asked.src+' asked '+asked.asked.join(','));
   assert.ok(!asked.asked.includes('thumb'));
  }finally{await browser.close();}
 });

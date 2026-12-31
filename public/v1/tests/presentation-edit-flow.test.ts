@@ -139,6 +139,42 @@ test("the assistant changes the open presentation, only in its workspace", async
   assert.equal((await editing.readPresentationForEditing(orgId, "deck_b")).has_draft, false);
 });
 
+test("a pop-up is never one of the slides: it is copied and goes with the slide that opens it", async () => {
+  const flow = await import("../documents/modules/presentation-flow.js"), editing = await import("../documents/modules/presentation-editing.js"), { FMDocModel } = await import("../documents/schemas.js") as Json;
+  await publishDeck("deck_p");
+  const first = await editing.requirePresentationEditing(ctx as any, "deck_p"), layout = structuredClone(first.layout) as Json;
+  const popup = (id: string, name: string) => ({ ...FMDocModel.createPage("custom", { name }), id, popup: { style: "window", w_pt: 480, h_pt: 300 }, children: [words(`${id}_words`, `${name} in full`)] });
+  layout.pages[0].children[0].props.action = { type: "open", page: "warranty" };
+  layout.pages[1].children[0].props.action = { type: "goto", page: "one" };
+  layout.pages.splice(1, 0, popup("warranty", "The warranty"));
+  await editing.savePresentationDraft(ctx as any, "deck_p", { layout, expected_revision: first.revision });
+  await assert.rejects(editing.savePresentationDraft(ctx as any, "deck_p", { layout: { ...layout, pages: [layout.pages[1]] } }), /at least one slide/, "a pop-up by itself is not a presentation");
+  assert.match((await flow.presentationRecord(ctx as any, "deck_p"))!.context, /2 slide.*1\. Welcome \(one\); 2\. Choices \(two\)/s);
+
+  const here = { ctx, orgId, subjectId: `${flow.PRESENTATION_EDIT_SUBJECT}deck_p`, scratch: { threadSubjectId: `${flow.PRESENTATION_EDIT_SUBJECT}deck_p` }, settings: {}, changeLog: [], renders: [], actions: [] } as any;
+  const use = (name: string, args: Json = {}) => flow.presentationEditTools.find((entry) => entry.name === name)!.execute(here, args) as Promise<Json>;
+  const pages = async () => ((await editing.readPresentationForEditing(orgId, "deck_p")).layout as Json).pages as Json[];
+  const read = await use("presentation_read");
+  assert.deepEqual(read.order.map((entry: Json) => entry.slide), ["one", "two"]);
+  assert.equal(read.popups.length, 1);
+  assert.equal((await use("presentation_edit", { text: [{ node_id: "warranty_words", find: "in full", replace: "word for word" }] })).ok, true, "what a pop-up says is changed like a slide");
+
+  // A copied slide has a pop-up of its own; the copy's tap opens the copy.
+  await use("presentation_slides", { changes: [{ do: "copy", slide: "one" }] });
+  let now = await pages();
+  assert.equal(now.length, 5);
+  const [, copy] = now.filter((page) => !page.popup), copied = now.find((page) => page.popup && page.id !== "warranty");
+  assert.equal(copy!.children[0].props.action.page, copied!.id);
+  assert.equal(copied!.children[0].props.blocks[0].runs[0].text, "The warranty word for word");
+  // Moved, slides keep their order without it; removed, its pop-up goes too, and so does a tap to the slide that went.
+  await use("presentation_slides", { changes: [{ do: "move", slide: "two", first: true }] });
+  assert.deepEqual((await pages()).filter((page) => !page.popup).map((page) => page.id), ["two", "one", copy!.id]);
+  await use("presentation_slides", { changes: [{ do: "remove", slide: "one" }] });
+  now = await pages();
+  assert.deepEqual(now.map((page) => page.id).sort(), ["two", copy!.id, copied!.id].sort());
+  assert.equal(now[0]!.children[0].props.action, undefined);
+});
+
 test("the assistant finds things for a slide, puts them on it and decides what a tap does", async () => {
   const flow = await import("../documents/modules/presentation-flow.js"), editing = await import("../documents/modules/presentation-editing.js");
   await publishDeck("deck_v");

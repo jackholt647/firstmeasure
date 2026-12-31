@@ -17,6 +17,7 @@
   "libraries/doc-fields/doc-fields.js",
   "libraries/doc-inline-edit/doc-inline-edit.js",
   "libraries/visual-editor/firstmate-visual-editor.js",
+  "libraries/doc-present/presentation-taps.js",
   "libraries/doc-present/firstmate-presentation-editor.js",
   "libraries/apps/documents/presentation-editor.js",
   "libraries/doc-workflow/firstmate-workflow-editor.js",
@@ -217,7 +218,8 @@
   ],
   "libraries/doc-present/firstmate-presentation-editor.js": [
    "libraries/editor-frame/editor-frame.js",
-   "libraries/visual-editor/firstmate-visual-editor.js"
+   "libraries/visual-editor/firstmate-visual-editor.js",
+   "libraries/doc-present/presentation-taps.js"
   ],
   "libraries/doc-workflow/firstmate-workflow-editor.js": [
    "libraries/flows/flow-editor.js",
@@ -404,9 +406,11 @@
   "libraries/doc-inline-edit/doc-inline-edit.js",
   "libraries/doc-model/firstmate-doc-model.js",
   "libraries/doc-present/firstmate-presentation-editor.js",
+  "libraries/doc-present/presentation-taps.js",
   "libraries/doc-renderer/firstmate-doc-renderer.js",
   "libraries/doc-viewer/firstmate-doc-viewer.js",
   "libraries/doc-widgets/firstmate-doc-widgets.js",
+  "libraries/doc-widgets/slide-widgets.js",
   "libraries/doc-widgets/widget-previews.js",
   "libraries/doc-workflow/firstmate-doc-workflow.js",
   "libraries/doc-workflow/firstmate-workflow-editor.js",

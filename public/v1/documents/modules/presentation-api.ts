@@ -5,6 +5,9 @@ import { userPublicationContext } from "../../platform/publication/context.js";
 import * as presentations from "./presentation-service.js";
 import * as editing from "./presentation-editing.js";
 import * as library from "./presentation-library.js";
+import { sendPresentationMedia } from "./presentation-media.js";
+import { companyWidgetData } from "./slide-data.js";
+import { DOCUMENT_CAPABILITIES } from "../capability_policy.js";
 import { presentationCompany } from "./presentation-picture.js";
 
 const object = z.record(z.unknown());
@@ -69,6 +72,12 @@ export function registerPresentationRoutes(app: FastifyInstance) {
     const body = z.object({ expected_revision: revision.optional() }).strict().parse(request.body || {});
     return { presentation: await editing.publishPresentationDraft(await editor(request), params(request).moduleId!, body) };
   });
+  /** What the company has for a widget on a slide (its reviews, its jobs), as the editor shows it before there is a customer. */
+  app.get("/organizations/:orgId/presentation-widgets/:widget", async request => {
+    const auth = await requirePlatformAuth(request, { orgId: params(request).orgId!, permission: "view_projects", allowScopedPermission: true, csrf: false, capability: DOCUMENT_CAPABILITIES.app });
+    const query = z.object({ limit: z.coerce.number().min(1).max(30).optional(), radius_miles: z.coerce.number().min(.5).max(100).optional() }).parse(request.query);
+    return { data: await companyWidgetData(auth.orgId, params(request).widget!, query) };
+  });
   app.get("/organizations/:orgId/documents/:documentId/presentation", async request => presentations.documentPresentationOptions(await context(request), params(request).documentId!));
   app.get("/organizations/:orgId/presentations", async request => {
     const query = z.object({ projectId: z.string().min(1) }).parse(request.query);
@@ -107,6 +116,7 @@ export function registerPresentationRoutes(app: FastifyInstance) {
 
   // Token-only routes: the link is the credential, checked on every call.
   app.get("/public/presentations/:token", async (request, reply) => { privateResponse(reply); return { presentation: await presentations.publicPresentation(params(request).token!) }; });
+  app.get("/public/presentations/:token/media/:mediaId", async (request, reply) => { privateResponse(reply); return sendPresentationMedia(request, reply, params(request).token!, params(request).mediaId!); });
   app.patch("/public/presentations/:token/inputs", async (request, reply) => {
     const body = changes.parse(request.body);
     privateResponse(reply);
