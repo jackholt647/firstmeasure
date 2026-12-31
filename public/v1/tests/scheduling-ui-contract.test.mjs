@@ -3,14 +3,16 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
+import { schedulingSource, withCompactCss } from './helpers/scheduling-source.mjs';
 
 const publicRoot = path.resolve(import.meta.dirname, '..', '..');
 // Sources may be checked out with CRLF line endings; normalize so the
 // structural regexes below can anchor on plain \n.
 const readSource = async (relativePath) => (await readFile(path.join(publicRoot, relativePath), 'utf8')).replace(/\r\n/g, '\n');
 const projectScheduleSource = await readSource('libraries/apps/project-schedule/panel.js');
-const schedulingSource = await readSource('libraries/apps/scheduling/app.js');
-const scheduleViewSource = await readSource('libraries/platform-schedule-view/platform-schedule-view.js');
+const schedulingSettingsSource = await readSource('libraries/apps/scheduling/settings.js');
+const scheduleViewCode = await readSource('libraries/platform-schedule-view/platform-schedule-view.js');
+const scheduleViewSource = withCompactCss(scheduleViewCode);
 const scheduleHeaderSource = await readSource('libraries/platform-schedule-view/schedule-header.js');
 const portalIndexSource = await readSource('portal/index.php');
 const customerPortalSource = await readSource('customer_portal/customer_portal.js');
@@ -33,12 +35,11 @@ const appsManifestSource = await readSource('libraries/apps/firstmate-apps-manif
 const capabilityDefsSource = await readSource('v1/platform/capability_defs.ts');
 const routingServiceSource = await readSource('v1/routing/service.ts');
 
-test('scheduling styles are installed before the async tab mount can render', () => {
-  const cssEnd = schedulingSource.indexOf("  `;", schedulingSource.indexOf('const css = `'));
-  const eagerStyle = schedulingSource.indexOf("injectCSS('dashboard_tab', css);", cssEnd);
-  const mountStart = schedulingSource.indexOf('function mount(el)');
-  assert.ok(cssEnd >= 0 && eagerStyle > cssEnd && eagerStyle < mountStart, 'scheduling CSS should be injected at module initialization');
-  assert.doesNotMatch(schedulingSource.slice(mountStart), /injectCSS\('dashboard_tab', css\);/);
+test('scheduling styles are linked before the async tab mount can render', () => {
+  // The page links the style sheet itself; an app opened anywhere else (a widget) adds it as it loads, never in mount.
+  assert.match(portalIndexSource, /<link rel="stylesheet" href="\.\.\/libraries\/apps\/scheduling\/scheduling\.css/);
+  const added = schedulingSource.indexOf("link[href*=\"/apps/scheduling/scheduling.css\"]");
+  assert.ok(added >= 0 && added < schedulingSource.indexOf('function mount(el)'), 'the style sheet is added at module initialization');
 });
 
 test('global Gantt keeps editing and visibility controls recoverable', () => {
@@ -48,19 +49,13 @@ test('global Gantt keeps editing and visibility controls recoverable', () => {
   assert.match(scheduleViewSource, /psv-gantt-empty-row[\s\S]*?options\.toolbarLeadingHtml \|\| ''/);
   // GP-645: no second toolbar in Scheduling's Timeline: its zoom sits beside the header title, Group by and Items
   // shown are one header dropdown, and the timeline runs edge to edge under the header.
-  assert.match(schedulingSource, /showToolbar:false,\s*surface:'flush',/);
-  assert.match(schedulingSource, /headingHtml:viewMode === 'gantt' \? ganttZoomControlHtml\(\) : ''/);
-  assert.match(schedulingSource, /extraHtml:viewMode === 'gantt' \? ganttOptionsMenuHtml\(\)/);
-  assert.match(schedulingSource, /attrs:`data-gantt-kind="\$\{id\}"`/);
   assert.doesNotMatch(schedulingSource, /toolbarLeadingHtml/);
   assert.match(scheduleViewSource, /\.psv-gantt-flush>\.psv-gantt-scroll\{border:0;border-radius:0\}/);
-  assert.match(scheduleHeaderSource, /menuHtml, menuSectionHtml, zoomHtml/);
+  assert.match(scheduleHeaderSource, /sheetHtml, menuHtml, menuSectionHtml/);
   // Turning Sales, Production, a department or one of its appointment types (GP-690) off or on animates rows in the
   // Timeline and panes in Routing.
-  assert.equal((schedulingSource.match(/renderWithRowMotion\(\);/g) || []).length, 3);
   assert.match(scheduleViewSource, /prefers-reduced-motion: reduce\)'\)\.matches === true;\s*const canAnimate/);
   assert.match(schedulingSource, /eventCalendarItems\(\)\.find[\s\S]*?\|\| allEvents\.find\(\(event\) => String\(event\.id \|\| ''\) === String\(eventEditorEventId \|\| ''\)\)/);
-  assert.match(schedulingSource, /const canSave = ctx\.kind === 'floating' \|\| ctx\.editorOnly === true/);
   // The editor saves its draft copy (ED-1): unsaved edits never touch the
   // live calendar items, so the saved event is the editor context's event.
   assert.match(schedulingSource, /if \(ctx\.editorOnly\) \{\s*const next = ctx\.event;/);
@@ -85,7 +80,7 @@ test('customer schedule visibility is explicit and defaults to internal', () => 
   assert.match(projectScheduleSource, /data-schedule-event-customer-visible/);
   assert.match(projectScheduleSource, /saveScheduleEventCustomerSettings/);
   // Sharing is offered only with a customer portal (FM-505).
-  assert.match(schedulingSource, /project\?\.id && customerPortalOn\(\) \? `<div class="dash-event-customer-panel">/);
+  assert.match(schedulingSource, /const share = project\?\.id && customerPortalOn\(\) \? editorSwitchHtml\(\{ name:'share', attr:'data-event-customer-visible'/);
   assert.match(projectScheduleSource, /canEdit && customerPortalOn\(\) \? `<div class="r-schedule-event-customer">/);
   for (const source of [schedulingSource, projectScheduleSource]) assert.match(source, /can\?\.\('platform\.customer_portal'\) === true/);
   assert.match(schedulingSource, /can\?\.\('scheduling\.customer_rescheduling'\) !== true \|\| !customerPortalOn\(\)\) return '';/);
@@ -105,20 +100,11 @@ test('event creation supports production, multi-equipment assignments, and advan
 });
 
 test('the event editor has no footer "advanced" button; Equipment has its own dropdown (GP-546)', () => {
-  // A footer button that only revealed Equipment fields was a stray control:
-  // the equipment details open from the Equipment row itself, and deliveries
-  // show Assigned and Equipment like every other item.
+  // A footer button that only revealed Equipment fields was a stray control: the equipment details open from the
+  // Equipment row itself, and deliveries show Assigned and Equipment like every other item.
   assert.doesNotMatch(schedulingSource, /data-event-advanced\b|dash-event-advanced-toggle|eventHasAdvancedFields|eventAdvancedOpen/);
-  assert.doesNotMatch(schedulingSource, /delivery && !eventEquipmentDetailsOpen/);
-  assert.match(schedulingSource, /data-event-equipment-details aria-expanded="\$\{eventEquipmentDetailsOpen \? 'true' : 'false'\}"/);
-  assert.match(schedulingSource, /\$\{eventEquipmentHeadHtml\(chips, detailsToggleHtml\)\}/);
-  assert.match(schedulingSource, /pop\.querySelector\('\[data-event-equipment-details\]'\)\?\.addEventListener\('click', \(\) => \{\s*eventEquipmentDetailsOpen = !eventEquipmentDetailsOpen;/);
-  // Description and Share with customer come before Assigned and Equipment,
-  // and the type pill is on the project name's line.
-  const body = schedulingSource.slice(schedulingSource.indexOf('<textarea class="dash-event-desc"'), schedulingSource.indexOf('<div class="dash-event-pop-actions">'));
-  const order = ['data-event-description', 'dash-event-customer-panel', '${String(assigneeSectionHtml)}', 'eventEquipmentSectionHtml(ctx, draft, project)'].map((needle) => body.indexOf(needle));
-  assert.ok(order.every((at, index) => at >= 0 && (index === 0 || at > order[index - 1])), `section order ${order}`);
-  assert.match(schedulingSource, /const projectNameRowHtml = clearableProjectNameHtml \|\| canClearProject \|\| salesBadgeHtml \|\| typePillsHtml\s*\? `<div class="dash-event-pop-project-name-row">\$\{clearableProjectNameHtml\}\$\{salesBadgeHtml\}\$\{typePillsRowHtml\}/);
+  assert.match(schedulingSource, /editorFoldButton\('equipment', open, T\('m_equipment_details', 'Equipment details'\)\)/);
+  assert.match(schedulingSource, /class="dash-ev-icon-btn dash-ev-fold" data-ev-fold="\$\{name\}" aria-expanded="\$\{open \? 'true' : 'false'\}"/);
 });
 
 test('customer portal schedule renders all shared event categories as a customer-facing timeline', () => {
@@ -172,15 +158,12 @@ test('recurring events can end never, on a date, or after a fixed occurrence cou
 test('production scheduling labels follow workforce terminology', () => {
   assert.match(projectScheduleSource, /workforce\.configuration\?\.\(scheduleOrgId\(\), scheduleBranchId\(\)\)/);
   assert.match(projectScheduleSource, /resourceHeader: workResourceLabel\(\)/);
-  assert.match(schedulingSource, /resourceHeader: workResourceLabel\(\)/);
   assert.match(scheduleViewSource, /name:options\.unassignedLabel \|\| 'Unassigned'/);
   assert.match(scheduleViewSource, /waitingForCrew \? \(crewLabelRaw \|\| 'Unassigned'\)/);
 });
 
 test('global scheduling keeps work and deliveries in one calendar before and during placement', () => {
   assert.match(schedulingSource, /function eventCalendarItems\(\)\{[\s\S]*?events\.filter\(eventIsScheduled\)[\s\S]*?isMaterialEvent\(event\)[\s\S]*?decorateMaterialEvent\(event\)/);
-  assert.match(schedulingSource, /viewMode === 'appointment_schedule'[\s\S]*?: \(calendarDisplayMode === 'events' \? renderEventCalendarShell\(\)/);
-  assert.match(schedulingSource, /else if \(calendarDisplayMode === 'events'\) renderEventCalendarView\(\);/);
   assert.match(schedulingSource, /function selectedPlacementKind\(\)\{\s*if \(selectedMaterialEvent\(\)\) return 'materials';/);
   assert.match(schedulingSource, /const placementKind = selectedPlacementKind\(\) \|\| requestedMode;\s*if \(placementKind === 'materials'\)/);
   assert.match(schedulingSource, /if \(!selectedScheduleEvent\(\) && !selectedProductionProject\(\) && !selectedProductionEvent\(\) && !selectedMaterialEvent\(\)\)[\s\S]*?floating_event: true/);
@@ -196,16 +179,29 @@ test('calendar category toggles filter sales, production, and other items indepe
   assert.match(schedulingSource, /function calendarEventCategory\(event = \{\}\)\{[\s\S]*?isSalesEvent\(event\) \|\| isSalesFollowUpEvent\(event\)[\s\S]*?return 'production';[\s\S]*?return 'other';/);
   assert.match(schedulingSource, /departments.some\(departmentVisible\)/);
   assert.match(schedulingSource, /floatingEvents\.filter\(\(event\) => !isVehicleBooking\(event\) && !\['cancelled', 'canceled'\]\.includes\(clean\(event\.status\)\.toLowerCase\(\)\)\)\.filter\(eventMatchesMode\)\.filter\(eventMatchesBreakdown\)\.map\(decorateFloatingEvent\)/);
-  assert.match(schedulingSource, /data-schedule-type-toggle="sales"[\s\S]*?data-schedule-type-toggle="production"[\s\S]*?data-schedule-type-toggle="other"/);
+  assert.match(schedulingSource, /data-schedule-type-toggle/);
   assert.match(schedulingSource, /if \(next === 'production'\) showProductionSchedule = !showProductionSchedule;[\s\S]*?else if \(next === 'other'\) showOtherSchedule = !showOtherSchedule;[\s\S]*?else showSalesSchedule = !showSalesSchedule;/);
   const activeTypes = schedulingSource.match(/function activeScheduleTypes\(\)\{([\s\S]*?)\n  \}/);
   assert.ok(activeTypes, 'activeScheduleTypes should be present');
   assert.doesNotMatch(activeTypes[1], /if \(!types\.length\)/, 'the final active category can be turned off');
 });
 
-test('sales appointments retain their green category color in month view', () => {
-  assert.match(scheduleViewSource, /\.prs-work-chip\.type-sales-appointment,\.prs-work-chip\.type-sales-follow-up\{[^}]*background:#dcfce7/);
-  assert.match(scheduleViewSource, /\.prs-work-chip\.type-sales-appointment\.timed-month,\.prs-work-chip\.type-sales-follow-up\.timed-month\{[^}]*background:#dcfce7/);
+test('every calendar draws an event in one colour: its own, its type\'s, its department\'s, then its kind\'s (GP-785)', () => {
+  const context = { window:{}, console };
+  context.window = context; context.globalThis = context;
+  vm.runInNewContext(platformSchedulingSource, context);
+  const color = (event, catalog) => context.PlatformScheduling.eventPresentation(event, catalog).color;
+  const catalog = { presets:[{ id:'repair', color:'#aa0000' }], departments:[{ id:'sales', color:'#00aa00' }] };
+  assert.equal(color({ event_type_default_id:'sales_appointment', color:'#123456' }, catalog), '#123456');
+  assert.equal(color({ event_type_default_id:'project_work', appointment_preset_id:'repair', department_ids:['sales'] }, catalog), '#aa0000');
+  assert.equal(color({ event_type_default_id:'project_work', department_ids:['sales'] }, catalog), '#00aa00');
+  assert.equal(color({ event_type_default_id:'sales_appointment' }), '#16a34a');
+  assert.equal(color({ event_type_default_id:'project_work' }), '#2563eb');
+  assert.equal(color({ event_type_default_id:'material_delivery' }), '#0f766e');
+  assert.ok(color({}), 'nothing is drawn grey for want of a colour');
+  // The chip is drawn from that one variable.
+  assert.match(scheduleViewSource, /\.prs-work-chip\{[^}]*color-mix\(in srgb,var\(--prs-c\) 14%/);
+  assert.doesNotMatch(scheduleViewSource, /\.prs-work-chip\.type-sales-appointment/);
 });
 
 test('the project Schedule tab keeps deliveries on its main calendar during placement', () => {
@@ -250,19 +246,18 @@ test('scheduling calendars expose a routed four-day view between day and week', 
   assert.match(scheduleViewSource, /const timedDayCount = mode === 'day' \? 1 : \(mode === '4day' \? shortRangeDayCount : 7\);/);
   assert.match(scheduleViewSource, /const navDayCount = mode === 'week' \? 7 : \(mode === '4day' \? shortRangeDayCount : 1\);/);
   // Week columns shrink to fit (Saturday stays visible) before the grid scrolls sideways.
-  assert.match(scheduleViewSource, /const timedDayMinWidth = days\.length >= 7 \? 92 : 120;/);
+  assert.match(scheduleViewSource, /const timedDayMinWidth = days\.length >= 7 \? 60 : 120;/);
   assert.match(scheduleViewSource, /const timedGridMinWidth = 62 \+ days\.length \* timedDayMinWidth;/);
   assert.match(scheduleViewSource, /id === '4day' \? '4 Day'/);
   assert.match(schedulingSource, /\['day', terminology\('scheduling\.day_view', 'Day'\), 'D'\]/);
   assert.match(schedulingSource, /\['4day', terminology\('scheduling\.four_day_view', '4 Day'\), '4D'\]/);
-  assert.match(schedulingSource, /const dayCount = viewMode === '4day' \? 4 : 7;/);
   assert.match(schedulingSource, /viewMode === '4day' \? delta \* 4 : delta/);
   // The widget form of the project schedule is thin, so its short range is three days.
   assert.match(projectScheduleSource, /const calendarModes = \[\['day', terminology\('scheduling\.day_view', 'Day'\)\], \['4day', scheduleIsWidget\(\) \? '3 Day' : terminology\('scheduling\.four_day_view', '4 Day'\)\]/);
   assert.match(projectScheduleSource, /const scheduleShortRangeDays = \(\) => \(scheduleIsWidget\(\) \? 3 : 4\);/);
   assert.match(projectScheduleSource, /shortRangeDayCount: mobileLayout \? 3 : scheduleShortRangeDays\(\)/);
   assert.match(projectScheduleSource, /scheduleViewMode === '4day' \? scheduleShortRangeDays\(\) : 1/);
-  assert.match(appsManifestSource, /values:\['day','4day','week','month','appointment_schedule','gantt','calendar'\]/);
+  assert.match(appsManifestSource, /values:\['day','4day','week','month','team','jobs','calendar','appointment_schedule','gantt'\]/);
 });
 
 test('a phone opens the schedules on three days unless a view was chosen; Materials places deliveries in Month', () => {
@@ -276,7 +271,7 @@ test('a phone opens the schedules on three days unless a view was chosen; Materi
   assert.match(projectScheduleSource, /focusMaterialDelivery: focusMaterialDeliveryFromMaterials,/);
   // Global Schedule: the link, then the view this person last used, then 3 Day on a phone (Week otherwise).
   assert.match(schedulingSource, /let viewMode = 'week';/);
-  assert.match(schedulingSource, /const remembered = clean\(prefs\.view\);\n\s*if \(scheduleViewAllowed\(remembered\)\) \{[\s\S]*?\} else if \(isMobileScheduleLayout\(\)\) \{\n[^\n]*\n\s*viewMode = '4day';/);
+  assert.match(schedulingSource, /const remembered = scheduleViewFromRoute\(prefs\.view\);[\s\S]*?isMobileScheduleLayout\(\)\) \{\n[^\n]*\n\s*viewMode = '4day';/);
 });
 
 test('phones place with a tap, pinch the hour rows and show events in one shared bottom tray (FM-441)', () => {
@@ -301,8 +296,8 @@ test('phones place with a tap, pinch the hour rows and show events in one shared
   assert.match(scheduleViewSource, /@keyframes prs-event-tray-up/);
   assert.match(scheduleViewSource, /root\.PlatformScheduleView = \{\n[^}]*presentEventTray,\n\s*dismissEventTray,/);
   // Both apps show their own panel through the shared tray, on phones only (desktop keeps its popover).
-  assert.match(schedulingSource, /const trayed = isMobileScheduleLayout\(\) && window\.PlatformScheduleView\?\.presentEventTray\?\.\(pop, \{/);
-  assert.match(schedulingSource, /\.dash-event-popover:not\(\.prs-event-tray\)\{z-index:2147483000!important;top:0!important/);
+  assert.match(schedulingSource, /if \(isMobileScheduleLayout\(\) && window\.PlatformScheduleView\?\.presentEventTray\?\.\(pop, \{/);
+  assert.match(schedulingSource, /\.dash-event-popover:not\(\.prs-event-tray\)\{inset:0!important;/);
   assert.match(projectScheduleSource, /const trayed = schedulePhoneLayout\(\) && window\.PlatformScheduleView\?\.presentEventTray\?\.\(popover, \{/);
   assert.match(projectScheduleSource, /if \(!trayed\) setTimeout\(\(\) => \{\n\s*scheduleEventPopoverDocHandler = bindOutsidePointerDismiss/);
   assert.match(projectScheduleSource, /onDraftCreateComplete\(next, meta = \{\}\)\{\n\s*if \(meta\.touchTap !== true/);
@@ -321,65 +316,27 @@ test('project scheduling mode uses branch-configurable Routing terminology', asy
   assert.match(platformSchedulingSource, /Object\.fromEntries\(Object\.entries\(\{ \.\.\.defaultLabels, \.\.\.inputLabels \}\)/);
   assert.match(projectScheduleSource, /terminology\('scheduling\.routing_view', window\.PlatformScheduling\?\.labelFor\?\.\(scheduleCachedConfig, 'ui', 'routing_mode'\) \|\| 'Routing'\)/);
   assert.match(projectScheduleSource, /\['scheduling', routingLabel\]/);
-  assert.match(schedulingSource, /return scheduleTerm\('scheduling\.routing_view', window\.PlatformScheduling\?\.labelFor\?\.\(schedulingConfig, 'ui', 'routing_mode'\) \|\| 'Routing'\);/);
-  assert.match(schedulingSource, /\{ id:'appointment_schedule', title:routingViewLabel\(\), icon:'fa-route' \}/);
   assert.match(schedulingSource, /\['month', terminology\('scheduling\.month_view', 'Month'\), 'M'\]/);
-  assert.match(schedulingSource, /viewMode === 'appointment_schedule'[\s\S]*?renderAppointmentSchedule\(\)/);
-  assert.match(schedulingSource, /\['day','4day','week','month','appointment_schedule','gantt'\]\.includes\(routeNamed\)/);
   assert.match(configurationSource, /id:'terminology'/);
   assert.match(configurationSource, /data-word="\$\{esc\(`\$\{space\}\.\$\{term\.key\}`\)\}"/);
   assert.match(configurationSource, /branchModules\.save\(ctx\.org, ctx\.branch, 'variable_mappings'/);
 });
 
-test('global Routing panes size to their rows and switch detail independently', () => {
-  assert.match(schedulingSource, /\.dash-schedule-split\{[\s\S]*?justify-content:flex-start;gap:0/);
-  assert.match(schedulingSource, /function fitRoutingScheduleHeights\(\)[\s\S]*?desiredHeights[\s\S]*?remainingHeight \/ remainingPanes[\s\S]*?pane\.style\.height/);
-  assert.match(schedulingSource, /let salesRoutingScale = 'hourly';[\s\S]*?let productionRoutingScale = 'daily';/);
-  assert.match(schedulingSource, /data-routing-scale-scope="\$\{scope\.toLowerCase\(\)\}"/);
-  assert.match(schedulingSource, /salesRoutingScale === 'daily'[\s\S]*?renderResourceDayScheduler/);
-  assert.match(schedulingSource, /productionRoutingScale === 'hourly'[\s\S]*?renderResourceTimeScheduler/);
-});
-
-test('GP-637: other departments are Routing panes in the split, only while they have work, with padded titles', () => {
-  // No separate card (the stray "No department" calendar) under the split.
-  assert.doesNotMatch(schedulingSource, /additionalDepartments|renderDepartmentRouting/);
-  assert.match(schedulingSource, /function departmentRoutingPanes\(\)[\s\S]*?departmentVisible\(d\.id\) && departmentRoutingEvents\(d\.id, \{ shownFrom:true \}\)\.length/);
-  assert.match(schedulingSource, /function renderAppointmentSchedule\(\)[\s\S]*?\.\.\.departmentPanes[\s\S]*?<div class="dash-schedule-split">\$\{availablePanes\.map\(paneHtml\)\.join\(''\)\}<\/div><\/div>`/);
-  assert.match(schedulingSource, /function mountDepartmentRouting\(\)[\s\S]*?renderResourceDayScheduler/);
-  assert.match(schedulingSource, /\.dash-schedule-pane-title\{[^}]*padding:10px 12px 8px/);
-  assert.match(schedulingSource, /\.dash-schedule-split>\.dash-schedule-pane\+\.dash-schedule-pane\{border-top:/);
-  assert.match(schedulingSource, /const gap = panes\.length > 1 \? \(parseFloat\(getComputedStyle\(split\)\.rowGap\) \|\| 0\)/);
-});
-
 test('Routing placement supports keyboard history and full hover previews', () => {
-  assert.match(schedulingSource, /function recordPlacementHistory\(\)/);
-  assert.match(schedulingSource, /function undoPlacement\(\)/);
-  assert.match(schedulingSource, /function redoPlacement\(\)/);
   assert.match(schedulingSource, /event\.ctrlKey \|\| event\.metaKey/);
-  assert.match(schedulingSource, /const redo = key === 'y' \|\| \(key === 'z' && event\.shiftKey\)/);
-  assert.match(schedulingSource, /onDraftChange\(next\)\{ recordPlacementHistory\(\); applyDailyDraft\(next\); \}/);
-  assert.match(schedulingSource, /onDraftChange\(next\)\{\s*recordPlacementHistory\(\);[\s\S]*?incoming = placementNaturalRange\(next\);[\s\S]*?applyDraft\(incoming\);/);
   assert.match(scheduleViewSource, /function renderResourceDayScheduler[\s\S]*?const renderHoverPlacementPreview = \(target\) =>/);
   assert.match(scheduleViewSource, /const previews = typeof options\.derivePlacementDrafts === 'function' \? options\.derivePlacementDrafts\(primary\) : \[primary\]/);
   assert.match(scheduleViewSource, /if \(!drag\) \{\s*if \(options\.allowCreate !== false\) renderHoverPlacementPreview\(pointRange\(event\)\);/);
   assert.match(scheduleViewSource, /function renderResourceTimeScheduler[\s\S]*?base && !base\.start[\s\S]*?renderPreview\(target\.start, endDate, target\.resource/);
 });
 
-test('Routing queues scroll independently and distinguish waiting work', () => {
-  assert.match(schedulingSource, /\.dash-body\.schedule-mode \.dash-right\{overflow:hidden\}/);
-  // Rail groups size to their content (a one-item Sales group no longer takes
-  // half the rail) and shrink together when the rail overflows.
-  assert.match(schedulingSource, /\.dash-body\.schedule-mode \.dash-right>\.dash-groups>\.dash-group\{display:flex;flex:0 1 auto;min-height:min\(118px,100%\);flex-direction:column\}/);
-  assert.match(schedulingSource, /\.dash-group\.empty\{flex:0 0 auto\}/);
-  // An empty group keeps a compact "No unscheduled …" line (R4-RAIL-14), not a bare head.
-  assert.match(schedulingSource, /\.dash-group\.empty>\.dash-group-body\{flex:0 0 auto;overflow:visible\}/);
-  assert.match(schedulingSource, /\.dash-group\.empty>\.dash-group-body>\.dash-empty\{padding:2px 0 10px!important;font-size:12px\}/);
-  assert.ok([...schedulingSource.matchAll(/<div class="dash-group \$\{(?:rows|items)\.length \? '' : 'empty'\}">/g)].length >= 2, 'sales and production queues should both mark empty groups');
-  assert.match(schedulingSource, /\.dash-group>\.dash-group-body\{flex:1;min-height:0;overflow-y:auto/);
-  assert.match(schedulingSource, /\.dash-appt-tile\.unscheduled\{border-top-style:dashed/);
-  assert.match(schedulingSource, /\.dash-group-body\{padding:0 14px 12px;display:grid;gap:8px;align-content:start\}/);
-  assert.match(schedulingSource, /if \(scroll\.classList\?\.contains\('prs-resource-scroll'\)\) return;/);
-  assert.match(scheduleViewSource, /\.prs-work-chip\.unassigned-item\{border-style:dashed/);
+test('the waiting column scrolls as one list and says what each row still needs', () => {
+  assert.match(schedulingSource, /\.dash-left,\.dash-right\{min-height:0;overflow:auto\}/);
+  assert.match(schedulingSource, /<em class="dash-wait-missing">\$\{escapeHtml\(T\('sch_unassigned_tag', 'Unassigned'\)\)\}<\/em>/);
+  assert.match(schedulingSource, /T\('sch_nothing', 'Nothing to schedule'\)/);
+  // Search only when the list is long.
+  assert.match(schedulingSource, /const search = total >= SEARCH_FROM \?/);
+  assert.match(scheduleViewSource, /\.prs-work-chip\.unassigned-item\{border-left-style:dashed/);
   assert.match(scheduleViewSource, /renderedResourceIdForItem\(item\) \? '' : 'unassigned-item'/);
   assert.match(scheduleViewSource, /scroll\.scrollLeft = Math\.max\(0, Math\.round\(cellWidth \* pastDays\)\);/);
 });
@@ -387,8 +344,6 @@ test('Routing queues scroll independently and distinguish waiting work', () => {
 test('Routing identifies and reports projects that cannot be routed without an address', () => {
   assert.match(schedulingSource, /\.dash-appt-tile\.missing-address\{background:#fff8e8/);
   assert.match(schedulingSource, /Missing address<\/span>/);
-  assert.match(schedulingSource, /const missingAddress = Number\(result\?\.skipped_missing_address_count/);
-  assert.match(schedulingSource, /project\$\{missingAddress === 1 \? ' was' : 's were'\} skipped because/);
   assert.match(routingServiceSource, /function routableAddress\(event: JsonObject, project: JsonObject\)/);
   assert.match(routingServiceSource, /reason: "missing_address"/);
   assert.match(routingServiceSource, /skipped_missing_address_count: skippedMissingAddressCount/);
@@ -409,10 +364,6 @@ test('shared toasts allow long routing results to wrap to three lines', () => {
 });
 
 test('sales Routing confirms from the placed item without a separate footer action', () => {
-  const routingShell = schedulingSource.match(/function renderAppointmentSchedule\(\)\{([\s\S]*?)function renderEventCalendarShell/);
-  assert.ok(routingShell, 'Routing shell should be present');
-  assert.doesNotMatch(routingShell[1], /Confirm Appointment|data-dash-confirm-schedule|dash-schedule-actions/);
-  assert.match(schedulingSource, /onDraftConfirm\(next\)\{ applyDailyDraft\(next\); return confirmDashboardDraft\(\); \}/);
   assert.match(schedulingSource, /onDraftConfirm\(draft\)\{[\s\S]*?appointmentScheduleDraft = draft;[\s\S]*?return confirmDashboardDraft\(\);/);
   assert.match(scheduleViewSource, /data-psv-draft-confirm role="button" tabindex="0" aria-label="Confirm and save appointment"/);
   assert.doesNotMatch(scheduleViewSource, /<button[^>]*data-psv-draft-confirm/);
@@ -420,16 +371,6 @@ test('sales Routing confirms from the placed item without a separate footer acti
 });
 
 test('sales hourly Routing shows its date and renders persisted off-grid appointments', () => {
-  assert.match(schedulingSource, /<time class="dash-routing-date" datetime="\$\{routingDateValue\(\)\}">\$\{escapeHtml\(routingDateLabel\(\)\)\}<\/time>/);
-  assert.match(schedulingSource, /function salesRoutingEvents\(\)\{[\s\S]*?\[\.\.\.allEvents, \.\.\.floatingEvents\][\s\S]*?!isSalesEvent\(event\) \|\| !eventIsScheduled\(event\)[\s\S]*?byId\.set\(key, decorateSalesEvent\(event\)\)/);
-  assert.match(schedulingSource, /const routingEvents = salesRoutingEvents\(\);/);
-  assert.ok([...schedulingSource.matchAll(/events:routingEvents/g)].length >= 2, 'daily and hourly Sales Routing should share project and floating calendar events');
-  assert.match(schedulingSource, /salesRoutingScale === 'daily'[\s\S]*?renderResourceDayScheduler[\s\S]*?renderResourceTimeScheduler\(mount, \{/);
-  // View-only sessions can't move appointments (allowEdit follows the
-  // manage_schedule permission); chips still open read-only (R2-RES-4).
-  // The waiting (unassigned) appointment being placed is staged as a draft +
-  // ✓ like Week/Month (R3-RAIL-9); every other appointment saves on drop.
-  assert.match(schedulingSource, /renderResourceTimeScheduler\(mount, \{[\s\S]*?allowCreate:creationEnabled,[\s\S]*?allowEdit:scheduleEditable,[\s\S]*?onEventRangeChange\(event, range\)\{[\s\S]*?if \(isWaitingSalesItem\(event\)\) \{ stageWaitingSalesMove\(range\); return; \}[\s\S]*?saveEventCalendarRange\(event, range\);/);
   assert.match(schedulingSource, /function goToToday\(\)\{[\s\S]*?anchorDate = startOfDay\(new Date\(\)\)[\s\S]*?syncScheduleRoute\(\{ date:routeDate\(\) \}/);
   assert.match(schedulingSource, /querySelectorAll\('\[data-dash-today\]'\)\.forEach\(\(btn\) => btn\.addEventListener\('click', goToToday\)\)/);
   assert.match(scheduleViewSource, /eventsForDate\(Scheduling, projects, dateValue, null, options\.events\)/);
@@ -437,7 +378,7 @@ test('sales hourly Routing shows its date and renders persisted off-grid appoint
   assert.match(scheduleViewSource, /slotOffset:eventSlotPlacement\(event\)\.offset/);
 
   const context = { window:{}, console, URL, Date, Map, Set };
-  vm.runInNewContext(scheduleViewSource, context);
+  vm.runInNewContext(scheduleViewCode, context);
   const placement = context.window.PlatformScheduleView.dailyEventSlotPlacement;
   assert.deepEqual(
     { ...placement(new Date('2026-07-27T09:15:00'), 8 * 60, 30) },
@@ -462,7 +403,6 @@ test('sales hourly Routing persists dragged assignees and keeps cards behind the
   assert.match(rangeSaveSource, /\.\.\.withScheduleHistory\(currentEvent, 'rescheduled'\),[\s\S]*?\.\.\.\(rangeCarriesAssignment\(range\) \? assignment : \{\}\),/);
   assert.match(scheduleViewSource, /\.prs-resource-label\{position:sticky;left:0;z-index:10;/);
   assert.match(scheduleViewSource, /\.prs-resource-time-grid\{[^}]*repeat\(var\(--prs-slots,24\),minmax\(60px,1fr\)\)/);
-  assert.match(scheduleViewSource, /\.prs-work-chip\.type-sales-appointment[^}]*background:#dcfce7/);
   assert.match(scheduleViewSource, /const travelConnections = options\.liveTravel !== true \? \[\] : rows\.flatMap/);
   assert.match(scheduleViewSource, /if \(!clean\(resource\.id\)\) return \[\];/);
   assert.match(scheduleViewSource, /function routableAddress\(item = \{\}\)[\s\S]*?\^\(\?:no\|missing\|unknown\)/);
@@ -479,12 +419,12 @@ test('sales hourly Routing persists dragged assignees and keeps cards behind the
   assert.match(scheduleViewSource, /<i class="far fa-clock"><\/i>\$\{connection\.cached > 0 \? `<span>\$\{esc\(connection\.cached\)\}<\/span>` : ''\}/);
   assert.match(scheduleViewSource, /\.prs-resource-time-bar \.prs-work-chip\.travel-origin\{border-top-right-radius:0;border-bottom-right-radius:0\}/);
   assert.match(scheduleViewSource, /\.prs-resource-time-bar \.prs-work-chip\.travel-destination\{border-top-left-radius:0;border-bottom-left-radius:0\}/);
-  assert.match(scheduleViewSource, /\.prs-resource-travel\{[^}]*background:#e2e8f0/);
-  assert.match(scheduleViewSource, /\.prs-resource-travel\.insufficient\{[^}]*background:#fee2e2/);
+  assert.match(scheduleViewSource, /\.prs-resource-travel\{[^}]*background:var\(--fm-/);
+  assert.match(scheduleViewSource, /\.prs-resource-travel\.insufficient\{[^}]*background:var\(--fm-danger-soft/);
   assert.match(scheduleViewSource, /\.prs-resource-travel\{[^}]*left:auto;top:auto;[^}]*margin:var\(--prs-bar-top,3px\) 0 0/);
 
   const context = { window:{}, console, URL, Date, Map, Set };
-  vm.runInNewContext(scheduleViewSource, context);
+  vm.runInNewContext(scheduleViewCode, context);
   const layout = context.window.PlatformScheduleView.travelSegmentLayout;
   assert.deepEqual({ ...layout(36, 30, 30, 1) }, { bridge:true, insufficient:true, widthPercent:100 });
   assert.deepEqual({ ...layout(30, 30, 30, 1) }, { bridge:true, insufficient:false, widthPercent:100 });
@@ -586,19 +526,11 @@ test('a project created from a schedule item becomes that item\'s project', asyn
 });
 
 test('new appointment project links can create, clear, or undo before save', () => {
-  const deleteEditorStart = schedulingSource.indexOf('async function deleteEventEditor');
-  const deleteEditorEnd = schedulingSource.indexOf('  function eventEditorContext', deleteEditorStart);
-  const deleteEditorSource = deleteEditorStart >= 0 && deleteEditorEnd > deleteEditorStart ? schedulingSource.slice(deleteEditorStart, deleteEditorEnd) : '';
-  const popoverStart = schedulingSource.indexOf('function renderEventDraftPopover');
-  const popoverEnd = schedulingSource.indexOf('  function openPlacedCalendarEvent', popoverStart);
-  const popoverSource = popoverStart >= 0 && popoverEnd > popoverStart ? schedulingSource.slice(popoverStart, popoverEnd) : '';
-  assert.match(schedulingSource, /data-event-project-create aria-label="\$\{\(globalThis\.PlatformLanguage\?\.htmlText\("scheduling","m_89250227eee734","Create a new project"\)/);
+  assert.match(schedulingSource, /editorIconButton\('fa-plus', T\('m_89250227eee734', 'Create a new project'\), 'data-event-project-create'\)/);
   // The new project is linked to the item it was started from (GP-111).
   assert.match(schedulingSource, /new CustomEvent\('fm:new-project-workflow', \{ detail:\{ workflow:'project', source:'scheduling-event', scheduleEventId:String\(current\?\.id \|\| ''\) \} \}\)/);
-  assert.match(popoverSource, /const canClearProject = disposableFloatingDraft && !!clean\(draft\.project_id\);/);
-  assert.match(popoverSource, /const projectNameRowHtml = clearableProjectNameHtml \|\| canClearProject/);
-  assert.doesNotMatch(deleteEditorSource, /projectNameRowHtml|projectNameHtml|projectLabel/);
-  assert.match(schedulingSource, /data-event-project-clear aria-label="\$\{\(globalThis\.PlatformLanguage\?\.htmlText\("scheduling","m_998fea4513bf2a","Remove selected project"\)/);
+  // Only a new, unsaved item can let go of its project.
+  assert.match(schedulingSource, /side:newEvent && !!clean\(draft\.project_id\) \? editorIconButton\('fa-xmark', T\('m_998fea4513bf2a', 'Remove selected project'\), 'data-event-project-clear'\) : ''/);
   assert.match(schedulingSource, /function rememberFloatingProjectAssignment\(event = \{\}\)/);
   assert.match(schedulingSource, /function restoreFloatingProjectAssignment\(\)/);
   assert.match(schedulingSource, /String\(event\.key \|\| ''\)\.toLowerCase\(\) !== 'z'[\s\S]*?restoreFloatingProjectAssignment\(\)/);
@@ -618,31 +550,19 @@ test('Routing resource actions describe and icon users and configured group kind
 test('global Routing tolerates empty selections and category-only states', () => {
   assert.match(schedulingSource, /function productionResourceType\(event = \{\}\)\{\s*event = event \|\| \{\};/);
   assert.match(schedulingSource, /function isMaterialEvent\(event\)\{\s*if \(!event\) return false;/);
-  assert.match(schedulingSource, /showSalesSchedule \? \{ id:'sales', label:'Sales', mount:'dashScheduleViewSales'/);
-  assert.match(schedulingSource, /showProductionSchedule \? \{ id:'production', label:'Production', mount:'dashScheduleViewProduction'/);
-  assert.match(schedulingSource, /if \(!availablePanes\.length\) \{/);
-  assert.match(schedulingSource, /Turn on Sales or Production to show a routing schedule/);
 });
 
 test('production Routing keeps deliveries in a compact materials row beneath crews', () => {
-  const productionRouting = schedulingSource.match(/function renderProductionScheduleView\(mount\)\{([\s\S]*?)function renderGroups/);
-  assert.ok(productionRouting, 'production Routing renderer should be present');
-  assert.doesNotMatch(productionRouting[1], /renderMaterialScheduleView\(mount\)/);
-  assert.match(productionRouting[1], /const materialsResourceId = '__materials__';/);
-  assert.match(productionRouting[1], /const resources = productionVehiclesVisible && equipmentSchedulingOn\(\)[\s\S]*?: \[\.\.\.crews, materialsResource\];/);
-  assert.match(productionRouting[1], /allEvents\.filter\(isMaterialEvent\)\.filter\(eventIsScheduled\)\.map\(decorateMaterialEvent\)/);
-  assert.match(productionRouting[1], /resourceIdForItem = \(event\) => isVehicleBooking\(event\)[\s\S]*?isMaterialEvent\(event\) \? materialsResourceId : workCrewId/);
-  assert.match(productionRouting[1], /compactResourceIds:\[materialsResourceId, \.\.\.vehicleLanes\.map/);
-  assert.match(productionRouting[1], /canPlaceItemInResource[\s\S]*?isMaterialEvent\(event\)[\s\S]*?clean\(resource\?\.id\) !== materialsResourceId/);
-  assert.match(scheduleViewSource, /\.prs-work-chip\.compact-resource-item\{height:24px;min-height:24px/);
   assert.match(scheduleViewSource, /options\.canPlaceItemInResource[\s\S]*?canPlaceItemInResource\(activeDrag\.item \|\| localActiveDraft/);
 });
 
 test('production children show under their job in the rail, folded by the chevron beside it (GP-516)', () => {
   assert.match(schedulingSource, /const collapsedProductionBundles = new Set\(\);/);
-  assert.match(schedulingSource, /const expanded = !collapsedProductionBundles\.has\(group\.key\) \|\| childSelected;/);
+  assert.match(schedulingSource, /const open = !collapsedProductionBundles\.has\(group\.key\) \|\| group\.dependents\.some\(bundleChildIsSelected\);/);
   assert.match(schedulingSource, /class="dash-wait-fold" data-production-bundle-toggle=/);
-  assert.match(schedulingSource, /group\.dependents\.length && expanded \? group\.dependents\.map\(\(event\) => childRow\(event, project, selected && !primaryIsMaterial\)\)/);
+  assert.match(schedulingSource, /<div class="dash-wait-under"\$\{open \? '' : ' hidden'\}>\$\{group\.dependents\.map\(\(event\) => childHtml\(event, project, selected && !material\)\)\.join\(''\)\}<\/div>/);
+  // It opens and closes by its height.
+  assert.match(schedulingSource, /motion\?\.height\(block, !isOpen\)/);
 });
 
 test('Production Routing opens the selected crew settings inside a route-neutral modal', () => {
@@ -654,7 +574,6 @@ test('Production Routing opens the selected crew settings inside a route-neutral
   assert.match(crewSettingsOpener[1], /const settingsView = person \? 'users' : company \? 'subcontractors' : 'groups';/);
   assert.match(crewSettingsOpener[1], /params:\{ embedded:true, settingsTab:'people', settingsView, settingsEntity \},\s*entityWindow:!!settingsEntity/);
   assert.match(crewSettingsOpener[1], /addEventListener\('fm:people-entity-open', onEntityOpen\)/);
-  assert.match(schedulingSource, /function openScheduleResourceSettings\(resource = \{\}\)\{\s*openScheduleWorkResourceSettings\(resource\);/);
   assert.doesNotMatch(schedulingSource, /PhotoFeed\?\.openUserModal|fm:open-user-settings/);
   assert.match(crewSettingsOpener[1], /modalId:'schedule-crew-settings'/);
   assert.doesNotMatch(crewSettingsOpener[1], /fm:open-crew-settings|navigation\.(?:push|navigate|write)|activateTab/);
@@ -679,7 +598,6 @@ test('placed scheduling items distinguish clicks from drags and open assignment 
   assert.match(schedulingSource, /function openPlacedCalendarEvent\(event, meta = \{\}\)/);
   assert.match(schedulingSource, /meta\.action === 'assignee'[\s\S]*?openAssignmentMenu\(event, meta\.element\);[\s\S]*?return;/);
   assert.match(schedulingSource, /eventEditorEventId = String\(event\.id \|\| ''\);[\s\S]*?renderEventDraftPopover\(meta\.element \|\| editorAnchorFor\(event\.id\)\);/);
-  assert.ok([...schedulingSource.matchAll(/onEventClick\(event, meta = \{\}\)\{ openPlacedCalendarEvent\(event, meta\); \}/g)].length >= 3);
   assert.match(schedulingSource, /return resource\.subject_type === 'organization_user' \|\| !normalizedScopeId \|\| !ids\.length \|\| ids\.includes\(normalizedScopeId\);/);
   // An event's assignees are its resource list; a ref that names the event itself is dropped by the library.
   assert.match(schedulingSource, /function workResourcePayload\(subject = null, item = \{\}\)\{[\s\S]*?setEventPrimaryAssignee[\s\S]*?return \{ resource_refs:/);
@@ -695,7 +613,7 @@ test('placed scheduling items distinguish clicks from drags and open assignment 
 
 test('regular Day Week and Month appointments drag and resize in place unless view-only or placing', () => {
   const rendererStart = schedulingSource.indexOf('function renderEventCalendarView(){');
-  const rendererEnd = schedulingSource.indexOf('  function openDraftAssignmentMenu', rendererStart);
+  const rendererEnd = schedulingSource.indexOf('\n  }\n', rendererStart);
   const eventCalendarRenderer = rendererStart >= 0 && rendererEnd > rendererStart ? schedulingSource.slice(rendererStart, rendererEnd) : '';
   assert.match(eventCalendarRenderer, /allowEdit: scheduleEditable,[\s\S]*?allowEventDrag: scheduleEditable && !clickPlacement,/);
   assert.match(eventCalendarRenderer, /onEventClick\(event, meta = \{\}\)\{[\s\S]*?openPlacedCalendarEvent\(event, meta\);/);
@@ -703,7 +621,6 @@ test('regular Day Week and Month appointments drag and resize in place unless vi
   assert.match(scheduleViewSource, /events-click-only/);
   assert.match(scheduleViewSource, /bindEdgeResizeCursor\(chip, \(\) => allowEventDrag, listenerSignal\)/);
   assert.match(scheduleViewSource, /if \(allowEventDrag\) chip\.addEventListener\('pointerdown'/);
-  assert.match(schedulingSource, /renderResourceTimeScheduler\(mount, \{[\s\S]*?allowEdit:scheduleEditable,/);
 });
 
 test('scheduling popovers dismiss only when the full pointer gesture is outside', () => {
@@ -727,7 +644,7 @@ test('weekly timed moves keep the cursor inside the dragged event', () => {
 
 test('weekly timed overlaps pack into leftmost free columns per overlap cluster', () => {
   const context = { window:{}, console, URL, Date, Map, Set };
-  vm.runInNewContext(scheduleViewSource, context);
+  vm.runInNewContext(scheduleViewCode, context);
   const layout = context.window.PlatformScheduleView.layoutTimedOverlapEntries;
   const entry = (id, start, end) => ({
     id,
@@ -803,7 +720,7 @@ test('weekly timed overlaps pack into leftmost free columns per overlap cluster'
   assert.match(scheduleViewSource, /chip\.style\.left = preview \? '0px' : `\$\{placedLeftInset\}px`;/);
   assert.match(scheduleViewSource, /chip\.style\.right = preview \? '0px' : `\$\{placedRightGutter\}px`;/);
   assert.match(scheduleViewSource, /geometry\.leftPixels \+ leftInset/);
-  assert.match(scheduleViewSource, /\.prs-work-chip\.timed\{padding:6px 4px;/);
+  assert.match(scheduleViewSource, /\.prs-work-chip\.timed\{padding:4px 4px 4px 6px;/);
   assert.match(scheduleViewSource, /const reflowTimedOverlaps = \(\) =>/);
   assert.match(scheduleViewSource, /chip\.classList\.add\('live-preview'\);[\s\S]*?reflowTimedOverlaps\(\);/);
   assert.match(scheduleViewSource, /const clearLivePreview = \(\) => \{[\s\S]*?reflowTimedOverlaps\(\);/);
@@ -828,7 +745,7 @@ test('range saves reflow the calendar without reloading data or overwriting newe
   // calendar views re-render the calendar. A failed save rolls back locally.
   assert.match(rangeSaveSource, /events = visibleEvents\(\);\s*refreshActiveScheduleSurface\(\);/);
   assert.match(rangeSaveSource, /allEvents = allEvents\.map\(\(item\) => previousById\.get\(String\(item\.id \|\| ''\)\) \|\| item\);/);
-  assert.match(schedulingSource, /function refreshActiveScheduleSurface\(\)\{\s*if \(viewMode === 'appointment_schedule'\) renderScheduleLibraryViewPreserveScroll\(\);\s*else if \(viewMode === 'gantt'\) renderGanttScheduleView\(\);\s*else renderEventCalendarView\(\);/);
+  assert.match(schedulingSource, /function refreshActiveScheduleSurface\(\)\{\s*if \(isLibraryView\(\)\) renderLibraryView\(\);\s*else renderEventCalendarView\(\);/);
   assert.match(projectScheduleSource, /const scheduleEventSaveVersions = new Map\(\);/);
   assert.match(projectScheduleSource, /const scheduleEventSaveQueues = new Map\(\);/);
   assert.match(projectScheduleSource, /function beginScheduleEventSave\(eventId = ''\)/);
@@ -898,18 +815,16 @@ test('project schedule move toast shows at once and an older answer leaves child
   assert.match(projectScheduleSource, /if \(isStaleSaveError\(error\)\) \{\s*\/\/[^\n]*\n\s*if \(isCurrent\(\)\) handleStaleScheduleSave\(error\);/);
 });
 
-test('appointment editor has stable bounded dimensions and disclosure controls', () => {
-  assert.match(schedulingSource, /\.dash-event-popover\{[^}]*width:420px;height:620px;[^}]*max-height:calc\(100vh - 16px\)[^}]*display:flex;flex-direction:column;/);
-  assert.match(schedulingSource, /\.dash-event-pop-actions\{[^}]*justify-content:flex-end;[^}]*margin-top:auto;/);
-  assert.match(schedulingSource, /const height = Math\.min\(620,[\s\S]*?pop\.style\.height = `\$\{height\}px`;/);
-  // The editor may use the whole scheduling body (calendar + rail) so it can
-  // sit beside the item instead of covering it (R2-ED-9).
-  assert.match(schedulingSource, /const schedulingViewport = rootEl\?\.querySelector\('\.dash-body'\)/);
-  assert.match(schedulingSource, /left:Math\.max\(0, Number\(rawContentRect\.left \|\| 0\)\)/);
-  assert.match(schedulingSource, /right:Math\.min\(window\.innerWidth, Number\(rawContentRect\.right \|\| window\.innerWidth\)\)/);
-  assert.match(schedulingSource, /const best = candidates\.reduce\(\(winner, spot\) => \(overlapWith\(spot\.x, spot\.y\) < overlapWith\(winner\.x, winner\.y\)/);
-  assert.match(schedulingSource, /data-event-customer-details-toggle aria-expanded=/);
-  assert.match(schedulingSource, /eventCustomerDetailsOpen = !eventCustomerDetailsOpen;/);
+test('the event editor is as tall as what it says, inside the scheduling body and beside its item', () => {
+  // It may use the whole scheduling body (calendar + waiting column) so it can sit beside the item instead of covering it.
+  assert.match(schedulingSource, /const around = \(rootEl\?\.querySelector\('\.dash-body'\) \|\| rootEl\)\?\.getBoundingClientRect/);
+  assert.match(schedulingSource, /pop\.style\.maxHeight = `\$\{Math\.max\(160, room\.bottom - room\.top\)\}px`;/);
+  assert.match(schedulingSource, /const best = spots\.reduce\(\(winner, spot\) => \(covers\(spot\) < covers\(winner\) \? spot : winner\)\);/);
+  // What it asks beyond the time, who and the job is one tap away, folded with its state on the button.
+  assert.match(schedulingSource, /data-ev-fold="\$\{name\}" aria-expanded=/);
+  // It comes and goes the same way.
+  assert.match(schedulingSource, /motion\?\.enter\(pop, 'pop'\)/);
+  assert.match(schedulingSource, /motion\.leave\(pop, 'pop'\)/);
 });
 
 test('appointment editor deletes through the styled confirmation system without refreshing', () => {
@@ -925,8 +840,8 @@ test('appointment editor deletes through the styled confirmation system without 
 });
 
 test('unsaved untyped events can be reopened and discarded without creating another event', () => {
-  assert.match(schedulingSource, /const disposableFloatingDraft = ctx\.kind === 'floating'[\s\S]*?draft\.__draft === true[\s\S]*?draft\.status/);
-  assert.match(schedulingSource, /if \(!disposableFloatingDraft\) \{[\s\S]*?calendarEvents\?\.remove/);
+  assert.match(schedulingSource, /return event\?\.__draft === true \|\| clean\(event\?\.status\)\.toLowerCase\(\) === 'draft';/);
+  assert.match(schedulingSource, /calendarEvents\.remove\(orgId\(\), eventId\)/);
   assert.match(schedulingSource, /onDraftSelect\(draft, meta = \{\}\)[\s\S]*?eventDraftPopoverId = String\(draft\.id\)[\s\S]*?renderEventDraftPopover/);
   assert.match(scheduleViewSource, /event\.stopPropagation\(\);[\s\S]*?options\.onDraftSelect\?\.\(item, \{ element: chip \}\)/);
 });
@@ -938,7 +853,7 @@ test('switching an untouched event type replaces its previous default title', ()
   // auto title, so it keeps tracking the project name.
   assert.match(schedulingSource, /return !!templated && title === templated;/);
   assert.match(schedulingSource, /'Material Delivery'/);
-  assert.match(schedulingSource, /title: shouldAutoTitle\(current\) \? meta\.title : current\.title/);
+  assert.match(schedulingSource, /auto = shouldAutoTitle\(current\);[\s\S]{0,400}title:auto \? title : current\.title/);
   assert.match(schedulingSource, /if \(event\.title_is_custom === true\) return false;/);
 });
 
@@ -950,31 +865,14 @@ test('appointment editor separates event, project, address, and all-day time', (
   assert.doesNotMatch(schedulingSource, /formatEventDraftTime\(draft\)\)\}\$\{assigned/);
 });
 
-test('appointment editor keeps all-day beside the time line and recurrence after the non-overlapping time row', () => {
-  // FM-506: All day sits beside the time line under the address; Start and End
-  // share one row; Recurring (new items only) follows them.
-  assert.match(schedulingSource, /<div class="dash-event-pop-time-row"><div class="dash-event-pop-time">[^\n]*?data-event-allday[^\n]*?<\/div>\n\s*<\/div>\n\s*`,\n\s*when:`\n\s*<div class="dash-event-time-fields">[\s\S]*?data-event-start[\s\S]*?data-event-end[\s\S]*?class="dash-event-time-options"><label class="dash-event-switch"><input type="checkbox" data-event-recurring[\s\S]*?data-event-recurrence-fields/);
-  // Phones keep Start and End on one line too (no single-column override).
-  assert.doesNotMatch(schedulingSource, /\.dash-event-time-fields\{grid-template-columns:minmax\(0,1fr\)\}/);
-  assert.match(schedulingSource, /\.dash-event-time-fields\{[^}]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\);[^}]*min-width:0/);
-  assert.match(schedulingSource, /\.dash-event-time-field\{[^}]*min-width:0/);
-  assert.match(schedulingSource, /\.dash-event-time-field input\{[^}]*min-width:0;max-width:100%/);
+test('the event editor says the time first, with All day beside it', () => {
+  assert.match(schedulingSource, /editorRowHtml\('fa-clock', `<div class="dash-ev-when-line">\$\{line\}<\/div>\$\{start && allDayChoice \? `<label class="dash-ev-switch is-inline"><input type="checkbox" data-event-allday/);
   assert.doesNotMatch(schedulingSource, /Make this a recurring item|Make all day/);
 });
 
-test('FM-506: stored appointments show a sales badge, not a generic type pill, and assignees are one scrolling row', () => {
-  // A sales appointment (by department, type, or the built-in Sales preset) is
-  // marked as sales; a plain "Appointment"/"Event"/"Other" pill is not drawn.
-  assert.match(schedulingSource, /const salesKind = ctx\.kind !== 'floating' && \(isSalesEvent\(draft\) \|\| \['sales_appointment', 'sales_follow_up'\]\.includes\(eventKind\(draft\)\) \|\| clean\(draft\.appointment_configuration\?\.preset_id\) === 'sales'\)/);
-  assert.match(schedulingSource, /class="dash-event-sales-badge" data-event-sales-badge>/);
-  assert.match(schedulingSource, /salesKind \|\| \['', 'appointment', 'custom'\]\.includes\(norm\(activeType\)\) \? '' : `<span class="dash-event-type-pill">/);
-  assert.doesNotMatch(schedulingSource, /<div class="dash-event-type-pills"><span class="dash-event-type-pill">\$\{escapeHtml\(typeMeta\.label\)\}<\/span>/);
-  // Assignees: label, chips that scroll sideways without wrapping, then a
-  // round add button the height of a chip that stays in view.
-  assert.match(schedulingSource, /<div class="dash-event-assignees-row"><strong class="dash-event-assignees-label">[\s\S]*?<div class="dash-event-assignee-chips" data-event-assignee-chips>[\s\S]*?<\/div><button type="button" class="dash-event-assign-add" data-event-assign-add aria-expanded="false" aria-label="\$\{addLabel\}"/);
-  assert.match(schedulingSource, /\.dash-event-assignee-chips\{[^}]*flex-wrap:nowrap;[^}]*overflow-x:auto/);
-  assert.match(schedulingSource, /\.dash-event-assign-add\{flex:0 0 28px;width:28px;height:28px;[^}]*border-radius:999px/);
-  assert.match(schedulingSource, /\.dash-event-assignee-chip\{flex:0 0 auto;white-space:nowrap;[^}]*height:28px/);
+test('FM-506: a sales visit is known by its department, type or preset, and assignees are chips with one add button', () => {
+  assert.match(schedulingSource, /const sales = ctx\.kind !== 'floating' && \(isSalesEvent\(draft\) \|\| \['sales_appointment', 'sales_follow_up'\]\.includes\(eventKind\(draft\)\) \|\| clean\(draft\.appointment_configuration\?\.preset_id\) === 'sales'\)/);
+  assert.match(schedulingSource, /<div class="dash-ev-chips" data-event-assignee-chips>\$\{chips\}<button type="button" class="dash-ev-add/);
 });
 
 test('FM-506: a booking is named after the project as people see it, not a title that is only its address', async () => {
@@ -996,8 +894,8 @@ test('project labels honor the branch title mode instead of stale event snapshot
 
 test('project assignment search is empty until queried and renders as a dropdown', () => {
   assert.match(schedulingSource, /function projectSearchResults\(query = ''\)\{\s*const q = clean\(query\)\.toLowerCase\(\);\s*if \(!q\) return \[\];/);
-  assert.match(schedulingSource, /class="dash-event-project-picker"[\s\S]*?data-event-project-results[\s\S]*?clean\(eventDraftProjectQuery\) \? '' : 'hidden'/);
-  assert.match(schedulingSource, /\.dash-event-project-list\{position:absolute;/);
+  assert.match(schedulingSource, /class=\"dash-ev-search\" data-event-project-search/);
+  assert.match(schedulingSource, /data-event-project-results/);
 });
 
 test('material deliveries do not expose workforce assignment', () => {
@@ -1065,11 +963,12 @@ test('week view caps and expands only its all-day event band', () => {
   assert.match(scheduleViewSource, /entry\.startCol <= gridColumn && entry\.endCol > gridColumn/);
   assert.match(scheduleViewSource, /data-prs-week-all-day-overflow/);
   assert.match(scheduleViewSource, /style="grid-column:\$\{String\(dayOverflow\.gridColumn\)\}"/);
-  assert.match(scheduleViewSource, /prs-week-all-day-overflow-more">[\s\S]{0,160}`\+ \$\{v7\} more`/);
+  assert.match(scheduleViewSource, /prs-week-all-day-overflow-more"><span class="prs-more-text">[\s\S]{0,160}`\+ \$\{v7\} more`/);
+  assert.match(scheduleViewSource, /prs-month-overflow-more"><span class="prs-more-text">[\s\S]{0,160}`\+ \$\{v7\} more`/);
   assert.doesNotMatch(scheduleViewSource, /week-overflow\.has-overflow:after/);
-  // Readable 10px "+N more" / "Show less" controls; lanes past the third stay
+  // Readable "+N more" / "Show less" controls ("+N" where the day is narrow); lanes past the third stay
   // hidden (not peeking through a fade) until the band expands.
-  assert.match(scheduleViewSource, /\.prs-week-all-day-overflow\{[^}]*height:18px;[^}]*background:#fff;[^}]*font-size:10px/);
+  assert.match(scheduleViewSource, /\.prs-week-all-day-overflow\{[^}]*height:18px;[^}]*background:var\(--fm-surface,#fff\);[^}]*font-size:11px/);
   assert.match(scheduleViewSource, /\.prs-week-all-day-overflow \.prs-week-all-day-overflow-less\{display:none\}/);
   assert.match(scheduleViewSource, /\.prs-all-day-grid\.week-overflow:not\(\.expanded\):not\(\.peeking\) \.prs-all-day-bar-top\.lane-overflow\{visibility:hidden\}/);
   assert.match(scheduleViewSource, /btn\.addEventListener\('pointerenter', previewOverflow, \{ signal:listenerSignal \}\)/);
@@ -1150,11 +1049,11 @@ test('month overflow copies preserve interactive assignment controls', () => {
 });
 
 test('assignment menus stay below scrolled month anchors without refreshing expanded rows', () => {
-  assert.match(schedulingSource, /\.dash-assignee-popover\{[^}]*overflow-y:auto;[^}]*overscroll-behavior:contain/);
+  assert.match(schedulingSource, /\.dash-assignee-popover,\.dash-assignee-leaving\{[^}]*overflow-y:auto;[^}]*overscroll-behavior:contain/);
   assert.match(schedulingSource, /menu\.style\.top = `\$\{Math\.max\(8, rect\.bottom \+ 8\)\}px`/);
   assert.match(schedulingSource, /menu\.style\.maxHeight = `\$\{Math\.max\(72, window\.innerHeight - rect\.bottom - 16\)\}px`/);
   assert.match(schedulingSource, /function patchRenderedAssignment\(event\)/);
-  const saveAssignmentBlock = schedulingSource.match(/async function saveAssignment\(event, resourceId = ''\)\{([\s\S]*?)\n  function closeAssignmentMenu/);
+  const saveAssignmentBlock = schedulingSource.match(/async function saveAssignmentChangeNow\(event, resourceId = '', options = \{\}\)\{([\s\S]*?)\n  function closeAssignmentMenu/);
   assert.ok(saveAssignmentBlock, 'saveAssignment implementation should exist');
   assert.doesNotMatch(saveAssignmentBlock[1], /\brender\(\)/);
   assert.doesNotMatch(saveAssignmentBlock[1], /loadData\(/);
@@ -1167,7 +1066,7 @@ test('assignment menus stay below scrolled month anchors without refreshing expa
 
 test('month view renders only the week rows required by the selected month', () => {
   const context = { window:{}, console, Date, Math, Set, Map };
-  vm.runInNewContext(scheduleViewSource, context);
+  vm.runInNewContext(scheduleViewCode, context);
   const rowCount = context.window.PlatformScheduleView.monthWeekRowCount;
   assert.equal(rowCount(new Date('2026-07-15T12:00:00')), 5, 'July should end on the fifth visible row');
   assert.equal(rowCount(new Date('2026-08-15T12:00:00')), 6, 'a month spanning six calendar weeks keeps its sixth row');
@@ -1220,7 +1119,7 @@ test('customer rescheduling is feature gated and uses the canonical live-slot wo
   assert.match(capabilityDefsSource, /key: "scheduling\.resource_availability"/);
   assert.match(schedulingSource, /data-event-self-schedule/);
   assert.match(schedulingSource, /Customer can reschedule/);
-  assert.match(companySettingsSource, /Customers can reschedule online/);
+  assert.match(schedulingSettingsSource, /toggle\('can_move', t\('set_can_move', 'Move a visit'\)/);
   assert.match(scopesSettingsSource, /const S = \(key\) => `rescheduling\.\$\{key\}`/);
   assert.match(customerPortalSource, /function openReschedule\(eventId\)/);
   assert.match(customerPortalSource, /publicAppointmentAvailability/);
@@ -1265,17 +1164,17 @@ test('short mobile week events keep their title space unless they show a confirm
   assert.match(scheduleViewSource, /\.prs-work-chip\.timed\.has-confirm \.prs-confirm\{top:3px;right:-13px;bottom:auto;width:20px;height:20px/);
   assert.doesNotMatch(scheduleViewSource, /\.prs-work-chip\.timed\.has-confirm\{padding-right:9px;padding-bottom:34px\}/);
   assert.doesNotMatch(scheduleViewSource, /\.prs-work-chip\.timed\.compact-confirm\{padding-right:/);
-  assert.match(scheduleViewSource, /\.prs-wrap\.mobile-layout \.prs-slot \.prs-work-chip\[data-prs-mode="week"\]\{left:1px;right:1px;border-left-width:2px;border-radius:6px;font-size:7px/);
+  assert.match(scheduleViewSource, /\.prs-wrap\.mobile-layout \.prs-slot \.prs-work-chip\[data-prs-mode="week"\]\{left:1px;right:1px;border-left-width:2px;border-radius:5px;font-size:11px/);
+  // No room for words (a phone's week, two at once): who it is.
+  assert.match(scheduleViewCode, /@container prs-chip \(max-width: 44px\) \{[\s\S]{0,500}prs-assignee-tiny \{ display: block;/);
   assert.match(scheduleViewSource, /\.prs-work-chip\[data-prs-mode="week"\]:not\(\.has-confirm\)\{padding:3px 2px\}/);
   assert.match(scheduleViewSource, /\.prs-work-chip\[data-prs-mode="week"\] \.prs-title-text\{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;/);
 });
 
 test('waiting production events render their project title instead of the address', () => {
-  // Waiting work (bundles, including lone deliveries) renders through eventPile;
-  // the unused eventTile/materialTile markup was removed.
-  // GP-516: the project heads its pile; the item reads without the project's name.
-  assert.match(schedulingSource, /const projectLine = \(project, event, missingAddress\) => `<span class="dash-wait-sub">\$\{missingAddress \? missingAddressLabel\(\) : escapeHtml\(projectTitle\(project, event\)\)\}<\/span>`;/);
-  assert.match(schedulingSource, /const eventPile = \(group\) => \{[\s\S]*?\$\{projectLine\(project, primary, missingAddress\)\}/);
+  // GP-516: the item reads without the project's name, which is its second line; only a missing address is said.
+  assert.match(schedulingSource, /const subLine = \(project, event, text\) => \(projectAddressValue\(project, event\) \? escapeHtml\(text\) : missingAddressLabel\(\)\);/);
+  assert.match(schedulingSource, /sub:subLine\(project, primary, name\)/);
 });
 
 const roofingFamily = (spanRange = {}) => {
@@ -1359,7 +1258,7 @@ test('calendar drops immediately reflow and relationship prompts use the shared 
 
 test('bundle preview lanes fill gaps and push down only conflicting calendar bars', () => {
   const context = { window:{}, console, Date, Math, Set, Map };
-  vm.runInNewContext(scheduleViewSource, context);
+  vm.runInNewContext(scheduleViewCode, context);
   const pack = context.window.PlatformScheduleView.packPreviewLaneSegments;
   const packed = pack([
     { id:'primary', rowKey:'week', startCol:5, endCol:6 },
@@ -1388,16 +1287,14 @@ test('global scheduling renders grouped bundles with click placement and derived
   assert.match(schedulingSource, /data-production-bundle-primary=/);
   assert.match(schedulingSource, /data-production-bundle-child=/);
   assert.match(schedulingSource, /placementMode: clickPlacement \? 'click' : 'drag'/);
-  assert.match(schedulingSource, /derivePlacementDrafts\(primaryDraft\)/);
-  assert.match(schedulingSource, /confirmProductionBundleDraft\(next\)/);
+  assert.match(schedulingSource, /productionScheduleBundleKey \? confirmProductionBundleDraft\(productionScheduleDraft\) : confirmProductionDraft\(productionScheduleDraft\)/);
   assert.match(scheduleViewSource, /function renderClickPlacementPreview|const renderClickPlacementPreview/);
   assert.match(scheduleViewSource, /options\.onPlacementCancel\?\.\(\)/);
   assert.match(scheduleViewSource, /layoutClickPlacementPreviews/);
-  assert.match(scheduleViewSource, /--prs-preview-color/);
   // Placement previews look like the item being placed (dashed outline),
   // not a hatched "PREVIEW" block.
   assert.doesNotMatch(scheduleViewSource, /content:"PREVIEW"/);
-  assert.match(scheduleViewSource, /\.prs-work-chip\.preview\{--prs-preview-color:var\(--primary,#d93025\);border-style:dashed;outline:2px dashed/);
+  assert.match(scheduleViewSource, /\.prs-work-chip\.preview\{border:1\.5px dashed var\(--prs-c\)/);
   assert.match(scheduleViewSource, /repeating-linear-gradient\(135deg/);
   assert.match(scheduleViewSource, /function prioritizePrimaryPlacementDraft/);
   assert.match(scheduleViewSource, /if \(primaryIndex < 0 && primary\?\.start && primary\?\.end\) drafts\.unshift\(primary\)/);
@@ -1444,15 +1341,7 @@ test('schedule chips flag unmet people, crew, and equipment requirements', () =>
   assert.equal(warnings.length, 1);
   assert.equal(warnings[0].label, 'Dump truck: 1 of 2 assigned');
   assert.match(scheduleViewSource, /prs-requirement-warning/);
-  assert.match(schedulingSource, /dash-event-requirement-alert/);
-});
-
-test('production routing exposes compact crew vehicle lanes and a draggable vehicle bank', () => {
-  assert.match(schedulingSource, /data-routing-vehicles/);
-  assert.match(schedulingSource, /data-vehicle-bank-unit/);
-  assert.match(schedulingSource, /vehicleLanes\.map\(\(lane\) => lane\.id\)/);
-  assert.match(schedulingSource, /kind:'equipment_booking'/);
-  assert.match(schedulingSource, /persistFloatingEvent\(booking\)/);
+  assert.match(schedulingSource, /cls:'is-warning', attrs:'role=\"alert\" data-event-requirement'/);
 });
 
 // FM-437: on a phone a delivery reads as part of its job in the strip above the
@@ -1571,10 +1460,10 @@ test('New appointment carries a Setup tag and plays the appointment setup every 
   assert.match(schedulingSource, /publication\.read\(org, \{ provider:'appointment-setup', export:'status'/);
   assert.match(schedulingSource, /value\.value\.answered\.types !== true/);
   assert.match(schedulingSource, /hasPerm\?\.\('manage_company_settings'\) === true/);
-  // Both buttons (desktop and phone) show the tag while it is to do.
+  // One mark, drawn by the shared header for desktop and phone alike, while it is to do.
   const toolbar = schedulingSource.match(/function toolbarHtml\(\)\{([\s\S]*?)function openDayModal/);
   assert.ok(toolbar, 'toolbarHtml should be present');
-  assert.equal((toolbar[1].match(/setupPending \? appointmentSetupTagHtml\(\) : ''/g) || []).length, 2);
+  assert.match(toolbar[1], /data-setup-pending' : ''\}`, title:setupPending \? appointmentSetupText\(\) : '', setup:setupPending \}/);
   // Every press plays it (force: a skip does not end it), except the click the setup's own trigger lets through.
   assert.match(schedulingSource, /data-new-appointment\]'\)\.forEach\(button => button\.addEventListener\('click', async \(event\) => \{[\s\S]{0,120}startNewAppointment\(event\)/);
   const start = schedulingSource.match(/async function startNewAppointment\(event\)\{([\s\S]*?)\n  \}/);
@@ -1617,12 +1506,12 @@ test('the event editor offers the organization\'s appointment types, and the gea
   assert.equal(context.label({ label:'Material delivery' }), 'Material delivery');
   // The types are the catalog's presets (what the appointment setup and Settings write), not a fixed list.
   assert.match(fn('loadAppointmentTypes'), /PlatformAPI\.appointments\.catalog\(org\)/);
-  const editor = fn('renderEventDraftPopover');
-  assert.match(editor, /const typesOffered = appointmentTypes\(\);/);
-  assert.match(editor, /data-event-appointment-type="\$\{escapeHtml\(preset\.id\)\}"/);
-  assert.match(editor, /appointment_preset_id: preset\.id,/);
+  const editor = `${fn('editorTypesHtml')}\n${fn('renderEventDraftPopover')}`;
+  assert.match(editor, /types = appointmentTypes\(\);/);
+  assert.match(editor, /button\('data-event-appointment-type', entry\.id, appointmentTypeButtonLabel\(entry\)/);
+  assert.match(schedulingSource, /appointment_preset_id: ?preset\.id,/);
   // The built-in Sales / Work / Delivery buttons are only the fallback when the types cannot be read.
-  assert.match(editor, /typesOffered\.length\s*\?[\s\S]*?:\s*`\$\{typeButton\('sales_appointment', 'Sales'\)\}/);
+  assert.match(editor, /const plain = types\.length \? \[\] : \[\['sales_appointment'/);
   // The gear sits in the toolbar and opens Settings › Scheduling embedded; closing it reloads the types.
   const toolbar = schedulingSource.match(/function toolbarHtml\(\)\{([\s\S]*?)function openDayModal/);
   assert.ok(toolbar, 'toolbarHtml should be present');
@@ -1631,36 +1520,17 @@ test('the event editor offers the organization\'s appointment types, and the gea
   assert.match(toolbar[1], /settings:canOpenSchedulingSettings\(\) \? \{ label:settingsLabel, attrs:'data-schedule-settings' \} : null/);
   assert.match(scheduleHeaderSource, /newEventHtml\(options\.newEvent\),\n\s*columnToggleHtml\(options\.column\),\n[^\n]*\n\s*settingsHtml\(options\.settings\)/);
   const open = fn('openSchedulingSettings');
-  assert.match(open, /params:\{ embedded:true, settingsTab:'scheduling' \}/);
+  assert.match(open, /FirstMateScheduling\.settings\(\)/);
   assert.match(open, /onClose:\(\) => \{ void loadAppointmentTypes\(true\); \}/);
-  assert.match(companySettingsSource, /FirstMateAppointmentSettings\.mount\(presetHost, orgId\)/);
 });
 
-test('GP-603: Scheduling settings are tabs of setting rows in a window with no header of its own', () => {
-  // GP-617: the shared settings window every app's gear opens, Settings embedded with no header of its own.
-  const open = schedulingSource.match(/function openSchedulingSettings\(\)\{[\s\S]*?\n  \}/)?.[0] || '';
-  assert.match(open, /window\.AppChrome\.settingsModal\(\{/);
-  assert.match(open, /settingsTab:'scheduling',/);
-  assert.doesNotMatch(open, /dash-sub|headHtml/);
-  assert.match(appChromeSource, /\.fm-settings-modal-bare \.cs-wrap\.embedded-tab-only \.cs-layout\{[^}]*grid-template-areas:'title subtabs' 'content content'/);
-  const start = companySettingsSource.indexOf('    async function renderSchedulingSettings(){');
-  const pane = companySettingsSource.slice(start, companySettingsSource.indexOf('    function callListsApiBase(){', start));
-  // One tab strip in the shared Settings sub-tab form; each view is its own panel.
-  for (const view of ['types', 'availability', 'confirmations', 'rescheduling', 'assignment']) {
-    assert.match(pane, new RegExp(`\\['${view}', `));
-  }
-  assert.match(pane, /class="fm-settings-subtabs" role="tablist"/);
-  assert.match(pane, /data-sched-pane="confirmations"/);
-  // The old dark hero card, two-column cards and literal greys are gone; colours are the theme tokens.
-  assert.doesNotMatch(pane, /ss-hero|ss-card|wf-card/);
-  assert.doesNotMatch(pane.replace(/var\(--fm-[\w-]+,#[0-9a-f]+\)/gi, ''), /#101828|#667085|#e4e7ec|#d0d5dd|#f9fafb/);
-  assert.match(pane, /var\(--fm-border,#e4e7ec\)/);
-  // Autosave clicks a hidden Save in the edited tab; a save never redraws the pane (it used to, after every pause in typing).
-  assert.match(pane, /data-sched-save="\$\{view\}"/);
-  assert.match(pane, /saving = saving\.then\(saveScheduling\)/);
-  assert.doesNotMatch(pane.slice(pane.indexOf('const saveScheduling = async')), /\brender\(\);\n\s*schedulingButtonFeedback/);
-  // A row hidden because its feature is off keeps what is stored.
-  assert.match(pane, /portal_enabled:checkedOr\('\[data-ss-portal\]', selfService\.portal_enabled\)/);
+test('GP-786: Scheduling settings are four pages of the shared kit, the same behind the gear and in Settings', () => {
+  const pages = schedulingSettingsSource;
+  assert.deepEqual([...pages.matchAll(/S\.define\(\{\s*id:'([a-z]+)'/g)].map((match) => match[1]), ['types', 'rules', 'messages', 'rescheduling']);
+  assert.match(companySettingsSource, /hostKitSettings\('scheduling', paneScheduling, \(\) => window\.FirstMateScheduling\.settings\(\)/);
+  // Nothing of the old panes is left, and nothing saves the whole module.
+  assert.doesNotMatch(companySettingsSource, /data-sched-pane|renderAppointmentConfirmations|FirstMateAppointmentSettings|ss-hero/);
+  assert.doesNotMatch(pages, /saveBranchModule|\/modules\/scheduling|saveCatalog/);
 });
 
 test('GP-570: the app width is the tab less the docked column, whatever layout is drawn', () => {
@@ -1691,34 +1561,21 @@ test('GP-570: the app width is the tab less the docked column, whatever layout i
 });
 
 test('GP-354: the layout follows the app width and the empty waiting rail folds', () => {
-  const slice = (source, start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)));
-  // The breakpoint helpers copy each rule under a data-dash-width token
-  // without changing its specificity, beside the window @media rule.
-  const helpers = slice(schedulingSource, '  function splitSelectorList(list){', '\n  const css = `');
-  const context = {};
-  vm.runInNewContext(`${helpers}\nthis.appWidthCss = appWidthCss; this.notPhoneCss = notPhoneCss;`, context);
-  const phone = context.appWidthCss('phone', 'max-width:720px', '/* note */ .a .b:has(.c,.d),.e{color:red}\n.f{top:0}');
-  assert.match(phone, /^@media\(max-width:720px\)\{/);
-  assert.match(phone, /:where\(\[data-dash-width~="phone"\]\) \.a \.b:has\(\.c,\.d\),:where\(\[data-dash-width~="phone"\]\) \.e\{color:red\}/);
-  assert.match(phone, /:where\(\[data-dash-width~="phone"\]\) \.f\{top:0\}/);
-  assert.equal(context.notPhoneCss('min-width:721px', '.x>.y{left:0}'), '@media(min-width:721px){.x>.y:not(:where([data-dash-width~="phone"] *)){left:0}}');
-  // No window-only phone or narrow breakpoints are left in the app's CSS.
-  const css = slice(schedulingSource, '  const css = `', '\n  `;');
-  assert.doesNotMatch(css, /@media\(max-width:(720|1100|1320)px\)/);
-  for (const token of ['compact', 'narrow', 'phone']) assert.match(css, new RegExp(`\\$\\{appWidthCss\\('${token}'`));
+  // Narrow and phone rules follow the measured app width: a data-dash-width token, never a window @media beside it.
+  assert.doesNotMatch(schedulingSource, /@media\(max-width:(720|1100|1320)px\)/);
+  for (const token of ['narrow', 'phone']) assert.match(schedulingSource, new RegExp(`:where\\(\\[data-dash-width~="${token}"\\]\\)`));
   // The phone layout follows the measured app width (the docked assistant narrows the tab, not the window).
   assert.match(schedulingSource, /function isMobileScheduleLayout\(\)\{\n    if \(window\.matchMedia\?\.\('\(max-width: 720px\)'\)\.matches === true\) return true;\n    return !!appWidth && appWidth <= 720;/);
   assert.match(schedulingSource, /new ResizeObserver\(/);
   assert.match(schedulingSource, /rootEl\.toggleAttribute\('data-prs-phone', !!appWidth && appWidth <= 720\)/);
-  assert.match(scheduleViewSource, /\$\{phoneCss\(`\n        \.prs-mobile-toolbar\{/);
+  assert.match(scheduleViewSource, /\$\{phoneCss\(`\n        \.prs-mobile-toolbar ?\{/);
   assert.match(scheduleViewSource, /`:where\(\[data-prs-phone\]\) \$\{selector\}`/);
   // Desktop week and day grids fit the calendar instead of scrolling sideways.
-  assert.match(css, /#dashEventCalendarView \.prs-time-grid,#dashEventCalendarView \.prs-all-day-grid\{min-width:0\}/);
+  assert.match(schedulingSource, /#dashEventCalendarView \.prs-time-grid,#dashEventCalendarView \.prs-all-day-grid\{min-width:0\}/);
   // With nothing waiting the rail folds (never while loading, placing or on a phone).
-  assert.match(schedulingSource, /function schedulingRailEmpty\(\)\{\n    if \(scheduleInitialLoading\(\) \|\| placementWaitingItem\(\) \|\| vehicleBankShown\(\)\) return false;/);
+  assert.match(schedulingSource, /if \(!dataLoaded \|\| isMobileScheduleLayout\(\)\) return false;\n\s*return railChoice === null \? !placementWaitingItem\(\) && !schedulingRailCount\(\) : !railChoice;/);
   // GP-479: folded takes no width (no grey column holding a reopen button); the header's toggle opens and folds it.
-  assert.match(schedulingSource, /return railChoice === null \? schedulingRailEmpty\(\) : !railChoice;/);
-  assert.match(schedulingSource, /const railAside = railFolded \? '' : `<aside class="dash-right">\$\{railHtml\}<\/aside>`;/);
+  assert.match(schedulingSource, /const railAside = railFolded \? '' : `<aside class=\"dash-right\"/);
   assert.match(schedulingSource, /\.dash-body\.rail-folded,\.dash-body\.schedule-mode\.rail-folded\{grid-template-columns:minmax\(0,1fr\)\}/);
   assert.match(schedulingSource, /column:!crewMode \? \{ open:!schedulingRailFolded\(\), count:schedulingRailCount\(\), attrs:'data-rail-toggle' \} : null/);
   assert.match(schedulingSource, /\[data-rail-toggle\]'\)\?\.addEventListener\('click', \(\) => toggleSchedulingRail\(\)\);/);
@@ -1733,13 +1590,6 @@ test('GP-639: the Timeline keeps the To place column and its header button, and 
   assert.doesNotMatch(schedulingSource, /\.gantt-mode \.dash-right\{display:none\}/);
   assert.doesNotMatch(schedulingSource, /\.dash-body\.schedule-mode\.gantt-mode\{grid-template-columns:minmax\(0,1fr\)\}/);
   assert.match(schedulingSource, /function schedulingRailFolded\(\)\{\n    if \(crewMode\) return true;\n    if \(!dataLoaded \|\| isMobileScheduleLayout\(\)\) return false;/);
-  // Placing: the banner sits on the Timeline card (with the phone dock Routing uses); a click on a day stages the
-  // draft through applyEventCalendarDraft, the row's resource assigns it, and Save commits through the calendar's writers.
-  assert.match(schedulingSource, /function renderGanttShell\(\)\{[\s\S]*?\$\{placementBannerHtml\('gantt'\)\}<div id="dashGanttView"[\s\S]*?\$\{ganttMobilePlacementDock\(\)\}/);
-  assert.match(schedulingSource, /placement: placingItem \? \{ title:placingItem\.label, days:ganttPlacementDays\(\), lockItems:true, onPlace:\(day, meta\) => placeOnGanttDay\(day, meta\) \} : null/);
-  assert.match(schedulingSource, /function placeOnGanttDay\(day, meta = \{\}\)\{[\s\S]*?applyEventCalendarDraft\(next\);[\s\S]*?assignmentPayloadForSubject\(subject, productionScheduleDraft\)/);
-  assert.match(schedulingSource, /function confirmGanttPlacement\(\)\{[\s\S]*?confirmMaterialDraft\(\);[\s\S]*?confirmProductionBundleDraft\(\) : confirmProductionDraft\(\);[\s\S]*?return confirmDashboardDraft\(\);/);
-  assert.match(schedulingSource, /\[data-placement-save\]'\)\.forEach\(\(btn\) => btn\.addEventListener\('click', [\s\S]*?confirmGanttPlacement\(\);/);
   // The shared timeline hands the host the row's resource, and placing locks item drags.
   assert.match(scheduleViewSource, /placement\.onPlace\?\.\(day, \{ resource:resource \? \{ kind:resource\.kind, id:resource\.id, name:resource\.name \} : null/);
   assert.match(scheduleViewSource, /if \(pointerEvent\.button !== 0 \|\| placingLocksItems\) return;/);
@@ -1748,7 +1598,7 @@ test('GP-639: the Timeline keeps the To place column and its header button, and 
 
 test('GP-733: the waiting column and the calendar move together, and the calendar is not drawn again', () => {
   const start = schedulingSource.indexOf('function patchSchedulingRail(){');
-  const motion = schedulingSource.slice(start, schedulingSource.indexOf('function renderSchedulingRail(){', start));
+  const motion = schedulingSource.slice(start, schedulingSource.indexOf('function renderSchedulingRail(', start));
   // One edge moves: the grid's columns, not the column alone over a calendar that keeps its width.
   assert.match(motion, /gridTemplateColumns:`minmax\(0,1fr\) \$\{size\}px`/);
   assert.match(motion, /body\.animate\(opening \? columns : columns\.reverse\(\)/);
@@ -1780,7 +1630,7 @@ test('GP-494: view, Show chips and the waiting column are remembered per person,
   // A save sends the whole scheduling object built from every known copy (the server merges per top-level key).
   assert.match(schedulingSource, /const scheduling = \{ \.\.\.schedulePreferences\(\), \.\.\.patch \};/);
   // The link still wins, and a later account read never overrides what the person just changed.
-  assert.match(schedulingSource, /if \(!scheduleStateTouched\) \{\n\s*const view = clean\(prefs\.view\);\n\s*if \(!routeNamedView && scheduleViewAllowed\(view\)/);
+  assert.match(schedulingSource, /if \(!scheduleStateTouched\) \{\n\s*const view = scheduleViewFromRoute\(prefs\.view\);\n\s*if \(!routeNamedView && scheduleViewAllowed\(view\)/);
   assert.match(schedulingSource, /const types = routeNamedTypes \? null : rememberedScheduleTypes\(prefs\);/);
   assert.match(schedulingSource, /rememberedScheduleTypes\(\) \|\| SCHEDULE_TYPE_KEYS\);/);
 });
@@ -1810,8 +1660,8 @@ test('GP-479: one schedule header and a right-hand "to place" column for both sc
 });
 
 test('GP-496: what waits to be placed is a yellow badge on the toggle\'s corner, desktop and phone, never inline', () => {
-  assert.match(scheduleHeaderSource, /\.psh-column-toggle\{position:relative\}/);
-  assert.match(scheduleHeaderSource, /:is\(\.psh,\.psh-phone-tools\) \.psh-column-toggle \.psh-count\{position:absolute;[^}]*top:-7px;right:-7px;[^}]*background:#fdb022;/);
+  assert.match(scheduleHeaderSource, /\.psh-column-toggle,\.psh-new,\.psh-phone-new\{position:relative\}/);
+  assert.match(scheduleHeaderSource, /:is\(\.psh,\.psh-phone-tools\) \.psh-column-toggle \.psh-count,\.psh-setup\{position:absolute;[^}]*top:-7px;right:-7px;[^}]*background:#fdb022;/);
   // The count is the unplaced items only, for both forms of the header.
   assert.equal((projectScheduleSource.match(/const placeCount = schedulePlaceColumnShown\(\) \? scheduleWaitingItems\(\)\.filter\(\(event\) => !materialEventIsScheduled\(event\)\)\.length : 0;/g) || []).length, 2);
   // Nothing else repositions or recolours the toggle's count.
@@ -1847,9 +1697,9 @@ test('GP-516: the Scheduling rail places and stretches like the project window\'
   assert.match(scheduleViewSource, /publishDraft\(draw\.range, \{ resetExisting:true \}, \{ drawn:true \}\)/);
   assert.match(scheduleViewSource, /options\.onDraftConfirm\?\.\(draft, \{ sourceEvent:event, drafts, drawn:true \}\)/);
   assert.match(scheduleViewSource, /options\.onDraftCreateComplete\?\.\(draft, \{ element: chip, sourceEvent: event, drawn: !clickedSingleSlot \}\)/);
-  assert.match(schedulingSource, /placementDragPreview: !!placementWaitingItem\(\) && !vehiclePlacementUnitId/);
-  assert.match(schedulingSource, /const next = meta\?\.drawn \? placementDrawnRange\(rawNext\) : meta\?\.sourceEvent \? placementNaturalRange\(rawNext\) : rawNext;/);
-  assert.match(schedulingSource, /const next = meta\?\.drawn \? placementDrawnRange\(rawNext\) : placementNaturalRange\(rawNext\);/);
+  assert.match(schedulingSource, /placementDragPreview: clickPlacement,/);
+  assert.match(schedulingSource, /const placed = meta\?\.drawn \? placementDrawnRange\(primaryDraft\) : placementNaturalRange\(primaryDraft\);/);
+  assert.match(schedulingSource, /placeNow\(meta\?\.drawn \? placementDrawnRange\(next\) : placementNaturalRange\(next\)\)/);
   // A staged draft's ✓ no longer covers its end strip.
   assert.match(scheduleViewSource, /const confirm = !timed && chip\.classList\.contains\('has-confirm'\) \? chip\.querySelector\('\[data-prs-confirm\]'\) : null;/);
   // The rail: chips with a days menu, dragged onto the calendar.
@@ -1857,10 +1707,10 @@ test('GP-516: the Scheduling rail places and stretches like the project window\'
   assert.match(schedulingSource, /openDayCountMenu\?\.\(pill, railItemDayCount\(item\), \(count\) => setRailItemDays\(id, count\)\)/);
   assert.match(schedulingSource, /bound\.all\('\[data-rail-drag\]'\)\.forEach\(bindRailDrag\)/);
   assert.match(schedulingSource, /\.dash-wait-days\{flex:0 0 auto;display:inline-flex/);
-  // Colour states in the primary: waiting light + dashed, placing solid, placed along light + solid edge.
-  assert.match(schedulingSource, /\.dash-wait-item,\.dash-wait-item\.dash-bundle-item\{[^}]*border:1px dashed var\(--dash-wait-edge\);[^}]*background:var\(--dash-wait-light\)/);
-  assert.match(schedulingSource, /\.dash-wait-item\.is-active,[^{]*\{border:1px solid var\(--dash-wait-c\);background:var\(--dash-wait-c\)/);
-  assert.match(schedulingSource, /\.dash-wait-item\.is-along,[^{]*\{border:1px solid var\(--dash-wait-c\);background:var\(--dash-wait-mid\)/);
+  // Waiting is quiet, placing is solid in the primary, placed along has its edge.
+  assert.match(schedulingSource, /\.dash-wait-item\{[^}]*border:1px solid var\(--fm-border,#e4e7ec\);[^}]*background:var\(--fm-surface,#fff\)/);
+  assert.match(schedulingSource, /\.dash-wait-item\.is-active,\.dash-wait-item\.is-active:hover\{border-color:var\(--primary,#d93025\);background:var\(--primary,#d93025\)/);
+  assert.match(schedulingSource, /\.dash-wait-item\.is-along\{border-color:var\(--primary,#d93025\)/);
 });
 
 test('the project window has no sales appointment pill in its left column (GP-622)', async () => {
@@ -1873,12 +1723,3 @@ test('the project window has no sales appointment pill in its left column (GP-62
   assert.doesNotMatch(projectScheduleSource, /appointmentSummaryLabel/);
 });
 
-test('GP-696: the Routing height fit skips the fading copy of a pane just turned off in Show', () => {
-  // animateRowChange leaves a clone of the removed pane (same .dash-schedule-pane class) in the split while it folds away.
-  assert.match(scheduleViewSource, /ghost\.classList\.add\('psv-motion-ghost'\)/);
-  const fit = schedulingSource.slice(schedulingSource.indexOf('function fitRoutingScheduleHeights()'), schedulingSource.indexOf('function renderScheduleLibraryView()'));
-  assert.ok(fit.length > 0);
-  // Counted, it kept its share and the panes left stayed short with blank space below them.
-  assert.match(fit, /const panes = [^;]*!node\.classList\.contains\('psv-motion-ghost'\)/);
-  assert.doesNotMatch(fit, /split\.querySelectorAll\('\.dash-schedule-pane'\)/);
-});

@@ -56,10 +56,13 @@ import { enqueueTiktokPurchase, startTiktokEventsOutbox, tiktokCheckoutAttributi
 import { clearMaterialListScheduleEvent, syncMaterialListFromScheduleEvent } from "../materials/storage.js";
 import {
   appointmentAvailability,
+  cancelAppointmentByCustomer,
   cancelAppointmentRescheduleRequest,
   commitAppointmentReschedule,
   holdAppointmentSlot,
-  publicSchedulingPolicy
+  normalizeSchedulingAvailabilitySettings,
+  publicSchedulingPolicy,
+  readSchedulingAvailabilitySettings
 } from "../appointments/availability.js";
 import { readSlotHold } from "../appointments/storage.js";
 import { withoutUserFieldValues } from "../custom_fields/user-view.js";
@@ -2343,44 +2346,8 @@ app.get("/auth/google/config", async () => ({
     const projectId = getParam(request.params, "projectId");
     const eventId = getParam(request.params, "eventId");
     await requirePlatformAuth(request, { orgId, csrf: true, permission: collectionWritePermission("projects") });
-    // Same per-project serialization + conditional write as saves (R3-RAIL-2).
-    const removal = await mutateProjectDocument(orgId, projectId, async (current) => {
-      const currentData = asObject(current.data);
-      const events = Array.isArray(currentData.events) ? currentData.events.map(asObject) : [];
-      const deletedEvent = events.find((event) => cleanText(event.id) === eventId) || null;
-      if (!deletedEvent) return { deletedEvent: null, document: current, currentData };
-      const remainingEvents = events.filter((event) => cleanText(event.id) !== eventId)
-        .map((event) => (cleanText(event.parent_event_id) === eventId ? { ...event, parent_event_id: "", placement: null } : event));
-      const document = await writeProjectDocument(orgId, current,
-        { ...currentData, events: remainingEvents, updated_at: new Date().toISOString() },
-        { ...asObject(current.metadata), last_deleted_project_event_id: eventId });
-      return { deletedEvent, document, currentData };
-    });
-    const { deletedEvent, document } = removal;
-    if (!deletedEvent) {
-      return { ok: true, deleted: false, event_id: eventId, document, project: { id: projectId, ...removal.currentData } };
-    }
-    await clearMaterialListScheduleEvent(orgId, deletedEvent);
-    {
-      const { recordProjectChange } = await import("../history/storage.js");
-      const auth = await requirePlatformAuth(request, { orgId, permission: collectionWritePermission("projects") });
-      await recordProjectChange(orgId, { project_id: projectId, domain: "schedule", subject_type: "schedule_event", subject_id: eventId, op: "deleted", summary: `Deleted ${cleanText(deletedEvent.title) || "an event"}`, before: deletedEvent, user_id: auth.userId });
-    }
-    // A deleted occurrence stays deleted when its series is edited later.
-    await recordRecurrenceEventRemoved(orgId, deletedEvent).catch(() => null);
-    try {
-      const { withdrawAppointmentConfirmation } = await import("../appointments/service.js");
-      (await withdrawAppointmentConfirmation(orgId, projectId, eventId));
-    } catch { /* the queue row is inert once the event is gone */ }
-    invalidatePlatformSearchCache(orgId);
-    return {
-      ok: true,
-      deleted: true,
-      event: deletedEvent,
-      event_id: eventId,
-      document,
-      project: { id: projectId, ...asObject(document.data) }
-    };
+    const auth = await requirePlatformAuth(request, { orgId, permission: collectionWritePermission("projects") });
+    return removeProjectScheduleEvent(orgId, projectId, eventId, auth.userId);
   });
 
   app.get("/organizations/:orgId/recurrence-series", async (request) => {
@@ -2596,6 +2563,12 @@ app.get("/auth/google/config", async () => ({
   app.post("/customer-portals/:portalUuid/appointments/:eventId/reschedule-request/cancel", async (request) => {
     const context = await customerSchedulingContext(getParam(request.params, "portalUuid"), true);
     return await cancelAppointmentRescheduleRequest(context.orgId, context.projectId, getParam(request.params, "eventId"), { source:"customer_portal", actor:"customer", branch_id:context.branchId });
+  });
+
+  app.post("/customer-portals/:portalUuid/appointments/:eventId/cancel", async (request) => {
+    const context = await customerSchedulingContext(getParam(request.params, "portalUuid"), true);
+    const canceled = await cancelAppointmentByCustomer(context.orgId, context.projectId, getParam(request.params, "eventId"), { source: "customer_portal", actor: "customer", branch_id: context.branchId });
+    return { ok: true, status: canceled.status };
   });
 
   app.get("/customer-portals/:portalUuid/shares", async (request) => {
@@ -5343,7 +5316,9 @@ function isAppointmentConfirmationCandidate(event: Record<string, unknown>) {
   if (asObject(event.confirmation).required !== undefined) return true;
   // A child is a piece of its parent's work, not a customer appointment.
   if (eventIsChild(event)) return false;
-  if (isMaterialDeliveryProjectEvent(event)) return false;
+  if (isMaterialDeliveryProjectEvent(event) || event.delivery === true) return false;
+  // Booked from an appointment type: the type says which customer messages it gets, whatever it counts as (GP-786).
+  if (Object.keys(asObject(event.appointment_configuration)).length) return true;
   const typeId = cleanText(event.event_type_default_id || event.type_id).toLowerCase();
   return typeId.includes("appointment") || ["estimate", "consultation", "inspection", "service_call", "sales_follow_up"].includes(typeId);
 }
@@ -6734,7 +6709,7 @@ function portalContactNames(contacts: unknown) {
  * `title_mode`: a stored title is the name only when projects are named by hand; otherwise it is the contacts' names
  * or the address (GP-199: a title saved from the first letter typed showed the project as "J").
  */
-function portalProjectTitle(project: JsonObject, titleMode: string) {
+export function portalProjectTitle(project: JsonObject, titleMode: string) {
   const primary = cleanText(projectPrimaryContact(project).name);
   const contacts = titleMode === "customer_name" ? primary : (portalContactNames(project.contacts) || primary);
   const address = cleanText(project.address);
@@ -6742,7 +6717,7 @@ function portalProjectTitle(project: JsonObject, titleMode: string) {
   return (titleMode === "address" ? address : contacts) || contacts || address || projectDisplayTitle(project, "");
 }
 
-async function portalProjectTitleMode(orgId: string, project: JsonObject) {
+export async function portalProjectTitleMode(orgId: string, project: JsonObject) {
   const branchId = cleanText(project.branch_id || project.branchId || "default") || "default";
   for (const branch of branchId === "default" ? ["default"] : [branchId, "default"]) {
     const config = await readBranchModule(orgId, branch, "project_configuration").catch(() => null);
@@ -7391,7 +7366,8 @@ async function publicPortalResources(orgId: string, project: JsonObject, preview
       .map((document): JsonObject => ({ ...asObject(document.data), id: cleanText(document.id) }))
       .filter((event) => cleanText(event.project_id || event.projectId) === projectId)
     : [];
-  const scheduleEvents = (await publicProjectSchedule(project, calendarEvents, scheduling, companyCustomerSchedulingEnabled && portalCustomerSchedulingEnabled, orgId));
+  const changesInPortal = normalizeSchedulingAvailabilitySettings(scheduling).self_service.portal_enabled;
+  const scheduleEvents = (await publicProjectSchedule(project, calendarEvents, scheduling, companyCustomerSchedulingEnabled && portalCustomerSchedulingEnabled && changesInPortal, orgId));
   const engineDocuments = await publicProjectEngineDocuments(orgId, projectId, preview, sharedItems);
   return {
     // Keep public serializers narrow: never expose raw project documents or private internal project fields.
@@ -8394,14 +8370,11 @@ async function customerSchedulingContext(portalUuid: string, spendWriteToken = f
   if (!settings.scheduling.enabled || !settings.scheduling.reschedule) {
     throw forbidden("portal_rescheduling_disabled", "Online rescheduling is not enabled for this project portal.");
   }
-  return {
-    orgId: found.orgId,
-    branchId: cleanText(project.branch_id || "default") || "default",
-    projectId,
-    project,
-    portalData,
-    settings
-  };
+  const branchId = cleanText(project.branch_id || "default") || "default";
+  if (!(await readSchedulingAvailabilitySettings(found.orgId, branchId)).settings.self_service.portal_enabled) {
+    throw forbidden("portal_rescheduling_disabled", "Online changes are turned off. Please contact the team.");
+  }
+  return { orgId: found.orgId, branchId, projectId, project, portalData, settings };
 }
 
 /** Org-level portal defaults from the customer_portal site; {} when unavailable. */
@@ -13951,6 +13924,47 @@ async function recordScheduleEventChanges(orgId: string, projectId: string, acto
 function scheduledEventKind(event: unknown) {
   const entry = asObject(event);
   return cleanText(entry.kind) || cleanText(entry.event_type_default_id) || cleanText(entry.type_id) || cleanText(entry.event_type_id);
+}
+
+/** Takes an event off a project. What sat under it stays, on its own dates. */
+export async function removeProjectScheduleEvent(orgId: string, projectId: string, eventId: string, actorUserId: string) {
+  // Same per-project serialization + conditional write as saves (R3-RAIL-2).
+  const removal = await mutateProjectDocument(orgId, projectId, async (current) => {
+    const currentData = asObject(current.data);
+    const events = Array.isArray(currentData.events) ? currentData.events.map(asObject) : [];
+    const deletedEvent = events.find((event) => cleanText(event.id) === eventId) || null;
+    if (!deletedEvent) return { deletedEvent: null, document: current, currentData };
+    const remainingEvents = events.filter((event) => cleanText(event.id) !== eventId)
+      .map((event) => (cleanText(event.parent_event_id) === eventId ? { ...event, parent_event_id: "", placement: null } : event));
+    const document = await writeProjectDocument(orgId, current,
+      { ...currentData, events: remainingEvents, updated_at: new Date().toISOString() },
+      { ...asObject(current.metadata), last_deleted_project_event_id: eventId });
+    return { deletedEvent, document, currentData };
+  });
+  const { deletedEvent, document } = removal;
+  if (!deletedEvent) {
+    return { ok: true, deleted: false, event_id: eventId, document, project: { id: projectId, ...removal.currentData } };
+  }
+  await clearMaterialListScheduleEvent(orgId, deletedEvent);
+  {
+    const { recordProjectChange } = await import("../history/storage.js");
+    await recordProjectChange(orgId, { project_id: projectId, domain: "schedule", subject_type: "schedule_event", subject_id: eventId, op: "deleted", summary: `Deleted ${cleanText(deletedEvent.title) || "an event"}`, before: deletedEvent, user_id: actorUserId });
+  }
+  // A deleted occurrence stays deleted when its series is edited later.
+  await recordRecurrenceEventRemoved(orgId, deletedEvent).catch(() => null);
+  try {
+    const { withdrawAppointmentConfirmation } = await import("../appointments/service.js");
+    (await withdrawAppointmentConfirmation(orgId, projectId, eventId));
+  } catch { /* the queue row is inert once the event is gone */ }
+  invalidatePlatformSearchCache(orgId);
+  return {
+    ok: true,
+    deleted: true,
+    event: deletedEvent,
+    event_id: eventId,
+    document,
+    project: { id: projectId, ...asObject(document.data) }
+  };
 }
 
 export async function saveProjectScheduleEvent(orgId:string,projectId:string,actor:import("./auth.js").PlatformAuthContext,body:JsonObject,warn?:(error:unknown)=>void){

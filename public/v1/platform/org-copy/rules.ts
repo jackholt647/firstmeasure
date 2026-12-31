@@ -65,7 +65,6 @@ export const TABLE_RULES: Record<string, TableRule> = {
   platform_schedule_event_resources: { copy: "skip", why: "Part of the schedule event index; built with it." },
   platform_list_state: { copy: "skip", why: "Says an organization's list keys are written; the copy's first list read writes its own." },
   platform_list_stale: { copy: "skip", why: "Documents whose list keys wait to be rewritten in the source; the copy writes its own." },
-  platform_cache_versions: { copy: "skip", why: "Change counters for the company cache; the copy's start when its rows are written." },
   document_signing_leases: { copy: "skip", why: "Who is working on a document right now in the source; nothing is in progress in a copy." },
   platform_sessions: { copy: "skip", why: WHY.sessions },
   platform_control_documents: { copy: "copy", where: "namespace = 'configuration' AND id = :rollout", note: "Only the organization's own rollout audience (platform_rollout_<hash of org>)." },
@@ -77,6 +76,7 @@ export const TABLE_RULES: Record<string, TableRule> = {
   weather_warnings: { copy: "global", why: "Public weather data, the same for every company (docs/architecture/weather.md)." },
   weather_forecasts: { copy: "global", why: "Public weather data, the same for every company (docs/architecture/weather.md)." },
   weather_storm_alerts: { copy: "skip", why: "Which storms the source was told about (weather/alerts.ts); a copy is told about the next one." },
+  schedule_change_sets: { copy: "skip", why: "Plans the assistant is waiting on a yes for, and the undo of saved schedule changes (scheduling/changes.ts): both name one person's conversation in the original organization." },
   platform_cache_versions: { copy: "global", why: "The company cache's version counter per organization (platform/company-cache.ts): triggers on the cached tables make the copy's own row as it writes." },
   org_copy_jobs: { copy: "global", why: "The copier's own plan and status for each copy being made (removed with the copy)." },
   org_copy_done: { copy: "global", why: "The copier's checkpoints: which chunks of a copy are written (removed with the copy)." },
@@ -184,7 +184,7 @@ export const TABLE_RULES: Record<string, TableRule> = {
   ...group({ copy: "skip", why: "Delivered notifications and how they were grouped: what reached the source's people." } as TableRule, ["notification_deliveries", "notification_groups", "notification_group_members"]),
 
   // Appointments: customer-facing links and holds.
-  ...group({ copy: "skip", why: WHY.tokens } as TableRule, ["appointment_confirmations", "appointment_reschedule_sessions", "appointment_slot_holds"]),
+  ...group({ copy: "skip", why: WHY.tokens } as TableRule, ["appointment_confirmations", "appointment_reminders", "appointment_reschedule_sessions", "appointment_slot_holds"]),
 
   // Integrations, collaboration, offline, setup tests.
   ...group({ copy: "skip", why: "Connections to outside accounts: the copy would sync the source's accounts, and their secrets are never copied." } as TableRule, ["integration_objects", "integration_rows", "integration_runs", "integration_changes", "integration_secrets"]),

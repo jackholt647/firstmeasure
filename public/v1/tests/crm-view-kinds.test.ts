@@ -72,8 +72,8 @@ test("default views: every company gets the library's, a changed one is theirs, 
   const views = async () => (await request("GET", `${base}/views`)).views as any[];
   const keys = async () => (await views()).map(view => view.preset_key).filter(Boolean).sort();
   const shipped = defaultViews().map(view => view.key).filter(key => key !== "assistant");
-  // Photos, Activity and Team are shown where the company has the Photos app; this one does not.
-  const ours = shipped.filter(key => !["photos", "activity", "team"].includes(key));
+  // Photos, Activity and Team are shown where the company has the Photos app, the schedule's where it has Scheduling; this one has neither.
+  const ours = shipped.filter(key => !["photos", "activity", "team"].includes(key) && !key.startsWith("schedule"));
   assert.ok(ours.length <= 8, "a short menu");
   assert.deepEqual((await keys()).filter(key => key !== "assistant"), ours.sort());
   assert.ok(!(await keys()).includes("rebook"), "an industry's own views come with its pack");

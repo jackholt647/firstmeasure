@@ -10,7 +10,7 @@ import { availabilityUnavailability } from "../assignees/availability.js";
 import { assessAssigneeOverlap, type AssigneeConflict, type OverlapMode, type OverlapSubject } from "./occupancy.js";
 import { eventDescendants, eventFamilyIds, eventParentId, isAssigneeKind, resourceRefKind } from "./event-model.js";
 import { placeChildren } from "./placement.js";
-import { scheduleSources } from "./event-store.js";
+import { overlaySources, scheduleSources, type ScheduleOverlay } from "./event-store.js";
 
 /**
  * Who is on each schedule event, and what is wrong with it, from the assignee base's roster and check. See
@@ -136,7 +136,7 @@ function rosterDays(check: AssignmentCheck, timezone: string): EventRoster["days
  * schedule serves every event: other work is everything scheduled in the window the events cover, read from the
  * schedule event index (docs/architecture/schedule-events.md, "The event index").
  */
-export async function readEventRosters(orgId: string, auth: PlatformAuthContext | null | undefined, branchIdValue: string, input: unknown): Promise<EventRosterResult> {
+export async function readEventRosters(orgId: string, auth: PlatformAuthContext | null | undefined, branchIdValue: string, input: unknown, overlay?: ScheduleOverlay | null): Promise<EventRosterResult> {
   const parsed = eventRosterInputSchema.parse(input ?? {});
   const branchId = text(branchIdValue) || "default";
   const timezone = await resolveOrganizationTimezone(orgId, branchId);
@@ -145,6 +145,8 @@ export async function readEventRosters(orgId: string, auth: PlatformAuthContext 
   // ---- The events asked for ----
   const projects = new Map<string, JsonObject | null>();
   const project = async (projectId: string) => {
+    const planned = overlay?.projects.get(projectId);
+    if (planned) return { ...planned.data, events: planned.events } as JsonObject;
     if (!projects.has(projectId)) projects.set(projectId, await readDocument(orgId, "projects", projectId).then((document) => obj(document.data)).catch(() => null));
     return projects.get(projectId)!;
   };
@@ -180,7 +182,8 @@ export async function readEventRosters(orgId: string, auth: PlatformAuthContext 
       add({ event, projectId, projectTitle: projectTitle(data), projectEvents: events, draft: false, project: data });
       if (includeChildren) for (const child of eventDescendants(events, entry.event_id)) add({ event: child, projectId, projectTitle: projectTitle(data), projectEvents: events, draft: false, project: data });
     } else {
-      const document = await readDocument(orgId, "calendar_events", entry.event_id).catch(() => null);
+      const planned = overlay?.calendar.get(entry.event_id);
+      const document = planned ? { id: entry.event_id, data: planned } : await readDocument(orgId, "calendar_events", entry.event_id).catch(() => null);
       if (document) add({ event: { ...obj(document.data), id: document.id }, projectId: "", projectTitle: "", projectEvents: [], draft: false, project: {} });
     }
     if (items.length >= MAX_ROSTER_EVENTS) break;
@@ -206,7 +209,7 @@ export async function readEventRosters(orgId: string, auth: PlatformAuthContext 
       if (assignment.length) work.push({ id: eventId, title: text(event.title) || title, project_id: projectId, ...range, assignment, family_key: `${projectId}:${eventId}` });
     };
     // Only the events in the span are read; the project being placed keeps its place in the order (scheduling/event-store.ts).
-    const sources = await scheduleSources(orgId, { from: Date.parse(span.from), until: Date.parse(span.until), ...(replace ? { placeProjectId: replace.projectId } : {}) });
+    const sources = overlaySources(await scheduleSources(orgId, { from: Date.parse(span.from), until: Date.parse(span.until), ...(replace ? { placeProjectId: replace.projectId } : {}) }), overlay);
     for (const document of sources.projects) {
       const data = obj(document.data);
       const events = replace?.projectId === document.id ? replace.events : list(data.events);
@@ -252,7 +255,7 @@ export async function readEventRosters(orgId: string, auth: PlatformAuthContext 
       rosterOverlaps: (check?.roster.conflicts || []).map((conflict) => ({ person_id: conflict.person_id, name: conflict.name, via: people.get(conflict.person_id)?.via || [], work: conflict.work, intervals: conflict.intervals }))
     };
   });
-  const overlap = await assessAssigneeOverlap(orgId, branchId, subjects, replace);
+  const overlap = await assessAssigneeOverlap(orgId, branchId, subjects, replace, overlay);
 
   const events = items.map((item, index): EventRosterRead => {
     const check = checks[index];
@@ -271,7 +274,7 @@ export async function readEventRosters(orgId: string, auth: PlatformAuthContext 
     }
     for (const conflict of conflicts.filter((entry) => entry.reason !== "person")) {
       const name = conflict.assignee.name || conflict.assignee.id;
-      const where = conflict.conflicts.map((other) => `${other.title || other.project_title || "other work"} ${describeInterval({ from: other.start_at, until: other.end_at }, timezone)}`).join("; ");
+      const where = conflict.conflicts.map((other) => `${other.title && other.project_title && other.project_title !== other.title ? `${other.title} (${other.project_title})` : other.title || other.project_title || "other work"} ${describeInterval({ from: other.start_at, until: other.end_at }, timezone)}`).join("; ");
       const warningId = `assignee_overlap:${contentHash([conflict.assignee.kind, conflict.assignee.id, conflict.reason, conflict.conflicts.map((other) => [other.project_id, other.event_id, other.start_at, other.end_at])]).slice(0, 24)}`;
       warnings.push({
         id: warningId, kind: "assignee_overlap", accepted: accepted.has(warningId), mode: conflict.mode, assignee_id: `${conflict.assignee.kind}:${conflict.assignee.id}`,

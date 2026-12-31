@@ -72,6 +72,16 @@ export function validateJson(schema: JsonSchema, value: unknown, label = "value"
   if (!validate(value)) throw badRequest("publication_schema_invalid", `${label} does not match its declared schema.`, validate.errors?.map(e => ({ path: e.instancePath, keyword: e.keyword, message: e.message })));
 }
 
+/** What does not fit a schema, said so a model can put it right: where, and what is taken there instead. "" when it fits. */
+export function schemaProblem(schema: JsonSchema, value: unknown): string {
+  const validate = compiledValidator(schema);
+  if (validate(value) || !validate.errors?.length) return "";
+  return [...new Set(validate.errors.slice(0, 4).map(({ instancePath, message, params }) => {
+    const { allowedValues, additionalProperty } = params as { allowedValues?: unknown[]; additionalProperty?: string };
+    return `${instancePath.slice(1).replace(/\//g, ".") || "the input"} ${String(message || "").trim()}${allowedValues ? `: ${allowedValues.join(", ")}` : ""}${additionalProperty ? `: ${additionalProperty}` : ""}`;
+  }))].join("; ");
+}
+
 export function canonicalJson(value: unknown): string {
   const sort = (v: unknown): unknown => Array.isArray(v) ? v.map(sort) : v && typeof v === "object"
     ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sort((v as Record<string, unknown>)[k])])) : v;

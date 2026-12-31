@@ -31,6 +31,7 @@ export const setAvailability: HowToEntry = {
     }
   ],
   notes: [
+    "One person off for a day or a few (\"Ana's sick tomorrow\") is a change to the schedule: the assistant uses its schedule_change with day_off, together with who takes their work over (replan_the_schedule), so it is asked once and undone as one.",
     "The most specific target sets working hours (the person, then their group, type, role, department, branch, organization); any block that reaches someone takes them off. Booking, routing and the roster all read this, so a block stops new bookings and warns on scheduled work, but moves nothing already scheduled.",
     "Changing availability needs schedule management, and a branch-limited scheduler can only change entries that reach their own branches."
   ]

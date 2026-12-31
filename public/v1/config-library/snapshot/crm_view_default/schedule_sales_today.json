@@ -1,0 +1,52 @@
+{
+  "kind": "crm_view_default",
+  "id": "schedule_sales_today",
+  "revision": 1,
+  "sha256": "ea541e977daae0d568e9431518051b337add7503a90611448108dd3c3dc72fc7",
+  "title": "Sales today",
+  "updated_at": "2026-12-31T05:49:54.773Z",
+  "updated_by": "gp-787",
+  "data": {
+    "name": "Sales today",
+    "collection": "schedule",
+    "order": 21,
+    "pinned": false,
+    "definition": {
+      "icon": "fa-user-group",
+      "layout": "team",
+      "layouts": [
+        "team",
+        "calendar",
+        "jobs",
+        "list"
+      ],
+      "sort": [
+        {
+          "key": "start_at",
+          "dir": "asc"
+        }
+      ],
+      "quick": [
+        "kind",
+        "assigned_user_ids",
+        "crew_ids"
+      ],
+      "filter": {
+        "match": "all",
+        "rules": [
+          {
+            "field": "kind",
+            "operator": "in",
+            "value": [
+              "visit"
+            ]
+          }
+        ]
+      },
+      "options": {
+        "range": "day",
+        "within": true
+      }
+    }
+  }
+}

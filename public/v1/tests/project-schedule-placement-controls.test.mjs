@@ -55,7 +55,7 @@ test('other projects show faded and read only, and can be hidden', () => {
   assert.match(panel, /__background:true/);
   assert.match(panel, /canEditEvent: \(event\) => !event\?\.__background/);
   assert.match(panel, /data-schedule-show-others/);
-  assert.match(view, /\.prs-work-chip\.is-background\{opacity:/);
+  assert.match(view, /\.prs-work-chip\.is-background \{ opacity:/);
   // Global Scheduling fades what is already placed while choosing a day.
   assert.match(view, /\.prs-wrap\.placement-active \.prs-work-chip:not\(/);
 });

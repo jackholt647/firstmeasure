@@ -5,7 +5,7 @@ import { listDocuments, readBranchModule, upsertDocument, type JsonObject } from
 import { ASSIGNEE_TYPES, assigneeSchema, requireAssignee } from "../labor/assignees.js";
 import { listUnits } from "../labor/commitments.js";
 import { eventAssignedUserIds, eventAssigneeKeys, eventAssignees, eventWindow, resourceRefKey, type AssigneeRef } from "./event-model.js";
-import { scheduleSources } from "./event-store.js";
+import { overlaySources, scheduleSources, type ScheduleOverlay } from "./event-store.js";
 import type { ScheduleRangeQuery } from "./event-index-postgres.js";
 
 /**
@@ -95,14 +95,14 @@ type Scheduled = { event: JsonObject; projectId: string; projectTitle: string; w
  * With `query`, only the events that can overlap what is being checked are read (scheduling/event-store.ts); they come
  * in the same order, and every check below is applied to them as it is to a whole read.
  */
-async function scheduledEvents(orgId: string, replace?: { projectId: string; events: unknown[]; title?: string }, query?: ScheduleRangeQuery): Promise<Scheduled[]> {
+async function scheduledEvents(orgId: string, replace?: { projectId: string; events: unknown[]; title?: string }, query?: ScheduleRangeQuery, overlay?: ScheduleOverlay | null): Promise<Scheduled[]> {
   const found: Scheduled[] = [];
   const add = (eventValue: unknown, projectId: string, projectTitle: string) => {
     const event = obj(eventValue);
     const window = eventWindow(event);
     if (window) found.push({ event, projectId, projectTitle, window });
   };
-  const sources = await scheduleSources(orgId, query);
+  const sources = overlaySources(await scheduleSources(orgId, query), overlay);
   for (const document of sources.projects) {
     const data = obj(document.data);
     const title = text(data.title || data.customer_name || data.address);
@@ -149,7 +149,7 @@ export async function overlapModeLookup(orgId: string, branchId: string, fallbac
  * Overlaps for each given event against everything else scheduled. `replace` supplies a project's events as they will
  * be after the write, so a child that is moving in the same save is judged where it is going.
  */
-export async function assessAssigneeOverlap(orgId: string, branchId: string, subjects: OverlapSubject[], replace?: { projectId: string; events: unknown[]; title?: string }): Promise<{ mode: OverlapMode; assignee_conflicts: AssigneeConflict[] }> {
+export async function assessAssigneeOverlap(orgId: string, branchId: string, subjects: OverlapSubject[], replace?: { projectId: string; events: unknown[]; title?: string }, overlay?: ScheduleOverlay | null): Promise<{ mode: OverlapMode; assignee_conflicts: AssigneeConflict[] }> {
   const mode = await readOverlapDefault(orgId, branchId);
   const withAssignees = subjects.filter((subject) => eventWindow(subject.event) && (eventAssignees(subject.event).length || eventAssignedUserIds(subject.event).length));
   if (!withAssignees.length) return { mode, assignee_conflicts: [] };
@@ -165,7 +165,7 @@ export async function assessAssigneeOverlap(orgId: string, branchId: string, sub
     keys: everyone.map(resourceRefKey),
     also: withAssignees.flatMap((subject) => (subject.rosterOverlaps || []).map((overlap) => ({ projectId: text(overlap.work.project_id), eventId: overlap.work.id })))
   };
-  const [scheduled, capacityOf] = await Promise.all([scheduledEvents(orgId, replace, query), assigneeCapacities(orgId)]);
+  const [scheduled, capacityOf] = await Promise.all([scheduledEvents(orgId, replace, query, overlay), assigneeCapacities(orgId)]);
   const conflicts: AssigneeConflict[] = [];
   for (const subject of withAssignees) {
     const window = eventWindow(subject.event)!;

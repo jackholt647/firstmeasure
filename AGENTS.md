@@ -881,6 +881,14 @@ with capacity from the assignee's units; what an overlap does (`warn`, `block`,
 `tests/schedule-events.test.ts` and `tests/scheduling-event-writes.test.ts` for
 changes here.
 
+## Schedule views
+
+Read [schedule views](docs/architecture/schedule-views.md) before changing Team, the Timeline, how the schedule is dragged,
+placed, undone or shown somewhere new. A view (`public/libraries/schedule-views`) draws and handles gestures; it reads and
+saves only through its **source**, so the same view works in the tab, a widget and a saved view. The app draws the header.
+A dragged or placed change saves at once and goes through `withScheduleUndo`. Planning a route changes who goes, never when.
+Run `tests/schedule-views.test.mjs`, and `tests/scheduling-ui-contract.test.mjs` in `public/v1`, for changes here.
+
 ## Communications
 
 Read [Communications](docs/architecture/communications-app.md) before changing the Communications tab, a project's

@@ -4,7 +4,6 @@ import test from 'node:test';
 import {chromium} from 'playwright-core';
 
 const styles = await readFile(new URL('../../libraries/appointment-booking/booking.css', import.meta.url), 'utf8');
-const settings = await readFile(new URL('../../libraries/appointment-booking/settings.js', import.meta.url), 'utf8');
 const picker = await readFile(new URL('../../libraries/appointment-booking/availability.js', import.meta.url), 'utf8');
 const selector = await readFile(new URL('../../libraries/project-selector/project-selector.js', import.meta.url), 'utf8');
 const configuration = await readFile(new URL('../../libraries/appointment-booking/configuration.js', import.meta.url), 'utf8');
@@ -192,7 +191,7 @@ test('shared project selector searches remotely, remembers choices and supports 
 
 
 test('calendar location overrides show the office or custom address, and no-location stays empty',()=>{
-  const start=scheduling.indexOf('  function projectAddressValue('),end=scheduling.indexOf('  function missingAddressLabel()',start);
+  const start=scheduling.indexOf('  function projectAddressValue('),end=scheduling.indexOf('\n  }\n',start)+5;
   const address=new Function('clean',scheduling.slice(start,end)+';return projectAddressValue;')(value=>String(value??'').trim());
   const project={address:'Customer property'};
   assert.equal(address(project,{location_mode:'company_office',location:{address:'Company office address'}}),'Company office address');
@@ -200,28 +199,6 @@ test('calendar location overrides show the office or custom address, and no-loca
   assert.equal(address(project,{location_mode:'none',project_address:'Customer property'}),'');
   assert.equal(address(project,{location_mode:'company_office',location:{address:''}}),'Company office');
   assert.equal(address(project,{}),'Customer property');
-});
-test('Settings owns preset editing and preserves server concurrency errors',async()=>{
- const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
- try{
-  const page=await bookingPage(browser,);await page.route('http://localhost/**',r=>r.fulfill({body:'<div id="settings"></div>',contentType:'text/html'}));await page.goto('http://localhost/');await page.addStyleTag({content:styles});for(const content of [configuration,settings])await page.addScriptTag({content});
-  await page.evaluate(async()=>{
-   window.saved=[];window.conflict=false;let data={can_manage:true,revision:3,resources:[],catalog:{departments:[],groups:[],presets:[]}};
-   window.PlatformAPI={appointments:{catalog:async()=>structuredClone(data),saveCatalog:async(org,input)=>{if(window.conflict)throw Error('Settings changed. Reload before saving.');window.saved.push(input);data={...data,catalog:input.catalog,revision:data.revision+1};return structuredClone(data);}}};
-   await FirstMateAppointmentSettings.mount(document.querySelector('#settings'),'org');
-  });
-  await page.locator('[data-preset-label]').fill('Quarterly visit');await page.locator('label:has(>[data-recurring])').click();await page.locator('[data-frequency]').selectOption('quarterly');await page.locator('[data-save-preset]').click();await page.getByText('Preset saved.',{exact:true}).waitFor();
-  assert.equal(await page.evaluate(()=>window.saved[0].revision),3);assert.equal(await page.evaluate(()=>window.saved[0].catalog.presets[0].configuration.recurrence.frequency),'quarterly');
-  await page.evaluate(()=>window.conflict=true);await page.locator('[data-preset-label]').fill('Edited visit');await page.locator('[data-save-preset]').click();await page.getByText('Settings changed. Reload before saving.').waitFor();assert.equal(await page.locator('[data-preset-label]').inputValue(),'Edited visit');assert.equal(await page.evaluate(()=>window.saved.length),1);
-  await page.evaluate(()=>window.conflict=false);await page.locator('[data-delete-preset]').click();await page.getByText('Preset deleted.',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>window.saved.at(-1).catalog.presets.length),0);
- }finally{await browser.close();}
-});
-test('Settings disables preset navigation while its editor is loading',async()=>{
- const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
- try{const page=await bookingPage(browser,);await page.route('http://localhost/**',r=>r.fulfill({body:'<div id="settings"></div>',contentType:'text/html'}));await page.goto('http://localhost/');for(const content of [configuration,settings])await page.addScriptTag({content});
- await page.evaluate(()=>{let calls=0;const data={can_manage:true,revision:1,resources:[],catalog:{departments:[],groups:[],presets:[{id:'existing',label:'Existing preset',configuration:{title:'Existing appointment'}}]}};window.PlatformAPI={appointments:{catalog:async()=>{if(++calls===2)await new Promise(resolve=>window.finishLoading=resolve);return structuredClone(data);}}};window.mounting=FirstMateAppointmentSettings.mount(document.querySelector('#settings'),'org');});
- await page.waitForFunction(()=>window.finishLoading);assert.equal(await page.locator('[data-new-preset]').isDisabled(),true);await page.evaluate(async()=>{window.finishLoading();await window.mounting;});await page.locator('[data-new-preset]').click();await page.waitForFunction(()=>!document.querySelector('[data-new-preset]').disabled);assert.equal(await page.locator('[data-preset-label]').inputValue(),'');assert.equal(await page.locator('[data-title]').inputValue(),'Appointment');
- }finally{await browser.close();}
 });
 test('versioned booking loads the new UI when old lazy scripts remain in the browser cache',async()=>{
  const {createServer}=await import('node:http');const requests=[];

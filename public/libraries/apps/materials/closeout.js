@@ -21,7 +21,7 @@ let widgetsReady = null;
 /** The widget runtime and the completion widgets. Their definitions come from catalog.json; a page that cached an older catalog registers the two from a fresh copy. */
 export function ensureWidgets() {
   return widgetsReady ||= (async () => {
-    if (!window.FirstMateWidgets) await loadScript(new URL('../../platform-widgets/runtime.js?v=20261227-gp743b', base).href);
+    if (!window.FirstMateWidgets) await loadScript(new URL('../../platform-widgets/runtime.js?v=20261231-gp775', base).href);
     const W = window.FirstMateWidgets;
     await W.ready;
     const wanted = ['work.completion', 'project.photos.review'];

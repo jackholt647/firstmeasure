@@ -200,6 +200,8 @@ const KIT_APPS=[
  {file:/apps\/settings\/personal\.js$/,defines:{'my.define':'my_settings','ai.define':'assistant'},words:'settings'},
  {file:/apps\/settings\/notifications\.js$/,defines:{'app.define':'notifications'},words:'settings'},
  {file:/apps\/settings\/feed\.js$/,defines:{'S.define':'feed'},words:'feed_views',call:'L'},
+ {file:/apps\/scheduling\/settings\.js$/,defines:{'S.define':'scheduling'},words:'scheduling'},
+ {file:/platform-weather\/settings\.js$/,defines:{'S.define':'scheduling'},words:'weather'},
  ...['channels','contacts','documents','equipment','reports','configuration'].map(id=>({file:new RegExp(`apps/settings/${id}\\.js$`),defines:{'S.define':id},words:'app-settings'})),
  ...['checklists','canvassing'].map(id=>({file:new RegExp(`apps/${id}/settings\\.js$`),defines:{'S.define':id},words:'app-settings'}))
 ];
@@ -221,7 +223,7 @@ for(const [file,sf]of sources){
   const words=c=>{
    if(!ts.isCallExpression(c)||!ts.isIdentifier(c.expression))return;
    const name=c.expression.text,args=c.arguments,first=args[0],path=first&&(ts.isStringLiteralLike(first)?first.text:'');
-   if(name==='row'&&first&&ts.isObjectLiteralExpression(first))add(said(first.properties.find(p=>p.name?.text==='label')?.initializer),'control');
+   if((name==='row'||name==='step')&&first&&ts.isObjectLiteralExpression(first))add(said(first.properties.find(p=>p.name?.text==='label')?.initializer),'control');
    else if(name==='group')add(said(first),'heading');
    else if(name in NAMED&&path)add(said(args[NAMED[name]]),'control',name==='choice'||name==='pick'?'':`[data-path="${name==='c'?'customer.':''}${path}"]`);
   };

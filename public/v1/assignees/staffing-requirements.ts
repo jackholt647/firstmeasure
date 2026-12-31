@@ -80,6 +80,9 @@ export function describeInterval(interval: Interval, timezone = "UTC") {
   const day = (instant: string) => new Intl.DateTimeFormat("en-US", { timeZone: timezone, month: "short", day: "numeric" }).format(new Date(instant));
   // An interval that ends exactly at midnight ends on the day it started.
   const endDay = day(new Date(Date.parse(interval.until) - 1).toISOString());
+  // Whole days are said as days: "Jan 6-7", not "12:00 AM Jan 6-12:00 AM Jan 8", which reads as a third one.
+  const midnight = (instant: string) => new Intl.DateTimeFormat("en-GB", { timeZone: timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(instant)) === "00:00";
+  if (midnight(interval.from) && midnight(interval.until)) { const from = day(interval.from); return from === endDay ? from : `${from}-${from.split(" ")[0] === endDay.split(" ")[0] ? endDay.split(" ")[1] : endDay}`; }
   return day(interval.from) === endDay ? `${clock(interval.from, timezone, false)}-${clock(interval.until, timezone, false)} on ${endDay}` : `${clock(interval.from, timezone, true)}-${clock(interval.until, timezone, true)}`;
 }
 const plural = (label: string, count: number) => (count === 1 ? label : /(s|x|ch|sh)$/i.test(label) ? `${label}es` : `${label}s`);

@@ -72,7 +72,7 @@
 
     S.define({
       id: 'weather', icon: 'fa-cloud-sun-rain', title: () => t('settings_title', 'Weather'), find: 'rain wind gusts cold heat temperature forecast work limits stop',
-      allowed: (ctx) => NS.on('forecast') && ctx.can('manage_company_settings'),
+      allowed: () => NS.on('forecast') && root.Portal?.util?.mayUse?.('manage_company_settings') !== false,
       load: (ctx) => ctx.read('weather', async () => {
         const answer = await root.PlatformAPI.publication.read(ctx.org, { provider: PROVIDER, export: 'work_limits', target: target(ctx) }), result = answer?.result ?? answer;
         if (result?.status && result.status !== 'ready') throw new Error(clean(result.message) || t('settings_failed', 'These settings could not be loaded.'));

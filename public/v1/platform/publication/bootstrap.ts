@@ -11,6 +11,7 @@ import { registerCompanyProfilePublication } from '../../company-profile/publica
 import { registerAutomationsSetupPublication } from '../../scopes/flow-setup.js';
 import { registerLeadSetupPublication } from '../../leads/setup.js';
 import { registerAppointmentSetupPublication } from '../../appointments/setup.js';
+import { registerSchedulingSettingsPublication } from '../../appointments/settings.js';
 import { registerSalesTeamSetupPublication } from '../../appointments/sales-team.js';
 import { registerAppointmentWidgetPublication } from '../../appointments/widgets.js';
 import { registerEquipmentSetupPublication } from '../../equipment/setup.js';
@@ -71,6 +72,7 @@ import { registerQuickBooksPublication } from "../../integrations/quickbooks/pub
 import { registerGroupMmsPublication } from "../../messaging/publication.js";
 import { registerConferencePublication } from '../../comms/calls/conference-publication.js';
 import { registerAssigneePublication } from "../../assignees/publication.js";
+import { registerScheduleChangesPublication } from "../../scheduling/schedule-publication.js";
 import { registerSchedulePublication } from "../../scheduling/publication.js";
 import { registerWeatherPublication } from "../../weather/publication.js";
 import { registerCloseoutPublication } from "../../closeout/publication.js";
@@ -133,6 +135,7 @@ export function initializePublication() {
   registerDepartmentPublication();
   registerAssigneePublication();
   registerSchedulePublication();
+  registerScheduleChangesPublication();
   registerWeatherPublication();
   registerDatasetActions();
   registerModuleDataProvider();
@@ -172,6 +175,7 @@ export function initializePublication() {
   registerAutomationsSetupPublication();
   registerLeadSetupPublication();
   registerAppointmentSetupPublication();
+  registerSchedulingSettingsPublication();
   registerSalesTeamSetupPublication();
   registerAppointmentWidgetPublication();
   registerEquipmentSetupPublication();

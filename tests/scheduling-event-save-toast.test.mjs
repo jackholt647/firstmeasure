@@ -3,15 +3,12 @@
 // stays for failures and for what the calendar does not show.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
+import { schedulingFunction } from '../public/v1/tests/helpers/scheduling-source.mjs';
 
-const root = path.resolve(import.meta.dirname, '..');
-const scheduling = fs.readFileSync(path.join(root, 'public/libraries/apps/scheduling/app.js'), 'utf8');
-const saveEditor = scheduling.slice(scheduling.indexOf('async function saveEventEditor('), scheduling.indexOf('function sectionItems('));
+const saveEditor = schedulingFunction('saveEventEditorNow');
 
 test('the event editor save path is where expected', () => {
-  assert.ok(saveEditor.length > 1000, 'saveEventEditor not found');
+  assert.ok(saveEditor.length > 1000, 'saveEventEditorNow not found');
 });
 
 test('adding an event shows no "Event added" toast', () => {
@@ -20,6 +17,6 @@ test('adding an event shows no "Event added" toast', () => {
 });
 
 test('a plain update shows no toast; notes and failures still do', () => {
-  assert.match(saveEditor, /if \(sharingChanged \|\| movedNote \|\| outOfOrder \|\| reportNote\) \{\s*showToast\(/);
-  assert.match(saveEditor, /m_0c17d9fba77f09/);
+  assert.match(saveEditor, /if \(notes\) showToast\(T\('sch_saved', 'Saved'\), notes, !reportNote\)/);
+  assert.match(saveEditor, /T\('sch_not_saved', 'Not saved'\)/);
 });
