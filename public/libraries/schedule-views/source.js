@@ -344,7 +344,7 @@
         holdEquipment(id, from, to){ const item = find(id); return item ? change(id, { ...(from ? { remove:[from] } : {}), ...(to ? { add:[to] } : {}) }, { over:handedOver(item, from, to), said:to ? laneOf(to)?.name || T('saved', 'Saved') : T('equipment_off', 'Taken off') }) : null; },
         async toggleAvailability(key, day){
           if (!window.FirstMateAvailability || !canEdit) return;
-          try { await window.FirstMateAvailability.toggleDay(orgId, key, day); tell(); } catch (error) { toast(T('not_saved', 'Not saved'), clean(error?.message), false); }
+          try { const change = await window.FirstMateAvailability.flipDay(orgId, key, day); tell(); toast(change.off ? T('day_off', 'Day off') : T('day_on', 'Working'), [clean(laneOf(key)?.name), days.format(days.fromKey(day), { weekday:'short', month:'short', day:'numeric' })].filter(Boolean).join(' · '), true, change.undo); } catch (error) { toast(T('not_saved', 'Not saved'), clean(error?.message), false); }
         },
         open(id, element = null){
           const item = find(id);

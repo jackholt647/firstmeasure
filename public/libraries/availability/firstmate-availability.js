@@ -112,6 +112,24 @@
     return save(orgId, { kind: 'block', target: { kind: 'assignee', id: key }, all_day: true, start_date: date, end_date: date, category: 'day_off', reason: T('day_off', 'Day off') });
   }
 
+  /** Makes one assignee's day off (`off`) or a working one, whatever it is now. */
+  async function setDay(orgId, key, date, off) {
+    // Two steps at most: a working day given over a weekend is taken away before the day is blocked.
+    for (let step = 0; step < 2; step += 1) {
+      const row = (await effective(orgId, { date })).rows.find((candidate) => candidate.assignee_id === key);
+      if ((row?.status === 'off') === off) return;
+      await toggleDay(orgId, key, date);
+    }
+  }
+  /** Flips a day and puts it on the undo list; the answer says what the day is now, and takes it back with `undo`. */
+  async function flipDay(orgId, key, date, { label = '' } = {}) {
+    const row = (await effective(orgId, { date })).rows.find((candidate) => candidate.assignee_id === key), off = row?.status !== 'off';
+    await setDay(orgId, key, date, off);
+    const undo = () => setDay(orgId, key, date, !off), redo = () => setDay(orgId, key, date, off);
+    window.PlatformUndo?.record?.({ label:label || T('day_off', 'Day off'), scope:'scheduling', undo, redo });
+    return { off, undo:() => (window.PlatformUndo?.record ? window.PlatformUndo.undo() : undo()) };
+  }
+
   // ---- One person's block on one day: all day, or part of it, in the company's time zone ----
   const pad = (n) => String(n).padStart(2, '0');
   const companyDate = (value) => new (window.FirstMateCompanyTime?.Date || Date)(value);
@@ -149,6 +167,6 @@
     });
   }
 
-  const api = window.FirstMateAvailability = { entries, effective, rowOn, save, remove, toggleDay, dayBlock, blockDay, forget, changed, T };
+  const api = window.FirstMateAvailability = { entries, effective, rowOn, save, remove, toggleDay, setDay, flipDay, dayBlock, blockDay, forget, changed, T };
   window.dispatchEvent(new CustomEvent('fm:availability:ready'));
 })();

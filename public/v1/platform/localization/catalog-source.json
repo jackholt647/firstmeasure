@@ -11631,7 +11631,9 @@
       "message": "{count, plural, one {# item now starts too early} other {# items now start too early}}",
       "format": "icu"
     },
-    "sch_link_one_job": "Only parts of one job can be linked"
+    "sch_link_one_job": "Only parts of one job can be linked",
+    "sch_day_off": "Day off",
+    "sch_day_on": "Working"
   },
   "settings": {
     "m_gp768_bank_none": "Not linked",
@@ -34217,6 +34219,10 @@
     "days_late": {
       "message": "{count, plural, one {# day late} other {# days late}}",
       "format": "icu"
-    }
+    },
+    "team_day_on": "Make it a working day",
+    "team_day_off": "Give the day off",
+    "day_off": "Day off",
+    "day_on": "Working"
   }
 }

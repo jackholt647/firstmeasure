@@ -6310,7 +6310,9 @@
       "message": "{count, plural, one {# objekt börjar nu för tidigt} other {# objekt börjar nu för tidigt}}",
       "format": "icu"
     },
-    "sch_link_one_job": "Endast delar av ett jobb kan länkas"
+    "sch_link_one_job": "Endast delar av ett jobb kan länkas",
+    "sch_day_off": "Ledig",
+    "sch_day_on": "Arbete"
   },
   "settings": {
     "m_a54bc20fe42cea": " Läser in arbetsplanen…",
@@ -16373,6 +16375,10 @@
       "message": "{count, plural, one {# dag sen} other {# dagar sen}}",
       "format": "icu"
     },
-    "team_map_none": "Kartan kunde inte laddas"
+    "team_map_none": "Kartan kunde inte laddas",
+    "team_day_on": "Gör till arbetsdag",
+    "team_day_off": "Ge ledigt",
+    "day_off": "Ledig",
+    "day_on": "Arbete"
   }
 }

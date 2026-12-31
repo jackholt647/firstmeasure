@@ -6502,7 +6502,9 @@
       "message": "{count, plural, one {# Eintrag beginnt jetzt zu früh} other {# Einträge beginnen jetzt zu früh}}",
       "format": "icu"
     },
-    "sch_link_one_job": "Nur Teile eines Auftrags können verknüpft werden"
+    "sch_link_one_job": "Nur Teile eines Auftrags können verknüpft werden",
+    "sch_day_off": "Freier Tag",
+    "sch_day_on": "Arbeitstag"
   },
   "settings": {
     "m_a54bc20fe42cea": " Arbeitsplantafel wird geladen …",
@@ -16773,6 +16775,10 @@
       "message": "{count, plural, one {# Tag verspätet} other {# Tage verspätet}}",
       "format": "icu"
     },
-    "team_map_none": "Karte konnte nicht geladen werden"
+    "team_map_none": "Karte konnte nicht geladen werden",
+    "team_day_on": "Arbeitstag machen",
+    "team_day_off": "Freien Tag geben",
+    "day_off": "Freier Tag",
+    "day_on": "Arbeitstag"
   }
 }

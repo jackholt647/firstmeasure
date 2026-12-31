@@ -6502,7 +6502,9 @@
       "message": "{count, plural, one {# element starter nu for tidligt} other {# elementer starter nu for tidligt}}",
       "format": "icu"
     },
-    "sch_link_one_job": "Kun dele af ét job kan linkes"
+    "sch_link_one_job": "Kun dele af ét job kan linkes",
+    "sch_day_off": "Fridag",
+    "sch_day_on": "Arbejdsdag"
   },
   "settings": {
     "m_a54bc20fe42cea": " Indlæser din tavle…",
@@ -16781,6 +16783,10 @@
       "message": "{count, plural, one {# dag forsinket} other {# dage forsinket}}",
       "format": "icu"
     },
-    "team_map_none": "Kortet blev ikke indlæst"
+    "team_map_none": "Kortet blev ikke indlæst",
+    "team_day_on": "Gør til arbejdsdag",
+    "team_day_off": "Giv fri",
+    "day_off": "Fridag",
+    "day_on": "Arbejdsdag"
   }
 }

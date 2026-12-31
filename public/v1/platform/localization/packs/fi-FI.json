@@ -6502,7 +6502,9 @@
       "message": "{count, plural, one {# kohde alkaa liian aikaisin} other {# kohdetta alkaa liian aikaisin}}",
       "format": "icu"
     },
-    "sch_link_one_job": "Vain yhden työn osia voi linkittää"
+    "sch_link_one_job": "Vain yhden työn osia voi linkittää",
+    "sch_day_off": "Vapaapäivä",
+    "sch_day_on": "Työpäivä"
   },
   "settings": {
     "m_a54bc20fe42cea": " Ladataan työtauluasi…",
@@ -16781,6 +16783,10 @@
       "message": "{count, plural, one {# päivä myöhässä} other {# päivää myöhässä}}",
       "format": "icu"
     },
-    "team_map_none": "Kartta ei latautunut"
+    "team_map_none": "Kartta ei latautunut",
+    "team_day_on": "Tee työpäiväksi",
+    "team_day_off": "Anna vapaapäivä",
+    "day_off": "Vapaapäivä",
+    "day_on": "Työpäivä"
   }
 }

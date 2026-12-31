@@ -6514,7 +6514,9 @@
       "message": "{count, plural, one {# 件の開始が早すぎます} other {# 件の開始が早すぎます}}",
       "format": "icu"
     },
-    "sch_link_one_job": "1つの仕事の部品のみリンクできます"
+    "sch_link_one_job": "1つの仕事の部品のみリンクできます",
+    "sch_day_off": "休み",
+    "sch_day_on": "稼働"
   },
   "settings": {
     "m_a54bc20fe42cea": " ボードを読み込み中…",
@@ -16797,6 +16799,10 @@
       "message": "{count, plural, other {#日遅れ}}",
       "format": "icu"
     },
-    "team_map_none": "地図を読み込めませんでした"
+    "team_map_none": "地図を読み込めませんでした",
+    "team_day_on": "稼働日にする",
+    "team_day_off": "休みにする",
+    "day_off": "休み",
+    "day_on": "稼働"
   }
 }

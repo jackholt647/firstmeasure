@@ -6294,7 +6294,9 @@
       "message": "{count, plural, one {# položka nyní začíná příliš brzy} few {# položky nyní začínají příliš brzy} other {# položek nyní začíná příliš brzy}}",
       "format": "icu"
     },
-    "sch_link_one_job": "Propojit lze pouze části jedné zakázky"
+    "sch_link_one_job": "Propojit lze pouze části jedné zakázky",
+    "sch_day_off": "Volno",
+    "sch_day_on": "Pracuje"
   },
   "settings": {
     "m_a54bc20fe42cea": " Načítání nástěnky…",
@@ -16310,6 +16312,10 @@
       "message": "{count, plural, one {# den zpoždění} few {# dny zpoždění} other {# dní zpoždění}}",
       "format": "icu"
     },
-    "team_map_none": "Mapa se nenačetla"
+    "team_map_none": "Mapa se nenačetla",
+    "team_day_on": "Pracovní den",
+    "team_day_off": "Dát volno",
+    "day_off": "Volno",
+    "day_on": "Pracuje"
   }
 }

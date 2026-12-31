@@ -1320,7 +1320,10 @@
     }
     const key = subjectAvailabilityRow(id, date)?.assignee_id || (id.includes(':') ? id : `organization_user:${id}`);
     try {
-      await window.FirstMateAvailability.toggleDay(orgId(), key, date);
+      const change = await window.FirstMateAvailability.flipDay(orgId(), key, date);
+      const name = buildLanes().find((lane) => lane.key === key)?.name || '';
+      showToast(change.off ? T('sch_day_off', 'Day off') : T('sch_day_on', 'Working'), [name, new Date(`${date}T12:00:00`).toLocaleDateString([], { weekday:'short', month:'short', day:'numeric' })].filter(Boolean).join(' · '), true);
+      appendToastAction(T('m_undo', 'Undo'), change.undo);
     } catch (error) {
       showToast((globalThis.PlatformLanguage?.text("scheduling","m_6ac7483c379968","Availability update failed") ?? "Availability update failed"), error?.message || 'Could not save the availability change.', false);
     }
@@ -3833,7 +3836,7 @@
         await withScheduleUndo(T('sch_undo_finish', 'Finished'), ids, async () => {
           try {
             await restoreScheduleItems(list.map((event) => ({ id:String(event.id), project_id:clean(event.project_id), floating:event.floating_event === true, event, fields:{ ...heldFields(event), ...window.PlatformScheduling.eventFinishedFields(on) } })), { reload:false });
-            showToast(on ? T('sch_finished', 'Finished') : T('sch_not_finished', 'Not finished'), sourceItem(list[0]).project_title, true);
+            showToast(on ? T('sch_finished', 'Finished') : T('sch_not_finished', 'Not finished'), projectJobName(eventProject(list[0]), list[0]), true);
           } catch (error) { showToast((globalThis.PlatformLanguage?.text("scheduling","m_84ef35ed03b1c5","Scheduling failed") ?? "Scheduling failed"), scheduleSaveErrorMessage(error, ''), false);
             // Put back before this ends, so there is nothing to undo.
             const was = new Map(list.map((event) => [String(event.id), event])), back = (event) => was.get(String(event.id)) || event;

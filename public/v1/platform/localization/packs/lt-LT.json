@@ -6502,7 +6502,9 @@
       "message": "{count, plural, one {# įrašas dabar prasideda per anksti} few {# įrašai dabar prasideda per anksti} many {# įrašų dabar prasideda per anksti} other {# įrašų dabar prasideda per anksti}}",
       "format": "icu"
     },
-    "sch_link_one_job": "Galima susieti tik vienos darbo dalis"
+    "sch_link_one_job": "Galima susieti tik vienos darbo dalis",
+    "sch_day_off": "Laisva diena",
+    "sch_day_on": "Darbo"
   },
   "settings": {
     "m_a54bc20fe42cea": " Įkeliama jūsų darbų lenta…",
@@ -16781,6 +16783,10 @@
       "message": "{count, plural, one {# diena vėluoja} few {# dienos vėluoja} many {# dienų vėluoja} other {# dienų vėluoja}}",
       "format": "icu"
     },
-    "team_map_none": "Žemėlapis neįkeltas"
+    "team_map_none": "Žemėlapis neįkeltas",
+    "team_day_on": "Padaryti darbo dieną",
+    "team_day_off": "Duoti laisvą dieną",
+    "day_off": "Laisva diena",
+    "day_on": "Darbo"
   }
 }
