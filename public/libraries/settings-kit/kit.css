@@ -61,6 +61,10 @@
 .fmst[data-alone][data-size] .fmst-nav,.fmst[data-alone][data-size]:not([data-sub]) .fmst-back{display:none}
 .fmst[data-alone][data-size] .fmst-main{position:static;flex:1;transform:none;visibility:visible}
 .fmst[data-alone] .fmst-view{position:static;min-height:150px;padding-bottom:8px}
+/* One page inside a page: the page around it has said its name and holds the space at the sides. */
+.fmst-view .fmst[data-alone] :is(.fmst-head>[data-title]){display:none}
+.fmst-view .fmst[data-alone] .fmst-head{min-height:0;padding:0}
+.fmst-view .fmst[data-alone][data-size] .fmst-view{padding-left:0;padding-right:0}
 @keyframes fmst-on{from{opacity:0;transform:translateX(16px)}}
 @keyframes fmst-back{from{opacity:0;transform:translateX(-16px)}}
 .fmst-wait{display:grid;place-items:center;min-height:120px;color:var(--fmst-faint);font-size:19px}

@@ -26,6 +26,7 @@
 /* Settings beside what they make. */
 .fmas-split{display:grid;grid-template-columns:minmax(300px,2fr) minmax(0,3fr);height:100%}
 .fmas-side{min-width:0;padding:10px 26px 34px;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin}
+.fmas-side .fmst-seg{flex:none;flex-wrap:nowrap}.fmst .fmas-side .fmst-seg>button{padding-inline:9px}
 .fmas-preview{min-width:0;min-height:0;border-left:1px solid var(--fmst-line)}
 .fmas-preview>.rpv{height:100%;border:0;border-radius:0}
 .fmst[data-size=medium] .fmas-split{grid-template-columns:minmax(270px,1fr) minmax(0,1fr)}.fmst[data-size=medium] .fmas-side{padding:10px 18px 34px}

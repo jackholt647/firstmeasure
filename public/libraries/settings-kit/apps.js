@@ -20,7 +20,7 @@
     canvassing:['FirstMateCanvassingSettings', ['/libraries/apps/canvassing/settings.js']],
     stats:['FirstMateStatsSettings', ['/libraries/apps/stats/settings.js']]
   };
-  const STYLES = '/libraries/settings-kit/apps.css?v=20261230-gp781';
+  const STYLES = '/libraries/settings-kit/apps.css?v=20261231-gp750';
   const loads = new Map();
   function load(id){
     const [name, files] = APPS[id] || [];

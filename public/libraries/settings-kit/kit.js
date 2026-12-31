@@ -12,7 +12,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateSettingsKit?.create) return;
-  const STYLES = '/libraries/settings-kit/kit.css?v=20261230-gp781';
+  const STYLES = '/libraries/settings-kit/kit.css?v=20261231-gp750';
   const doc = root.document, Portal = root.Portal = root.Portal || {};
   const clean = (value) => String(value ?? '').trim();
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[ch]));
