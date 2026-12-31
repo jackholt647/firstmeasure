@@ -339,6 +339,8 @@ everything floats over it.
   their progress (a manager sees the team's too). **Team** (managers) shows every rep they see, zeros included, with knocks, talks and
   appointments today, in 7 or 30 days (`GET /team?since=`), by team when there are two or more ([The team](#the-team)); a rep shows their doors. Map controls float on the
   right; a door, territories and settings slide in as a glass panel on the right.
+  The [docked assistant](assistant-dock.md) floats over the map as a panel beside the tray (GP-809): place anything new
+  with `--cv-left`, `--cv-right` or `--cv-dock-l/r` in `canvassing.css`, never a bare `left:12px`.
 - **Phone:** the full-screen map with floating buttons and today's strip; the same content opens in bottom sheets
   (window manager `mobileSheet`).
 - **Pins** (`map-layer.js`, which styles them itself) are teardrops in the outcome's colour with its icon. They drop

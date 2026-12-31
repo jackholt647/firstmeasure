@@ -25,6 +25,11 @@ the phone agent bar.
   that shows on hover in the gap. Over a map, an element marked
   `data-fma-dock-edge="fade"` (the projects map does), the column fades into it over 40px
   instead.
+- Over a map with a tray of its own (the projects map, the CRM's map, Canvassing), the root element is marked
+  `data-fma-dock-edge="float"` and its tray `data-fma-dock-match`: the column is then a rounded, see-through panel
+  beside the tray, as tall as it, and pushes nothing. The assistant sets `--fma-dock-inset-left` and
+  `--fma-dock-inset-right` on the root; the app adds them to whatever sits on that side (tray, buttons, panels, bars)
+  and to how much of the map it counts as covered. A root narrower than the column plus 420px is pushed as usual.
 - Whether it opens with an app: closed unless the app says
   `PlatformAssistant.dock.setDefault(tabId, true)`; a person's own open or close is kept
   per app (`fma:dock:open:<tab>` in local storage). Feedback does (GP-727,
