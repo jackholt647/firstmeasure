@@ -76,6 +76,7 @@ export const TABLE_RULES: Record<string, TableRule> = {
   weather_warnings: { copy: "global", why: "Public weather data, the same for every company (docs/architecture/weather.md)." },
   weather_forecasts: { copy: "global", why: "Public weather data, the same for every company (docs/architecture/weather.md)." },
   weather_storm_alerts: { copy: "skip", why: "Which storms the source was told about (weather/alerts.ts); a copy is told about the next one." },
+  schedule_change_sets: { copy: "skip", why: "Plans the assistant is waiting on a yes for, and the undo of saved schedule changes (scheduling/changes.ts): both name one person's conversation in the original organization." },
   platform_cache_versions: { copy: "global", why: "The company cache's version counter per organization (platform/company-cache.ts): triggers on the cached tables make the copy's own row as it writes." },
   org_copy_jobs: { copy: "global", why: "The copier's own plan and status for each copy being made (removed with the copy)." },
   org_copy_done: { copy: "global", why: "The copier's checkpoints: which chunks of a copy are written (removed with the copy)." },
