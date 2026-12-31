@@ -87,6 +87,15 @@ test("default views: every company gets the library's, a changed one is theirs, 
   assert.deepEqual((await views()).filter(view => ["todos", "projects"].includes(view.preset_key)).map(view => view.name).sort(), ["Our jobs", "To-dos"]);
   assert.deepEqual(await syncDefaultViews(orgId), { added: 0, updated: 0, removed: 0 }, "nothing to do twice");
 
+  // The Dashboard comes to a company whose old one went, and is not a second one where theirs stayed.
+  const row = (sql: string, ...values: string[]) => crmViewStore().prepare(sql).run(...values);
+  const again = async () => { await row("DELETE FROM crm_views WHERE organization_id=? AND preset_key='company_dashboard'", orgId); forgetSyncedViews(); await syncDefaultViews(orgId); return (await keys()).includes("company_dashboard"); };
+  assert.ok(await again());
+  await row("INSERT INTO crm_views(organization_id,id,collection,name,definition_json,owner_user_id,visibility,role_ids_json,default_role_ids_json,preset_key,library_sha,position,created_at,updated_at) VALUES(?,'view_dashboard','opportunities','Our dashboard','{}','','everyone','[]','[]','dashboard','own',0,'2026-01-01','2026-01-01')", orgId);
+  assert.equal(await again(), false);
+  await row("UPDATE crm_views SET deleted_at='2026-12-31' WHERE organization_id=? AND id='view_dashboard'", orgId);
+  assert.ok(await again());
+
   await request("DELETE", `${base}/views/${todos.id}`);
   forgetSyncedViews();
   await syncDefaultViews(orgId);

@@ -30,3 +30,6 @@ export const RETIRED_VIEWS: Record<string, { names: string[]; as: string[] }> = 
   assistant: { names: ["Assistant"], as: ["6118b280cd00"] },
   "pipeline_*": { names: [], as: ["d4ad1c470712"] }
 };
+
+/** A default that takes the place of a retired one: a company that kept its own copy of that one is not given a second. */
+export const TAKES_PLACE_OF: Record<string, string> = { company_dashboard: "dashboard" };

@@ -46,10 +46,17 @@
     read(orgId).then(() => { if (el.isConnected) drawBadge(own); }, () => {});
   }
 
+  /** A phone number the way it is said: (312) 555-0142. One that is not ten digits stays as written. */
+  const phone = (v) => { const d = text(v).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''); return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : text(v); };
+  const day = (v) => { const at = Date.parse(text(v)); return Number.isFinite(at) ? new Date(at).toLocaleDateString(undefined, { month:'short', day:'numeric', year:'numeric' }) : ''; };
+  /** One record of a pair: its name and the lines that tell it apart, each [icon, words, what it is]. */
   async function describe(orgId, kind, id){
-    if (kind === 'contact') { const c = (await contacts().get(orgId, id).catch(() => null))?.contact || {}; return { title: text(c.name || c.email || c.phone) || id, sub: [c.phone, c.email].filter(Boolean).join(' · ') }; }
-    const p = (await window.PlatformAPI.projects.get(orgId, id).catch(() => null))?.document?.data || {};
-    return { title: text(p.title || p.address) || id, sub: [p.customer_name, p.address].map(text).filter((v) => v && v !== text(p.title || p.address)).join(' · ') };
+    if (kind === 'contact') {
+      const c = (await contacts().get(orgId, id).catch(() => null))?.contact || {};
+      return { title: text(c.name || c.email || c.phone) || id, lines: [['fa-phone', phone(c.phone), 'phone'], ['fa-envelope', text(c.email), 'email'], ['fa-location-dot', text(c.address?.formatted || c.address?.line1 || c.address), 'address'], ['fa-clock', day(c.created_at), 'added']] };
+    }
+    const p = (await window.PlatformAPI.projects.get(orgId, id).catch(() => null))?.document?.data || {}, title = text(p.title || p.address) || id;
+    return { title, lines: [['fa-user', text(p.customer_name), 'contact'], ['fa-location-dot', text(p.address) === title ? '' : text(p.address), 'address'], ['fa-clock', day(p.created_at), 'added']] };
   }
   function open({ orgId, onDone } = {}){
     const chrome = window.AppChrome;
@@ -59,12 +66,14 @@
       id:'crm-duplicates', title: L('duplicates', 'Duplicates'), icon:'fa-clone', size:'small', animated:true,
       onClose: () => { if (changed) onDone?.(); },
       render(body, _tab, modal){
-        const root = document.createElement('div'); root.className = 'crm crm-settings-window crm-dups';
-        root.innerHTML = '<div class="crm-loading"></div>'; body.append(root);
+        const root = document.createElement('div'); root.className = 'crm-dups';
+        root.innerHTML = '<div class="crm-loading" role="status"></div>'; body.append(root);
         let rows = [];
-        const none = (title, detail = '') => { root.innerHTML = `<div class="crm-empty"><h3>${esc(title)}</h3>${detail ? `<p>${esc(detail)}</p>` : ''}</div>`; };
-        const side = (d, i, which) => `<div class="crm-dup-side"><b>${esc(d[which].title)}</b><span class="crm-dim">${esc(d[which].sub)}</span><button type="button" class="crm-btn small" data-keep="${i}:${which}" aria-label="${esc(`${L('dup_keep', 'Keep this')}: ${d[which].title}`)}">${esc(L('dup_keep', 'Keep this'))}</button></div>`;
-        const draw = () => { root.innerHTML = rows.map((d, i) => `<div class="crm-dup" data-pair="${i}"><div><div class="crm-dup-head"><i class="fas ${d.kind === 'project' ? 'fa-briefcase' : 'fa-user'}" aria-hidden="true"></i><span>${esc(d.kind === 'project' ? L('same_sale', 'Possibly one sale that came in twice') : L('same_person', 'Possibly the same person'))}</span><button type="button" class="crm-btn small ghost" data-dismiss="${i}">${esc(L('not_duplicates', 'Not the same'))}</button></div>${side(d, i, 'a')}${side(d, i, 'b')}</div></div>`).join(''); };
+        const none = (title, detail = '') => { root.innerHTML = `<div class="crm-dups-none"><i class="fas fa-${detail ? 'triangle-exclamation' : 'check'}" aria-hidden="true"></i><b>${esc(title)}</b>${detail ? `<span>${esc(detail)}</span>` : ''}</div>`; };
+        // What both have the same is what made them a pair: it is marked on both.
+        const alike = (d, name) => { const of = (side) => text(side.lines.find((line) => line[2] === name)?.[1]).toLowerCase(); return name !== 'added' && !!of(d.a) && of(d.a) === of(d.b); };
+        const side = (d, i, which) => `<div class="crm-dup-side"><b>${esc(d[which].title)}</b><ul>${d[which].lines.filter((line) => line[1]).map(([icon, words, name]) => `<li${alike(d, name) ? ' class="is-same"' : ''}><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(words)}</span></li>`).join('')}</ul><button type="button" class="crm-btn" data-keep="${i}:${which}" aria-label="${esc(`${L('dup_keep', 'Keep this')}: ${d[which].title}`)}">${esc(L('dup_keep', 'Keep this'))}</button></div>`;
+        const draw = () => { root.innerHTML = rows.map((d, i) => `<div class="crm-dup" data-pair="${i}"><div><section><header><i class="fas ${d.kind === 'project' ? 'fa-briefcase' : 'fa-user'}" aria-hidden="true"></i><span>${esc(d.kind === 'project' ? L('same_sale', 'Possibly one sale that came in twice') : L('same_person', 'Possibly the same person'))}</span><button type="button" class="crm-btn ghost" data-dismiss="${i}">${esc(L('not_duplicates', 'Not the same'))}</button></header><div class="crm-dup-pair">${side(d, i, 'a')}${side(d, i, 'b')}</div></section></div></div>`).join(''); };
         const load = async (again) => {
           const list = (await read(orgId, again)).slice(0, 50);
           for (const own of badges) drawBadge(own);

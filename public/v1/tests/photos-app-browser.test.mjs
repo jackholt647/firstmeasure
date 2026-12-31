@@ -97,7 +97,7 @@ test('a link or the assistant narrows a view in the search box and the filters, 
   const { page, asked, errors, close } = await open({ width: 1200, height: 800 });
   await page.waitForSelector('.vkp-photo');
   await page.evaluate(() => window.__go({ tab: 'photos_feed', photosView: 'photos', photosFind: 'Oak Street', photosWhen: 'week' }));
-  await page.waitForFunction(() => document.querySelector('.crm-search input')?.value === 'Oak Street' && document.querySelector('[data-quick="at"][aria-pressed="true"]'));
+  await page.waitForFunction(() => document.querySelector('.crm-search input')?.value === 'Oak Street' && document.querySelector('[data-filter].is-on'));
   await page.waitForTimeout(400);
   assert.equal(asked.at(-1).search, 'Oak Street');
   assert.ok(JSON.stringify(asked.at(-1).definition.filter).includes('now-7d'), 'the last 7 days is a condition');

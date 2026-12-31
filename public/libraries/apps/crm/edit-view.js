@@ -40,8 +40,8 @@
     const label = (field) => field ? term(field.term, field.label) : '';
     const i = (name, attrs = '') => `<i class="fas ${esc(name)}" aria-hidden="true" ${attrs}></i>`;
     const icon = (name, action, title, attrs = '') => `<button type="button" class="crm-ev-icon" data-ev="${action}" aria-label="${esc(title)}" title="${esc(title)}" ${attrs}>${i(name)}</button>`;
-    // What is open in the panel: the rule and the one-tap filter being changed.
-    const ui = { rule:'', segment:'', icons:'' };
+    // What is open in the panel: one row, and in it the rule or the one-tap filter being changed.
+    const ui = { open:'', rule:'', segment:'', icons:'' };
     // What was open stays drawn while it folds away.
     const leaving = {};
     function unfold(name, value){
@@ -54,7 +54,13 @@
     let panel = null;
 
     // ---- What it is made of ---------------------------------------------------------------------------------------
-    const section = (id, title, inner, tools = '') => `<section class="crm-ev-sec" data-ev-section="${id}"><header><h4>${esc(title)}</h4>${tools}</header>${inner}</section>`;
+    // One line per thing: its name and what it is now. A line that opens a menu is a `pick`; one that holds several
+    // things (conditions, quick filters, columns) is a `fold`, and one of those is open at a time.
+    const fold = (id, title, value, inner) => {
+      const on = ui.open === id;
+      return `<section class="crm-ev-sec${on ? ' is-open' : ''}" data-ev-section="${id}"><button type="button" class="crm-ev-pick" data-ev="open" data-id="${id}" aria-expanded="${on}"><span class="crm-ev-k">${esc(title)}</span><span class="crm-ev-v">${esc(value)}</span>${i('fa-chevron-down')}</button><div class="crm-ev-fold${on ? ' is-open' : ''}"><div>${drawn('open', id) ? `<div class="crm-ev-in">${inner()}</div>` : ''}</div></div></section>`;
+    };
+    const line = (id, inner) => inner ? `<section class="crm-ev-sec" data-ev-section="${id}">${inner}</section>` : '';
     /** A control that opens a menu: what is chosen now, on one line. */
     const pick = (action, name, value, { icon:mark = '', attrs = '', plain = false } = {}) => `<button type="button" class="crm-ev-pick" data-ev="${action}" aria-haspopup="listbox" aria-label="${esc(`${name}: ${value}`)}" ${attrs}>${plain ? '' : `<span class="crm-ev-k">${esc(name)}</span>`}${mark ? i(mark, 'data-mark') : ''}<span class="crm-ev-v">${esc(value)}</span>${i('fa-chevron-down')}</button>`;
     const addButton = (action, title, attrs = '') => `<button type="button" class="crm-ev-add" data-ev="${action}" ${attrs}>${i('fa-plus')}<span>${esc(title)}</span></button>`;
@@ -108,31 +114,39 @@
         ${icon('fa-plus', 'quick-add', L('ev_add_quick', 'Add a quick filter'), 'aria-haspopup="listbox"')}</div>
         <div class="crm-ev-fold${editing && ui.segment ? ' is-open' : ''}"><div>${editing ? `<div class="crm-ev-segment"><input type="text" class="crm-ev-input" data-ev-segment-name value="${esc(editing.name)}" maxlength="60" aria-label="${esc(L('nv_name', 'Name'))}">${rulesHtml(editing.filter, '', `segment:${editing.id}`)}</div>` : ''}</div></div>`;
     }
+    /** How it is drawn: the ways the view offers, the one on screen marked, and a + for another. */
     function looksHtml(def){
-      const offered = app.offered(), look = app.look();
-      if (app.layouts().length < 2) return '';
-      return `<div class="crm-ev-looks" role="group" aria-label="${esc(L('layout', 'Layout'))}">${app.layouts().map((id) => {
-        const on = offered.includes(id), now = def.layout === id, [mark, name] = look[id] || ['fa-table-cells', id];
-        return `<span class="crm-ev-look${on ? ' is-on' : ''}${now ? ' is-now' : ''}" data-key="l:${esc(id)}"><button type="button" data-ev="look" data-id="${esc(id)}" aria-pressed="${now}">${i(mark)}<span>${esc(name)}</span></button>${on && offered.length > 1 ? `<button type="button" class="crm-ev-look-x" data-ev="look-drop" data-id="${esc(id)}" aria-label="${esc(L('ev_remove_named', 'Remove {name}', { name }))}" title="${esc(L('ev_remove_named', 'Remove {name}', { name }))}">${i('fa-xmark')}</button>` : ''}</span>`;
-      }).join('')}</div>`;
+      const all = app.layouts(), offered = all.filter((id) => app.offered().includes(id)), look = app.look();
+      if (all.length < 2) return '';
+      return `<div class="crm-ev-looks" role="group" aria-label="${esc(L('layout', 'Layout'))}">${offered.map((id) => {
+        const now = def.layout === id, [mark, name] = look[id] || ['fa-table-cells', id];
+        return `<span class="crm-ev-look${now ? ' is-now' : ''}" data-key="l:${esc(id)}"><button type="button" data-ev="look" data-id="${esc(id)}" aria-pressed="${now}">${i(mark)}<span>${esc(name)}</span></button>${offered.length > 1 ? `<button type="button" class="crm-ev-look-x" data-ev="look-drop" data-id="${esc(id)}" aria-label="${esc(L('ev_remove_named', 'Remove {name}', { name }))}">${i('fa-xmark')}</button>` : ''}</span>`;
+      }).join('')}${offered.length < all.length ? `<span class="crm-ev-look is-more" data-key="l:+"><button type="button" data-ev="look-add" aria-haspopup="listbox" aria-label="${esc(L('ev_add_look', 'Add a layout'))}" title="${esc(L('ev_add_look', 'Add a layout'))}">${i('fa-plus')}</button></span>` : ''}</div>`;
     }
     /** A list of fields in order: what a row or a tile shows. Drag to reorder. */
     const fieldTags = (order, keys, add) => `<div class="crm-ev-tags">${keys.map((key) => app.field(key)).filter(Boolean).map((field) => `<span class="crm-ev-tag" draggable="true" data-key="${order}:${esc(field.key)}" data-order="${order}" data-id="${esc(field.key)}"><span>${esc(label(field))}</span><button type="button" class="crm-ev-tag-x" data-ev="field-drop" data-of="${order}" data-id="${esc(field.key)}" aria-label="${esc(L('ev_remove_named', 'Remove {name}', { name:label(field) }))}">${i('fa-xmark')}</button></span>`).join('')}${add ? icon('fa-plus', 'field-add', L('ev_add_field', 'Add a field'), `data-of="${order}" aria-haspopup="listbox"`) : ''}</div>`;
+    const names = (fields) => fields.map(label).filter(Boolean).join(', ') || L('tile_text_none', 'None');
     function detailsHtml(def){
-      const parts = [], group = app.field(def.group_by), sort = arr(def.sort)[0], by = app.field(sort?.key);
+      const parts = [], group = app.field(def.group_by), sort = arr(def.sort)[0], by = app.field(sort?.key), many = (keys) => names(keys.map((key) => app.field(key)));
       const rows = ['list', 'board', 'tiles', 'pipeline'].includes(def.layout);
-      if (rows) parts.push(pick('group', L('group_by', 'Group by'), group ? label(group) : L('no_grouping', 'No grouping')));
-      if (rows && def.layout !== 'pipeline') parts.push(`<div class="crm-ev-pair">${pick('sort', L('sort_by', 'Sort by'), by ? label(by) : L('default', 'Default'))}${by ? icon(sort.dir === 'desc' ? 'fa-arrow-down-wide-short' : 'fa-arrow-up-short-wide', 'direction', sort.dir === 'desc' ? L('descending', 'Descending') : L('ascending', 'Ascending')) : ''}</div>`);
-      if (def.layout === 'list') parts.push(`<h5>${esc(L('columns', 'Columns'))}</h5>${fieldTags('columns', app.columns(), true)}`);
+      if (rows) parts.push(line('group', pick('group', L('group_by', 'Group by'), group ? label(group) : L('no_grouping', 'No grouping'))));
+      if (rows && def.layout !== 'pipeline') parts.push(line('sort', `<div class="crm-ev-pair">${pick('sort', L('sort_by', 'Sort by'), by ? label(by) : L('default', 'Default'))}${by ? icon(sort.dir === 'desc' ? 'fa-arrow-down-wide-short' : 'fa-arrow-up-short-wide', 'direction', sort.dir === 'desc' ? L('descending', 'Descending') : L('ascending', 'Ascending')) : ''}</div>`));
+      if (def.layout === 'list') parts.push(fold('columns', L('columns', 'Columns'), many(app.columns()), () => fieldTags('columns', app.columns(), true)));
       if (def.layout === 'tiles' && app.tiles()) {
         const tiles = app.tiles(), text = app.field(tiles.text);
-        if (tiles.images.length > 1) parts.push(`<div class="crm-ev-pair"><span class="crm-ev-k">${esc(L('tile_picture', 'Picture'))}</span><span class="fmst-seg" role="radiogroup" aria-label="${esc(L('tile_picture', 'Picture'))}">${tiles.images.map(([value, name]) => `<button type="button" role="radio" data-ev="image" data-value="${esc(value)}" aria-checked="${tiles.image === value}">${esc(name)}</button>`).join('')}</span></div>`);
-        parts.push(pick('tile-text', L('tile_text', 'Text'), text ? label(text) : L('tile_text_none', 'None')));
-        parts.push(`<h5>${esc(L('tile_pills', 'Pills'))}</h5>${fieldTags('pills', tiles.pills, tiles.pills.length < 4)}`);
+        if (tiles.images.length > 1) parts.push(line('image', `<div class="crm-ev-pair"><span class="crm-ev-k">${esc(L('tile_picture', 'Picture'))}</span><span class="fmst-seg" role="radiogroup" aria-label="${esc(L('tile_picture', 'Picture'))}">${tiles.images.map(([value, name]) => `<button type="button" role="radio" data-ev="image" data-value="${esc(value)}" aria-checked="${tiles.image === value}">${esc(name)}</button>`).join('')}</span></div>`));
+        parts.push(line('text', pick('tile-text', L('tile_text', 'Text'), text ? label(text) : L('tile_text_none', 'None'))));
+        parts.push(fold('pills', L('tile_pills', 'Pills'), many(tiles.pills), () => fieldTags('pills', tiles.pills, tiles.pills.length < 4)));
       }
-      if (app.sized()) parts.push(`<div class="crm-ev-pair" data-ev-size><span class="crm-ev-k">${esc(L('ev_size', 'Size'))}</span></div>`);
-      if (def.layout === 'overview' && app.widgets) parts.push(`<div class="crm-ev-pair">${addButton('widget-add', L('dash_add_widget', 'Add widget'))}${addButton('widget-edit', L('dash_edit_layout', 'Edit layout')).replace('fa-plus', 'fa-pen-ruler')}</div>`);
+      if (app.sized()) parts.push(line('size', `<div class="crm-ev-pair" data-ev-size><span class="crm-ev-k">${esc(L('ev_size', 'Size'))}</span></div>`));
       return parts.join('');
+    }
+    /** A filter in a few words: its one condition, or how many. */
+    function filterText(filter){
+      const rules = arr(filter?.rules);
+      if (!rules.length) return L('tile_text_none', 'None');
+      if (rules.length > 1 || isGroup(rules[0])) return String(rules.length);
+      const node = doc.createElement('span'); node.innerHTML = app.summary(rules[0]); return node.textContent.trim();
     }
     function whoText(who){
       if (who.visibility === 'everyone') return L('everyone', 'Everyone');
@@ -156,14 +170,15 @@
     }
     function bodyHtml(){
       const def = app.definition(), kind = app.kind(), rowless = kind.rowless, view = app.view(), can = app.can();
-      const names = ICONS.includes(view.icon) ? ICONS : [view.icon, ...ICONS];
-      return `<div class="crm-ev-fold crm-ev-icons${ui.icons ? ' is-open' : ''}"><div role="radiogroup" aria-label="${esc(L('vd_icon', 'Icon'))}">${drawn('icons', 'yes') ? names.map((name) => `<button type="button" role="radio" data-ev="icon-set" data-id="${esc(name)}" aria-checked="${name === view.icon}" aria-label="${esc(name.replace(/^fa-/, '').replace(/-/g, ' '))}">${i(name)}</button>`).join('') : ''}</div></div>
-        ${section('shows', L('ev_shows', 'Shows'), pick('kind', L('ev_shows', 'Shows'), term(kind.term, kind.label), { icon:kind.icon, plain:true }))}
-        ${rowless ? '' : section('only', L('ev_only', 'Only'), rulesHtml(def.filter, '', 'filter'))}
-        ${rowless ? '' : section('quick', L('ev_quick', 'Quick filters'), quickHtml(def))}
-        ${rowless ? '' : section('look', L('ev_look', 'Look'), looksHtml(def) + detailsHtml(def))}
-        ${section('open', L('ev_opens', 'Opens'), `${can.share ? pick('who', L('ev_for', 'For'), whoText(who()), { icon:who().visibility === 'private' ? 'fa-lock' : 'fa-user-group' }) : ''}
-          ${app.assistant() ? `<label class="crm-ev-pair crm-ev-switch">${i('fa-message')}<span>${esc(L('ev_with_assistant', 'With the assistant'))}</span><span class="fmst-switch small"><input type="checkbox" role="switch" data-ev-assistant ${def.assistant_open === true ? 'checked' : ''}><span></span></span></label>` : ''}`)}`;
+      const marks = ICONS.includes(view.icon) ? ICONS : [view.icon, ...ICONS];
+      return `<div class="crm-ev-fold crm-ev-icons${ui.icons ? ' is-open' : ''}"><div role="radiogroup" aria-label="${esc(L('vd_icon', 'Icon'))}">${drawn('icons', 'yes') ? marks.map((name) => `<button type="button" role="radio" data-ev="icon-set" data-id="${esc(name)}" aria-checked="${name === view.icon}" aria-label="${esc(name.replace(/^fa-/, '').replace(/-/g, ' '))}">${i(name)}</button>`).join('') : ''}</div></div>
+        ${line('shows', pick('kind', L('ev_shows', 'Shows'), term(kind.term, kind.label), { icon:kind.icon }))}
+        ${rowless ? '' : line('look', `${looksHtml(def)}${def.layout === 'overview' && app.widgets ? `<div class="crm-ev-line">${addButton('widget-add', L('dash_add_widget', 'Add widget'))}${addButton('widget-edit', L('dash_edit_layout', 'Edit layout')).replace('fa-plus', 'fa-pen-ruler')}</div>` : ''}`)}
+        ${rowless ? '' : fold('only', L('ev_add_filter', 'Filter'), filterText(def.filter), () => rulesHtml(def.filter, '', 'filter'))}
+        ${rowless ? '' : fold('quick', L('ev_quick', 'Quick filters'), [...arr(def.segments).map((segment) => segment.name), ...app.quick().map(label)].join(', ') || L('tile_text_none', 'None'), () => quickHtml(def))}
+        ${rowless ? '' : detailsHtml(def)}
+        ${can.share ? line('open', pick('who', L('ev_for', 'For'), whoText(who()), { icon:who().visibility === 'private' ? 'fa-lock' : 'fa-user-group' })) : ''}
+        ${app.assistant() ? line('assistant', `<label class="crm-ev-pair crm-ev-switch"><span class="crm-ev-k">${esc(L('ev_with_assistant', 'With the assistant'))}</span><span class="fmst-switch small"><input type="checkbox" role="switch" data-ev-assistant ${def.assistant_open === true ? 'checked' : ''}><span></span></span></label>`) : ''}`;
     }
 
     const keyed = { key:(node) => node.dataset?.key ?? node.dataset?.evSection ?? null };
@@ -232,6 +247,11 @@
     const actions = {
       icon(){ unfold('icons', 'yes'); if (ui.icons) panel.body.querySelector('.crm-ev-body').scrollTo({ top:0, behavior:'smooth' }); },
       'icon-set': (b) => { app.rename({ icon:b.dataset.id }); },
+      open(b){
+        const id = b.dataset.id; ui.rule = ''; ui.segment = ''; unfold('open', id);
+        // Nothing filtered yet: the one thing to do there is add a condition, so the fields are there at once.
+        if (id === 'only' && ui.open === id && !arr(app.definition().filter?.rules).length) setTimeout(() => { if (ui.open === id) panel.body.querySelector('[data-ev-section="only"] [data-ev="add"]')?.click(); }, 240);
+      },
       kind(b){ menu(b, app.kinds().map((kind) => ({ id:kind.id, label:term(kind.term, kind.label), icon:kind.icon, on:kind.id === app.kind().id })), (item) => { ui.rule = ''; ui.segment = ''; void app.setKind(item.id).then(draw); }, { search:false }); },
       rule: (b) => unfold('rule', `${b.dataset.scope}:${b.dataset.path}`),
       add: (b) => addRule(b, b.dataset.scope, b.dataset.path),
@@ -275,6 +295,7 @@
         }, { search:true });
       },
       look: (b) => app.setLayout(b.dataset.id),
+      'look-add'(b){ const offered = app.offered(), look = app.look(); menu(b, app.layouts().filter((id) => !offered.includes(id)).map((id) => ({ id, label:look[id]?.[1] || id, icon:look[id]?.[0] })), (item) => app.setLayout(item.id), { search:false }); },
       'look-drop': (b) => app.dropLayout(b.dataset.id),
       group(b){ const now = text(app.definition().group_by); menu(b, [{ id:'', label:L('no_grouping', 'No grouping'), on:!now }, ...fieldItems((field) => field.groupable !== false && ['select', 'bool', 'user', 'text'].includes(field.type), new Set([now]))], (item) => app.change((def) => { def.group_by = item.id; })); },
       sort(b){ const now = arr(app.definition().sort)[0]; menu(b, [{ id:'', label:L('default', 'Default'), on:!now?.key }, ...fieldItems(undefined, new Set([text(now?.key)]))], (item) => app.change((def) => { const type = app.field(item.id)?.type; def.sort = item.id ? [{ key:item.id, dir:item.id === now?.key ? now.dir : ['date', 'money', 'number'].includes(type) ? 'desc' : 'asc' }] : []; })); },
@@ -350,11 +371,12 @@
     const handle = {
       refresh: draw,
       show(id){
+        if (id && ui.open !== id && panel.body.querySelector(`[data-ev-section="${CSS.escape(id)}"] [data-ev="open"]`)) { ui.rule = ''; unfold('open', id); }
         const node = id && panel.body.querySelector(`[data-ev-section="${CSS.escape(id)}"]`);
         if (!node) return;
         node.scrollIntoView({ block:'nearest' });
         node.classList.remove('is-shown'); void node.offsetWidth; node.classList.add('is-shown');
-        node.querySelector('[data-ev="add"], button')?.focus({ preventScroll:true });
+        (node.querySelector('[data-ev="add"]') || node.querySelector('button'))?.focus({ preventScroll:true });
       },
       close: (reason = 'close') => panel?.close(reason),
       isOpen: () => !!panel?.isOpen()

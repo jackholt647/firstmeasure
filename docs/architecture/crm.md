@@ -68,11 +68,15 @@ is read with the layout it opens on and its kind's usual ones (`offeredLayouts` 
 `layout` is saved as the first. Switching to a layout the view does not offer (an overview's Show these rows) adds it,
 an ordinary unsaved change. A layout the kind cannot be drawn in is refused on save.
 
-**One-tap filters** (GP-774, `libraries/apps/crm/kinds.js`). `segments` are named parts of a view (`{ id, name, icon?,
-optional?, filter }`: New, Gone quiet, Won), shown as chips over it with how many each holds; `segment` is the one it
-opens on, and none is the whole view. `optional` hides one while it holds nothing. `quick` names fields shown as pickers
-beside them (left out: the kind's own). Tapping narrows what is read and is never an unsaved change. The server reads a
+**Quick filters** (GP-774, `libraries/apps/crm/kinds.js`). One button in the header, never a row of its own: a colour and
+what is chosen ("Roofing · In production"). Its menu has All; the **lead field**, the first of `quick` whose choices have
+colours (for projects and leads the board, `scope_template_id`), most held first and what holds nothing folded; the view's
+`segments`, named parts of it (`{ id, name, color?, icon?, optional?, filter }`: New, Gone quiet, Won); then the other
+`quick` fields, each a fold (left out: the kind's own). `segment` is the one it opens on, and none is the whole view.
+`optional` hides one while it holds nothing. The Photos app mounts the same button (`filterButtonHtml`, `filterMenu`).
+Never add a second row to a header for filters. Tapping narrows what is read and is never an unsaved change. The server reads a
 view through `viewFilter` (its filter and the active segment's) and a page answers `segments: { "": all, <id>: n }`.
+How many each choice of a field holds comes from `count_by` ("What a query sends").
 Prefer one view with segments to several views of the same thing.
 
 **Tile size** (GP-774, GP-776). `tiles.size` (1 to 5) is the view's; the slider in the header changes it for the person,
@@ -80,7 +84,7 @@ on their device, and is never an unsaved change.
 
 **The assistant with a view** (GP-732). `assistant_open: true` opens the page's assistant whenever the view is opened,
 until the person closes it on that view (kept in their browser per view; `PlatformAssistant.dock.setView`,
-[assistant dock](assistant-dock.md)). Left out or false, the assistant is as the person left it in the CRM. Leads has it.
+[assistant dock](assistant-dock.md)). Left out or false, the assistant is as the person left it in the CRM. The Dashboard has it.
 
 The `pipeline` layout (GP-717) is the overview's pipeline widget over the whole view (projects, leads, and contacts
 grouped by a choice field): the overview mounted with `only: 'pipeline'`, one widget the dashboard draws with `single`
@@ -208,8 +212,9 @@ and × leaves it. Nothing is asked first: the name and icon come with the idea o
 - Without the assistant, or when the flow cannot open, the ideas have the whole page.
 
 **Edit view** (GP-774, `apps/crm/edit-view.js`). The one button for everything a view is: a side panel (a sheet on a phone)
-beside the view, which changes as you change it. Name and icon; what it lists; conditions; order, group and columns;
-layouts and what a tile shows; one-tap filters; who sees it; duplicate, hide and delete. It writes the draft: Save,
+beside the view, which changes as you change it. Name and icon, then one line per setting with what it is now: what it
+shows, its layouts, filter, quick filters, group, sort, what the layout draws (columns, pills, picture), who it is for.
+A line that holds more than one choice unfolds in place, one at a time; keep new settings to a line. It writes the draft: Save,
 Save as new view and Undo are in the panel while it is open. A condition nobody has finished is left out of what is read
 and saved. Changing what it lists keeps every filter, order and column the new kind also has and names the filters it had
 to drop. The person's own size of tile is never part of it.
@@ -239,7 +244,11 @@ apply that pack. `use: "idea"` makes it something New view offers, copied to nob
 of the entry each copy came from: a copy nobody saved follows its entry (an entry taken out takes it away), one somebody
 saved is theirs, and a deleted one stays deleted. The defaults from before the library are recognised by what they
 listed (`crm/retired-views.ts`): untouched ones went, changed ones stay. **People** (order 45: employees,
-crews, companies, away now) is one of them; money and documents have none, and start from an idea. The CRM opens on the first pinned view.
+crews, companies, away now) is one of them; money and documents have none, and start from an idea. The CRM opens on the first pinned view, the
+**Dashboard** (`company_dashboard`): an overview of the numbers, the pipeline, what needs someone, the week and the money
+(the money tiles are not there for a person without access to them). A key a company once had is never given again, whether a person
+or the library took it away, so a default that returns needs a new key (`TAKES_PLACE_OF` in `crm/retired-views.ts`
+keeps it from a company that kept its own).
 
 **Reading views.** `POST .../query` answers one view (rows, groups, total); `POST .../counts` with `{ view_ids }`
 answers `{ counts: { <view id>: total } }` for the rail, building each collection once for all of them (the same
@@ -265,6 +274,9 @@ answers as it always did, whole rows as one list (`runQuery`; the assistant uses
   its kind's `row_keys`**, or it is blank.
 - `fields_key`: the field list the browser already has, so it is not sent again unless it changed.
 - `summary`: the overview's numbers, over every row.
+- `count_by: [{ field, filter? }]`: at most 8 choice fields; answers `counts: { <field>: { <value>: rows } }` for the filter
+  menu. `filter` is the view's filter without what is picked of that field, so its other choices keep their numbers.
+  Not for a kind that pages itself.
 
 In `app.js`, `viewRequest` writes the request of the layout on screen, `loadMore` fetches the next rows when the end of
 what is loaded comes within 600px (`moreHtml`, `watchMore`), and `everyRow` reads all of a view or a group for Select
@@ -789,9 +801,8 @@ The tab:
   column wide enough for names; it never widens the column). The tab itself is called
   Views (terminology default `crm.portal_tab`) with a dashboard icon (`fa-gauge-high`). Settings › CRM's styles are scoped to
   `.crm-settings`: an unscoped `.crm-head` rule there once hid the picker.
-- **View header**: name and count, layout switch, filter chips and Add filter,
-  Display (group, sort, columns), search, the view's action button, the view menu (pin, rename,
-  duplicate, share, hide, delete), and the save bar when changed.
+- **View header**: one line, always: name and count, the filter button (above), search, the layout switch (one button with
+  a menu where the header is narrow), the view's action button, Edit view, and the save bar when changed.
 - **List**: one table whose groups fold (GP-772). A group's header has its color, count and value and stays in reach
   while its rows scroll: the headers above stack at the top and those below at the bottom while they take at most two
   fifths of the list, else only the current one stays (`stackGroups`). A press folds or opens it, or goes to it when its
@@ -812,9 +823,7 @@ The tab:
   side by side; keep one or say they are not the same.
 - **At phone width** (820px or narrower) the CRM follows the other phone apps (My
   Contacts, Feed): the title is a view picker (icon, name, count) beside icon-only
-  controls (layout, Worklist, the view menu, which also holds Display); the view's own
-  search ("Search New leads") sits under them beside an icon Filter button with a count,
-  and filter chips scroll sideways. List rows are cards; the board scrolls a column at a
+  controls (filter, layout, Worklist, Edit view); the search takes the whole line while it is used. List rows are cards; the board scrolls a column at a
   time; the drawer is a full sheet with round icon actions; every popover (filter
   editor, Display, view menu, bulk choices) is a sheet from the bottom and does not
   focus a field, so no keyboard opens over it. The manifest entry declares

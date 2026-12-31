@@ -163,13 +163,15 @@ export function offeredLayouts(collection: CrmCollection, definition: Pick<ViewD
 }
 const layoutSchema = z.string().trim().regex(/^[a-z][a-z0-9_]{0,39}$/, "A layout is a short id such as list, board or map.");
 /**
- * A one-tap filter (GP-774): a named part of the view (New, Gone quiet, Won) shown as a chip over it. Its filter narrows
+ * A one-tap filter (GP-774): a named part of the view (New, Gone quiet, Won) in the filter menu of its header. Its filter narrows
  * the view's own; tapping it changes nothing that needs saving.
  */
 export const segmentSchema = z.object({
   id: z.string().trim().regex(/^[a-z0-9][a-z0-9_-]{0,39}$/i),
   name: z.string().trim().min(1).max(60),
   icon: z.string().trim().max(60).optional(),
+  /** Its dot in the filter menu; left out, the colour of the one choice its filter names, else one by its place. */
+  color: z.string().trim().regex(/^#[0-9a-f]{6}$/i).optional(),
   /** Shown only while it holds something: claims for a company that has some, duplicates. */
   optional: z.boolean().optional(),
   filter: z.object({}).passthrough()
@@ -554,6 +556,21 @@ export function segmentCounts(result: CollectionResult, definition: ViewDefiniti
   const whole = result.rows.filter(rowMatcher(result, { ...definition, segment: "" }, ctx));
   const only = { ...definition, filter: { match: "all", rules: [] }, search: "" };
   return Object.fromEntries([["", whole.length], ...definition.segments.map(({ id }) => { const keeps = rowMatcher(result, { ...only, segment: id }, ctx); return [id, whole.filter(keeps).length] as [string, number]; })]) as Record<string, number>;
+}
+
+/** Fields a view's filter menu counts: a key, and the view's filter without what is picked of that field, so its other choices keep their numbers. */
+export type CountBy = { field: string; filter?: JsonObject };
+/** How many rows of a view hold each choice of those fields: field -> value -> rows. Only fields with choices are counted. */
+export function valueCounts(result: CollectionResult, definition: ViewDefinition, by: CountBy[], ctx: PlatformAuthContext | null) {
+  const own = new Set(result.fields.filter(field => field.type === "select").map(field => field.key)), out: Record<string, Record<string, number>> = {};
+  let plain: CrmRow[] | undefined;
+  const rowsOf = (filter?: JsonObject) => matchingRows(result, { definition: { ...definition, ...(filter ? { filter } : {}) }, search: definition.search }, ctx).rows;
+  for (const { field, filter } of by) {
+    if (!own.has(field)) continue;
+    const counts: Record<string, number> = out[field] = {};
+    for (const row of filter ? rowsOf(filter) : plain ??= rowsOf()) { const value = text(row[field]); if (value) counts[value] = (counts[value] || 0) + 1; }
+  }
+  return out;
 }
 
 const DAY = 86_400_000;

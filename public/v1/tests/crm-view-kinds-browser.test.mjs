@@ -18,11 +18,11 @@ const KINDS = [
   { id: 'wall', label: 'Wall', term: '', one: { label: 'picture' }, icon: 'fa-images', layouts: ['mosaic', 'list'], usual_layouts: ['mosaic'], own_layouts: [{ id: 'mosaic', label: 'Mosaic', icon: 'fa-images', sizes: true }], app: 'portal.crm', group_by: '', quick: [],
     card: null, start: null, row_keys: null, rowless: false, paged: true, movable: '', opens: '', subject: '', client: 'test-wall.js' }
 ];
-const PEOPLE = [['Ada Park', 'Foreman', 'production'], ['Ben Cole', 'Rep', 'sales'], ['Cy Ray', 'Rep', 'sales'], ['Di Voss', 'Manager', 'office']].map(([name, title, department], i) => ({ id: `u${i}`, name, title, department }));
-const FIELDS = [{ key: 'name', label: 'Name', type: 'text', column: true, sortable: true }, { key: 'title', label: 'Title', type: 'text', column: true }, { key: 'department', label: 'Department', type: 'select', column: true, groupable: true, options: [{ value: 'sales', label: 'Sales' }, { value: 'production', label: 'Production' }, { value: 'office', label: 'Office' }] }];
+const PEOPLE = [['Ada Park', 'Foreman', 'production'], ['Ben Cole', 'Rep', 'sales'], ['Cy Ray', 'Rep', 'sales'], ['Di Voss', 'Manager', 'office']].map(([name, title, department], i) => ({ id: `u${i}`, name, title, department, crew: i ? 'a' : 'b' }));
+const FIELDS = [{ key: 'crew', label: 'Crew', type: 'select', options: [{ value: 'b', label: 'Blue', color: '#2563eb' }, { value: 'a', label: 'Amber', color: '#f59e0b' }, { value: 'z', label: 'Zinc', color: '#667085' }] }, { key: 'name', label: 'Name', type: 'text', column: true, sortable: true }, { key: 'title', label: 'Title', type: 'text', column: true }, { key: 'department', label: 'Department', type: 'select', column: true, groupable: true, options: [{ value: 'sales', label: 'Sales' }, { value: 'production', label: 'Production' }, { value: 'office', label: 'Office' }] }];
 const view = (id, name, collection, definition) => ({ id, name, collection, definition: { filter: all(), sort: [], group_by: '', layout: 'list', layouts: [], columns: [], ...definition }, visibility: 'private', owner_user_id: 'me', role_ids: [], default_role_ids: [], preset_key: '', revision: 1, editable: true, pinned: true, hidden: false, is_default: false });
 const VIEWS = [
-  view('v_people', 'People', 'people', { layout: 'tiles', layouts: ['tiles', 'list'], quick: ['department'], segments: [{ id: 'reps', name: 'Reps', filter: all({ field: 'title', operator: 'equals', value: 'Rep' }) }, { id: 'away', name: 'Away', optional: true, filter: all({ field: 'title', operator: 'equals', value: 'Nobody' }) }] }),
+  view('v_people', 'People', 'people', { layout: 'tiles', layouts: ['tiles', 'list'], quick: ['department', 'crew'], segments: [{ id: 'reps', name: 'Reps', filter: all({ field: 'title', operator: 'equals', value: 'Rep' }) }, { id: 'away', name: 'Away', optional: true, filter: all({ field: 'title', operator: 'equals', value: 'Nobody' }) }] }),
   view('v_wall', 'Wall', 'wall', { layout: 'mosaic', layouts: ['mosaic', 'list'], segment: 'new', segments: [{ id: 'new', name: 'New', filter: all({ field: 'fresh', operator: 'equals', value: 'true' }) }] })
 ];
 const matches = (row, filter) => (filter?.rules || []).every((r) => r.rules ? matches(row, r) : [r.value].flat().includes(row[r.field]));
@@ -47,7 +47,7 @@ async function open(viewport, viewId) {
       const body = JSON.parse(request.postData()); asked.push(body);
       if (body.collection === 'wall') return send({ ok: true, total: null, rows: [], groups: [], fields: [{ key: 'fresh', label: 'New', type: 'bool' }], labels: {}, fields_key: 'w', segments: { '': 9, new: 4 } });
       const def = body.definition, segment = def.segments?.find((s) => s.id === def.segment), rows = PEOPLE.filter((r) => matches(r, def.filter) && matches(r, segment?.filter));
-      return send({ ok: true, total: rows.length, rows, groups: [], fields: FIELDS, labels: {}, fields_key: 'p', segments: { '': 4, reps: 2, away: 0 } });
+      return send({ ok: true, total: rows.length, rows, groups: [], fields: FIELDS, labels: {}, fields_key: 'p', segments: { '': 4, reps: 2, away: 0 }, ...(body.count_by ? { counts: { crew: { a: 3, b: 1 } } } : {}) });
     }
     if (url.pathname.startsWith('/v1/')) return send({ ok: true });
     const own = FILES[path.basename(url.pathname)]; if (own) return route.fulfill({ contentType: 'text/javascript', body: own });
@@ -65,17 +65,26 @@ test('one-tap filters, tile size and a card of its own, on a desktop and a phone
     await page.waitForSelector('.crm-tile');
     assert.deepEqual(await page.locator('.crm-tile').evaluateAll((els) => els.map((el) => el.dataset.row)), ['u0', 'u1', 'u2', 'u3']);
     assert.match(await page.locator('.crm-tile').first().innerText(), /Ada Park[\s\S]*Foreman/, 'what a tile shows is the kind\'s card');
-    assert.deepEqual((await page.locator('.crm-tap').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim()), ['All 4', 'Reps 2', 'Department'], 'an optional one with nothing in it is not there');
-    await page.click('.crm-tap[data-segment="reps"]');
+    assert.equal(await page.locator('.crm-taps').count(), 0, 'filters have no row of their own');
+    const filters = async () => { await page.click('[data-filter]'); await page.waitForSelector('.crm-filter-menu'); };
+    await filters();
+    assert.deepEqual((await page.locator('.crm-filter-menu > button, .crm-filter-group > button, .crm-filter-more').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim()), ['All 4', 'Amber 3', 'Blue 1', 'Unused 1', 'Reps 2', 'Department'], 'the coloured field by how many each holds, what holds none folded, an optional part with nothing in it not there');
+    assert.deepEqual(asked.at(-1).count_by.map((one) => one.field), ['department', 'crew']);
+    await page.click('[data-filter-part="reps"]');
     await page.waitForFunction(() => document.querySelectorAll('.crm-tile').length === 2);
     assert.equal(await page.locator('.crm-savebar:visible, [data-save-view]:visible').count(), 0, 'tapping is looking, not editing');
-    await page.click('.crm-tap[data-segment=""]');
-    await page.click('.crm-tap[data-quick="department"]');
+    assert.equal((await page.locator('[data-filter]').innerText()).trim(), 'Reps', 'the button says what is chosen');
+    await filters(); await page.click('[data-filter-all]');
+    await filters(); await page.click('[data-filter-fold="department"]');
     await page.click('[data-tap-value="production"]');
     await page.waitForFunction(() => document.querySelectorAll('.crm-tile').length === 1);
     assert.equal(asked.at(-1).definition.quick, undefined);
     await page.keyboard.press('Escape');
-    assert.equal(await page.locator('.crm-tap[data-quick]').getAttribute('aria-pressed'), 'true');
+    await filters(); await page.click('.crm-filter-group > [data-filter-lead="b"]');
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-filter] .crm-tap-dot')).backgroundColor === 'rgb(37, 99, 235)'); // in its colour
+    assert.equal((await page.locator('[data-filter]').innerText()).replace(/\s+/g, ' ').trim(), 'Blue +1');
+    await filters(); await page.click('.crm-filter-group > [data-filter-lead="b"]');
+    assert.equal(await page.locator('.crm-filter-menu').count(), 0); assert.match(await page.locator('[data-filter]').innerText(), /Production/);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing spills sideways');
     await shot(`kinds-people-${viewport.width}`);
     if (!phone) {
@@ -94,11 +103,11 @@ test('one-tap filters, tile size and a card of its own, on a desktop and a phone
 test('a kind that draws itself: mounted once, given the view as it is read, and asked again when that changes', async () => {
   const { page, asked, errors, shot } = await open({ width: 1300, height: 800 }, 'v_wall');
   await page.waitForSelector('.wall');
-  await page.waitForSelector('.crm-tap[data-segment="new"]');
+  await page.waitForSelector('[data-filter]');
   assert.deepEqual([asked[0].limit, asked[0].row_fields], [1, ['id']], 'the app asks only for the fields and counts');
   const last = () => page.evaluate(() => ({ ...window.__wall, last: window.__wall.updates.at(-1) }));
   assert.deepEqual((await last()).last.filter.rules, [{ field: 'fresh', operator: 'equals', value: 'true' }], 'the tapped filter is in what it reads');
-  await page.click('.crm-tap[data-segment=""]');
+  await page.click('[data-filter]'); await page.click('[data-filter-all]');
   await page.waitForFunction(() => !window.__wall.updates.at(-1).filter.rules.length);
   await page.locator('[data-kind-tools] input[type="range"]').fill('5');
   assert.equal((await last()).last.tiles.size, 5);
@@ -116,7 +125,7 @@ test('a kind that draws itself: mounted once, given the view as it is read, and 
 test('Edit view › Shows: what the new kind has no field for goes, its usual look is taken, and the panel names its columns', async () => {
   const { page, asked, errors } = await open({ width: 1300, height: 800 }, 'v_people');
   await page.waitForSelector('.crm-tile');
-  await page.click('.crm-tap[data-segment="reps"]');
+  await page.click('[data-filter]'); await page.click('[data-filter-part="reps"]');
   await page.click('.crm-edit-btn'); await page.waitForSelector('.crm-ev.in');
   await page.click('.crm-ev [data-ev="kind"]'); await page.locator('.fmst-menu [role=option]', { hasText: 'Wall' }).click();
   await page.waitForSelector('.wall');
@@ -126,6 +135,7 @@ test('Edit view › Shows: what the new kind has no field for goes, its usual lo
   await page.click('.crm-ev [data-ev="kind"]'); await page.locator('.fmst-menu [role=option]', { hasText: 'People' }).click();
   await page.waitForSelector('.crm-tile');
   await page.click('[data-layout="list"]');
+  await page.click('[data-ev-section="columns"] [data-ev="open"]');
   await page.waitForFunction(() => [...document.querySelectorAll('.crm-ev [data-ev="field-drop"]')].map((b) => b.dataset.id).join() === 'name,title,department');
   assert.deepEqual(errors, []);
 });

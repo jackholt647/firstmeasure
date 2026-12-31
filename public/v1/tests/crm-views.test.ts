@@ -118,7 +118,7 @@ test("CRM collections, saved views, the query, results, sources and the funnel",
   assert.deepEqual([created.view.visibility, created.view.owner_user_id], ["private", userId]);
   let views = (await client.request("GET", `${base}/views`)).views;
   // The views every company starts with are config library entries (GP-774): one per kind, the rest are one-tap filters.
-  assert.deepEqual(views.filter((v: any) => v.pinned).map((v: any) => v.name), ["Leads", "My follow-ups", "To-dos", "Projects", "Contacts", "People"], "a short menu: one view of each thing, and the person's own; the schedule's only with Scheduling on");
+  assert.deepEqual(views.filter((v: any) => v.pinned).map((v: any) => v.name), ["Dashboard", "My follow-ups", "Leads", "To-dos", "Projects", "Contacts", "People"], "a short menu: one view of each thing, and the person's own; the schedule's only with Scheduling on");
   const { viewDefinitionSchema, offeredLayouts, settleLayout, layoutsOf } = await import("../crm/views.js");
   assert.equal(settleLayout(viewDefinitionSchema.parse({ layout: "list", layouts: ["board", "map", "board"] })).layout, "board", "a view is drawn in a layout it offers");
   assert.deepEqual(viewDefinitionSchema.parse({ layout: "list", layouts: ["board", "map", "board"] }).layouts, ["board", "map"]);
@@ -153,6 +153,15 @@ test("CRM collections, saved views, the query, results, sources and the funnel",
   assert.deepEqual(await tapped("new"), ["crm_lead_b"]);
   assert.deepEqual(await tapped("won"), []);
   assert.deepEqual(await tapped("", "oak"), ["crm_lead_c"], "no filter tapped is the whole view");
+  // The filter menu says how many each choice holds, each question with the condition it names and without its own pick.
+  const byState = (count_by: any[], search = "") => client.request("POST", `${base}/query`, { collection: "opportunities", definition: {}, search, count_by });
+  assert.deepEqual((await byState([{ field: "state" }])).counts.state, { open: 2, new_lead: 1 });
+  assert.deepEqual((await byState([{ field: "state", filter: { match: "all", rules: [{ field: "state", operator: "equals", value: "new_lead" }] } }])).counts.state, { new_lead: 1 });
+  assert.deepEqual((await byState([{ field: "state" }], "oak")).counts.state, { open: 1 }, "a search narrows the numbers too");
+  assert.equal((await byState([])).counts, undefined);
+  assert.deepEqual((await byState([{ field: "nothing_like_it" }])).counts, {}, "a field that is gone is left out, the view still opens");
+  assert.equal(viewDefinitionSchema.parse({ segments: [{ id: "a", name: "A", color: "#16a34a", filter: { match: "all", rules: [] } }] }).segments[0]?.color, "#16a34a");
+  assert.throws(() => viewDefinitionSchema.parse({ segments: [{ id: "a", name: "A", color: "green", filter: { match: "all", rules: [] } }] }));
   const wrongSegment = await client.raw("POST", `${base}/views`, { name: "Broken", collection: "opportunities", definition: { segments: [{ id: "a", name: "A", filter: { match: "all", rules: [{ field: "state", operator: "no_such_operator", value: "x" }] } }] } });
   assert.equal(wrongSegment.statusCode, 400, "a one-tap filter is checked like any other");
   await client.request("PUT", `${base}/views/${created.view.id}/preference`, { pinned: false });
@@ -216,11 +225,11 @@ test("industry presets, tracking tags and the cancellation window", async () => 
   assert.deepEqual([inHome.sources, inHome.funnel, inHome.scopes], [0, false, ["in_home_sale"]]);
   const views = (await client.request("GET", `${base}/views`)).views;
   assert.ok(views.some((v: any) => v.name === "Referral partners"), "a roofing company also gets its partners board");
-  // GP-716, GP-732: the CRM opens on Leads: the pipeline board, the week's schedule and the summary numbers, with the assistant.
+  // GP-716, GP-732: the CRM opens on the Dashboard: the numbers, the pipeline, what needs someone, the week and the money, with the assistant.
   const first = views.find((v: any) => v.pinned);
-  assert.deepEqual([first.preset_key, first.definition.layout, first.definition.assistant_open], ["leads", "overview", true]);
-  assert.deepEqual(first.definition.overview.widgets.map((w: any) => w.kind), ["pipeline", "attention", "schedule"]);
-  assert.deepEqual(first.definition.segments.filter((s: any) => s.optional).map((s: any) => s.id), ["claims", "window"], "shown only where there are some");
+  assert.deepEqual([first.preset_key, first.definition.layout, first.definition.assistant_open], ["company_dashboard", "overview", true]);
+  assert.deepEqual(first.definition.overview.widgets.map((w: any) => w.kind), ["summary", "pipeline", "attention", "schedule", "finance_owed", "finance_cash"]);
+  assert.deepEqual(views.find((v: any) => v.preset_key === "leads").definition.segments.filter((s: any) => s.optional).map((s: any) => s.id), ["claims", "window"], "shown only where there are some");
   for (const view of views) await client.request("POST", `${base}/query`, { view_id: view.id });
   const fields = (await client.request("POST", `${base}/query`, { collection: "opportunities" })).fields;
   assert.ok(fields.some((f: any) => f.key === "cf.claim.status" && f.options?.some((o: any) => o.value === "approved")), "scope fields are filterable before any project has them");

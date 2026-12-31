@@ -2,9 +2,9 @@
   "kind": "crm_view_default",
   "id": "todos",
   "revision": 1,
-  "sha256": "e24f8f1138fff2e999448f1032d119adf44530aefb9eae1d082c4d2533881c8b",
+  "sha256": "22a1d00524a5048230a3c78b765726b9948e5a1147f038fd7073122a8e573957",
   "title": "To-dos",
-  "updated_at": "2026-12-30T05:29:26.573Z",
+  "updated_at": "2026-12-31T19:59:31.267Z",
   "updated_by": "gp-774",
   "data": {
     "name": "To-dos",
@@ -42,7 +42,8 @@
                 "value": "now+1d"
               }
             ]
-          }
+          },
+          "color": "#dc2626"
         },
         {
           "id": "mine",
@@ -56,7 +57,8 @@
                 "value": "$me"
               }
             ]
-          }
+          },
+          "color": "#2563eb"
         },
         {
           "id": "calls",
@@ -70,7 +72,8 @@
                 "value": "call"
               }
             ]
-          }
+          },
+          "color": "#16a34a"
         }
       ]
     }

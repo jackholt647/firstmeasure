@@ -17,6 +17,8 @@ export const TEST_VIEWS = {
 export async function placeTestViews(orgId, keys = Object.keys(TEST_VIEWS)) {
   const { crmViewStore, viewDefinitionSchema } = await import('../../crm/views.ts');
   const now = new Date().toISOString();
+  // The suites have a Dashboard of their own: the one that ships steps aside, as it does for a company that kept its old one.
+  if (keys.includes('dashboard')) await crmViewStore().prepare("UPDATE crm_views SET deleted_at=? WHERE organization_id=? AND preset_key='company_dashboard'").run(now, orgId);
   for (const key of keys) {
     const [name, collection, definition] = TEST_VIEWS[key];
     await crmViewStore().prepare(`INSERT INTO crm_views(organization_id,id,collection,name,definition_json,owner_user_id,visibility,role_ids_json,default_role_ids_json,preset_key,library_sha,position,created_at,updated_at) VALUES(?,?,?,?,?,'','everyone','[]','["*"]',?,'own',?,?,?)`)

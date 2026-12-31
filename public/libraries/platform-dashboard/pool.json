@@ -590,6 +590,7 @@
       "needs": [],
       "own": {},
       "hosts": [
+        "crm",
         "stats"
       ],
       "about": "Invoices customers still owe on, latest first, with a reminder on each. For people who see financials."
@@ -605,6 +606,7 @@
       "needs": [],
       "own": {},
       "hosts": [
+        "crm",
         "stats"
       ],
       "about": "Vendor bills to pay, with what is late and Pay on each. For people who see financials."
@@ -620,6 +622,7 @@
       "needs": [],
       "own": {},
       "hosts": [
+        "crm",
         "stats"
       ],
       "about": "Customers' loans and how far each got: opened, applied, funded, paid. Only for a company that offers financing, and for people who see financials."
@@ -635,6 +638,7 @@
       "needs": [],
       "own": {},
       "hosts": [
+        "crm",
         "stats"
       ],
       "about": "What has to be settled about money: overdue invoices, work ready to invoice, receipts to review, bills due, failed payments, disputes, QuickBooks problems. For people who see financials."
@@ -650,6 +654,7 @@
       "needs": [],
       "own": {},
       "hosts": [
+        "crm",
         "stats"
       ],
       "about": "Money in, money out and the bank balance by week, past and expected. For people who see financials."
@@ -665,6 +670,7 @@
       "needs": [],
       "own": {},
       "hosts": [
+        "crm",
         "stats"
       ],
       "about": "Each job with its contract, what was collected, its cost and its profit. For people who see financials."

@@ -96,7 +96,7 @@ test("the scope resolver merges the host's scope and the widget's own wins; the 
 
   // The picker: takes at least one provided scope (organization does not count), needs nothing missing.
   const crm = offeredKinds(["organization", "crm_view"], "crm"), stats = offeredKinds(["organization", "period"], "stats");
-  assert.deepEqual(crm.sort(), ["activity", "attention", "automations", "board", "lead_funnel", "lead_sources", "list", "map", "photos", "pipeline", "schedule", "summary", "team_posts", "tiles", "workload"]);
+  assert.deepEqual(crm.sort(), ["activity", "attention", "automations", "board", "finance_attention", "finance_cash", "finance_financing", "finance_jobs", "finance_owed", "finance_to_pay", "lead_funnel", "lead_sources", "list", "map", "photos", "pipeline", "schedule", "summary", "team_posts", "tiles", "workload"]);
   // Photos, Activity and Team follow a day or a period where there is one (GP-800).
   assert.ok(["photos", "activity", "team_posts"].every((kind) => stats.includes(kind)));
   assert.ok(stats.includes("kpi") && stats.includes("heatmap") && !stats.includes("pipeline"));
@@ -110,8 +110,9 @@ test("the scope resolver merges the host's scope and the widget's own wins; the 
   assert.ok(validatePool({ scopes: { organization: { label: "", about: "" }, period: { label: "", about: "" } }, groups: { g: { label: "" } }, families: { f: { files: [] } }, kinds: { k: { family: "f", group: "g", title: "", about: "", takes: ["period"], needs: [], own: {}, hosts: ["Bad host"] } } } as any).some((e) => e.includes("hosts")));
   // One about the whole company takes only the organization, so it names the hosts that offer it; naming none, nobody does.
   assert.ok(["payroll_next_run", "payroll_attention", "payroll_timesheets", "payroll_people", "payroll_my_pay"].every((kind) => stats.includes(kind) && !crm.includes(kind) && !day.includes(kind)));
+  // The money tiles are also the Views dashboard's (GP-774).
   // Also what could be kept to a branch: Stats gives none, and it belongs there all the same. One job's profit needs its job.
-  assert.ok(["finance_owed", "finance_to_pay", "finance_financing", "finance_attention", "finance_cash", "finance_jobs"].every((kind) => stats.includes(kind) && !crm.includes(kind) && !day.includes(kind)));
+  assert.ok(["finance_owed", "finance_to_pay", "finance_financing", "finance_attention", "finance_cash", "finance_jobs"].every((kind) => stats.includes(kind) && crm.includes(kind) && !day.includes(kind)));
   assert.ok(!stats.includes("finance_project"));
   assert.equal(offers({ takes: ["organization"], needs: [] }, ["organization", "period"], "stats"), false);
   assert.equal(offers({ takes: ["organization"], needs: ["project"], hosts: ["stats"] }, ["organization", "period"], "stats"), false);

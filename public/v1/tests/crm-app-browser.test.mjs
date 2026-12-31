@@ -200,6 +200,8 @@ async function openEdit(page) {
   await page.waitForSelector('.crm-ev.in [data-ev-name]');
 }
 const ev = (page, action, more = '') => page.locator(`.crm-ev [data-ev="${action}"]${more}`).first();
+/** One line of Edit view, opened: a filter with nothing in it asks for its field at once. */
+const unfold = async (page, id) => { const line = page.locator(`.crm-ev [data-ev-section="${id}"] [data-ev="open"]`); if (await line.getAttribute('aria-expanded') !== 'true') await line.click(); };
 const closeEdit = async (page) => { await page.locator('.crm-ev [data-sp-close]').click(); await page.waitForSelector('.crm-ev', { state: 'detached' }); };
 async function choose(page, action, name, more = '') {
   await ev(page, action, more).click();
@@ -597,9 +599,9 @@ test('A view offers its own layouts: My Projects is the map, board, tiles and li
     await settle(page);
     assert.deepEqual(await switchIds(), ['tiles*', 'list']);
     await openEdit(page);
-    const looks = () => page.locator('.crm-ev [data-ev="look"]').evaluateAll((els) => els.map((el) => `${el.dataset.id}${el.parentElement.classList.contains('is-on') ? '+' : ''}${el.getAttribute('aria-pressed') === 'true' ? '*' : ''}`));
-    assert.deepEqual(await looks(), ['overview', 'list+', 'board', 'pipeline', 'tiles+*']);
-    await ev(page, 'look', '[data-id="board"]').click();
+    const looks = () => page.locator('.crm-ev [data-ev="look"]').evaluateAll((els) => els.map((el) => `${el.dataset.id}${el.getAttribute('aria-pressed') === 'true' ? '*' : ''}`));
+    assert.deepEqual((await looks()).sort(), ['list', 'tiles*'], 'the ones it offers; + adds another');
+    await choose(page, 'look-add', 'Board');
     await page.waitForFunction(() => document.querySelectorAll('.crm-head .crm-seg [data-layout]').length === 3);
     assert.deepEqual(await switchIds(), ['tiles', 'list', 'board*']);
     assert.equal(await page.locator('.crm-ev [data-ev="save"]').count(), 1, 'a look it did not offer is an unsaved change');
@@ -716,7 +718,8 @@ test('New view: ideas and kinds, drawn before anything is saved; Edit view chang
     await openEdit(page);
 
     // A filter: the field, then its value, each from the same menu; the sentence says what it does.
-    await choose(page, 'add', 'Stage', '[data-scope="filter"]');
+    await unfold(page, 'only');
+    if (made.definition.filter.rules.length) await choose(page, 'add', 'Stage', '[data-scope="filter"]'); else await page.locator('.fmst-menu').getByText('Stage', { exact: true }).first().click();
     await page.waitForSelector('.crm-ev-rule.is-open [data-ev="values"]');
     await page.locator('.crm-ev-rule.is-open [data-ev="values"]').click();
     const value = await page.locator('.fmst-menu [role="option"]').first().innerText();
@@ -734,6 +737,7 @@ test('New view: ideas and kinds, drawn before anything is saved; Edit view chang
     // Icon, a one-tap filter and who it is for are all here, and are saved together.
     await ev(page, 'icon').click();
     await page.locator('.crm-ev [data-ev="icon-set"][data-id="fa-star"]').click();
+    await unfold(page, 'quick');
     await choose(page, 'quick-add', 'Named filter');
     await page.locator('.crm-ev [data-ev-segment-name]').fill('Mine first');
     await choose(page, 'who', 'Everyone');

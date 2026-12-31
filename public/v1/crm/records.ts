@@ -103,7 +103,7 @@ async function users(org: string) {
 
 async function stageCatalog(org: string, plans: JsonObject[]) {
   const stages = new Map<string, { label: string; color: string; icon: string }>();
-  const scopes = new Map<string, string>();
+  const scopes = new Map<string, string>(), looks = new Map<string, string>();
   // Scope templates' custom fields, so a view can filter on a field before any project has it.
   const fields: CustomFieldDef[] = [];
   for (const plan of plans) if (text(plan.template_id)) scopes.set(text(plan.template_id), text(plan.title) || text(plan.template_id));
@@ -114,10 +114,13 @@ async function stageCatalog(org: string, plans: JsonObject[]) {
     const root = object(list(object(def.work_plan).root_nodes)[0]);
     // Colour and icon as the pipeline map draws them (crm/map.ts): the stage's own, else its scope's.
     const look = templateLook(template, text(template.id));
+    looks.set(text(template.id), look.color);
     for (const node of list(root.children).map(object)) if (text(node.terminology_key).endsWith("stage")) stages.set(`${text(template.id)}:${text(node.id)}`, { label: text(node.title) || text(node.id), color: text(node.color || object(node.metadata).color) || look.color, icon: text(node.icon || object(node.metadata).icon) || look.icon });
     fields.push(...projectFieldDefs({ custom_field_schema: object(def.custom_fields) }));
   }
-  return { stages, scopes, fields };
+  // Each scope as a choice, in its own colour: how a view's filter menu and its boards tell them apart.
+  const scopeOptions = [...scopes].map(([value, label]) => ({ value, label, color: looks.get(value) || templateLook(undefined, value).color }));
+  return { stages, scopes, scopeOptions, fields };
 }
 
 /** A project document as one record, made once while the document is kept (project-source.ts). For reading only. */
@@ -173,7 +176,7 @@ export function leadState(project: JsonObject) {
 
 export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext | null, extras: { milestones?: Map<string, JsonObject>; sources?: Map<string, LeadSource>; followUps?: Map<string, string>; touches?: Map<string, string>; stageEntered?: Map<string, string> } = {}): Promise<CollectionResult> {
   const access = rowAccess(ctx);
-  const { stages, scopes, fields: templateFields } = await stageCatalog(src.org, src.plans);
+  const { stages, scopes, scopeOptions, fields: templateFields } = await stageCatalog(src.org, src.plans);
   const now = Date.now();
   const customDefs = new Map<string, CustomFieldDef>(templateFields.filter(f => FIELD_TYPE[f.type]).map(f => [f.path, f]));
   const fieldsOfBranch = await branchFields(src), paths = new Map<string, string[]>();
@@ -243,7 +246,7 @@ export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext 
       { value: "new_lead", label: "New lead", color: "#2563eb" }, { value: "open", label: "Open", color: "#f59e0b" },
       { value: "won", label: "Won", color: "#16a34a" }, { value: "lost", label: "Lost", color: "#dc2626" }, { value: "closed", label: "Closed", color: "#667085" }] },
     { key: "new_lead", label: "New lead", term: "crm.new_lead", type: "bool" },
-    { key: "scope_template_id", label: "Scope", term: "scope.scope", type: "select", options: [...scopes].map(([value, label]) => ({ value, label })) },
+    { key: "scope_template_id", label: "Scope", term: "scope.scope", type: "select", options: scopeOptions },
     { key: "stage_id", label: "Stage", term: "work.stage", type: "select", column: true, writable: true, options: [...stages].map(([value, s]) => ({ value, label: s.label, color: s.color, icon: s.icon })) },
     { key: "source_kind", label: "Source type", term: "crm.source_type", type: "select", options: [...new Set(rows.map(r => text(r.source_kind)).filter(Boolean))].map(value => ({ value, label: value.replace(/_/g, " ") })) },
     { key: "source_id", label: "Source", term: "crm.source", type: "select", column: true, options: [...leadSourceNames(rows, extras.sources?.values() || [])].map(([value, label]) => ({ value, label })) },
@@ -363,7 +366,7 @@ export const PROJECT_PHASES = [
  */
 export async function projectRows(src: CrmSources, ctx: PlatformAuthContext | null, extras: { followUps?: Map<string, string>; touches?: Map<string, string>; stageEntered?: Map<string, string> } = {}): Promise<CollectionResult> {
   const access = rowAccess(ctx);
-  const { stages, scopes, fields: templateFields } = await stageCatalog(src.org, src.plans);
+  const { stages, scopes, scopeOptions, fields: templateFields } = await stageCatalog(src.org, src.plans);
   const now = Date.now();
   const customDefs = new Map<string, CustomFieldDef>(templateFields.filter(f => FIELD_TYPE[f.type]).map(f => [f.path, f]));
   const fieldsOfBranch = await branchFields(src), paths = new Map<string, string[]>();
@@ -410,7 +413,6 @@ export async function projectRows(src: CrmSources, ctx: PlatformAuthContext | nu
   }
   const labels: Record<string, string> = {};
   for (const [id, name] of src.people) labels[`user:${id}`] = name;
-  const scopeOptions = [...scopes].map(([value, label]) => ({ value, label }));
   const fields: CrmField[] = [
     { key: "title", label: "Project", term: "projects.project", type: "text", column: true, sub: "contact_name" },
     { key: "contact_name", label: "Contact", term: "contacts.contact", type: "text" },
