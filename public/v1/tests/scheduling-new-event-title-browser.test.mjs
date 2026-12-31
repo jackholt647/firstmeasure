@@ -44,7 +44,7 @@ async function open(event, types = []) {
       appointmentTypes: () => types, canEditSchedule: () => true, addDays: (date) => date,
       requirementWarningsForEvent: list, eventChangeGroups: list, eventCrewRefs: list, eventEquipRefs: list, eventAssigneeIds: list, assignmentResourcesForEvent: list, visibleProjects: list,
       render: card, refreshActiveScheduleSurface: card, showToast: (title) => scope.toasts.push(title),
-      withScheduleUndo: (label, ids, task) => task(),
+      withScheduleUndo: (label, ids, task) => task(), scheduleSky: () => null,
       persistFloatingEvent: async (item) => { scope.saved.push({ title: item.title, custom: item.title_is_custom === true }); return {}; }
     };
     const known = new Proxy(scope, { has: (target, key) => typeof key === 'string' && (key in target || !(key in window)), get: (target, key) => key === Symbol.unscopables ? undefined : key in target ? target[key] : () => '' });
