@@ -1446,13 +1446,13 @@
       .cs-settings-search input::-webkit-search-cancel-button{display:none;-webkit-appearance:none}
       .cs-settings-search-clear{position:absolute;right:4px;top:4px;width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:#98a2b3;cursor:pointer;display:none;place-items:center}
       .cs-settings-search.has-value .cs-settings-search-clear{display:grid}
-      .cs-settings-search-results{position:fixed;inset:auto;z-index:10000;box-sizing:border-box;margin:0;padding:6px;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:grid;align-content:start;gap:3px;border:1px solid #d0d5dd;border-radius:12px;background:#fff;color:#344054;box-shadow:0 12px 32px rgba(16,24,40,.2);font-family:inherit}
+      .cs-settings-search-results{position:fixed;inset:auto;z-index:10000;box-sizing:border-box;margin:0;padding:6px;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:grid;align-content:start;gap:3px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:12px;background:var(--fm-elevated,#fff);color:var(--fm-text-2,#344054);box-shadow:0 12px 32px rgba(16,24,40,.2);font-family:inherit}
       .cs-settings-search-results[hidden]{display:none}
-      .cs-settings-result-description{display:block;font-size:11px;font-weight:400;line-height:1.4;color:#667085;white-space:normal;overflow-wrap:anywhere}
-      .cs-settings-result{width:100%;border:0;border-radius:10px;background:transparent;padding:9px 10px;text-align:left;display:grid;gap:2px;cursor:pointer;color:#344054}
-      .cs-settings-result:hover,.cs-settings-result[aria-selected="true"]{background:#eef2f6;outline:none}
+      .cs-settings-result-description{display:block;font-size:11px;font-weight:400;line-height:1.4;color:var(--fm-text-3,#667085);white-space:normal;overflow-wrap:anywhere}
+      .cs-settings-result{width:100%;border:0;border-radius:10px;background:transparent;padding:9px 10px;text-align:left;display:grid;gap:2px;cursor:pointer;color:var(--fm-text-2,#344054)}
+      .cs-settings-result:hover,.cs-settings-result[aria-selected="true"]{background:var(--fm-hover,#eef2f6);outline:none}
       .cs-settings-result strong{font-size:11.5px;font-weight:950;line-height:1.25}
-      .cs-settings-result small{font-size:10px;font-weight:800;color:#667085}
+      .cs-settings-result small{font-size:10px;font-weight:800;color:var(--fm-text-3,#667085)}
       .cs-settings-empty{padding:16px 10px;color:#98a2b3;font-size:11px;font-weight:850;text-align:center}
       .cfg-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:12px}
       .cfg-option{border:1px solid #d8dde6;background:#fff;border-radius:14px;padding:14px;text-align:left;cursor:pointer;display:grid;gap:6px;transition:.14s ease;color:#111827}
