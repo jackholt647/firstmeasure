@@ -3796,9 +3796,11 @@
         if (!list.length || !canEditSchedule()) return;
         await withScheduleUndo(T('sch_undo_finish', 'Finished'), ids, async () => {
           try {
-            await restoreScheduleItems(list.map((event) => ({ id:String(event.id), project_id:clean(event.project_id), floating:event.floating_event === true, event, fields:{ ...heldFields(event), ...window.PlatformScheduling.eventFinishedFields(on) } })));
+            await restoreScheduleItems(list.map((event) => ({ id:String(event.id), project_id:clean(event.project_id), floating:event.floating_event === true, event, fields:{ ...heldFields(event), ...window.PlatformScheduling.eventFinishedFields(on) } })), { reload:false });
             showToast(on ? T('sch_finished', 'Finished') : T('sch_not_finished', 'Not finished'), sourceItem(list[0]).project_title, true);
           } catch (error) { showToast((globalThis.PlatformLanguage?.text("scheduling","m_84ef35ed03b1c5","Scheduling failed") ?? "Scheduling failed"), scheduleSaveErrorMessage(error, ''), false); }
+          // Said, with its Undo, once it is saved; reading the schedule again (which also puts back what was refused) follows.
+          void loadData({ force:true, background:true }).catch(() => null);
         });
       },
       reload:() => loadData({ force:true, background:true })
