@@ -92,3 +92,11 @@ test("the picker and the assistant read one list of everything that can be added
   const first = (query: string) => find(all, { query, trades: ["roofing"] }).items[0]?.kind;
   assert.deepEqual([first("shingle colors"), first("scan code"), first("next button"), first("option comparison")], ["visual_set", "widget", "button", "choice"]);
 });
+
+test("a part starts with what its name says it wears", async () => {
+  await organization(); await useVisualLibrary();
+  const { readVisuals, tradeWords, visualWears } = await import("../visuals/library.js"), visuals = await readVisuals("");
+  const rows = visuals.all("visual_material").map((row) => ({ id: row.id, sort: row.data.sort, trades: row.data.trades })), words = tradeWords(visuals);
+  const sortOf = (name: string, trades: string[] = ["roofing"]) => visualWears(name, rows, trades, words)?.sort;
+  assert.deepEqual([sortOf("Roof"), sortOf("Left slope"), sortOf("Siding"), sortOf("Counter"), sortOf("Cabinets")], ["shingle", "shingle", "siding", "countertop", "cabinet"]);
+});

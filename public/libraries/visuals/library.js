@@ -6,7 +6,7 @@
  * changes (its `stamp`), so a list of hundreds never holds a live 3D view.
  *
  *   const library = FMVisualLibrary.of(orgId);
- *   await library.rows(['visual_set'])            // { items, trades, names }
+ *   await library.rows(['visual_set'])            // { items, trades, names, words }
  *   await library.still(row, { w, h })            // an address of its picture
  *   await library.save('visual_set', data, id, revision)
  */
@@ -140,7 +140,7 @@
     }
     const once = (held, key, ask) => { if (!held.has(key)) { const asked = ask(); asked.catch(() => held.delete(key)); held.set(key, asked); } return held.get(key); };
     /** Everything of these kinds, searched on the page (FMFind) so typing never waits. */
-    const list = (kinds = ['visual_set']) => once(rows, kinds.join(','), () => request(`/library?kinds=${kinds.join(',')}`).then((answer) => ({ items: [...arr(answer.items), ...arr(answer.others)], trades: arr(answer.trades), names: obj(answer.trade_names) })));
+    const list = (kinds = ['visual_set']) => once(rows, kinds.join(','), () => request(`/library?kinds=${kinds.join(',')}`).then((answer) => ({ items: [...arr(answer.items), ...arr(answer.others)], trades: arr(answer.trades), names: obj(answer.trade_names), words: obj(answer.trade_words) })));
     const bundle = (id) => once(sets, id, () => request(`/sets/${enc(id)}`).then((answer) => answer.visual));
     /** A house or a room with nothing laid on it yet. */
     const bare = (id) => entry('visual_scene', id).then((answer) => ({ id, set: { name: answer.data.name, trades: [], choices: [], layers: [], views: [], start: { show: 'finished' } }, scene: answer.drawn, materials: {}, brands: {} }));

@@ -109,8 +109,8 @@
 .fmsb .fmsb-way:hover{translate:0 -2px;box-shadow:0 2px 4px rgba(16,24,40,.08),0 12px 28px rgba(16,24,40,.12)}
 .fmsb-way i{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:13px;background:color-mix(in srgb,var(--primary-readable,var(--primary,#1570ef)) 12%,transparent);color:var(--primary-readable,var(--primary,#1570ef));font-size:17px}
 .fmsb-pop{display:flex;flex-direction:column;gap:10px}.fmsb-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.fmsb-pop .fmsb-way2{display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:0 10px;border:1px solid var(--fm-border,#dfe3e8);border-radius:12px;background:transparent;color:inherit;font:700 12.5px/1.2 inherit;font-family:inherit;cursor:pointer}
-.fmsb-pop .fmsb-way2:hover{background:var(--fm-surface-3,#f2f4f7)}
+.fmsb .fmsb-way2,.fmsb-pop .fmsb-way2{display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:0 10px;border:1px solid var(--fm-border,#dfe3e8);border-radius:12px;background:transparent;color:inherit;font:700 12.5px/1.2 inherit;font-family:inherit;cursor:pointer}
+.fmsb .fmsb-way2:hover,.fmsb-pop .fmsb-way2:hover{background:var(--fm-surface-3,#f2f4f7)}
 .fmsb-pop input{box-sizing:border-box;width:100%;height:42px;padding:0 12px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:11px;background:var(--fm-surface,#fff);color:inherit;font:650 14px/1 inherit;font-family:inherit}
 .fmsb-pop .go{min-height:42px;border:0;border-radius:12px;background:var(--primary,#1570ef);color:var(--on-primary,#fff);font:750 13.5px/1 inherit;font-family:inherit;cursor:pointer}
 @media (max-width:900px){.fmsb{padding:8px 8px 0;padding-top:max(8px,env(safe-area-inset-top));gap:8px}.fmsb-body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(200px,46%) minmax(0,1fr);gap:8px}.fmsb-side{border-radius:18px 18px 0 0}.fmsb-foot{padding-bottom:max(10px,env(safe-area-inset-bottom))}}
@@ -247,7 +247,7 @@
   // ------------------------------------------------------------------------- the builder
   function builder(host, { library, opts, close, show }, from) {
     let set = null, scene = null, setId = '', sceneId = '', setRevision = 0, sceneRevision = 0, sceneOwn = false, sceneUrl = '', house = null;
-    let setDirty = false, sceneDirty = false, changedAny = !!from.fresh, gone = false, head = null, mode = 'layers', openId = '', aiming = false, areas = null, live = null, chosen = {}, showing = 'finished', timer = null, materials = {}, brands = {}, rows = new Map(), sorted = [], area = '', areaMode = 'outline', drawingNow = false, starting = null;
+    let setDirty = false, sceneDirty = false, changedAny = !!from.fresh, gone = false, head = null, mode = 'layers', openId = '', aiming = false, areas = null, live = null, chosen = {}, showing = 'finished', timer = null, materials = {}, brands = {}, rows = new Map(), sorted = [], lexicon = {}, area = '', areaMode = 'outline', drawingNow = false, starting = null;
     const listeners = new Set(), draft = from.draft || null;
     const tell = () => listeners.forEach((fn) => fn());
     const saver = root.FirstMateEditorFrame.saver({ after: 700, save, onState: tell });
@@ -271,7 +271,7 @@
     const looksLike = (ref) => { const { id } = splitRef(ref), row = rows.get(id); return row || { id, ...obj(materials[id]), hex: arr(obj(materials[id]).colors)[0]?.hex }; };
     const paint = (node, ref) => { if (ref) library.paintSwatch(node, looksLike(ref), splitRef(ref).color); };
     const free = (name, taken) => { if (!taken.includes(name)) return name; for (let at = 2; ; at += 1) if (!taken.includes(`${name} ${at}`)) return `${name} ${at}`; };
-    async function loadRows() { const answer = await library.rows(['visual_material', 'visual_set']); sorted = answer.items.filter((row) => row.kind === 'visual_material'); rows = new Map(sorted.map((row) => [row.id, row])); return answer; }
+    async function loadRows() { const answer = await library.rows(['visual_material', 'visual_set']); sorted = answer.items.filter((row) => row.kind === 'visual_material'); rows = new Map(sorted.map((row) => [row.id, row])); lexicon = obj(answer.words); return answer; }
     /** Loads how these are drawn. Until then a material is its color. */
     const asking = new Map();
     function need(refs) {
@@ -445,7 +445,7 @@
       const item = el('div', `fmsb-item${openId === entry.id ? ' open' : ''}`), row = el('div', 'fmsb-row'), grip = button('fmsb-grip', lt('drag', 'Move'), 'fa-grip-vertical', () => {}), swatch = el('button', 'fmsb-sw'), name = el('button', 'fmsb-name'), title = el('b', '', entry.name), ref = refOf(entry);
       item.dataset.fmsbLayer = entry.id; paint(swatch, ref); swatch.title = materialName(ref); swatch.setAttribute('aria-label', lt('made_of', 'Made of')); swatch.dataset.fmsbMaterial = entry.id;
       swatch.addEventListener('click', () => pickMaterial(swatch, { layerId: entry.id, sort: looksLike(ref).sort, onPick: (next) => putMaterial(entry, next) }));
-      name.append(title, el('small', '', `${materialName(ref)}${materialName(ref) ? ' · ' : ''}${whereOf(entry.on)}`)); name.setAttribute('aria-expanded', String(openId === entry.id));
+      name.append(title, el('small', '', [materialName(ref), whereOf(entry.on)].filter((one) => one && one !== entry.name).join(' · '))); name.setAttribute('aria-expanded', String(openId === entry.id));
       name.addEventListener('click', () => { if (aiming) aim(false); openId = openId === entry.id ? '' : entry.id; drawList(true); });
       row.append(grip, swatch, name); if (entry.old) row.append(el('span', 'fmsb-tag', lt('before', 'Before'))); if (entry.choice) { const tag = el('span', 'fmsb-tag'); tag.append(icon('fa-hand-pointer')); tag.title = lt('customer_chooses', 'The customer chooses'); row.append(tag); }
       const more = el('div', 'fmsb-more'), inner = el('div'); more.append(inner); more.inert = openId !== entry.id;
@@ -555,7 +555,7 @@
       root.FMPicker.popover(areas?.hold(points) || stage, (card, shut) => {
         const pop = el('div', 'fmsb-pop'), input = el('input'), go = el('button', 'go', lt('add', 'Add')), taken = scene.parts.map((part) => part.name), picks = el('div', 'fmsb-chips');
         input.type = 'text'; input.maxLength = 60; input.placeholder = lt('area_name', 'What is this?'); input.setAttribute('aria-label', input.placeholder); input.dataset.fmsbAreaName = '';
-        const add = () => { const name = free(text(input.value) || lt('area', 'Area'), taken), id = Maker().keyOf(name, partIds()), w = 20; done = true; shut(); change(() => { scene.shape.parts.push({ id, outlines: [points], quad, w, h: Math.max(.5, Math.round(w / Math.max(.05, ratio) * 10) / 10) }); scene.parts.push({ id, name }); if (set) { const base = copy(set.layers.at(-1)); set.layers.push({ id: Maker().keyOf(name, set.layers.map((entry) => entry.id)), name, about: '', on: { surface: 'parts', parts: [id] }, material: base.choice ? refOf(base) : base.material }); } }); area = id; areaMode = 'outline'; areas?.set({ parts: scene.shape.parts, selected: id }); drawList(true); begin(); };
+        const add = () => { const name = free(text(input.value) || lt('area', 'Area'), taken), id = Maker().keyOf(name, partIds()), w = 20; done = true; shut(); change(() => { scene.shape.parts.push({ id, outlines: [points], quad, w, h: Math.max(.5, Math.round(w / Math.max(.05, ratio) * 10) / 10) }); scene.parts.push({ id, name }); if (set) { const wears = root.FMFind.wears(name, sorted, set.trades, lexicon), base = copy(set.layers.at(-1)); set.layers.push({ id: Maker().keyOf(name, set.layers.map((entry) => entry.id)), name, about: '', on: { surface: 'parts', parts: [id] }, material: wears ? wears.id : base.choice ? refOf(base) : base.material }); } }); area = id; areaMode = 'outline'; areas?.set({ parts: scene.shape.parts, selected: id }); drawList(true); begin(); };
         NAMES().filter((name) => !taken.includes(name)).forEach((name) => { const chip = el('button', 'fmsb-way2', name); chip.style.minHeight = '36px'; chip.addEventListener('click', () => { input.value = name; add(); }); picks.append(chip); });
         go.addEventListener('click', add); input.addEventListener('keydown', (event) => { if (event.key === 'Enter') add(); });
         pop.append(input, picks, go); card.append(pop); if (root.innerWidth > 900) setTimeout(() => input.focus(), 40);

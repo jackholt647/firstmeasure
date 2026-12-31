@@ -1,6 +1,6 @@
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { badRequest, notFound } from "../platform/errors.js";
-import { readVisuals, saveOwnVisual, tradeNames, type Visuals } from "./library.js";
+import { readVisuals, saveOwnVisual, tradeNames, tradeWords, visualWears, type Visuals } from "./library.js";
 import type { VisualMaterial, VisualScene, VisualSet } from "./schemas.js";
 
 /**
@@ -33,9 +33,10 @@ function firstLayer(visuals: Visuals, scene: VisualScene, trades: string[]): Pic
     return { choices: [choice], layers: [{ id: "roof", name: "Roof", about: "", on: { surface: "roof", cover: "all" }, choice: choice.id }] };
   }
   const part = scene.parts[0]?.id || partsOf(scene)[0];
-  const material = firstOf(visuals, [], trades.length ? trades : scene.trades);
+  const name = scene.parts.find((entry) => entry.id === part)?.name || tidy(part || ""), rows = visuals.all("visual_material").map((row) => ({ id: row.id, sort: row.data.sort, trades: row.data.trades }));
+  const material = visualWears(name, rows, trades.length ? trades : scene.trades, tradeWords(visuals));
   if (!part || !material) throw badRequest("visual_no_part", "Mark what can change first.");
-  return { choices: [], layers: [{ id: part, name: scene.parts.find((entry) => entry.id === part)?.name || tidy(part), about: "", on: { surface: "parts", parts: [part] }, material: material.id }] };
+  return { choices: [], layers: [{ id: part, name, about: "", on: { surface: "parts", parts: [part] }, material: material.id }] };
 }
 const partsOf = (scene: VisualScene) => scene.shape.type === "solids" ? [...new Set(scene.shape.solids.map((solid) => solid.part))] : scene.shape.type === "file" ? Object.keys(scene.shape.parts) : scene.shape.type === "photo" ? scene.shape.parts.map((part) => part.id) : [];
 const tidy = (key: string) => { const words = key.replace(/_/g, " "); return words.charAt(0).toUpperCase() + words.slice(1); };

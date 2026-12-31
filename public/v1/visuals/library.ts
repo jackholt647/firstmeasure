@@ -19,8 +19,8 @@ export type Found = { id: string; kind: string; name: string; about?: string; tr
 /** What it is wanted for: the slide's words, what the estimate lets the customer choose, what is on the slide already. */
 export type Slide = { text?: string; estimate?: string[]; here?: string[] };
 type FindOptions = { query?: string; trades?: string[]; kinds?: string[]; tags?: string[]; names?: Record<string, string>; slide?: Slide | null; recent?: string[] };
-const { find } = sharedLibrary<{ find<T extends Found>(items: T[], options: FindOptions): { items: T[]; others: T[] } }>("visuals/find.js");
-export { find as findVisuals };
+const { find, wears } = sharedLibrary<{ wears<T extends { id: string; sort?: string; trades?: string[] }>(name: string, rows: T[], trades: string[], vocabulary: Record<string, string[]>): T | null; find<T extends Found>(items: T[], options: FindOptions): { items: T[]; others: T[] } }>("visuals/find.js");
+export { find as findVisuals, wears as visualWears };
 
 type Row<K extends VisualKind = VisualKind> = { kind: K; id: string; data: VisualData[K]; own: boolean; revision: number };
 const text = (value: unknown) => String(value ?? "").trim();
@@ -50,6 +50,8 @@ export async function companyTrades(orgId: string): Promise<string[]> {
     .map((entry) => ({ id: entry.id, order: entry.data.order, at: Math.min(...entry.data.services.map((id) => services.indexOf(id)).filter((at) => at >= 0), Infinity) }))
     .filter((entry) => Number.isFinite(entry.at)).sort((a, b) => a.at - b.at || a.order - b.order).map((entry) => entry.id);
 }
+/** The words of each trade, its own name first: what a part of a picture is likely called. */
+export const tradeWords = (visuals: Visuals) => Object.fromEntries(visuals.all("visual_trade").sort((a, b) => a.data.order - b.data.order).map((row) => [row.id, [row.data.name, ...row.data.terms]]));
 export const tradeNames = (visuals: Visuals) => Object.fromEntries(visuals.all("visual_trade").map((row) => [row.id, row.data.name]));
 
 /** Sets, materials and scenes as search rows, with what a list needs to draw them. */

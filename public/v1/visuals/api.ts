@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requirePlatformAuth } from "../platform/auth.js";
 import { notFound } from "../platform/errors.js";
 import { DOCUMENT_CAPABILITIES } from "../documents/capability_policy.js";
-import { companyTrades, deleteOwnVisual, findVisuals, readVisuals, saveOwnVisual, tradeNames, visualBundle, visualEntry, visualRows } from "./library.js";
+import { companyTrades, deleteOwnVisual, findVisuals, readVisuals, saveOwnVisual, tradeNames, tradeWords, visualBundle, visualEntry, visualRows } from "./library.js";
 import { startOwnSet } from "./own.js";
 import { organizationMediaUrl } from "./pictures.js";
 import { VISUAL_KINDS, visualId } from "./schemas.js";
@@ -23,7 +23,7 @@ export async function registerVisualRoutes(app: FastifyInstance) {
     const query = z.object({ q: z.string().max(200).default(""), kinds: z.string().max(200).optional(), about: z.string().max(2000).optional(), estimate: z.string().max(1000).optional() }).parse(request.query);
     const kinds = z.array(kindSchema).parse(query.kinds ? query.kinds.split(",") : ["visual_set"]);
     const [visuals, trades] = await Promise.all([readVisuals(orgId), companyTrades(orgId)]), names = tradeNames(visuals);
-    return { ok: true, trades, trade_names: names, ...findVisuals(visualRows(visuals, kinds, pictures(orgId)), { query: query.q, trades, names, slide: query.about || query.estimate ? { text: query.about, estimate: query.estimate?.split(",") } : null }) };
+    return { ok: true, trades, trade_names: names, trade_words: tradeWords(visuals), ...findVisuals(visualRows(visuals, kinds, pictures(orgId)), { query: query.q, trades, names, slide: query.about || query.estimate ? { text: query.about, estimate: query.estimate?.split(",") } : null }) };
   });
   app.get("/organizations/:orgId/sets/:id", async (request) => {
     const { orgId } = await reader(request);
