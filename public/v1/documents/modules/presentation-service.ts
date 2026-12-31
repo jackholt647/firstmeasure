@@ -223,6 +223,8 @@ async function state(instance: ModuleInstance, definition: Definition, audience:
   const drawn = ((audience === "customer" ? instance.customerView : instance.view) || null) as JsonObject | null;
   const kept = keptBackSlides(drawn, info.hidden_slides, slideConditionContext({ inputs: instance.inputs, outputs }));
   const layout = audience === "customer" ? layoutWithoutSlides(drawn, kept) : drawn;
+  // The company's colors and fonts, the same the deck is made in: whoever plays it draws it alike.
+  const look = await import("./presentation-picture.js").then(({ presentationCompany }) => presentationCompany(text(instance.organizationId), "interactive")).catch(() => null);
   const base = {
     id: instance.id, revision: instance.revision, kind: "presentation" as const, name: definition.name, audience, access: frozen ? "view" as const : access,
     status: frozen ? "contracted" : info.submitted && info.submitted.stateHash === contentHash(instance.inputs) ? "submitted" : "open",
@@ -230,7 +232,7 @@ async function state(instance: ModuleInstance, definition: Definition, audience:
     layout, widgetData: await widgetData(text(instance.organizationId), instance, definition, layout, !frozen && access === "choose"),
     exports: visible, inputs, pricing: outputs.pricing || null, offered: outputs.offered || null,
     org: outputs.org || null, customer: visible.customer ?? null, project: visible.project ?? null, measurements: visible.measurements ?? null,
-    settings: { customerContract: spec.customer.contract },
+    settings: { customerContract: spec.customer.contract }, ...(look ? { theme: look.theme, theme_vars: look.theme_vars } : {}),
     // How the page times what is looked at (presentation-activity.ts); null when the company records nothing.
     activity: await (await import("./presentation-activity-service.js")).activityConfig(text(instance.organizationId)).catch(() => null)
   };

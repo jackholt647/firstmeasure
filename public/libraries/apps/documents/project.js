@@ -6404,7 +6404,7 @@
       // What was looked at, timed (firstmate-present-activity.js); the company can turn it off.
       activity = window.FMPresentActivity?.start({ config: current.activity, how: 'in_person', key: current.id, root: overlay,
         send: window.FMPresentActivity.throughPlatform(window.PlatformAPI, request.address(`/presentations/${encodeURIComponent(current.id)}/activity`)) });
-      const theme = () => ({ theme: objectValue(state.resolved?.theme), themeContext: { branding: objectValue(window.__APP?.orgBranding || window.Portal?.cfg?.branding), overrides: { ...presentationColors(current), ...objectValue(state.resolved?.theme_vars) } } });
+      const theme = () => ({ theme: objectValue(current.theme || state.resolved?.theme), themeContext: { branding: objectValue(window.__APP?.orgBranding || window.Portal?.cfg?.branding), overrides: { ...presentationColors(current), ...objectValue(current.theme_vars || state.resolved?.theme_vars) } } });
       const at = (path) => `/presentations/${encodeURIComponent(current.id)}${path}`;
       /** One change to the presentation, after the ones before it. */
       const write = (path, body) => (writes = writes.catch(() => {}).then(async () => {

@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 // Which deck an estimate is shown with, and what a whole package says about itself (documents/modules/presentation-service.ts).
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -30,4 +31,15 @@ test("a package says what sets it apart and holds everything in it", () => {
   const [group] = offeredChoices(packages, normalizeChoices({})).offered.groups as Array<{ options: JsonObject[] }>;
   assert.deepEqual(group!.options.map((entry) => entry.highlights), [["Timberline NS"], ["Timberline UHDZ", "Silver Pledge"]]);
   assert.deepEqual(group!.options[1]!.includes, ["Tear off", "Timberline UHDZ", "Silver Pledge"]);
+});
+
+test("what every package comes with is in its price, so a package costs the same on every slide", () => {
+  const parts: any = createRequire(import.meta.url)("../../libraries/doc-parts/firstmate-doc-parts.js");
+  const entry = (id: string, price_cents: number, selected = false) => ({ id, title: id, price_cents, selected });
+  const state = (subtotal_cents: number, gutter = false) => parts.stateFromPresentation({ pricing: { totals: { subtotal_cents, total_cents: subtotal_cents }, schedule: [] }, offered: {
+    groups: [{ id: "piece_1:roof_package", label: "Roof", options: [entry("good", 1_560_270), entry("better", 1_806_870, true)] }], optional: [entry("gutter", 262_200, gutter)] } });
+  const prices = (value: any) => value.groups[0].options.map((option: any) => option.price_cents);
+  assert.deepEqual(prices(state(2_110_470)), [1_863_870, 2_110_470], "better alone is the total");
+  assert.deepEqual(prices(state(2_372_670, true)), [1_863_870, 2_110_470], "an add-on is not in the package's price");
+  assert.deepEqual(prices(state(1_806_870)), [1_560_270, 1_806_870], "nothing else in the estimate, nothing added");
 });
