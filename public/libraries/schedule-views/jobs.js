@@ -561,6 +561,7 @@
         if (left - origin < shownDays * 2 || origin + extent - left < shownDays * 3) { recentre(); scroller.scrollLeft = scrollOf(left); }
         own = true;
         try { ctx.set({ date:dateOf(left) }, { quiet:true }); } finally { own = false; }
+        shownDate = left;
         refresh({ data:false, anchor:true });
       }
       function goTo(day, { smooth = true } = {}){
@@ -579,7 +580,7 @@
         if (!item) return;
         const span = spanOf(item);
         if (!job.bars.includes(item) && !isOpen(job)) { own = true; try { toggle(job.key, true); } finally { own = false; } }
-        if (span && (span.a < left || span.a >= left + shownDays - 1)) { goTo(span.a - Math.min(7, Math.floor(shownDays / 4)), { smooth:false }); own = true; try { ctx.set({ date:dateOf(left) }, { quiet:true }); } finally { own = false; } }
+        if (span && (span.a < left || span.a >= left + shownDays - 1)) { goTo(span.a - Math.min(7, Math.floor(shownDays / 4)), { smooth:false }); own = true; try { ctx.set({ date:dateOf(left) }, { quiet:true }); } finally { own = false; } shownDate = left; }
         flash = id;
         refresh({ data:false });
         const line = index.get(`${job.key}/${id}`) || index.get(job.key);
@@ -772,7 +773,8 @@
       ['touchstart', 'touchend', 'touchcancel'].forEach((type) => scroller.addEventListener(type, touch, { passive:true }));
 
       /* ---- Start ---- */
-      left = settled = single ? dayOf(ctx.date()) : firstDay();
+      let scaled = ctx.period().days, shownDate = dayOf(ctx.date()); // the range and the date last asked for
+      left = settled = single ? shownDate : firstDay();
       measure();
       recentre();
       refresh({ animate:false });
@@ -785,10 +787,15 @@
         update({ reason, moved } = {}){
           if (own) return;
           if (reason === 'set') {
-            const range = ctx.period().days, scaled = range !== el.__days;
-            el.__days = range;
-            if (scaled) { rescale(); if (moved) return; }
-            if (moved) goTo(single ? dayOf(ctx.date()) : firstDay());
+            const range = ctx.period().days, day = single ? dayOf(ctx.date()) : firstDay();
+            if (range !== scaled) {
+              scaled = range;
+              if (dayOf(ctx.date()) !== shownDate) left = settled = day;
+              shownDate = dayOf(ctx.date());
+              rescale();
+              return;
+            }
+            if (moved) { shownDate = dayOf(ctx.date()); goTo(day); }
             refresh({ data:false });
             return;
           }

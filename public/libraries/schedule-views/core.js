@@ -250,7 +250,7 @@
   /* ---- Mounting ---- */
   /* options: { source, date, range, state, onChange(patch), onHeader() }. The host keeps date, range and state (the
    * view's own settings, plain data a saved view can hold) and draws the header from the handle's `header()`. */
-  function mount(id, el, options = {}){
+  function mount(id, host, options = {}){
     const definition = views.get(id);
     if (!definition) throw new Error(`Schedule view ${id} is not loaded`);
     const ranges = definition.ranges;
@@ -259,7 +259,12 @@
       range:ranges.includes(options.range) ? options.range : definition.defaultRange || ranges[0] || 'week',
       state:{ ...(definition.defaults || {}), ...(options.state || {}) }
     };
-    el.classList.add('fsv', `fsv-${id}`);
+    // The view draws in an element of its own: a host that patches its markup finds its own element as it left it.
+    const el = document.createElement('div');
+    el.className = `fsv fsv-${id}`;
+    host.style.height ||= '100%';
+    host.style.minHeight ||= '0';
+    host.replaceChildren(el);
     let view = null, alive = true, narrow = 0;
     const ctx = {
       id,
@@ -301,7 +306,7 @@
       clearTarget:() => view?.clearTarget?.(),
       element_for:(itemId) => el.querySelector(`[data-item="${window.CSS?.escape ? CSS.escape(itemId) : itemId}"]`),
       reveal:(itemId) => view?.reveal?.(itemId),
-      destroy(){ if (!alive) return; alive = false; resize?.disconnect(); unsubscribe?.(); view?.destroy?.(); el.classList.remove('fsv', `fsv-${id}`); el.replaceChildren(); }
+      destroy(){ if (!alive) return; alive = false; resize?.disconnect(); unsubscribe?.(); view?.destroy?.(); el.remove(); }
     };
     view = definition.mount(el, ctx);
     narrow = Math.round(el.clientWidth);
