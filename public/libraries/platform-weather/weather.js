@@ -114,7 +114,14 @@
   }
   const locale = () => root.PlatformLanguage?.context?.()?.locale || undefined;
   const metric = () => root.PlatformLanguage?.context?.()?.measurement_system === 'metric';
-  const decimal = (value, digits) => { try { return new Intl.NumberFormat(locale(), { maximumFractionDigits: digits }).format(value); } catch { return String(Math.round(value * 10 ** digits) / 10 ** digits); } };
+  // Making a formatter is slow and a strip formats a number a storm, so each is made once.
+  const formats = new Map();
+  function formatOf(digits){
+    const key = `${locale() || ''}|${digits}`;
+    if (!formats.has(key)) formats.set(key, new Intl.NumberFormat(locale(), { maximumFractionDigits: digits }));
+    return formats.get(key);
+  }
+  const decimal = (value, digits) => { try { return formatOf(digits).format(value); } catch { return String(Math.round(value * 10 ** digits) / 10 ** digits); } };
   /** "1.4 in", or "3.6 cm" for a person who uses metric. */
   const size = (inches) => metric() ? t('size_cm', '{size} cm', { size: decimal(inches * 2.54, 1) }) : t('size_in', '{size} in', { size: decimal(inches, 1) });
   /** For a pin or a legend, where there is room for the number only: 1.4″ or 3.6. */

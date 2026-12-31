@@ -61,6 +61,9 @@
 
     function drawTicks(range){
       const width = track.clientWidth || 300, days = (range.to - range.from) / DAY, every = [1, 2, 3, 6, 12].find((months) => width / (days / 30.4 / months) >= 46) || 12;
+      const shape = `${width}|${Math.round(range.from / DAY)}|${Math.round(range.to / DAY)}|${NS.kit.locale()}`;
+      if (ticks.__shape === shape) return;
+      ticks.__shape = shape;
       const out = [], at = new Date(range.from);
       at.setUTCDate(1); at.setUTCHours(12);
       for (at.setUTCMonth(at.getUTCMonth() + 1); at.getTime() < range.to; at.setUTCMonth(at.getUTCMonth() + 1)) {
@@ -197,7 +200,13 @@
     draw();
     return {
       element: root,
-      update(next = {}){ Object.assign(state, next); draw(); },
+      update(next = {}){
+        const changed = Object.keys(next).filter((key) => state[key] !== next[key]);
+        Object.assign(state, next);
+        // Reading starts and ends with every move of the map: only its line changes then.
+        if (!changed.length || (changed.length === 1 && changed[0] === 'loading' && state.coverage)) root.classList.toggle('is-loading', !!state.loading);
+        else draw();
+      },
       actions(element){
         if (act.firstElementChild === element) return;
         act.replaceChildren(...(element ? [element] : []));
