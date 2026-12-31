@@ -125,7 +125,8 @@ clears what is past its days (`presentation-activity-retention`).
 **Reports** are one app, `libraries/apps/presentation-activity`: the page under Templates › Presentations › Activity, a
 project's visits above its documents, and three dashboard widgets. They work nothing out: figures come from
 `presentation-activity-reports.ts`, with how many sittings they rest on. Medians, never averages; no typical time from fewer
-than 5 and no percentage or comparison from fewer than 10 (`report`). Everybody sees the projects they may open; comparing
+than 5 and no percentage or comparison from fewer than 10 (`report`). "When they sign" lists only what differs by
+more than chance (`differs`: a rank test on times, a two-proportion test on shares), so it may say nothing. Everybody sees the projects they may open; comparing
 people takes `manage_company_settings` or `sales.stats.view_team`. The same figures are the published data
 `presentation-activity` (`summary`, `presentation`, `visits`). One switch in Settings › Documents and Templates › Settings
 (`presentation-activity.settings.save`) stops it, on pages that are already open too.
