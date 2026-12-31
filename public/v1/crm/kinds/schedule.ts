@@ -23,8 +23,17 @@ const options = z.object({
   state: z.record(z.record(z.unknown())).optional()
 }).strict();
 
+/** When an item is, in the company's time: work by its days, a visit by its clock. */
+export function whenOf(item: { start: string; end: string; all_day: boolean }, timezone: string) {
+  const day = new Date(item.start).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: timezone });
+  if (!item.all_day) return `${day}, ${new Date(item.start).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: timezone }).replace(/\s/g, " ")}`;
+  const days = Math.round((Date.parse(item.end) - Date.parse(item.start)) / DAY);
+  return days > 1 ? `${day} · ${days} days` : day;
+}
+
 const FIELDS: CrmField[] = [
-  { key: "start_at", label: "When", type: "date", column: true, sortable: true },
+  { key: "when", label: "When", type: "text", column: true, filterable: false },
+  { key: "start_at", label: "Date", type: "date", sortable: true },
   { key: "title", label: "What", type: "text", sub: "project_title", column: true },
   { key: "project_title", label: "Project", type: "text", column: true },
   { key: "who_names", label: "Assigned to", type: "text", column: true, filterable: false },
@@ -71,7 +80,7 @@ export const scheduleKind: ViewKind = {
     const doubles = new Set(doubleBookedItems(schedule.items).flatMap(pair => [pair.a.id, pair.b.id])), matches = kindMatcher(FIELDS, input, ctx);
     const contact = scope.contact_id ? new Set((await kindProjectIds(ctx, scope)).ids || []) : null;
     const rows = schedule.items.filter(item => !contact || contact.has(item.project_id)).map((item): CrmRow => ({
-      id: item.id, project_id: item.project_id, start_at: item.start, end_at: item.end, title: item.title, project_title: item.project_title, address: item.address, kind: item.kind, type_id: item.type_id,
+      id: item.id, project_id: item.project_id, when: whenOf(item, schedule.timezone), start_at: item.start, end_at: item.end, title: item.title, project_title: item.project_title, address: item.address, kind: item.kind, type_id: item.type_id,
       who_names: item.assignees.map(entry => entry.name).join(", "), assigned_user_ids: item.assignees.filter(entry => entry.kind === "organization_user").map(entry => entry.id),
       crew_ids: [...item.assignees.filter(entry => entry.kind !== "organization_user"), ...item.equipment].map(entry => entry.key), department_ids: item.department_ids,
       nobody: needsSomeone(item), double_booked: doubles.has(item.id), confirmation: item.confirmation, locked: item.locked, done: item.done, upcoming: Date.parse(item.end || item.start) > now, item: item as unknown as JsonObject

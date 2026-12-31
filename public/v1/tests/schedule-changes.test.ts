@@ -119,6 +119,8 @@ test("a saved view reads the same schedule under its own filter, a page at a tim
   do { const next = await page([], { limit: 4, cursor }); seen.push(...ids(next)); assert.equal(next.total, 6); cursor = next.next; } while (cursor && ++turns < 5);
   assert.deepEqual(seen, ["delivery", "visit", "floating_meeting", "tear", "roof", "gutters"], "pages neither repeat nor skip");
   assert.equal((await page([])).rows[1].item.title, "1 Oak St", "a row brings the item a schedule view draws");
+  const said = Object.fromEntries((await page([])).rows.map((row: any) => [row.id, row.when]));
+  assert.match(said.visit, /^Mon, \w{3} \d+, 10:00 AM$/); assert.match(said.delivery, /^Mon, \w{3} \d+$/); assert.match(said.roof, /^Wed, \w{3} \d+ · 2 days$/);
   assert.equal(scheduleKind.offered!(auth("nobody", { view_projects: true }) as any), false, "someone who may not see the schedule has no view of it");
 });
 
