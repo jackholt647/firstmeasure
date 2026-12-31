@@ -4,7 +4,7 @@
  * A card opens its sub-page.
  *
  *   FirstMatePeople.views.register('home', mount)   (done at the end of this file)
- *   mount(host, { go(viewId) }) -> { refresh(), destroy() }
+ *   mount(host, { go(viewId), frame }) -> { refresh(), destroy() }
  */
 (function(){
   'use strict';
@@ -19,29 +19,26 @@
     const style = document.createElement('style');
     style.id = 'pp_home_css';
     style.textContent = `
-      .pp-home{display:grid;gap:14px;container-type:inline-size}
-      .pp-home-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-      .pp-card{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;align-items:center;gap:14px 12px;padding:16px;border:1px solid var(--pp-line);border-radius:14px;background:var(--pp-panel);color:var(--pp-text);font:inherit;text-align:left;cursor:pointer;transition:border-color .14s ease,box-shadow .14s ease,transform .14s ease}
-      .pp-card:hover{border-color:rgba(var(--pp-accent-rgb),.45);box-shadow:0 8px 22px rgba(16,24,40,.08);transform:translateY(-1px)}
-      .pp-card>i.pp-card-icon{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--pp-soft);border:1px solid var(--pp-line);color:var(--pp-muted);font-size:14px}
-      .pp-card>strong{font-size:14px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .pp-card-count{grid-column:1/-1;display:flex;align-items:baseline;gap:9px;min-width:0}
-      .pp-card-count>b{font-size:30px;font-weight:700;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-      .pp-card-count>span{min-width:0;color:var(--pp-muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .pp-card>.pp-card-go{position:absolute;right:14px;top:18px;color:var(--pp-faint);font-size:11px;transition:transform .14s ease,color .14s ease}
-      .pp-card:hover>.pp-card-go{color:var(--pp-accent);transform:translateX(2px)}
-      .pp-attention{display:grid;gap:2px;margin-top:6px}
-      .pp-attention>h3{margin:0 0 4px 2px;color:var(--pp-muted);font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
-      .pp-attention-row{display:flex;align-items:center;gap:10px;min-height:38px;padding:0 10px;border:0;border-radius:9px;background:var(--pp-soft);color:var(--pp-strong);font:inherit;font-size:13px;text-align:left;cursor:pointer;transition:background .12s ease}
+      .pp-home{display:grid;gap:22px;max-width:920px;container-type:inline-size}
+      .pp-home-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+      .pp-card{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px 9px;padding:14px;border:1px solid var(--pp-line);border-radius:12px;background:var(--pp-panel);color:var(--pp-text);font:inherit;text-align:left;cursor:pointer;transition:background .14s ease}
+      .pp-card:hover{background:var(--pp-hover)}
+      .pp-card>i.pp-card-icon{width:16px;color:var(--pp-muted);font-size:13px;text-align:center}
+      .pp-card>strong{font-size:13.5px;font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .pp-card-count{grid-column:1/-1;display:flex;align-items:baseline;gap:8px;min-width:0}
+      .pp-card-count>b{font-size:24px;font-weight:700;line-height:1.1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+      .pp-card-count>span{min-width:0;color:var(--pp-muted);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .pp-attention{display:grid}
+      .pp-attention>h3{margin:0 0 4px;color:var(--pp-strong);font-size:13px;font-weight:650}
+      .pp-attention-row{display:flex;align-items:center;gap:10px;min-height:44px;margin:0 -10px;padding:0 10px;border:0;border-radius:9px;background:transparent;color:var(--pp-text);font:inherit;font-size:13.5px;text-align:left;cursor:pointer;transition:background .14s ease}
       .pp-attention-row:hover{background:var(--pp-hover)}
-      .pp-attention-row>i:first-child{width:16px;text-align:center;color:var(--pp-warn);font-size:12px}
-      .pp-attention-row>b{min-width:18px;font-weight:700;font-variant-numeric:tabular-nums}
-      .pp-attention-row>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .pp-attention-go{color:var(--pp-faint);font-size:10px}
+      .pp-attention-row>i:first-child{width:16px;text-align:center;color:var(--pp-warn);font-size:13px}
+      .pp-attention-row>b{font-weight:650;font-variant-numeric:tabular-nums}
+      .pp-attention-row>span{flex:1;min-width:0;margin-left:-5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .pp-attention-go{color:var(--pp-faint);font-size:11px}
       .pp-card.loading .pp-card-count>b{color:transparent;border-radius:6px;background:var(--pp-hover);min-width:44px}
-      @container (max-width:860px){.pp-home-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
-      @container (max-width:420px){.pp-home-cards{grid-template-columns:minmax(0,1fr)}.pp-card{grid-template-rows:auto;grid-template-columns:auto minmax(0,1fr) auto;gap:12px}.pp-card-count{grid-column:auto;justify-content:flex-end}.pp-card-count>b{font-size:20px}.pp-card-count>span{display:none}.pp-card>.pp-card-go{display:none}}
-      @media (prefers-reduced-motion:reduce){.pp-card,.pp-card>.pp-card-go{transition:none}}
+      @container (max-width:760px){.pp-home-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+      @media (prefers-reduced-motion:reduce){.pp-card,.pp-attention-row{transition:none}}
     `;
     document.head.appendChild(style);
   }
@@ -52,6 +49,10 @@
     let destroyed = false;
     let attention = [];
     let unresolvedPay = 0;
+    /* In the settings frame Branches and Wording sit in its header. */
+    const frameTools = context.frame?.tools || null;
+    if (frameTools) frameTools.innerHTML = '<div class="pp pp-home-tools" style="display:flex;gap:8px"></div>';
+    const toolsHost = frameTools?.firstElementChild || null;
     const labels = () => data.state.groupLabels;
     function draw(){
       if (destroyed) return;
@@ -64,17 +65,19 @@
       attention = attention.filter((item) => shown(item.view));
       const cards = [
         { id:'users', icon:kit.ICONS.users, title:t('users', 'Users'), count:counts.users, note:loaded ? usersNote(counts) : '' },
-        { id:'groups', icon:kit.ICONS.group, title:t('user_groups', 'User Groups'), count:counts.groups, note:counts.groupTypes ? kit.countPhrase([[counts.groupTypes, t('type_one', 'type'), t('type_many', 'types')]]) : '' },
+        { id:'groups', icon:kit.ICONS.group, title:t('groups', 'Groups'), count:counts.groups, note:counts.groupTypes ? kit.countPhrase([[counts.groupTypes, t('type_one', 'type'), t('type_many', 'types')]]) : '' },
         { id:'departments', icon:kit.ICONS.department, title:(loaded && labels().departmentPlural) || t('departments', 'Departments'), count:counts.departments, note:'' },
         { id:'subcontractors', icon:kit.ICONS.company, title:(loaded && labels().connectionPlural) || kit.term('workforce.organization_connection_plural', t('subcontractors', 'Subcontractors')), count:counts.companies, note:counts.linked ? `${counts.linked} ${t('linked_count', 'linked')}` : '' }
       ];
       const visibleCards = cards.filter((card) => shown(card.id));
       const wordingShown = !!People.lists?.wordingRows?.().length;
       const branchesShown = !!People.branches && data.allows('branches.view');
+      const tools = loaded ? `${branchesShown ? `<button type="button" class="pp-btn" data-home-branches${kit.tip(data.bt('branches_button_tip', 'Name your {w_branch}, add {w_branches} and {w_regions}'))}><i class="fas fa-location-dot" aria-hidden="true"></i><span class="pp-btn-label">${esc(data.bt('branches', '{w_Branches}'))}</span></button>` : ''}${wordingShown ? `<button type="button" class="pp-btn" data-home-wording${kit.tip(t('wording_tip', 'What your organization calls a group, its members, an outside company and a department'))}><i class="fas fa-spell-check" aria-hidden="true"></i><span class="pp-btn-label">${esc(t('wording', 'Wording'))}</span></button>` : ''}` : '';
+      if (toolsHost) kit.patch(toolsHost, tools);
       /* GP-409: drawn again on every store update, so it is patched: an unchanged page is not touched. */
-      kit.patch(host, `<div class="pp pp-home" data-settings-autosave="off">
-        <header class="pp-list-head" style="position:static"><div class="pp-list-heading"><i class="fas ${kit.ICONS.group}" aria-hidden="true"></i><div><h2>${esc(t('people', 'People'))}</h2><p class="pp-list-sub">${loaded ? esc(kit.countPhrase([[counts.users, t('user_one', 'user'), t('user_many', 'users')]])) : ''}</p></div></div>${loaded && (wordingShown || branchesShown) ? `<div class="pp-list-tools">${branchesShown ? `<button type="button" class="pp-btn" data-home-branches${kit.tip(data.bt('branches_button_tip', 'Name your {w_branch}, add {w_branches} and {w_regions}'))}><i class="fas fa-location-dot" aria-hidden="true"></i><span class="pp-btn-label">${esc(data.bt('branches', '{w_Branches}'))}</span></button>` : ''}${wordingShown ? `<button type="button" class="pp-btn" data-home-wording${kit.tip(t('wording_tip', 'What your organization calls a group, its members, an outside company and a department'))}><i class="fas fa-spell-check" aria-hidden="true"></i><span class="pp-btn-label">${esc(t('wording', 'Wording'))}</span></button>` : ''}</div>` : ''}</header>
-        <div class="pp-home-cards">${visibleCards.map((card) => `<button type="button" class="pp-card${loaded ? '' : ' loading'}" data-home-card="${card.id}"><i class="fas ${card.icon} pp-card-icon" aria-hidden="true"></i><strong>${esc(card.title)}</strong><span class="pp-card-count"><b>${loaded ? Number(card.count || 0).toLocaleString() : '0'}</b><span${card.id === 'users' ? ' data-home-users-note' : ''}>${esc(card.note)}</span></span><i class="fas fa-arrow-right pp-card-go" aria-hidden="true"></i></button>`).join('')}</div>
+      kit.patch(host, `<div class="pp pp-home" data-settings-autosave="off">${toolsHost || !tools ? '' : `
+        <div class="pp-list-tools">${tools}</div>`}
+        <div class="pp-home-cards">${visibleCards.map((card) => `<button type="button" class="pp-card${loaded ? '' : ' loading'}" data-home-card="${card.id}"><i class="fas ${card.icon} pp-card-icon" aria-hidden="true"></i><strong>${esc(card.title)}</strong><span class="pp-card-count"><b>${loaded ? Number(card.count || 0).toLocaleString() : '0'}</b><span${card.id === 'users' ? ' data-home-users-note' : ''}>${esc(card.note)}</span></span></button>`).join('')}</div>
         ${attention.length ? `<section class="pp-attention" aria-label="${esc(t('needs_attention', 'Needs attention'))}"><h3>${esc(t('needs_attention', 'Needs attention'))}</h3>${attention.map((item) => `<button type="button" class="pp-attention-row" data-home-attention="${esc(item.id)}"><i class="fas ${esc(item.icon)}" aria-hidden="true"></i><b>${esc(Number(item.count).toLocaleString())}</b><span>${esc(item.text)}</span><i class="fas fa-chevron-right pp-attention-go" aria-hidden="true"></i></button>`).join('')}</section>` : ''}
       </div>`, { key:(node) => node.dataset?.homeCard ?? node.dataset?.homeAttention ?? null });
     }
@@ -103,6 +106,7 @@
       else context.go?.(item.view, '', item.filter);
     };
     host.addEventListener('click', onClick);
+    toolsHost?.addEventListener('click', onClick);
     const unsubscribe = data.subscribe(draw);
     const stopPresence = kit.presence.watch(data.orgId());
     const offPresence = kit.presence.onChange(paintOnline);
@@ -113,7 +117,7 @@
     data.load().then(draw).catch((error) => { if (!destroyed && !data.state.loaded) host.innerHTML = `<div class="pp pp-state" role="alert"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><strong>${esc(error?.message || t('load_failed', 'Could not load'))}</strong></div>`; });
     return {
       refresh(){ data.load({ refresh:true }).then(draw).catch(() => {}); },
-      destroy(){ destroyed = true; host.removeEventListener('click', onClick); unsubscribe(); offPresence(); stopPresence(); }
+      destroy(){ destroyed = true; host.removeEventListener('click', onClick); toolsHost?.remove(); unsubscribe(); offPresence(); stopPresence(); }
     };
   }
 

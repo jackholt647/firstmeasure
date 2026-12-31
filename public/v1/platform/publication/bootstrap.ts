@@ -50,6 +50,7 @@ import { registerSupplierSetupPublication } from '../../materials/suppliers-setu
 import { registerLaborSetupPublication } from '../../labor/labor-setup.js';
 import { registerWorkforceUserPublication } from '../../workforce/user-publication.js';
 import { registerWorkforceRolePublication } from '../../workforce/role-publication.js';
+import { registerFeaturePublication } from '../feature-publication.js';
 import { registerMaterialsInputs } from '../../materials/calculus-inputs.js';
 import { registerNotificationProvider } from "../notifications/provider.js";
 import { registerBuiltinDataProviders } from "./provider-adapters.js";
@@ -152,6 +153,7 @@ export function initializePublication() {
   registerLaborSetupPublication();
   registerWorkforceUserPublication();
   registerWorkforceRolePublication();
+  registerFeaturePublication();
   registerOperationsSetupPublication();
   registerMeasurementOperationsPublication();
   registerChecklistsSetupPublication();

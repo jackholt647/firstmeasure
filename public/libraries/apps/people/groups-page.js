@@ -213,6 +213,7 @@
     }
 
     const list = People.listPage.mount(container, {
+      frame:options.frame,
       icon:kit.ICONS.group, title:t('user_groups', 'User Groups'), subtitle:'',
       section:(group) => ({ key:String(group.kind_id || ''), title:typeTitle(group), icon:kit.ICONS.group, color:'#0e7090', order:typeOrder(group) }),
       sorts:[

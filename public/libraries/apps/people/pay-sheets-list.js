@@ -43,21 +43,8 @@
     const orgId = text(People.data?.orgId?.() || window.__APP?.userOrgId || window.__APP?.orgId);
     const shared = { vocab:null, overview:null, error:'' };
     let modal = null;
-    const summary = (host) => {
-      const sheets = arr(shared.overview?.sheets);
-      const missing = shared.missing || 0;
-      host.innerHTML = kit.summary({
-        kind:'pay_sheets', id:'all', name:t('ps_pay_sheets', 'Pay sheets'), icon:ICON, secondary:t('ps_list_secondary', 'How every assignee is paid'),
-        facts:shared.overview ? [
-          { icon:ICON, label:t('ps_fact_sheets', 'Pay sheets'), value:String(sheets.length) },
-          { icon:'fa-layer-group', label:t('ps_fact_kinds', 'Kinds of work'), value:String(new Set(sheets.flatMap((sheet) => arr(sheet.schema_ids))).size) },
-          { icon:'fa-triangle-exclamation', label:t('ps_fact_missing', 'Missing a sheet'), value:String(missing), tooltip:t('ps_fact_missing_tip', 'Assignees marked as able to do a kind of work who have no pay sheet for it') }
-        ] : []
-      }, 'panel');
-    };
     modal = People.entityModal.open({
-      label:t('ps_pay_sheets', 'Pay sheets'), icon:'fa-file-invoice-dollar', opener:options.opener,
-      summary,
+      label:t('ps_pay_sheets', 'Pay sheets'), icon:'fa-file-invoice-dollar', opener:options.opener, plain:'wide',
       actions:() => [],
       tabs:[{ id:'pay_sheets', needs:'pay_sheets', label:t('ps_pay_sheets', 'Pay sheets'), icon:ICON, mount:(panel, ctx) => mountList(panel, ctx) }]
     });
@@ -84,7 +71,6 @@
           const own = sheets.filter((sheet) => keyOf(sheet.subject) === keyOf(row.assignee));
           for (const kindId of arr(row.capable_schema_ids)) if (vocab.kind(kindId) && !own.some((sheet) => arr(sheet.schema_ids).includes(kindId))) out.push({ type:'missing', assignee:row.assignee, kind:kindId });
         }
-        shared.missing = out.filter((row) => row.type === 'missing').length;
         return out;
       }
       function visible(all){
@@ -101,9 +87,9 @@
         editor = People.paySheetEditor.mount(host, {
           orgId, sheet, vocab:shared.vocab, sheets:arr(shared.overview?.sheets), assigneeName, readOnly:!canEdit, canTry,
           onDirty:(value) => ctx.setDirty(value), onStatus:(state, words) => ctx.setStatus(state, words),
-          onSaved:(saved) => { shared.overview.sheets = [...arr(shared.overview.sheets).filter((row) => row.id !== saved.id), saved]; ctx.setStatus('saved', t('saved', 'Saved')); modal.refreshSummary(); },
-          onArchived:(gone) => { shared.overview.sheets = arr(shared.overview.sheets).filter((row) => row.id !== gone.id); ctx.setDirty(false); modal.refreshSummary(); showList(); },
-          onDuplicated:(made) => { shared.overview.sheets = [...arr(shared.overview.sheets), made]; modal.refreshSummary(); },
+          onSaved:(saved) => { shared.overview.sheets = [...arr(shared.overview.sheets).filter((row) => row.id !== saved.id), saved]; ctx.setStatus('saved', t('saved', 'Saved')); },
+          onArchived:(gone) => { shared.overview.sheets = arr(shared.overview.sheets).filter((row) => row.id !== gone.id); ctx.setDirty(false); showList(); },
+          onDuplicated:(made) => { shared.overview.sheets = [...arr(shared.overview.sheets), made]; },
           onBack:async () => {
             if (editor?.isDirty()) {
               const leave = await kit.confirm(panel.querySelector('[data-ps-back]') || panel, { title:t('discard_changes', 'Discard unsaved changes?'), confirmLabel:t('discard', 'Discard'), cancelLabel:t('keep_editing', 'Keep editing'), tone:'danger', align:'start' });
@@ -152,7 +138,6 @@
         function subtitle(){ const shown = visible(all); list.setSubtitle(kit.countPhrase([[shown.filter((row) => row.type === 'sheet').length, t('ps_sheet_one', 'pay sheet'), t('ps_sheet_many', 'pay sheets')], [shown.filter((row) => row.type === 'missing').length, t('ps_missing_count', 'missing')]])); }
         list.setItems(visible(all));
         subtitle();
-        modal?.refreshSummary();
       }
       function open(row){
         const who = names().get(keyOf(row.assignee))?.name || '';

@@ -31,7 +31,7 @@ test('the Filter button and subtitle are written only when they change', () => {
   assert.doesNotMatch(draw, /innerHTML/);
   assert.match(draw, /if \(label\.textContent !== text\) label\.textContent = text;/);
   assert.match(draw, /if \(filterButton\.classList\.contains\('on'\) !== narrowed\)/);
-  assert.match(listPage, /setSubtitle\(text\)\{ const sub = root\.querySelector\('\.pp-list-sub'\); if \(sub\.textContent !== \(text \|\| ''\)\)/);
+  assert.match(listPage, /setSubtitle\(text\)\{ if \(sub\.textContent !== \(text \|\| ''\)\)/);
 });
 
 test('kit.patch skips unchanged markup and otherwise patches in place', () => {
