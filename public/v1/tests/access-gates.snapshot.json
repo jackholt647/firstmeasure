@@ -1,11 +1,11 @@
 {
   "summary": {
     "routes": {
-      "total": 2591,
+      "total": 2592,
       "by_kind": {
         "any:login_only": 228,
         "any:login_only+handler_checks": 500,
-        "any:permission": 903,
+        "any:permission": 904,
         "app(contact.media|portal.crew_receipts|portal.financials|portal.photos_feed|portal.viewer|project.crew_materials|project.photos):login_only+handler_checks": 1,
         "app(contact.media|portal.photos_feed|portal.viewer|project.crew_materials|project.docs|project.documents|project.materials|project.measurements|project.photos):login_only+handler_checks": 2,
         "app(contact.media|portal.photos_feed|portal.viewer|project.photos):login_only": 3,
@@ -2460,6 +2460,7 @@
     "POST /v1/training/organizations/:orgId/me/attempts": {"file":"training/api.ts","gates":[{"app":"any","csrf":true}],"kind":"any:login_only"},
     "POST /v1/training/organizations/:orgId/me/courses/:courseId/lessons/:lessonId/complete": {"file":"training/api.ts","gates":[{"app":"any","csrf":true}],"kind":"any:login_only"},
     "POST /v1/visuals/organizations/:orgId/entries/:kind": {"file":"visuals/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"documents.templates_studio","csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:permission"},
+    "POST /v1/visuals/organizations/:orgId/photo-areas": {"file":"visuals/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"documents.templates_studio","csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:permission"},
     "POST /v1/visuals/organizations/:orgId/start": {"file":"visuals/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"documents.templates_studio","csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:permission"},
     "POST /v1/weather/data/pull": {"file":"weather/api.ts","kind":"no_platform_session"},
     "POST /v1/weather/organizations/:orgId/forecast": {"file":"weather/forecast_api.ts","gates":[{"app":"any"}],"checks":["hasPermission(dynamic)","hasPermission(manage_company_settings)","hasPermission(manage_company_user_permissions)"],"kind":"any:login_only+handler_checks"},

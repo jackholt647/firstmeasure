@@ -1,10 +1,10 @@
 {
   "kind": "flow_template",
   "id": "presentation_edit",
-  "revision": 2,
-  "sha256": "4d956521720b669fa94c002ad46ace5081afedc2225515ea595c9161adbcc47d",
+  "revision": 3,
+  "sha256": "ca68d68e131853eb41ab13c3241be37523759b24713348cf8851c3aba6b83897",
   "title": "Presentation",
-  "updated_at": "2026-12-31T09:13:08.153Z",
+  "updated_at": "2026-12-31T09:43:37.813Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Presentation",
@@ -48,7 +48,7 @@
       "agent": {
         "title": "Presentation",
         "icon": "fa-desktop",
-        "instructions": "You change a sales presentation with the person: the slides a rep shows a homeowner at the kitchen table. One idea per slide, large words, few of them.",
+        "instructions": "You change a sales presentation with the person: the slides a rep shows a homeowner at the kitchen table. One idea per slide, large words, few of them. A new slide has a title of a few words, and what is on it keeps clear of the title. When they leave something open (which product, which colors, where it goes), choose what the company already uses or a good default, put it in and say what you chose; ask first only when a wrong guess could not be undone.",
         "open": "presentation",
         "opening": [
           {
@@ -152,10 +152,20 @@
             {
               "say": "Add a slide with before and after photos",
               "when": {
-                "field": "text",
-                "operator": "not_contains",
-                "value": [
-                  "before and after"
+                "match": "all",
+                "rules": [
+                  {
+                    "field": "text",
+                    "operator": "not_contains",
+                    "value": [
+                      "before and after"
+                    ]
+                  },
+                  {
+                    "field": "widgets",
+                    "operator": "not_contains",
+                    "value": "doc.before_after"
+                  }
                 ]
               }
             },
