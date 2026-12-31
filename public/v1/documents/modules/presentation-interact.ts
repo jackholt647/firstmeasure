@@ -165,7 +165,7 @@ export function dropTapsTo(layout: JsonObject, gone: Set<string>) {
 
 // ── Changing them ────────────────────────────────────────────────────────────
 
-export const INTERACT_GUIDE = `- add { in, kind, id, frame?: { x, y, w, h }, config?, preset?, name? }: kind and id from presentation_find. Leave frame out for a visualization: it is what the slide is about and takes all of it under the title. With words beside it, give it at least half the slide
+export const INTERACT_GUIDE = `- add { in, kind, id, frame?: { x, y, w, h }, config?, preset?, name? }: kind and id from presentation_find. Leave frame out for a visualization: it is what the slide is about and takes all of it under the title. With words beside it, give it at least half the slide. A video, theirs or a YouTube, Vimeo, Loom or Wistia link, plays where it is put: widget starter:video with config { url }, filling a pop-up made for it; never a button that links to the video
 - button { in, text, action, frame?, plain?: true for a white one }
 - config { node, config }: changes a visualization's or widget's settings; only what you give changes, null takes a setting out. A tap on one layer of a visualization: config { taps: [{ layer, action }] }
 - tap { node, action }: what a tap on any element does; action null takes it off
@@ -214,11 +214,11 @@ export type Interacted = { created: string[]; names: JsonObject; pages: string[]
 function covering(layout: JsonObject, created: string[]) {
   const called = (node: JsonObject) => `${cleanText(node.name) || cleanText(node.type)} (${idOf(node)})`, out: string[] = [];
   for (const page of pagesOf(layout)) {
-    const nodes = asArray(page.children).map(asObject).filter((node) => node.type !== "shape" && asObject(node.props).hidden !== true), box = (node: JsonObject) => { const frame = asObject(node.frame); return { x: Number(frame.x) || 0, y: Number(frame.y) || 0, w: Number(frame.w) || 0, h: Number(frame.h) || 0 }; };
+    const nodes = asArray(page.children).map(asObject).filter((node) => node.type !== "shape" && (asObject(node.props).hidden !== true || !created.includes(idOf(node)))), box = (node: JsonObject) => { const frame = asObject(node.frame); return { x: Number(frame.x) || 0, y: Number(frame.y) || 0, w: Number(frame.w) || 0, h: Number(frame.h) || 0 }; };
     for (const node of nodes.filter((entry) => created.includes(idOf(entry)))) for (const other of nodes) {
       if (other === node || created.includes(idOf(other)) && nodes.indexOf(other) > nodes.indexOf(node)) continue;
       const a = box(node), b = box(other);
-      if (Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 6 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 6) out.push(`${called(node)} overlaps the box of ${called(other)}, which is at x ${b.x}, y ${b.y}, ${b.w} wide, ${b.h} high. Move or resize one of them.`);
+      if (Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 6 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 6) out.push(`${called(node)} overlaps the box of ${called(other)}${asObject(other.props).hidden === true ? " (hidden until it is filled in)" : ""}, which is at x ${b.x}, y ${b.y}, ${b.w} wide, ${b.h} high. Move or resize one of them.`);
     }
   }
   return out.slice(0, 6);
