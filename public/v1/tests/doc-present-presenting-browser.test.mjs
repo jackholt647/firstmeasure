@@ -151,6 +151,8 @@ test('drawing stays with its slide, can be undone and saved, and changes nothing
 test('black screen, pointer and the menu come and go',async()=>{
  const browser=await launch();try{
   const {page,errors}=await open(browser,LAPTOP,PRESENTER);
+  await page.evaluate(()=>document.documentElement.style.setProperty('--fm-text','#f8fafc'));
+  assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('.fmdp .fmdoc-root')).getPropertyValue('--fm-text').trim()),'#101828','a dark page does not change what is on a slide');
   await page.keyboard.press('b');await page.locator('.fmdp-black').waitFor();
   await page.keyboard.press('ArrowRight');await page.waitForFunction(()=>!document.querySelector('.fmdp-black'));
   assert.deepEqual(await page.evaluate(()=>[player.position().page,player.position().step]),[0,0],'the first press only brings the slide back');
@@ -163,6 +165,23 @@ test('black screen, pointer and the menu come and go',async()=>{
   assert.equal(await page.evaluate(()=>document.activeElement.className),'fmdp-item');
   await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('.fmdp-sheet'));
   assert.equal(await page.evaluate(()=>left),0);
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});
+
+test('notes and the next slide on the rep\'s own screen follow the presentation',async()=>{
+ const browser=await launch();try{
+  const {page,errors}=await open(browser,LAPTOP,PRESENTER);
+  const opened=page.waitForEvent('popup');await page.evaluate(()=>{player.tool('notes')});const desk=await opened;
+  await desk.waitForFunction(()=>document.querySelector('[data-notes]')?.textContent==='Ask about the leak.');
+  assert.match(await desk.locator('[data-next]').textContent(),/Next: Gutters/);
+  await desk.waitForFunction(()=>/^0:0[1-9]$/.test(document.querySelector('[data-clock]').textContent));
+  await desk.locator('[data-do=next]').click();await desk.locator('[data-do=next]').click();await shown(page,'p2');
+  await desk.waitForFunction(()=>document.querySelector('[data-at]').textContent==='2 / 5'||document.querySelector('[data-at]').textContent==='2 / 4');
+  await desk.close();
+  const again=page.waitForEvent('popup');await page.evaluate(()=>{player.tool('notes')});const second=await again;
+  await second.locator('[data-clock]').waitFor();
+  const gone=second.waitForEvent('close');await page.evaluate(()=>player.destroy());await gone;
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });

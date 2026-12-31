@@ -50,7 +50,7 @@
 .fmdp-sheet-head h2{margin:0;font:inherit;font-size:15.5px;font-weight:700;flex:none}
 .fmdp-find{flex:1;min-width:0;display:flex;align-items:center;gap:7px;height:38px;padding:0 11px;border-radius:10px;background:rgba(255,255,255,.09);color:#b5bdcb}
 .fmdp-find svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
-.fmdp-find input{all:unset;flex:1;min-width:0;font-size:16px;color:#fff}
+.fmdp-find input{all:unset;flex:1;min-width:0;font-size:16px;color:#fff!important;background:none!important}
 .fmdp-find input::placeholder{color:#8f98a8}
 .fmdp-find:focus-within{box-shadow:0 0 0 2px var(--fm-primary,var(--primary,#6ea8fe))}
 .fmdp-sheet .fmdp-btn{flex:none;margin-left:auto}
@@ -632,8 +632,12 @@
       body.innerHTML = `<div data-now></div><div data-next></div><div class="t" data-notes style="grid-column:1/-1"></div><footer><button type="button" data-do="back" aria-label="${esc(t('back', 'Back'))}">${inner.ICON.back}</button><span data-at></span><button type="button" data-do="next" aria-label="${esc(t('next', 'Next'))}">${inner.ICON.next}</button><span class="c" data-clock></span></footer>`;
       doc.body.append(body);
       const began = Date.now();
-      const tick = root.setInterval(() => { if (win.closed) { root.clearInterval(tick); desk = null; return; } const s = Math.floor((Date.now() - began) / 1000); body.querySelector('[data-clock]').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }, 1000);
-      desk = { win, body, tick };
+      // The clock is the notes window's own: it rests when that window cannot be seen, and goes with it.
+      const clock = body.querySelector('[data-clock]');
+      const tick = () => { const s = Math.floor((Date.now() - began) / 1000); clock.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; win.setTimeout(tick, 1000 - (Date.now() - began) % 1000); };
+      tick();
+      win.addEventListener('pagehide', () => { if (desk?.win === win) desk = null; });
+      desk = { win, body };
       body.addEventListener('click', (event) => { const what = event.target.closest('[data-do]')?.dataset.do; if (what) inner[what](); });
       doc.addEventListener('keydown', (event) => { const key = event.key; if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(key)) { event.preventDefault(); inner.next(); } else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(key)) { event.preventDefault(); inner.back(); } else if (key === 'b' || key === 'B' || key === '.') black(); else if (key === 'Escape') win.close(); });
       if (other && !document.fullscreenElement) (opts().fullscreenEl || el).requestFullscreen?.({ screen: other }).catch(() => {});
@@ -739,7 +743,7 @@
       /** The screen was turned or resized, or the slide zoomed. */
       moved() { if (sheet && sheet.box.hasAttribute('data-column') !== inner.column()) closeSheet(); if (drawing && drawing.column !== undefined && drawing.column !== inner.column()) stopDrawing(); if (drawing) drawing.column = inner.column(); },
       closeAll() { closeSheet(); stopDrawing(); stopPointing(); if (dark) black(); sender?.close(); },
-      destroy() { gone = true; if (desk) { root.clearInterval(desk.tick); try { desk.win.close(); } catch (e) { /* already closed */ } } sheet = null; }
+      destroy() { gone = true; try { desk?.win.close(); } catch (e) { /* already closed */ } sheet = null; }
     };
   }
 

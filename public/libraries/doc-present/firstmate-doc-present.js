@@ -155,6 +155,8 @@
   const STYLE_ID = 'fmdp-styles';
   const CSS = `
 .fmdp{position:relative;width:100%;height:100%;min-height:200px;background:#0b0d12;transition:background-color .45s ease;-webkit-tap-highlight-color:transparent;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:pan-y;outline:none;font-family:var(--fm-body-font,Inter,system-ui,sans-serif)}
+/* A slide is paper: the page's dark colors stay off it, unless its own theme sets them. */
+.fmdp .fmdoc-root{color-scheme:light;--fm-bg:#f0f2f5;--fm-surface:#fff;--fm-surface-2:#f8fafc;--fm-surface-3:#f2f4f7;--fm-elevated:#fff;--fm-text:#101828;--fm-text-2:#344054;--fm-text-3:#667085;--fm-text-4:#98a2b3;--fm-border:#e4e7ec;--fm-border-strong:#d0d5dd;--fm-hover:rgba(16,24,40,.05);--fm-pressed:rgba(16,24,40,.08);--fm-success:#067647;--fm-success-soft:#ecfdf3;--fm-success-line:#abefc6;--fm-warning:#b54708;--fm-warning-soft:#fffaeb;--fm-warning-line:#fedf89;--fm-danger:#b42318;--fm-danger-soft:#fef3f2;--fm-danger-line:#fecdca;--fm-info:#175cd3;--fm-info-soft:#eff8ff;--fm-info-line:#b2ddff}
 .fmdp-stage{position:absolute;left:0;top:0;overflow:hidden;transform-origin:0 0}
 .fmdp-slide{position:absolute;inset:0;overflow:hidden;contain:layout paint style;touch-action:pan-y}
 .fmdp[data-zoomed],.fmdp[data-zoomed] .fmdp-slide{touch-action:none}
