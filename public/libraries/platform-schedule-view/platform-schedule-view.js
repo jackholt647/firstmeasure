@@ -1008,8 +1008,10 @@
       .prs-day-head .prs-day-sky { flex: 0 1 auto; margin-left: 4px; overflow: hidden; }
       .prs-day-head-desktop { flex: none; white-space: nowrap; }
       .prs-wrap.mobile-layout .prs-day-head .prs-day-sky { --fmf-glyph: 13px; position: absolute; left: calc(50% + 9px); bottom: 17px; margin: 0; overflow: visible; }
-      .prs-day-open { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 18px; margin: 0 -24px 0 4px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--fm-text-muted,#667085); font-size: 11px; line-height: 1; opacity: 0; cursor: pointer; transition: margin .16s ease,opacity .16s ease,background .12s ease,color .12s ease; }
-      .prs-day-hover .prs-day-open, .prs-day-open:focus-visible, .prs-day-open:hover { margin-right: 0; opacity: 1; }
+      .prs-day-open { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 18px; margin: 0 -24px 0 4px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--fm-text-muted,#667085); font-size: 11px; line-height: 1; opacity: 0; cursor: pointer; transition: opacity .16s ease,background .12s ease,color .12s ease; }
+      /* It only fades in: anything that moved the weather beside it would push the rain out of sight and cancel its tooltip (GP-811). */
+      .prs-day-hover .prs-day-open, .prs-day-open:focus-visible, .prs-day-open:hover { opacity: 1; }
+      .prs-day-top .prs-day-open, .prs-wrap.mobile-layout .prs-day-open { margin-right: 0; }
       .prs-day-open:hover, .prs-day-open:focus-visible { background: var(--fm-pressed,#e4e7ec); color: var(--primary-readable,var(--primary,#d93025)); outline: none; }
       .prs-day-open:focus-visible { box-shadow: 0 0 0 2px var(--primary-readable,var(--primary,#d93025)); }
       @media (prefers-reduced-motion:reduce) {
@@ -1207,6 +1209,13 @@
         .prs-has-sky .prs-day-head-mobile { display: inline-flex; gap: 4px; }
         .prs-has-sky .prs-day-head-mobile strong { font-weight: inherit; }
         .prs-has-sky .fmf-rain { display: none; }
+      }
+      /* No room beside the name (and its weather): the "open day" button stands in the corner above them. */
+      @container prs-head (max-width: 128px) {
+        .prs-day-open { position: absolute; top: 0; right: 1px; height: 15px; margin: 0; font-size: 10px; }
+      }
+      @container prs-head (max-width: 214px) {
+        .prs-has-sky .prs-day-open { position: absolute; top: 0; right: 1px; height: 15px; margin: 0; font-size: 10px; }
       }
       .prs-all-day-grid { display: grid; grid-template-columns: 62px repeat(var(--prs-days,7),minmax(0,1fr)); min-width: var(--prs-fit); background: var(--fm-surface,#fff); border-bottom: 1px solid var(--fm-border,#e4e7ec); position: sticky; top: 40px; z-index: 6; min-height: 58px; }
       .prs-all-day-label-cell { grid-column: 1; grid-row: 1; background: var(--fm-surface-2,#f8fafc); border-right: 1px solid var(--fm-border,#e4e7ec); color: var(--fm-text-3,#667085); font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; padding: 6px; box-sizing: border-box; }

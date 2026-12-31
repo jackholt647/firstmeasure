@@ -896,7 +896,8 @@ Read [schedule views](docs/architecture/schedule-views.md) before changing Team,
 placed, undone or shown somewhere new. A view (`public/libraries/schedule-views`) draws and handles gestures; it reads and
 saves only through its **source**, so the same view works in the tab, a widget and a saved view. The app draws the header.
 A dragged or placed change saves at once and goes through `withScheduleUndo`. Planning a route changes who goes, never when.
-Run `tests/schedule-views.test.mjs`, and `tests/scheduling-ui-contract.test.mjs` in `public/v1`, for changes here.
+Run `tests/schedule-views.test.mjs`, and `tests/scheduling-ui-contract.test.mjs` and
+`tests/schedule-day-open-hover-browser.test.mjs` in `public/v1`, for changes here.
 
 ## Communications
 
