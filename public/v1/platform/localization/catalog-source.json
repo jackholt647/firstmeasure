@@ -347,7 +347,35 @@
     "m_ed30453c714219": "Your tags",
     "m_d4d0446a8f866a": "An outcome has at most 12 tags.",
     "m_53a88147a7ddf9": "New tag",
-    "m_c807a71e1c06f5": "Add"
+    "m_c807a71e1c06f5": "Add",
+    "storm_pin": {
+      "message": "{size} hail",
+      "format": "icu"
+    },
+    "storm_door_hit": "1 door hit",
+    "storm_doors_hit": {
+      "message": "{count} doors hit",
+      "format": "icu"
+    },
+    "storm_size_up": {
+      "message": "{size}+",
+      "format": "icu"
+    },
+    "storm_load_failed": "Storms could not load",
+    "storm_make_tip": "Outline where this storm hit and save it as a territory",
+    "storm_make": "Make territory",
+    "storm_covered": "Your territories already cover it",
+    "storm_no_outline": {
+      "message": "No {size} hail in view",
+      "format": "icu"
+    },
+    "storm_territory_name": {
+      "message": "{date} hail, {size}+",
+      "format": "icu"
+    },
+    "storm_outline_failed": "The storm could not be outlined",
+    "storm_button": "Storms",
+    "storm_none_hit": "No doors hit here"
   },
   "channels": {
     "m_15c39359df33c7": "Conversation window",
@@ -16902,7 +16930,222 @@
     "m_18ca9aadb33ec4": "Usual pay",
     "m_c2df44dff8ca71": "When someone forgets to clock out",
     "m_9104dca8c7b671": "Who it pays",
-    "m_e1a375f1a36530": "Who’s paid"
+    "m_e1a375f1a36530": "Who’s paid",
+    "my_agents": "Agents",
+    "my_adaptive": "Opens when you point at it",
+    "my_tooltip": "Small, with names",
+    "my_locked": "Stays how you leave it",
+    "my_small": "Always small",
+    "my_wide": "Always wide",
+    "my_language_group": "Language",
+    "my_language_tip": "Reports use the company language.",
+    "my_translate_to": "Translate messages to",
+    "my_shows": "Shows",
+    "my_opens_on": "Opens on",
+    "my_behavior": "Size",
+    "my_shrinks": "Shrinks by itself in",
+    "my_expands": "When it opens",
+    "my_push": "Move the page",
+    "my_over": "Cover the page",
+    "my_drag": "Drag its edge to change the width",
+    "ai_assistant": "Assistant",
+    "ai_about_hint": "What you do, where you work, who your customers are",
+    "ai_messages_tip": "It always asks before it sends.",
+    "ai_you": "For you",
+    "ai_memory_empty": "Remove it instead of leaving it empty.",
+    "ai_memory": "Memory",
+    "ai_forget": "Forget",
+    "ai_with_you": "How it should work with you",
+    "ai_remembers": "Remembers things about you",
+    "ai_add_memory": "Something to remember",
+    "ai_add": "Add",
+    "ai_forget_all": "Forget all",
+    "ai_forget_sure": "Forget everything?",
+    "ai_in_apps": "In your apps",
+    "ai_on": "On",
+    "ai_every_company": "Every company",
+    "nt_general": "General",
+    "nt_messages": "Messages",
+    "nt_work": "Work",
+    "nt_mine": "Added by you",
+    "nt_bell": "In the bell",
+    "nt_badge": "Counts as unread",
+    "nt_email": "Email",
+    "nt_text": "Text",
+    "nt_toast": "Pops up",
+    "nt_confetti": "Confetti",
+    "nt_other": "Other",
+    "nt_free": "Their choice",
+    "nt_keep": "Cannot be removed",
+    "nt_locked": "Locked",
+    "nt_paused": "Paused",
+    "nt_off": "Off",
+    "nt_silent": "In the app",
+    "nt_loud": "In the app, with sound",
+    "nt_more": "More",
+    "nt_for_everyone": "For everyone",
+    "nt_remove": "Remove",
+    "nt_none_found": "Nothing with that name",
+    "nt_none": "Nothing here yet",
+    "nt_add": "Add notification",
+    "nt_all": "All",
+    "nt_add_short": "Add",
+    "nt_this_phone": "Push on this phone",
+    "nt_turn_on": "Turn on",
+    "nt_turn_off": "Turn off",
+    "nt_find": "Search notifications",
+    "nt_find_short": "Search",
+    "nt_phone_off": "Push is off on this phone",
+    "nt_phone_on": "Push is on on this phone",
+    "nt_phone_settings": "Allow notifications in your phone settings.",
+    "nt_remove_sure": "Remove it?",
+    "nt_by_project": "Project",
+    "nt_by_document": "Document",
+    "nt_by_template": "Document template",
+    "nt_by_flow": "Document workflow",
+    "nt_by_scope": "Scope",
+    "nt_by_plan": "Workflow",
+    "nt_sound": "Sound",
+    "nt_any_scope": "Any scope",
+    "nt_any_flow": "Any document workflow",
+    "nt_separate": "Keep separate",
+    "nt_every": "Every time",
+    "nt_first": "Once per group",
+    "nt_digest": "When the time is up",
+    "nt_from": "From",
+    "nt_when": "When",
+    "nt_tags": "Document tags",
+    "nt_how": "Tell me by",
+    "nt_group_by": "Group by",
+    "nt_when_more": "When more come",
+    "nt_window": "Groups for",
+    "nt_seconds": "seconds",
+    "nt_need_way": "Choose at least one way to be told.",
+    "nt_need_name": "Give it a name.",
+    "nt_need_seconds": "Between 1 second and a day.",
+    "nt_quiet": "Quiet hours",
+    "nt_between": "Between",
+    "nt_from_time": "From",
+    "nt_until": "Until",
+    "nt_zone": "Time zone",
+    "nt_holds": "Holds back",
+    "nt_changes": "Recent changes",
+    "nt_show_more": "Show more",
+    "nt_managed": "Your company manages these.",
+    "nt_new_people": "New people",
+    "nt_start_with": "New people start with",
+    "nt_use_mine": "The same notifications as you",
+    "nt_only_new": "Only people added from now on. Nobody’s own choices change.",
+    "nt_use": "Use mine",
+    "nt_use_ours": "What FirstMate starts everyone with",
+    "nt_reset": "Reset",
+    "nt_locked_for_all": "Locked for everyone",
+    "nt_unlock": "Unlock",
+    "nt_mine_sure": "Use for new people?",
+    "nt_reset_sure": "Reset for new people?",
+    "bl_paid": "Paid",
+    "bl_paid_tip": "Older purchases with no recorded amount are not counted.",
+    "bl_due": "Due",
+    "bl_not_recorded": "Not recorded",
+    "bl_some_unavailable": "Some billing records are unavailable.",
+    "bl_nothing": "Nothing in this month.",
+    "bl_until": {
+      "message": "Access until {date}",
+      "format": "icu"
+    },
+    "bl_renews": {
+      "message": "Renews {date}",
+      "format": "icu"
+    },
+    "bl_pending": "Payment pending",
+    "bl_sms": "Text messages",
+    "bl_sms_paused_tip": "Change your SMS plan or wait for it to renew.",
+    "bl_paused": "Paused",
+    "bl_of": {
+      "message": "{used} of {limit}",
+      "format": "icu"
+    },
+    "bl_units": {
+      "message": "{used} used, {included} included",
+      "format": "icu"
+    },
+    "bl_topup": {
+      "message": "{amount} when under {threshold}",
+      "format": "icu"
+    },
+    "bl_off": "Off",
+    "bl_card_credits": "Card for credits",
+    "bl_no_card": "No saved card",
+    "bl_card_subscriptions": "Card for subscriptions",
+    "bl_attention": "Needs attention",
+    "bl_saved": "Saved",
+    "bl_card_first": "You add it when you pay for your first subscription.",
+    "bl_unavailable": "Unavailable",
+    "bl_included": "Included",
+    "bl_subs_unavailable": "Subscriptions unavailable",
+    "bl_payment": "Payment",
+    "bl_statement_tip": {
+      "message": "What was posted in {month}. Usage is billed after the month ends.",
+      "format": "icu"
+    },
+    "dm_no_website": "No website",
+    "dm_expires": {
+      "message": "Expires {date}",
+      "format": "icu"
+    },
+    "dm_connect_only": "Only domains you already own can be connected here right now.",
+    "dm_add_domain": "Add domain",
+    "dm_none": "No domains yet",
+    "dm_unchecked": "Not checked",
+    "dm_nameservers": "Nameservers",
+    "dm_records": "Email records",
+    "dm_check": "Check records",
+    "dm_checked": {
+      "message": "Last checked {date}",
+      "format": "icu"
+    },
+    "dm_slow": "DNS changes can take up to a day to appear.",
+    "dm_elsewhere": "Set where the domain is registered",
+    "dm_used_for": "Used for",
+    "dm_no_email": "Not set up",
+    "dm_renew_tip": "Renews before it expires.",
+    "dm_lock_tip": "Nobody can move the domain away while it is locked.",
+    "dm_on": "On",
+    "dm_privacy_tip": "Your name and address stay out of the public directory where that is possible.",
+    "dm_transfer": "Move to another registrar",
+    "dm_transfer_tip": "Unlocks the domain and emails its transfer code to the registered contact. It does not cancel the domain.",
+    "dm_disconnect": "Take it out of FirstMate",
+    "dm_disconnect_do": "Disconnect",
+    "dm_disconnect_tip": "The website stops using it. The domain itself is not cancelled.",
+    "bst_get_more": "Get more storage",
+    "bst_bar_label": "Storage used by kind",
+    "bst_per_month": " / month",
+    "bst_free": "Free",
+    "bst_storage": "Storage",
+    "bst_loading": "Measuring storage…",
+    "bst_load_error": "Storage could not be measured.",
+    "bst_retry": "Try again",
+    "bst_ends": "ends",
+    "bst_no_plan_detail": "Only free storage",
+    "bst_not_measured": "Not measured",
+    "bst_free_included": "Free storage",
+    "bst_breakdown": "What is using your storage",
+    "bst_incomplete_retry": "Some storage could not be measured just now, so the total may be low.",
+    "bst_where": "Where it is stored",
+    "bst_trash": "Trash",
+    "bst_trash_checking": "Checking…",
+    "bst_go_trash": "Go to Trash",
+    "bst_empty_trash": "Empty Trash",
+    "nt_failed": "Notifications could not be loaded.",
+    "my_failed": "Your settings could not be loaded.",
+    "rp_portrait": "Portrait",
+    "rp_landscape": "Landscape",
+    "rp_group_customer": "Customer PDF",
+    "rp_group_customer_note": "Choose what the customer PDF includes as well. The internal PDF always has every page.",
+    "m_58294aa15ee2b0": {
+      "message": "{v0} px",
+      "format": "icu"
+    }
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Add Work",
@@ -25152,7 +25395,9 @@
     "view_kind_needs_viewer": "This kind of view is read as a person.",
     "view_cursor_invalid": "Load this view again.",
     "media_not_movable": "Only photos can be moved to another project.",
-    "invalid_day": "A storm day is written YYYY-MM-DD."
+    "invalid_day": "A storm day is written YYYY-MM-DD.",
+    "media_trash_state_invalid": "state must be trash, restore or delete.",
+    "media_trash_forbidden": "This photo cannot be deleted here."
   },
   "notifications": {
     "document_greeting": {
@@ -25178,7 +25423,9 @@
     "android_test": "Download Android test build",
     "ios_test": "Install iPhone test build with TestFlight",
     "testing_note": "Test builds use the development environment. iPhone installation requires TestFlight or an Apple-signed build for your registered device.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "not_yet": "Not published yet",
+    "your_device": "Your device"
   },
   "google-auth": {
     "m_f9f23fe0070310": "Continue with browser sign-in"
@@ -30697,5 +30944,160 @@
     "today": "Today",
     "try_again": "Try again",
     "yesterday": "Yesterday"
+  },
+  "weather": {
+    "speed_kmh": {
+      "message": "{speed} km/h",
+      "format": "icu"
+    },
+    "speed_mph": {
+      "message": "{speed} mph",
+      "format": "icu"
+    },
+    "amount_mm": {
+      "message": "{amount} mm",
+      "format": "icu"
+    },
+    "amount_in": {
+      "message": "{amount} in",
+      "format": "icu"
+    },
+    "sky_clear": "Clear",
+    "sky_partly_cloudy": "Partly cloudy",
+    "sky_cloudy": "Cloudy",
+    "sky_fog": "Fog",
+    "sky_rain": "Rain",
+    "sky_storms": "Thunderstorms",
+    "sky_snow": "Snow",
+    "sky_ice": "Ice",
+    "sky_wind": "Windy",
+    "reason_falls": {
+      "message": "{what} {value}",
+      "format": "icu"
+    },
+    "reason_gusts": {
+      "message": "Gusts {speed}",
+      "format": "icu"
+    },
+    "reason_wind": {
+      "message": "Wind {speed}",
+      "format": "icu"
+    },
+    "reason_high": {
+      "message": "High {temperature}",
+      "format": "icu"
+    },
+    "reason_low": {
+      "message": "Low {temperature}",
+      "format": "icu"
+    },
+    "alert_until": {
+      "message": "until {when}",
+      "format": "icu"
+    },
+    "night_rain": {
+      "message": "Night {value}",
+      "format": "icu"
+    },
+    "hours_label": "Hour by hour",
+    "house_reported": {
+      "message": "{size} reported {distance} away",
+      "format": "icu"
+    },
+    "house_near": {
+      "message": "{size} close by",
+      "format": "icu"
+    },
+    "house_failed": "Hail history could not be read",
+    "house_none": "No hail on record here",
+    "house_about": {
+      "message": "About {size}",
+      "format": "icu"
+    },
+    "house_count": {
+      "message": "{count} storms",
+      "format": "icu"
+    },
+    "unit_mm": "mm",
+    "unit_in": "in",
+    "unit_kmh": "km/h",
+    "unit_mph": "mph",
+    "limit_about_rain_chance": "The chance of rain in the working day",
+    "limit_about_rain_in": "The rain that falls that day",
+    "limit_about_gust": "The strongest gust in the working day",
+    "limit_about_wind": "The strongest wind in the working day",
+    "limit_about_high": "The warmest the working day gets",
+    "limit_about_low": "The coldest the working day gets",
+    "limit_rain": "Rain",
+    "limit_wind": "Wind gusts",
+    "limit_cold": "Cold",
+    "limit_heat": "Heat",
+    "limit_between": {
+      "message": "{limit} is from {min} to {max}.",
+      "format": "icu"
+    },
+    "settings_title": "Weather",
+    "settings_failed": "These settings could not be loaded.",
+    "limits_reset": "Use FirstMate’s",
+    "limits_title": "Mark a day that reaches",
+    "map_house": "The house",
+    "map_failed": "The map could not load",
+    "mark_hail": {
+      "message": "{size} hail reported",
+      "format": "icu"
+    },
+    "mark_hail_any": "Hail reported",
+    "mark_wind": {
+      "message": "{speed} wind reported",
+      "format": "icu"
+    },
+    "mark_wind_damage": "Wind damage reported",
+    "mark_tornado": "Tornado reported",
+    "mark_warning_tornado": "Tornado warning",
+    "mark_warning_severe": "Severe thunderstorm warning",
+    "strip_all": "All",
+    "strip_storms": "Storms",
+    "strip_sizes": "Hail size",
+    "strip_failed": "Storms could not be read",
+    "strip_too_far": "Zoom in to see storms",
+    "strip_live": "Now",
+    "strip_up_to": {
+      "message": "up to {size}",
+      "format": "icu"
+    },
+    "strip_not_here": "not in view",
+    "strip_none": "No hail here",
+    "strip_one": "1 storm",
+    "strip_many": {
+      "message": "{count} storms",
+      "format": "icu"
+    },
+    "strip_since": {
+      "message": "since {date}",
+      "format": "icu"
+    },
+    "strip_size_up": {
+      "message": "{name}, {size} and up",
+      "format": "icu"
+    },
+    "strip_all_storms": "All storms",
+    "read_failed": "Weather could not be read.",
+    "size_cm": {
+      "message": "{size} cm",
+      "format": "icu"
+    },
+    "size_in": {
+      "message": "{size} in",
+      "format": "icu"
+    },
+    "distance_km": {
+      "message": "{distance} km",
+      "format": "icu"
+    },
+    "distance_mi": {
+      "message": "{distance} mi",
+      "format": "icu"
+    },
+    "map_open": "Open in Canvassing"
   }
 }

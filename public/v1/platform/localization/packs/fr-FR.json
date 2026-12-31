@@ -164,7 +164,35 @@
     "m_4f524800833039": " Actualiser",
     "m_d220fd8b0204c9": " Application",
     "m_0d3ee333048643": "Échec de l’actualisation",
-    "m_5998d9f05fec0a": "Prospection indisponible"
+    "m_5998d9f05fec0a": "Prospection indisponible",
+    "storm_pin": {
+      "message": "Grêle {size}",
+      "format": "icu"
+    },
+    "storm_door_hit": "1 porte touchée",
+    "storm_doors_hit": {
+      "message": "{count} portes touchées",
+      "format": "icu"
+    },
+    "storm_size_up": {
+      "message": "{size}+",
+      "format": "icu"
+    },
+    "storm_load_failed": "Impossible de charger les orages",
+    "storm_make_tip": "Tracez la zone touchée par cette tempête et enregistrez-la comme secteur",
+    "storm_make": "Créer un secteur",
+    "storm_covered": "Vos secteurs la couvrent déjà",
+    "storm_no_outline": {
+      "message": "Aucune grêle {size} dans la zone affichée",
+      "format": "icu"
+    },
+    "storm_territory_name": {
+      "message": "Grêle {date}, {size}+",
+      "format": "icu"
+    },
+    "storm_outline_failed": "Impossible de tracer le contour de l’orage",
+    "storm_button": "Orages",
+    "storm_none_hit": "Aucune porte touchée ici"
   },
   "channels": {
     "m_15c39359df33c7": "Fenêtre de conversation",
@@ -8031,7 +8059,218 @@
     "contacts_settings_title": "Paramètres des contacts",
     "contacts_settings_saved": "Enregistré.",
     "contacts_tag_new": "Nouvelle étiquette",
-    "financials": "Données financières"
+    "financials": "Données financières",
+    "my_agents": "Agents",
+    "my_adaptive": "S’ouvre au survol",
+    "my_tooltip": "Compact, avec noms",
+    "my_locked": "Reste comme vous l’avez laissé",
+    "my_small": "Toujours compact",
+    "my_wide": "Toujours large",
+    "my_language_group": "Langue",
+    "my_language_tip": "Les rapports utilisent la langue de l’entreprise.",
+    "my_translate_to": "Traduire les messages en",
+    "my_shows": "Affichage",
+    "my_opens_on": "S’ouvre sur",
+    "my_behavior": "Taille",
+    "my_shrinks": "Se réduit tout seul en",
+    "my_expands": "À l’ouverture",
+    "my_push": "Décaler la page",
+    "my_over": "Recouvrir la page",
+    "my_drag": "Faites glisser son bord pour changer la largeur",
+    "ai_assistant": "Assistant",
+    "ai_about_hint": "Ce que vous faites, où vous travaillez, qui sont vos clients",
+    "ai_messages_tip": "Il demande toujours avant d’envoyer.",
+    "ai_you": "Pour vous",
+    "ai_memory_empty": "Supprimez-le au lieu de le laisser vide.",
+    "ai_memory": "Mémoire",
+    "ai_forget": "Oublier",
+    "ai_with_you": "Comment il doit fonctionner avec vous",
+    "ai_remembers": "Se souvient de choses sur vous",
+    "ai_add_memory": "Quelque chose à retenir",
+    "ai_add": "Ajouter",
+    "ai_forget_all": "Tout oublier",
+    "ai_forget_sure": "Tout oublier ?",
+    "ai_in_apps": "Dans vos apps",
+    "ai_on": "Activé",
+    "ai_every_company": "Toutes les entreprises",
+    "nt_general": "Général",
+    "nt_messages": "Messages",
+    "nt_work": "Travail",
+    "nt_mine": "Ajoutées par vous",
+    "nt_bell": "Dans la cloche",
+    "nt_badge": "Compte comme non lu",
+    "nt_email": "E-mail",
+    "nt_text": "SMS",
+    "nt_toast": "Pop-up",
+    "nt_confetti": "Confettis",
+    "nt_other": "Autre",
+    "nt_free": "Au choix",
+    "nt_keep": "Ne peut pas être supprimé",
+    "nt_locked": "Verrouillé",
+    "nt_paused": "En pause",
+    "nt_off": "Désactivé",
+    "nt_silent": "Dans l’app",
+    "nt_loud": "Dans l’app, avec son",
+    "nt_more": "Plus",
+    "nt_for_everyone": "Pour tout le monde",
+    "nt_remove": "Supprimer",
+    "nt_none_found": "Rien avec ce nom",
+    "nt_none": "Rien ici pour le moment",
+    "nt_add": "Ajouter une notification",
+    "nt_all": "Tout",
+    "nt_add_short": "Ajouter",
+    "nt_this_phone": "Push sur ce téléphone",
+    "nt_turn_on": "Activer",
+    "nt_turn_off": "Désactiver",
+    "nt_find": "Rechercher des notifications",
+    "nt_find_short": "Rechercher",
+    "nt_phone_off": "Le push est désactivé sur ce téléphone",
+    "nt_phone_on": "Le push est activé sur ce téléphone",
+    "nt_phone_settings": "Autorisez les notifications dans les réglages de votre téléphone.",
+    "nt_remove_sure": "Le supprimer ?",
+    "nt_by_project": "Projet",
+    "nt_by_document": "Document",
+    "nt_by_template": "Modèle de document",
+    "nt_by_flow": "Processus de document",
+    "nt_by_scope": "Périmètre",
+    "nt_by_plan": "Processus",
+    "nt_sound": "Son",
+    "nt_any_scope": "Tout périmètre",
+    "nt_any_flow": "Tout processus de document",
+    "nt_separate": "Garder séparé",
+    "nt_every": "À chaque fois",
+    "nt_first": "Une fois par groupe",
+    "nt_digest": "À la fin du délai",
+    "nt_from": "De",
+    "nt_when": "Quand",
+    "nt_tags": "Tags du document",
+    "nt_how": "Me prévenir par",
+    "nt_group_by": "Grouper par",
+    "nt_when_more": "Quand il y en a plus",
+    "nt_window": "Groupes pendant",
+    "nt_seconds": "secondes",
+    "nt_need_way": "Choisissez au moins un moyen d’être prévenu.",
+    "nt_need_name": "Donnez-lui un nom.",
+    "nt_need_seconds": "Entre 1 seconde et un jour.",
+    "nt_quiet": "Heures silencieuses",
+    "nt_between": "Entre",
+    "nt_from_time": "De",
+    "nt_until": "Jusqu’à",
+    "nt_zone": "Fuseau horaire",
+    "nt_holds": "Retient",
+    "nt_changes": "Modifications récentes",
+    "nt_show_more": "Afficher plus",
+    "nt_managed": "Votre entreprise les gère.",
+    "nt_new_people": "Nouvelles personnes",
+    "nt_start_with": "Les nouvelles personnes commencent avec",
+    "nt_use_mine": "Les mêmes notifications que vous",
+    "nt_only_new": "Seulement les personnes ajoutées à partir de maintenant. Les choix de chacun ne changent pas.",
+    "nt_use": "Utiliser les miennes",
+    "nt_use_ours": "Ce que FirstMate met par défaut",
+    "nt_reset": "Réinitialiser",
+    "nt_locked_for_all": "Verrouillé pour tout le monde",
+    "nt_unlock": "Déverrouiller",
+    "nt_mine_sure": "Utiliser pour les nouvelles personnes ?",
+    "nt_reset_sure": "Réinitialiser pour les nouvelles personnes ?",
+    "bl_paid": "Payé",
+    "bl_paid_tip": "Les achats plus anciens sans montant enregistré ne sont pas comptabilisés.",
+    "bl_due": "À payer",
+    "bl_not_recorded": "Non enregistré",
+    "bl_some_unavailable": "Certaines données de facturation sont indisponibles.",
+    "bl_nothing": "Rien ce mois-ci.",
+    "bl_until": {
+      "message": "Accès jusqu’au {date}",
+      "format": "icu"
+    },
+    "bl_renews": {
+      "message": "Renouvelle le {date}",
+      "format": "icu"
+    },
+    "bl_pending": "Paiement en attente",
+    "bl_sms": "SMS",
+    "bl_sms_paused_tip": "Modifiez votre forfait SMS ou attendez son renouvellement.",
+    "bl_paused": "En pause",
+    "bl_of": {
+      "message": "{used} sur {limit}",
+      "format": "icu"
+    },
+    "bl_units": {
+      "message": "{used} utilisés, {included} inclus",
+      "format": "icu"
+    },
+    "bl_topup": {
+      "message": "{amount} sous {threshold}",
+      "format": "icu"
+    },
+    "bl_off": "Désactivé",
+    "bl_card_credits": "Carte pour crédits",
+    "bl_no_card": "Aucune carte enregistrée",
+    "bl_card_subscriptions": "Carte pour abonnements",
+    "bl_attention": "À traiter",
+    "bl_saved": "Enregistré",
+    "bl_card_first": "Vous l’ajoutez quand vous payez votre premier abonnement.",
+    "bl_unavailable": "Indisponible",
+    "bl_included": "Inclus",
+    "bl_subs_unavailable": "Abonnements indisponibles",
+    "bl_payment": "Paiement",
+    "bl_statement_tip": {
+      "message": "Ce qui a été enregistré en {month}. L’usage est facturé après la fin du mois.",
+      "format": "icu"
+    },
+    "dm_no_website": "Pas de site web",
+    "dm_expires": {
+      "message": "Expire le {date}",
+      "format": "icu"
+    },
+    "dm_connect_only": "Seuls les domaines que vous possédez déjà peuvent être connectés ici pour le moment.",
+    "dm_add_domain": "Ajouter un domaine",
+    "dm_none": "Aucun domaine pour le moment",
+    "dm_unchecked": "Non vérifié",
+    "dm_nameservers": "Serveurs de noms",
+    "dm_records": "Enregistrements e-mail",
+    "dm_check": "Vérifier les enregistrements",
+    "dm_checked": {
+      "message": "Dernière vérification {date}",
+      "format": "icu"
+    },
+    "dm_slow": "Les changements DNS peuvent mettre jusqu’à une journée à apparaître.",
+    "dm_elsewhere": "Définir où le domaine est enregistré",
+    "dm_used_for": "Utilisé pour",
+    "dm_no_email": "Non configuré",
+    "dm_renew_tip": "Renouvelle avant l’expiration.",
+    "dm_lock_tip": "Personne ne peut transférer le domaine tant qu’il est verrouillé.",
+    "dm_on": "Activé",
+    "dm_privacy_tip": "Votre nom et votre adresse restent hors de l’annuaire public quand c’est possible.",
+    "dm_transfer": "Transférer vers un autre registrar",
+    "dm_transfer_tip": "Déverrouille le domaine et envoie son code de transfert par e-mail au contact enregistré. N’annule pas le domaine.",
+    "dm_disconnect": "Retirer de FirstMate",
+    "dm_disconnect_do": "Déconnecter",
+    "dm_disconnect_tip": "Le site web cesse de l’utiliser. Le domaine lui-même n’est pas annulé.",
+    "bst_get_more": "Obtenir plus de stockage",
+    "bst_bar_label": "Stockage utilisé par type",
+    "bst_per_month": " / mois",
+    "bst_free": "Gratuit",
+    "bst_storage": "Stockage",
+    "bst_loading": "Mesure du stockage…",
+    "bst_load_error": "Le stockage n’a pas pu être mesuré.",
+    "bst_retry": "Réessayer",
+    "bst_ends": "se termine",
+    "bst_no_plan_detail": "Stockage gratuit uniquement",
+    "bst_not_measured": "Non mesuré",
+    "bst_free_included": "Stockage gratuit",
+    "bst_breakdown": "Ce qui utilise votre stockage",
+    "bst_incomplete_retry": "Une partie du stockage n’a pas pu être mesurée pour le moment, le total peut donc être trop bas.",
+    "bst_where": "Emplacement de stockage",
+    "bst_trash": "Corbeille",
+    "bst_trash_checking": "Vérification…",
+    "bst_go_trash": "Aller à la corbeille",
+    "bst_empty_trash": "Vider la corbeille",
+    "nt_failed": "Les notifications n’ont pas pu être chargées.",
+    "my_failed": "Vos réglages n’ont pas pu être chargés.",
+    "rp_portrait": "Portrait",
+    "rp_landscape": "Paysage",
+    "rp_group_customer": "PDF client",
+    "rp_group_customer_note": "Choisissez aussi ce que le PDF client inclut. Le PDF interne contient toujours toutes les pages."
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Ajouter un travail",
@@ -12610,7 +12849,9 @@
     "android_test": "Télécharger la version de test Android",
     "ios_test": "Installer la version de test iPhone avec TestFlight",
     "testing_note": "Les versions de test utilisent l’environnement de développement. L’installation sur iPhone nécessite TestFlight ou une version signée par Apple pour votre appareil enregistré.",
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "not_yet": "Pas encore publié",
+    "your_device": "Votre appareil"
   },
   "google-auth": {
     "m_f9f23fe0070310": "Continuer avec la connexion dans le navigateur"
@@ -12996,5 +13237,160 @@
     "set_saved": "Enregistré",
     "kit_try_again": "Réessayer",
     "group_you": "Vous"
+  },
+  "weather": {
+    "speed_kmh": {
+      "message": "{speed} km/h",
+      "format": "icu"
+    },
+    "speed_mph": {
+      "message": "{speed} mph",
+      "format": "icu"
+    },
+    "amount_mm": {
+      "message": "{amount} mm",
+      "format": "icu"
+    },
+    "amount_in": {
+      "message": "{amount} in",
+      "format": "icu"
+    },
+    "sky_clear": "Ciel dégagé",
+    "sky_partly_cloudy": "Partiellement nuageux",
+    "sky_cloudy": "Nuageux",
+    "sky_fog": "Brouillard",
+    "sky_rain": "Pluie",
+    "sky_storms": "Orages",
+    "sky_snow": "Neige",
+    "sky_ice": "Verglas",
+    "sky_wind": "Venteux",
+    "reason_falls": {
+      "message": "{what} {value}",
+      "format": "icu"
+    },
+    "reason_gusts": {
+      "message": "Rafales {speed}",
+      "format": "icu"
+    },
+    "reason_wind": {
+      "message": "Vent {speed}",
+      "format": "icu"
+    },
+    "reason_high": {
+      "message": "Max {temperature}",
+      "format": "icu"
+    },
+    "reason_low": {
+      "message": "Min {temperature}",
+      "format": "icu"
+    },
+    "alert_until": {
+      "message": "jusqu’à {when}",
+      "format": "icu"
+    },
+    "night_rain": {
+      "message": "Nuit {value}",
+      "format": "icu"
+    },
+    "hours_label": "Heure par heure",
+    "house_reported": {
+      "message": "{size} signalé à {distance}",
+      "format": "icu"
+    },
+    "house_near": {
+      "message": "{size} à proximité",
+      "format": "icu"
+    },
+    "house_failed": "Impossible de lire l’historique de grêle",
+    "house_none": "Aucune grêle enregistrée ici",
+    "house_about": {
+      "message": "Environ {size}",
+      "format": "icu"
+    },
+    "house_count": {
+      "message": "{count} orages",
+      "format": "icu"
+    },
+    "unit_mm": "mm",
+    "unit_in": "in",
+    "unit_kmh": "km/h",
+    "unit_mph": "mph",
+    "limit_about_rain_chance": "Probabilité de pluie pendant la journée de travail",
+    "limit_about_rain_in": "Quantité de pluie tombée ce jour-là",
+    "limit_about_gust": "Rafale la plus forte pendant la journée de travail",
+    "limit_about_wind": "Vent le plus fort pendant la journée de travail",
+    "limit_about_high": "Température la plus élevée de la journée de travail",
+    "limit_about_low": "Température la plus basse de la journée de travail",
+    "limit_rain": "Pluie",
+    "limit_wind": "Rafales de vent",
+    "limit_cold": "Froid",
+    "limit_heat": "Chaleur",
+    "limit_between": {
+      "message": "{limit} est de {min} à {max}.",
+      "format": "icu"
+    },
+    "settings_title": "Météo",
+    "settings_failed": "Impossible de charger ces paramètres.",
+    "limits_reset": "Utiliser les valeurs par défaut de FirstMate",
+    "limits_title": "Marquer une journée à risque à partir de :",
+    "map_house": "La maison",
+    "map_failed": "Impossible de charger la carte",
+    "mark_hail": {
+      "message": "Grêle {size} signalée",
+      "format": "icu"
+    },
+    "mark_hail_any": "Grêle signalée",
+    "mark_wind": {
+      "message": "Vent {speed} signalé",
+      "format": "icu"
+    },
+    "mark_wind_damage": "Dégâts de vent signalés",
+    "mark_tornado": "Tornade signalée",
+    "mark_warning_tornado": "Alerte tornade",
+    "mark_warning_severe": "Alerte orage violent",
+    "strip_all": "Tout",
+    "strip_storms": "Orages",
+    "strip_sizes": "Taille des grêlons",
+    "strip_failed": "Impossible de lire les orages",
+    "strip_too_far": "Zoomez pour voir les orages",
+    "strip_live": "Maintenant",
+    "strip_up_to": {
+      "message": "jusqu’à {size}",
+      "format": "icu"
+    },
+    "strip_not_here": "hors champ",
+    "strip_none": "Aucune grêle ici",
+    "strip_one": "1 orage",
+    "strip_many": {
+      "message": "{count} orages",
+      "format": "icu"
+    },
+    "strip_since": {
+      "message": "depuis le {date}",
+      "format": "icu"
+    },
+    "strip_size_up": {
+      "message": "{name}, {size} et +",
+      "format": "icu"
+    },
+    "strip_all_storms": "Tous les orages",
+    "read_failed": "Impossible de lire la météo.",
+    "size_cm": {
+      "message": "{size} cm",
+      "format": "icu"
+    },
+    "size_in": {
+      "message": "{size} in",
+      "format": "icu"
+    },
+    "distance_km": {
+      "message": "{distance} km",
+      "format": "icu"
+    },
+    "distance_mi": {
+      "message": "{distance} mi",
+      "format": "icu"
+    },
+    "map_open": "Ouvrir dans Canvassing"
   }
 }

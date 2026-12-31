@@ -196,7 +196,7 @@ test('channel and project-note surfaces expose compact reversible translations',
   const [channels, notes, settings] = await Promise.all([
     readFile(new URL('libraries/channels-ui/channels-ui.js', root), 'utf8'),
     readFile(new URL('libraries/project-notes/project-notes.js', root), 'utf8'),
-    readFile(new URL('libraries/apps/settings/company.js', root), 'utf8')
+    readFile(new URL('libraries/apps/settings/personal.js', root), 'utf8')
   ]);
   assert.match(channels, /data-act="translate"/);
   assert.match(channels, /Show original message/);
@@ -204,7 +204,6 @@ test('channel and project-note surfaces expose compact reversible translations',
   assert.match(notes, /dataset\.pnTranslate/);
   assert.match(notes, /Translated from/);
   assert.match(settings, /Show translations automatically/);
-  assert.match(settings, /Save my settings/);
 });
 
 test('audio notes are loaded before channel and project-note surfaces', async () => {
@@ -360,11 +359,11 @@ test('left-column modes support a configurable default and can collapse to a hea
     readFile(new URL('portal/index.php', root), 'utf8'),
     readFile(new URL('portal/scripts/core.js', root), 'utf8'),
     readFile(new URL('v1/platform/capability_defs.ts', root), 'utf8'),
-    readFile(new URL('libraries/apps/settings/company.js', root), 'utf8')
+    readFile(new URL('libraries/apps/settings/personal.js', root), 'utf8')
   ]);
   assert.doesNotMatch(definitions, /key: "platform\.left_column_apps"/);
-  assert.match(company, /data-my-left-column-apps/);
-  assert.match(company, /data-my-left-column-default-mode/);
+  assert.match(company, /'left_column_apps'/);
+  assert.match(company, /pick\('left_column_default_mode'/);
   assert.match(core, /sidebarPreference\('left_column_apps', true\)/);
   assert.match(core, /sidebarPreference\('left_column_default_mode', 'apps'\)/);
   assert.match(core, /sidebarModeUserSelected && available\.some/);

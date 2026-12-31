@@ -58,6 +58,6 @@ export const registerStormRoutes: FastifyPluginAsync = async (app) => {
   app.post("/organizations/:orgId/storms/history", async (request) => {
     await session(request);
     const body = z.object({ points: z.array(point).min(1).max(1000), min_in: minIn, ...window }).parse(request.body ?? {});
-    return { ok: true, places: await hailHistory(body.points, body) };
+    return { ok: true, places: await hailHistory(body.points, body), hail: weatherDefaults().hail };
   });
 };

@@ -109,7 +109,7 @@
     };
     form.addEventListener('submit', onSubmit);
     body.addEventListener('click', onClick);
-    return { destroy(){ form.removeEventListener('submit', onSubmit); body.removeEventListener('click', onClick); body.innerHTML = ''; } };
+    return { values, destroy(){ form.removeEventListener('submit', onSubmit); body.removeEventListener('click', onClick); body.innerHTML = ''; } };
   }
 
   NS.Territories = { list, editor, COLORS };

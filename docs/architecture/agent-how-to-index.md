@@ -64,6 +64,9 @@ Write for an agent: exact ids, exact input shapes, no narrative. The limits in
 `validate.ts` (eight steps, 900 characters of detail per step, five notes) keep
 an entry short. Say "assignee", never "crew" ([assignees](assignees.md)).
 
+An entry about something an organization may have switched off names the switch in `capability`
+(`"weather.storms"`). It is then not listed, found or read there (`howTosFor(orgId)`).
+
 ## How agents reach it
 
 Two tools in `agents/platform_tools.ts`, alongside `platform_search` and the

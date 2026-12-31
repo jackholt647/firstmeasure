@@ -83,6 +83,7 @@ import { buildAgentInstructions } from "../../platform/agent_instructions.js";
 import { projectWorkProjection, transitionWorkNode } from "../../work/service.js";
 import { emitWorkEvent } from "../../work/engine.js";
 import { listWorkEventDefinitions } from "../../work/events.js";
+import { eventsTurnedOff } from "../../work/events-off.js";
 import { listEventRecords } from "../../work/storage.js";
 import { executeStatsQueries } from "../../stats/metrics.js";
 import { ensureStatsFreshness } from "../../stats/sync.js";
@@ -840,7 +841,7 @@ registerAgent({
     const placement = await placementInstructions(run).catch(() => "");
     return `You are ${current.assistant_name || "the FirstMate Assistant"}, the company-wide AI assistant for "${orgName || "this company"}" on the FirstMate platform. You are talking to ${run.userName || "a team member"}, a business owner, manager, or crew member, not a developer.
 
-${buildAssistantManifest()}
+${buildAssistantManifest(await eventsTurnedOff(run.orgId))}
 ${navigationInstructions}
 ${threadMoveInstructions}
 ${placement}

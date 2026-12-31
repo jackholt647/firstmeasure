@@ -164,7 +164,35 @@
     "m_4f524800833039": " Obnovit",
     "m_d220fd8b0204c9": " Aplikace",
     "m_0d3ee333048643": "Obnovení se nezdařilo",
-    "m_5998d9f05fec0a": "Akvizice v terénu není dostupná"
+    "m_5998d9f05fec0a": "Akvizice v terénu není dostupná",
+    "storm_pin": {
+      "message": "Kroupy {size}",
+      "format": "icu"
+    },
+    "storm_door_hit": "Zasažen 1 dům",
+    "storm_doors_hit": {
+      "message": "Zasaženo domů: {count}",
+      "format": "icu"
+    },
+    "storm_size_up": {
+      "message": "{size}+",
+      "format": "icu"
+    },
+    "storm_load_failed": "Bouře se nepodařilo načíst",
+    "storm_make_tip": "Vyznačte, kde tato bouře zasáhla, a uložte to jako teritorium",
+    "storm_make": "Vytvořit teritorium",
+    "storm_covered": "Vaše teritoria to už pokrývají",
+    "storm_no_outline": {
+      "message": "V zobrazení nejsou kroupy {size}",
+      "format": "icu"
+    },
+    "storm_territory_name": {
+      "message": "{date} kroupy, {size}+",
+      "format": "icu"
+    },
+    "storm_outline_failed": "Bouři se nepodařilo obkreslit",
+    "storm_button": "Bouře",
+    "storm_none_hit": "Tady nebyl zasažen žádný dům"
   },
   "channels": {
     "m_15c39359df33c7": "Okno konverzace",
@@ -7828,7 +7856,218 @@
     "contacts_settings_title": "Nastavení kontaktů",
     "contacts_settings_saved": "Uloženo.",
     "contacts_tag_new": "Nový štítek",
-    "financials": "Finance"
+    "financials": "Finance",
+    "my_agents": "Agenti",
+    "my_adaptive": "Otevře se při najetí",
+    "my_tooltip": "Malé, se jmény",
+    "my_locked": "Zůstane, jak ho necháte",
+    "my_small": "Vždy malé",
+    "my_wide": "Vždy široké",
+    "my_language_group": "Jazyk",
+    "my_language_tip": "Reporty používají jazyk firmy.",
+    "my_translate_to": "Překládat zprávy do",
+    "my_shows": "Zobrazuje",
+    "my_opens_on": "Otevírá se na",
+    "my_behavior": "Velikost",
+    "my_shrinks": "Samo se zmenší za",
+    "my_expands": "Při otevření",
+    "my_push": "Posunout stránku",
+    "my_over": "Překrýt stránku",
+    "my_drag": "Přetáhněte okraj pro změnu šířky",
+    "ai_assistant": "Asistent",
+    "ai_about_hint": "Co děláte, kde pracujete, kdo jsou vaši zákazníci",
+    "ai_messages_tip": "Vždy se zeptá, než odešle.",
+    "ai_you": "Pro vás",
+    "ai_memory_empty": "Raději to odeberte, než to nechat prázdné.",
+    "ai_memory": "Paměť",
+    "ai_forget": "Zapomenout",
+    "ai_with_you": "Jak má fungovat s vámi",
+    "ai_remembers": "Pamatuje si věci o vás",
+    "ai_add_memory": "Něco k zapamatování",
+    "ai_add": "Přidat",
+    "ai_forget_all": "Zapomenout vše",
+    "ai_forget_sure": "Zapomenout všechno?",
+    "ai_in_apps": "Ve vašich aplikacích",
+    "ai_on": "Zapnuto",
+    "ai_every_company": "Každá firma",
+    "nt_general": "Obecné",
+    "nt_messages": "Zprávy",
+    "nt_work": "Práce",
+    "nt_mine": "Přidáno vámi",
+    "nt_bell": "V zvonku",
+    "nt_badge": "Počítá se jako nepřečtené",
+    "nt_email": "E-mail",
+    "nt_text": "Text",
+    "nt_toast": "Vyskakovací",
+    "nt_confetti": "Konfety",
+    "nt_other": "Ostatní",
+    "nt_free": "Jejich volba",
+    "nt_keep": "Nelze odebrat",
+    "nt_locked": "Uzamčeno",
+    "nt_paused": "Pozastaveno",
+    "nt_off": "Vypnuto",
+    "nt_silent": "V aplikaci",
+    "nt_loud": "V aplikaci, se zvukem",
+    "nt_more": "Více",
+    "nt_for_everyone": "Pro všechny",
+    "nt_remove": "Odebrat",
+    "nt_none_found": "Nic s tímto názvem",
+    "nt_none": "Zatím tu nic není",
+    "nt_add": "Přidat oznámení",
+    "nt_all": "Vše",
+    "nt_add_short": "Přidat",
+    "nt_this_phone": "Push na tomto telefonu",
+    "nt_turn_on": "Zapnout",
+    "nt_turn_off": "Vypnout",
+    "nt_find": "Hledat oznámení",
+    "nt_find_short": "Hledat",
+    "nt_phone_off": "Push je na tomto telefonu vypnutý",
+    "nt_phone_on": "Push je na tomto telefonu zapnutý",
+    "nt_phone_settings": "Povolte oznámení v nastavení telefonu.",
+    "nt_remove_sure": "Odebrat?",
+    "nt_by_project": "Projekt",
+    "nt_by_document": "Dokument",
+    "nt_by_template": "Šablona dokumentu",
+    "nt_by_flow": "Pracovní postup dokumentu",
+    "nt_by_scope": "Rozsah prací",
+    "nt_by_plan": "Pracovní postup",
+    "nt_sound": "Zvuk",
+    "nt_any_scope": "Jakýkoli rozsah prací",
+    "nt_any_flow": "Jakýkoli pracovní postup dokumentu",
+    "nt_separate": "Ponechat odděleně",
+    "nt_every": "Pokaždé",
+    "nt_first": "Jednou na skupinu",
+    "nt_digest": "Až vyprší čas",
+    "nt_from": "Od",
+    "nt_when": "Kdy",
+    "nt_tags": "Štítky dokumentu",
+    "nt_how": "Dejte mi vědět přes",
+    "nt_group_by": "Seskupit podle",
+    "nt_when_more": "Když přijdou další",
+    "nt_window": "Seskupovat po",
+    "nt_seconds": "sekund",
+    "nt_need_way": "Vyberte alespoň jeden způsob oznámení.",
+    "nt_need_name": "Zadejte název.",
+    "nt_need_seconds": "Mezi 1 sekundou a dnem.",
+    "nt_quiet": "Tiché hodiny",
+    "nt_between": "Mezi",
+    "nt_from_time": "Od",
+    "nt_until": "Do",
+    "nt_zone": "Časové pásmo",
+    "nt_holds": "Pozdrží",
+    "nt_changes": "Nedávné změny",
+    "nt_show_more": "Zobrazit více",
+    "nt_managed": "Vaše firma to spravuje.",
+    "nt_new_people": "Noví lidé",
+    "nt_start_with": "Noví lidé začínají s",
+    "nt_use_mine": "Stejná oznámení jako vy",
+    "nt_only_new": "Jen lidé přidaní odteď. Vlastní volby se nikomu nezmění.",
+    "nt_use": "Použít moje",
+    "nt_use_ours": "S čím FirstMate všechny začíná",
+    "nt_reset": "Obnovit",
+    "nt_locked_for_all": "Uzamčeno pro všechny",
+    "nt_unlock": "Odemknout",
+    "nt_mine_sure": "Použít pro nové lidi?",
+    "nt_reset_sure": "Obnovit pro nové lidi?",
+    "bl_paid": "Uhrazeno",
+    "bl_paid_tip": "Starší nákupy bez zaznamenané částky se nepočítají.",
+    "bl_due": "K úhradě",
+    "bl_not_recorded": "Nezaznamenáno",
+    "bl_some_unavailable": "Některé fakturační záznamy nejsou dostupné.",
+    "bl_nothing": "V tomto měsíci nic.",
+    "bl_until": {
+      "message": "Přístup do {date}",
+      "format": "icu"
+    },
+    "bl_renews": {
+      "message": "Obnoví se {date}",
+      "format": "icu"
+    },
+    "bl_pending": "Platba čeká na zpracování",
+    "bl_sms": "Textové zprávy",
+    "bl_sms_paused_tip": "Změňte svůj SMS tarif nebo počkejte na obnovu.",
+    "bl_paused": "Pozastaveno",
+    "bl_of": {
+      "message": "{used} z {limit}",
+      "format": "icu"
+    },
+    "bl_units": {
+      "message": "{used} použito, {included} zahrnuto",
+      "format": "icu"
+    },
+    "bl_topup": {
+      "message": "{amount}, když klesne pod {threshold}",
+      "format": "icu"
+    },
+    "bl_off": "Vypnuto",
+    "bl_card_credits": "Karta pro kredity",
+    "bl_no_card": "Žádná uložená karta",
+    "bl_card_subscriptions": "Karta pro předplatné",
+    "bl_attention": "Vyžaduje pozornost",
+    "bl_saved": "Uloženo",
+    "bl_card_first": "Přidáte ji při platbě za první předplatné.",
+    "bl_unavailable": "Není k dispozici",
+    "bl_included": "Zahrnuto",
+    "bl_subs_unavailable": "Předplatná nejsou dostupná",
+    "bl_payment": "Platba",
+    "bl_statement_tip": {
+      "message": "Co bylo zaúčtováno v {month}. Využití se účtuje po skončení měsíce.",
+      "format": "icu"
+    },
+    "dm_no_website": "Žádný web",
+    "dm_expires": {
+      "message": "Platnost do {date}",
+      "format": "icu"
+    },
+    "dm_connect_only": "Teď sem lze připojit jen domény, které už vlastníte.",
+    "dm_add_domain": "Přidat doménu",
+    "dm_none": "Zatím žádné domény",
+    "dm_unchecked": "Nezkontrolováno",
+    "dm_nameservers": "Nameservery",
+    "dm_records": "E-mailové záznamy",
+    "dm_check": "Zkontrolovat záznamy",
+    "dm_checked": {
+      "message": "Naposledy zkontrolováno {date}",
+      "format": "icu"
+    },
+    "dm_slow": "Změny DNS se mohou projevit až za den.",
+    "dm_elsewhere": "Nastavit, kde je doména registrovaná",
+    "dm_used_for": "Použito pro",
+    "dm_no_email": "Nenastaveno",
+    "dm_renew_tip": "Obnoví se před vypršením.",
+    "dm_lock_tip": "Když je doména uzamčená, nikdo ji nemůže převést jinam.",
+    "dm_on": "Zapnuto",
+    "dm_privacy_tip": "Vaše jméno a adresa zůstanou mimo veřejný adresář, kde je to možné.",
+    "dm_transfer": "Převést k jinému registrátorovi",
+    "dm_transfer_tip": "Odemkne doménu a odešle její kód pro převod registrovanému kontaktu. Doménu to neruší.",
+    "dm_disconnect": "Odebrat z FirstMate",
+    "dm_disconnect_do": "Odpojit",
+    "dm_disconnect_tip": "Web ji přestane používat. Samotná doména se neruší.",
+    "bst_get_more": "Získat více úložiště",
+    "bst_bar_label": "Využití úložiště podle typu",
+    "bst_per_month": " / měsíc",
+    "bst_free": "Zdarma",
+    "bst_storage": "Úložiště",
+    "bst_loading": "Měření úložiště…",
+    "bst_load_error": "Úložiště se nepodařilo změřit.",
+    "bst_retry": "Zkusit znovu",
+    "bst_ends": "končí",
+    "bst_no_plan_detail": "Jen bezplatné úložiště",
+    "bst_not_measured": "Nezměřeno",
+    "bst_free_included": "Bezplatné úložiště",
+    "bst_breakdown": "Co zabírá úložiště",
+    "bst_incomplete_retry": "Některé úložiště teď nešlo změřit, takže celková hodnota může být nižší.",
+    "bst_where": "Kde je uloženo",
+    "bst_trash": "Koš",
+    "bst_trash_checking": "Kontrola…",
+    "bst_go_trash": "Přejít do Koše",
+    "bst_empty_trash": "Vysypat koš",
+    "nt_failed": "Oznámení se nepodařilo načíst.",
+    "my_failed": "Vaše nastavení se nepodařilo načíst.",
+    "rp_portrait": "Na výšku",
+    "rp_landscape": "Na šířku",
+    "rp_group_customer": "Zákaznické PDF",
+    "rp_group_customer_note": "Vyberte, co má obsahovat i zákaznické PDF. Interní PDF má vždy všechny stránky."
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Přidat práci",
@@ -12260,7 +12499,9 @@
     "android_test": "Stáhnout testovací verzi pro Android",
     "ios_test": "Nainstalovat testovací verzi pro iPhone pomocí TestFlight",
     "testing_note": "Testovací verze používají vývojové prostředí. Instalace do iPhonu vyžaduje TestFlight nebo sestavení podepsané Applem pro vaše registrované zařízení.",
-    "retry": "Zkusit znovu"
+    "retry": "Zkusit znovu",
+    "not_yet": "Zatím nezveřejněno",
+    "your_device": "Vaše zařízení"
   },
   "google-auth": {
     "m_f9f23fe0070310": "Pokračovat v přihlášení v prohlížeči"
@@ -12646,5 +12887,160 @@
     "set_saved": "Uloženo",
     "kit_try_again": "Zkusit znovu",
     "group_you": "Vy"
+  },
+  "weather": {
+    "speed_kmh": {
+      "message": "{speed} km/h",
+      "format": "icu"
+    },
+    "speed_mph": {
+      "message": "{speed} mph",
+      "format": "icu"
+    },
+    "amount_mm": {
+      "message": "{amount} mm",
+      "format": "icu"
+    },
+    "amount_in": {
+      "message": "{amount} in",
+      "format": "icu"
+    },
+    "sky_clear": "Jasno",
+    "sky_partly_cloudy": "Polojasno",
+    "sky_cloudy": "Zataženo",
+    "sky_fog": "Mlha",
+    "sky_rain": "Déšť",
+    "sky_storms": "Bouřky",
+    "sky_snow": "Sníh",
+    "sky_ice": "Náledí",
+    "sky_wind": "Větrno",
+    "reason_falls": {
+      "message": "{what} {value}",
+      "format": "icu"
+    },
+    "reason_gusts": {
+      "message": "Nárazy {speed}",
+      "format": "icu"
+    },
+    "reason_wind": {
+      "message": "Vítr {speed}",
+      "format": "icu"
+    },
+    "reason_high": {
+      "message": "Max. {temperature}",
+      "format": "icu"
+    },
+    "reason_low": {
+      "message": "Min. {temperature}",
+      "format": "icu"
+    },
+    "alert_until": {
+      "message": "do {when}",
+      "format": "icu"
+    },
+    "night_rain": {
+      "message": "V noci {value}",
+      "format": "icu"
+    },
+    "hours_label": "Po hodinách",
+    "house_reported": {
+      "message": "{size} nahlášeno ve vzdálenosti {distance}",
+      "format": "icu"
+    },
+    "house_near": {
+      "message": "{size} poblíž",
+      "format": "icu"
+    },
+    "house_failed": "Historii krup se nepodařilo načíst",
+    "house_none": "Tady není žádný záznam o krupobití",
+    "house_about": {
+      "message": "Asi {size}",
+      "format": "icu"
+    },
+    "house_count": {
+      "message": "{count} bouří",
+      "format": "icu"
+    },
+    "unit_mm": "mm",
+    "unit_in": "in",
+    "unit_kmh": "km/h",
+    "unit_mph": "mph",
+    "limit_about_rain_chance": "Pravděpodobnost deště v pracovní den",
+    "limit_about_rain_in": "Množství srážek za daný den",
+    "limit_about_gust": "Nejsilnější náraz v pracovní den",
+    "limit_about_wind": "Nejvyšší vítr v pracovní den",
+    "limit_about_high": "Nejvyšší teplota v pracovní den",
+    "limit_about_low": "Nejnižší teplota v pracovní den",
+    "limit_rain": "Déšť",
+    "limit_wind": "Nárazy větru",
+    "limit_cold": "Chlad",
+    "limit_heat": "Horko",
+    "limit_between": {
+      "message": "{limit} je od {min} do {max}.",
+      "format": "icu"
+    },
+    "settings_title": "Počasí",
+    "settings_failed": "Tato nastavení se nepodařilo načíst.",
+    "limits_reset": "Použít výchozí nastavení FirstMate",
+    "limits_title": "Označit den při dosažení",
+    "map_house": "Dům",
+    "map_failed": "Mapu se nepodařilo načíst",
+    "mark_hail": {
+      "message": "Hlášeny kroupy {size}",
+      "format": "icu"
+    },
+    "mark_hail_any": "Hlášeny kroupy",
+    "mark_wind": {
+      "message": "Hlášen vítr {speed}",
+      "format": "icu"
+    },
+    "mark_wind_damage": "Hlášeny škody větrem",
+    "mark_tornado": "Hlášeno tornádo",
+    "mark_warning_tornado": "Varování před tornádem",
+    "mark_warning_severe": "Varování před silnou bouřkou",
+    "strip_all": "Vše",
+    "strip_storms": "Bouře",
+    "strip_sizes": "Velikost krup",
+    "strip_failed": "Bouře se nepodařilo načíst",
+    "strip_too_far": "Přibližte mapu, aby byly vidět bouře",
+    "strip_live": "Teď",
+    "strip_up_to": {
+      "message": "až do {size}",
+      "format": "icu"
+    },
+    "strip_not_here": "mimo zobrazení",
+    "strip_none": "Tady nejsou žádné kroupy",
+    "strip_one": "1 bouře",
+    "strip_many": {
+      "message": "{count} bouří",
+      "format": "icu"
+    },
+    "strip_since": {
+      "message": "od {date}",
+      "format": "icu"
+    },
+    "strip_size_up": {
+      "message": "{name}, {size} a více",
+      "format": "icu"
+    },
+    "strip_all_storms": "Všechny bouře",
+    "read_failed": "Počasí se nepodařilo načíst.",
+    "size_cm": {
+      "message": "{size} cm",
+      "format": "icu"
+    },
+    "size_in": {
+      "message": "{size} in",
+      "format": "icu"
+    },
+    "distance_km": {
+      "message": "{distance} km",
+      "format": "icu"
+    },
+    "distance_mi": {
+      "message": "{distance} mi",
+      "format": "icu"
+    },
+    "map_open": "Otevřít v Canvassingu"
   }
 }
