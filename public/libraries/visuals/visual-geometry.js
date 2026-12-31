@@ -190,7 +190,17 @@
    */
   function lifted(surface, lift) {
     const rings = lift ? surface.rings5.map((ring) => ring.map((p) => [p[0] + p[3] * lift, p[1] + p[4] * lift, p[2]])) : surface.rings5;
-    return { rings, pieces: lift ? triangulate(rings) : surface.pieces || (surface.pieces = triangulate(rings)) };
+    return { rings, pieces: lift ? filled(rings) : surface.pieces || (surface.pieces = filled(rings)) };
+  }
+  /** The triangles of an outline without its holes. Where a hole touches the outline or another hole (a wall that is nearly all garage door), each is cut out of the plain outline instead. */
+  function filled(rings) {
+    const pieces = triangulate(rings); if (rings.length < 2) return pieces;
+    const size = (list) => list.reduce((sum, piece) => sum + Math.abs(area2(piece)), 0), whole = Math.abs(area2(rings[0])), wanted = whole - size(rings.slice(1));
+    if (Math.abs(size(pieces) - wanted) < whole * .002) return pieces;
+    return rings.slice(1).flatMap((hole) => triangulate([hole])).reduce((left, tri) => {
+      const region = tri.map((p, i) => { const q = tri[(i + 1) % 3], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, a = -(q[1] - p[1]) / l, b = (q[0] - p[0]) / l; return [a, b, p[0] * a + p[1] * b]; });
+      return left.flatMap((piece) => { const { inside, outside } = split([piece], region); return inside.length ? outside : [piece]; });
+    }, triangulate([rings[0]]));
   }
   const place = (surface, p, lift) => { const k = lift || 0, u = p[0] + (p[3] || 0) * k, v = p[1] + (p[4] || 0) * k, w = p[2] + k, { o, across, up, n } = surface; return [o[0] + across[0] * u + up[0] * v + n[0] * w, o[1] + across[1] * u + up[1] * v + n[1] * w, o[2] + across[2] * u + up[2] * v + n[2] * w]; };
   /** Where a point goes per foot of lift. */

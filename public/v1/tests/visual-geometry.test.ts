@@ -160,3 +160,12 @@ test("a corner a little off its slope bends it gently, never into a standing sli
   assert.ok(Math.max(...steep) < 6, steep.map((v) => v.toFixed(1)).join());
   assert.ok(Math.abs(pieces.reduce((sum, piece) => sum + G.area2(piece), 0) - G.area2(rings[0])) < 1e-6);
 });
+
+test("a door that reaches the wall's own edge, and windows side by side, are cut out of the wall all the same", () => {
+  const at = (x: number, z: number): P3 => [x, 0, z], box = (x0: number, z0: number, x1: number, z1: number) => [at(x0, z0), at(x1, z0), at(x1, z1), at(x0, z1)];
+  const [wall] = G.wallsOf([{ id: "w", ring: box(0, 0, 20, 10) }], [
+    { wall: "w", ring: box(1, 0, 10, 8) }, { wall: "w", ring: box(12, 3, 14, 7) }, { wall: "w", ring: box(14, 3, 16, 7) }, { wall: "w", ring: box(16, 3, 18, 7) }
+  ]);
+  const pieces = G.lifted(wall, 0).pieces as P3[][];
+  assert.ok(Math.abs(pieces.reduce((sum, piece) => sum + Math.abs(G.area2(piece)), 0) - (200 - 72 - 24)) < .01);
+});
