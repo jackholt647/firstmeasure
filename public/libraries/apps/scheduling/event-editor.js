@@ -642,9 +642,9 @@
   // With an id, only that item's pending edits go: a save that finishes after
   // the user already opened another item leaves the new editor alone.
   function discardEventEditorDraft(eventId = ''){
+    if (!eventId || app.eventDraftTyped === String(eventId)) app.eventDraftTyped = '';
     if (eventId && app.eventEditorDraft && String(app.eventEditorDraft.id || '') !== String(eventId)) return;
     app.eventEditorDraft = null;
-    app.eventDraftTyped = '';
   }
   /* True while the editor still shows `eventId` (or nothing at all): only
    * then may a finished save close it and clear its placement. */
@@ -2386,7 +2386,7 @@
     }, 0);
     if (pop.dataset.typedWatch !== '1') {
       pop.dataset.typedWatch = '1';
-      pop.addEventListener('input', (event) => { if (event.target.matches('textarea,input:not([type=checkbox],[type=radio],[data-event-project-search])')) app.eventDraftTyped = String(draft.id || ''); });
+      pop.addEventListener('input', (event) => { if (event.target.matches('textarea,input:not([type=checkbox],[type=radio],[data-event-project-search])')) app.eventDraftTyped = String(eventEditorContext()?.event?.id || draft.id || ''); });
     }
     eventDraftKeyHandler = (event) => {
       if (event.key === 'Escape') {
