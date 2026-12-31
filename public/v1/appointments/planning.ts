@@ -12,7 +12,7 @@ import {badRequest,conflict,forbidden} from '../platform/errors.js';
 import {withProjectDocumentLock} from '../platform/project_document_mutation.js';
 import {evaluateAppointmentAvailability,prepareAppointmentAvailability,subjectMemberIds} from './availability.js';
 import {resolveAssignableSubjects} from '../workforce/service.js';
-import {filterAssignableSubjects} from '../workforce/assignability.js';
+import {assignmentPolicyForEventType,filterAssignableSubjects} from '../workforce/assignability.js';
 import {adoptOrganizationTimezone,resolveOrganizationTimezone,zonedParts,zonedInstant} from '../platform/timezone.js';
 import {occurrenceDate,createRecurrenceSeries,materializeRecurrenceSeries} from '../platform/recurrence.js';
 import {isFirstMeasurePostgresEnabled,withPostgresTransaction,withPlatformPostgresClient} from '../src/database/postgres.js';
@@ -182,6 +182,11 @@ function freeCount(config:AppointmentConfiguration,departments:ReturnType<typeof
   const counts=appointmentStaffing(config,departments,resources,available).filter(r=>!r.unstaffed).map(r=>Number(r.free));
   return counts.length?Math.min(...counts):null;
 }
+async function assignableKeys(ctx:PlatformAuthContext,eventTypeId:string){
+  const branchId=ctx.branchId||'default',module=await readBranchModule(ctx.orgId,branchId,'scheduling').catch(()=>null);
+  const type=object(object(object(module?.data).event_types)[eventTypeId]);
+  return new Set((await resolveAssignableSubjects(ctx.orgId,branchId,assignmentPolicyForEventType(type,eventTypeId),{lean_users:true})).subjects.map(key));
+}
 /** `unstaffed: 'allow'` is a person booking (selectAppointmentResources); a customer's booking and the forms leave it out. */
 export async function previewAppointment(ctx:PlatformAuthContext,input:z.infer<typeof previewSchema>,options:{unstaffed?:'allow'|'block'}={}){
   const {days,...rest}=await previewAppointmentDays(ctx,{...(input.project_id?{project_id:input.project_id}:{}),requests:[{date:input.date}],configuration:input.configuration,...(input.timezone?{timezone:input.timezone}:{})},options);
@@ -200,7 +205,9 @@ export async function previewAppointmentDays(ctx:PlatformAuthContext,input:z.inf
   const preparing=Promise.all([zoneRead,bookingLocation(ctx,base,input.project_id)]).then(([zone,location])=>prepareAppointmentAvailability(ctx.orgId,ctx.branchId||'default',{project_id:input.project_id,event_type_id:'appointment',duration_minutes:base.duration_minutes,address:location,limit:500},{assignmentPolicy:{allow_unassigned:true,rules:[]},slotMinutes:base.slot_minutes,fullDay:base.timing_mode==='days',timezone:zone,staff}));
   const [bundle,zone,prepared]=await Promise.all([readAppointmentCatalog(ctx),zoneRead,preparing]);
   const catalog=bundle.catalog;
-  const resources=bundle.resources.filter(r=>hasResourcePermission(ctx,hasResourcePermission(ctx,'manage_schedule',base)?'manage_schedule':SCHEDULE_VIEW,{department_ids:r.department_ids,branch_id:ctx.branchId}));
+  // Who the event type lets go, as the save checks it: nobody is counted free, or picked, whom the save then refuses.
+  const allowed=await assignableKeys(ctx,base.event_type_id||'appointment');
+  const resources=bundle.resources.filter(r=>allowed.has(key(r))&&hasResourcePermission(ctx,hasResourcePermission(ctx,'manage_schedule',base)?'manage_schedule':SCHEDULE_VIEW,{department_ids:r.department_ids,branch_id:ctx.branchId}));
   if(base.department_ids.some(id=>!catalog.departments.some(d=>d.id===id)))throw badRequest('unknown_department','A selected department no longer exists.');
   if(base.requirements.some(r=>r.department_id&&!base.department_ids.includes(r.department_id)))throw badRequest('department_requirement','Staffing departments must also be selected for this appointment.');
   // How many groups and outside companies the organization has: the dialog says when there are none (GP-85).
