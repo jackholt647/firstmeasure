@@ -494,7 +494,7 @@
         clip.setAttribute('aria-valuenow', String(Math.round(at)));
       };
       set(at);
-      if (on.edit) { grip.setAttribute('data-fmsw-handle', 'start'); grip.setAttribute('data-fmsw-axis', down ? 'y' : 'x'); }
+      if (on.edit) { bar.setAttribute('data-fmsw-handle', 'start'); bar.setAttribute('data-fmsw-axis', down ? 'y' : 'x'); bar.addEventListener('fmsw:moved', (event) => set((down ? event.detail.y : event.detail.x) * 100)); }
       if (!on.live) return null;
       clip.tabIndex = 0; clip.setAttribute('role', 'slider'); clip.setAttribute('aria-label', `${names[0]} / ${names[1]}`); clip.setAttribute('aria-valuemin', '0'); clip.setAttribute('aria-valuemax', '100');
       let used = false;
@@ -1335,8 +1335,9 @@
       tick();
       if (!on.live) return null;
       let timer = 0;
-      on.tidy(whenSeen(root, (seen) => { clearInterval(timer); if (seen && tick()) timer = setInterval(() => { if (!tick()) clearInterval(timer); }, 1000); }));
-      on.tidy(() => clearInterval(timer));
+      const run = () => { if (tick()) timer = setTimeout(run, 1000 - Date.now() % 1000 + 5); };
+      on.tidy(whenSeen(root, (seen) => { clearTimeout(timer); if (seen) run(); }));
+      on.tidy(() => clearTimeout(timer));
       return null;
     }
   });

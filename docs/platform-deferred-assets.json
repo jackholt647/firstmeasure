@@ -24,6 +24,7 @@
   "../libraries/documents-api/documents-api.js",
   "../libraries/doc-model/firstmate-doc-model.js",
   "../libraries/doc-widgets/firstmate-doc-widgets.js",
+  "../libraries/doc-widgets/slide-widgets.js",
   "../libraries/doc-renderer/firstmate-doc-renderer.js",
   "../libraries/doc-workflow/firstmate-doc-workflow.js",
   "../libraries/doc-language/firstmate-doc-language.js",

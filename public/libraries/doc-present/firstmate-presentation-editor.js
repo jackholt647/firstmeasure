@@ -13,6 +13,8 @@
  *   - an Interactive rail tab: FMDocParts assemblies by preset, and buttons;
  *   - Design additions: slide background and size, a widget's data source,
  *     and "When clicked" for any element;
+ *   - pop-ups (pages that are not slides), what a tap does, and tabs and cards
+ *     that turn: FMPresentationTaps (presentation-taps.js);
  *   - present(): FMDocPresent full screen from the current slide.
  *
  * Every edit goes through the editor's command bus (page.set, node.set,
@@ -24,6 +26,7 @@
  *     sampleState, priceSample, // live state for assemblies (FMDocParts shape) and how to reprice it
  *     shell(extra),             // the editor frame's head (FirstMateEditorFrame.head().shell): name, saving, Present
  *     palette,                  // where the palette sits (FirstMateEditorFrame.palette)
+ *     pickMedia,                // ({ accept, mediaKind, multiple }) => a media ref, several, or null (else media.pick)
  *     agent,                    // null, or { ask(task) }: the assistant beside the slides
  *     onChange(document)
  *   });
@@ -51,7 +54,6 @@
   };
   const TRANSITION_ICONS = { none: 'fa-ban', fade: 'fa-circle-half-stroke', slide: 'fa-arrow-right', push: 'fa-angles-right', zoom: 'fa-expand', morph: 'fa-shuffle' };
   const DIRECTION_ICONS = { left: 'fa-arrow-left', right: 'fa-arrow-right', up: 'fa-arrow-up', down: 'fa-arrow-down' };
-  const ACTIONS = [['', 'Nothing'], ['next', 'Next step or slide'], ['back', 'Back'], ['first', 'First slide'], ['goto', 'Go to slide\u2026'], ['custom', 'Custom action\u2026']];
   const NODE_ICONS = { text: 'fa-font', image: 'fa-image', shape: 'fa-shapes', frame: 'fa-object-group', widget: 'fa-puzzle-piece', table: 'fa-table' };
   const PART = '#7a5af8';
 
@@ -230,9 +232,9 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
     doc.pages = [blankSlide(doc, 'Slide 1')];
     return doc;
   }
-  function backgroundNode(doc, color) {
+  function backgroundNode(doc, color, size) {
     const M = global.FMDocModel;
-    const paper = M.paperDimensions(doc);
+    const paper = size ? { w_pt: size.w, h_pt: size.h } : M.paperDimensions(doc);
     return M.createNode('shape', { name: 'Background', frame: { x: 0, y: 0, w: paper.w_pt, h: paper.h_pt, layout: 'absolute', z: 0 }, style: { fill: { type: 'solid', color } }, props: { shape: 'rect', corner_radius: 0 }, locks: { move: true, rotate: true } });
   }
   function blankSlide(doc, name) {
@@ -240,7 +242,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
   }
   /** A slide's background is a full-bleed rectangle named "Background", first on the page. */
   function slideBackground(doc, page) {
-    const paper = global.FMDocModel.paperDimensions(doc);
+    const paper = global.FMDocModel.pagePaper(doc, page);
     return arr(obj(page).children).find((node) => node.type === 'shape' && node.name === 'Background' && Number(obj(node.frame).w) >= paper.w_pt - 1) || null;
   }
   /** Backgrounds stay put: a drag on the empty part of a slide must not slide its background away. */
@@ -327,13 +329,16 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
     let railThumbs = [];
     let queued = false;
     let banner = null;
+    let ask = null;              // what the banner says while something is being pointed at: { words, label, run }
 
     // ------------------------------------------------------------ document
     const getDoc = () => (visual ? visual.getDocument() : clone(obj(opts.document)));
     const pagesOf = (doc) => arr(obj(doc).pages);
     const currentId = () => (visual && visual.currentPage ? visual.currentPage() : '') || text(obj(pagesOf(opts.document)[0]).id);
     const currentPage = (doc) => pagesOf(doc).find((page) => page.id === currentId()) || pagesOf(doc)[0] || null;
-    const pageIndex = (doc, id) => Math.max(0, pagesOf(doc).findIndex((page) => page.id === (id || currentId())));
+    /** The slides in order; pop-ups are pages too, and never counted. */
+    const slidesOf = (doc) => global.FMPresentActions.slides(doc);
+    const pageIndex = (doc, id) => Math.max(0, slidesOf(doc).findIndex((page) => page.id === (id || taps.slideId(doc))));
     const nodeName = (node) => {
       if (text(obj(node).name)) return text(node.name);
       if (obj(node).type === 'text') {
@@ -357,6 +362,12 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
       return list.length === 1 ? visual.apply(list[0]) : visual.applyBatch(list, label || 'presentation');
     };
     const icon = (name) => `<i class="fas ${esc(name)}" aria-hidden="true"></i>`;
+    const taps = global.FMPresentationTaps.create({
+      M, opts, holder: root, visual: () => visual, current: () => currentId(), page: () => pageEl(), getDoc, getDocCached: () => getDocCached(), apply, toast, esc, icon, nodeName, findNode, slideBackground,
+      background: backgroundNode, copyOf: (doc, page) => copyOf(doc, page), frame: () => global.FirstMateEditorFrame,
+      pickMedia: async (what) => { const pick = opts.pickMedia || obj(opts.media).pick; if (typeof pick !== 'function') { toast('There is no media library here.', false); return null; } try { return await pick(what); } catch (e) { return null; } },
+      banner(words, label, run) { ask = words ? { words, label, run } : null; drawBanner(); }
+    });
 
     // --------------------------------------------------------------- steps
     /** The slide's steps as the player reads them, safe to edit and write back. */
@@ -378,6 +389,16 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
     const pageEl = () => { const stage = stageEl(); return stage ? stage.querySelector('.fmdoc-page[data-fmde-current]') : null; };
     const nodeEl = (id) => { const host = pageEl(); return host ? host.querySelector(`[data-node-id="${attr(id)}"]`) : null; };
 
+    function drawBanner(page, steps) {
+      if (!banner) return;
+      banner.hidden = !ask && stepPreview === null;
+      if (ask) banner.innerHTML = `<span>${esc(ask.words)}</span><button type="button" data-fmpe-banner-done>${esc(ask.label)}</button>`;
+      else if (stepPreview !== null) {
+        const list = steps || Present.pageSteps(page || currentPage(getDoc()));
+        const label = stepPreview === 0 ? 'Before any step' : `After step ${stepPreview}${text(obj(list[stepPreview - 1]).name) ? ' \u00b7 ' + esc(list[stepPreview - 1].name) : ''}`;
+        banner.innerHTML = `<span>${label}</span><button type="button" data-fmpe-preview-off>Show everything</button>`;
+      }
+    }
     /** After every canvas render: sample data in the widgets, then the step preview's ghosts. */
     function decorateCanvas() {
       const host = pageEl();
@@ -391,13 +412,8 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
       const page = currentPage(doc);
       const steps = page ? Present.pageSteps(page) : [];
       if (stepPreview !== null && stepPreview > steps.length) stepPreview = null;
-      if (banner) {
-        banner.hidden = stepPreview === null;
-        if (stepPreview !== null) {
-          const label = stepPreview === 0 ? 'Before any step' : `After step ${stepPreview}${text(steps[stepPreview - 1].name) ? ' \u00b7 ' + esc(steps[stepPreview - 1].name) : ''}`;
-          banner.innerHTML = `<span>${label}</span><button type="button" data-fmpe-preview-off>Show everything</button>`;
-        }
-      }
+      drawBanner(page, steps);
+      taps.decorate();
       if (stepPreview === null || !page) return;
       for (const [id, value] of Object.entries(Present.stateAtStep(page, stepPreview))) {
         const el = host.querySelector(`[data-node-id="${attr(id)}"]`);
@@ -496,9 +512,9 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
       playInPlace((doc) => {
         const page = currentPage(doc);
         const index = pageIndex(doc);
-        if (!page) return null;
+        if (!page || taps.isPopup(page)) return null;
         if (index === 0) { toast('The first slide has nothing to arrive from. Its transition plays when you loop back to it.', true); return null; }
-        const before = pagesOf(doc)[index - 1];
+        const before = slidesOf(doc)[index - 1];
         const steps = manual(stepsOf(before));
         return { pages: [Object.assign({}, before, { steps }), Object.assign({}, page, { steps: [] })], start: { page: 0, step: steps.length }, ms: Present.pageTransition(page).duration_ms };
       });
@@ -506,8 +522,8 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
 
     function present() {
       if (player) return;
-      stopPlaying();
-      const doc = getDoc();
+      stopPlaying(); taps.stopPicking(); taps.stopEditing(true);
+      const doc = getDoc(), inPopup = taps.isPopup(currentPage(doc)) ? currentId() : '';
       const overlay = document.createElement('div');
       overlay.className = 'fmpe-present';
       overlay.setAttribute('data-fmpe-present', '');
@@ -523,7 +539,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
         setTimeout(() => overlay.remove(), 180);
         player = null;
         // Back in the editor on the slide that was showing.
-        const page = pagesOf(getDoc())[at.page];
+        const page = slidesOf(getDoc())[at.page];
         if (page && page.id !== currentId()) visual.showPage(page.id);
         visual.root.querySelector('.fmde-root')?.focus({ preventScroll: true });
       };
@@ -536,16 +552,22 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
         onExit: close
       });
       player = { instance, overlay, close };
+      // From a pop-up: its slide, with the pop-up open over it.
+      if (inPopup) Promise.resolve(instance.ready()).then(() => { if (player && player.instance === instance) instance.open(inPopup); });
       document.addEventListener('fullscreenchange', onFull);
       try { overlay.requestFullscreen?.().catch(() => {}); } catch (e) { /* stays a full-window overlay */ }
     }
 
     // -------------------------------------------------------------- slides
+    /** Where a new slide goes: after this one and the pop-ups that hang under it. */
+    function indexAfter(doc, id) {
+      const slide = text(id) || taps.slideId(doc), last = [slide, ...global.FMPresentActions.popupsOf(doc, slide).map((page) => page.id)].map((entry) => M.findPage(doc, entry)).filter(Boolean).reduce((at, found) => Math.max(at, found.index), -1);
+      return last < 0 ? undefined : last + 1;
+    }
     function addBlank(afterId) {
       const doc = getDoc();
-      const after = afterId ? M.findPage(doc, afterId) : M.findPage(doc, currentId());
-      const page = blankSlide(doc, `Slide ${pagesOf(doc).length + 1}`);
-      const result = apply([{ type: 'page.insert', page, index: after ? after.index + 1 : undefined }]);
+      const page = blankSlide(doc, `Slide ${slidesOf(doc).length + 1}`);
+      const result = apply([{ type: 'page.insert', page, index: indexAfter(doc, afterId) }]);
       if (result && result.ok === false) { toast('Could not add a slide here.', false); return; }
       visual.showPage(page.id);
     }
@@ -574,10 +596,11 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
       return { page, assemblies: renamed.size ? assemblies : null };
     }
     function insertCopy(afterId, source) {
-      const doc = getDoc();
-      const after = M.findPage(doc, afterId);
+      const doc = getDoc(), at = indexAfter(doc, afterId);
       const copy = copyOf(doc, source);
-      const result = apply([copy.assemblies ? { type: 'doc.set', prop: 'assemblies', value: copy.assemblies } : null, { type: 'page.insert', page: copy.page, index: after ? after.index + 1 : undefined }], 'duplicate-slide');
+      // The slide's pop-ups come along, and the copy's taps lead to the copies.
+      const hung = taps.copyHung(copy.assemblies ? Object.assign({}, doc, { assemblies: copy.assemblies }) : doc, source.id, copy.page), assemblies = hung.assemblies || copy.assemblies;
+      const result = apply([assemblies ? { type: 'doc.set', prop: 'assemblies', value: assemblies } : null, ...[copy.page, ...hung.pages].map((page, index) => ({ type: 'page.insert', page, index: at === undefined ? undefined : at + index }))], 'duplicate-slide');
       if (result && result.ok === false) { toast('Could not duplicate this slide.', false); return; }
       visual.showPage(copy.page.id);
     }
@@ -585,7 +608,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
     const pages = {
       list() {
         const doc = getDoc();
-        return pagesOf(doc).map((page, index) => ({ id: text(page.id) || String(index), title: text(page.name) || `Slide ${index + 1}`, definition: Object.assign({}, doc, { pages: [page] }) }));
+        return slidesOf(doc).map((page, index) => ({ id: text(page.id) || String(index), title: text(page.name) || `Slide ${index + 1}`, definition: Object.assign({}, doc, { pages: [page] }) }));
       },
       current: currentId,
       select(id) { if (visual && id !== currentId()) visual.showPage(id); },
@@ -594,7 +617,8 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
         if (!anchor) { addBlank(afterId); return; }
         global.FirstMateEditorFrame.menu(anchor, [
           { icon: 'fa-plus', label: 'Blank slide', run: () => addBlank() },
-          { icon: 'fa-clone', label: 'Duplicate this slide', run: () => pages.duplicate(currentId()) }
+          { icon: 'fa-clone', label: 'Duplicate this slide', run: () => pages.duplicate(taps.slideId(getDoc())) },
+          { icon: 'fa-window-restore', label: 'Pop-up under this slide', run: () => taps.newPopup() }
         ]);
       },
       rename(id, title) { if (text(title)) apply([{ type: 'page.set', page_id: id, prop: 'name', value: text(title) }]); },
@@ -605,19 +629,17 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
         const doc = getDoc();
         const found = M.findPage(doc, id);
         if (!found) return;
-        if (pagesOf(doc).length < 2) { toast('A presentation needs at least one slide.', false); return; }
-        const next = pagesOf(doc)[found.index + 1] || pagesOf(doc)[found.index - 1];
-        // Widgets that only lived on this slide go with it.
-        const left = M.pruneAssemblies(Object.assign({}, clone(doc), { pages: pagesOf(doc).filter((page) => page.id !== id) })).assemblies;
+        const list = slidesOf(doc), at = list.findIndex((page) => page.id === id);
+        if (list.length < 2) { toast('A presentation needs at least one slide.', false); return; }
+        const next = list[at + 1] || list[at - 1], hung = taps.goesWith(doc, id), gone = [id, ...hung];
+        // Widgets that only lived on this slide go with it, and so do its pop-ups and the taps that led here.
+        const left = M.pruneAssemblies(Object.assign({}, clone(doc), { pages: pagesOf(doc).filter((page) => !gone.includes(page.id)) })).assemblies;
         const pruned = Object.keys(obj(left)).length !== Object.keys(obj(doc.assemblies)).length;
-        if (id === currentId()) visual.showPage(next.id);
-        apply([{ type: 'page.remove', page_id: id }, pruned ? { type: 'doc.set', prop: 'assemblies', value: left } : null], 'delete-slide');
+        if (gone.includes(currentId())) visual.showPage(next.id);
+        apply([...taps.forget(doc, gone), ...gone.map((page_id) => ({ type: 'page.remove', page_id })), pruned ? { type: 'doc.set', prop: 'assemblies', value: left } : null], 'delete-slide');
       },
       move(id, targetId, after) {
-        const order = pagesOf(getDoc()).map((page) => page.id).filter((entry) => entry !== id);
-        const at = order.indexOf(targetId);
-        if (at < 0) return;
-        apply([{ type: 'page.move', page_id: id, index: at + (after ? 1 : 0) }]);
+        apply(taps.moveCommands(getDoc(), id, targetId, after), 'move-slide');
       },
       /** The strip card: slide number, its transition, and its steps as chips. */
       decorate(card, entry) {
@@ -655,6 +677,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
           if (steps.length) row.title = `${steps.length} step${steps.length === 1 ? '' : 's'}`;
         }
         card.appendChild(row);
+        taps.strip(card, entry);
         // Thumbnails show the same sample data as the slide.
         if (sampleOn && sample && Parts() && Object.keys(obj(doc.assemblies)).length) {
           const stage = card.querySelector('.stage');
@@ -713,7 +736,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
           <div class="fmpe-seg" role="group" aria-label="Which step"><button type="button" class="${addTo === 'new' || !steps.length ? 'on' : ''}" data-fmpe-addto="new">New step</button><button type="button" class="${addTo === 'last' && steps.length ? 'on' : ''}" data-fmpe-addto="last" ${steps.length ? '' : 'disabled'}>With previous step</button></div>
           ${EFFECT_GROUPS.map((group) => `<h4 title="${group.hint}">${group.label}</h4>${tiles(Present.EFFECTS.filter((item) => effectGroup(item) === group.kind), '', 'fmpe-add', (item) => EFFECT_ICONS[item.id] || 'fa-wand-magic-sparkles')}`).join('')}
         </div>`;
-      } else {
+      } else if (!taps.isPopup(page)) {
         const transition = Present.pageTransition(page);
         const def = Present.TRANSITIONS.find((item) => item.id === transition.type) || {};
         html += `<div class="fmpe-block"><h4 title="How this slide arrives">Transition</h4>
@@ -881,8 +904,9 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
         const page = currentPage(doc);
         if (!page) return;
         ctx.target.innerHTML = '';
+        if (taps.isPopup(page)) { taps.popupPanel(ctx, page); return; }
         const head = ui.sectionBox(null);
-        head.body.appendChild(ui.el('div', { class: 'fmde-inspector-head' }, ui.el('span', { class: 'fmde-inspector-type', html: icon('fa-desktop') }), ui.el('span', { text: `Slide ${pageIndex(doc) + 1} of ${pagesOf(doc).length}` })));
+        head.body.appendChild(ui.el('div', { class: 'fmde-inspector-head' }, ui.el('span', { class: 'fmde-inspector-type', html: icon('fa-desktop') }), ui.el('span', { text: `Slide ${pageIndex(doc) + 1} of ${slidesOf(doc).length}` })));
         head.body.appendChild(ui.fieldRow('Name', ui.textInputField(page.name || '', (value) => { ctx.apply({ type: 'page.set', page_id: page.id, prop: 'name', value: text(value) }, 'slide-name'); }, { placeholder: `Slide ${pageIndex(doc) + 1}` })));
         ctx.target.appendChild(head.root);
         const slide = section('Slide', 'slide');
@@ -912,7 +936,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
             const to = M.PAPER_SIZES[id];
             const commands = [{ type: 'doc.set', prop: 'settings.paper.size', value: id }];
             // Full-bleed backgrounds follow the slide.
-            pagesOf(doc).forEach((entry) => { const node = slideBackground(doc, entry); if (node && Math.abs(Number(node.frame.h) - from.h_pt) < 1) commands.push({ type: 'node.set', node_id: node.id, prop: 'frame', value: Object.assign({}, node.frame, { w: to.w_pt, h: to.h_pt }) }); });
+            slidesOf(doc).forEach((entry) => { const node = slideBackground(doc, entry); if (node && Math.abs(Number(node.frame.h) - from.h_pt) < 1) commands.push({ type: 'node.set', node_id: node.id, prop: 'frame', value: Object.assign({}, node.frame, { w: to.w_pt, h: to.h_pt }) }); });
             ctx.apply(commands, 'slide-size');
             visual.zoom('fit-width');
             ctx.refresh();
@@ -928,25 +952,9 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
       const anchor = ctx.target.querySelector('.fmde-inspector-head')?.closest('.fmde-section') || null;
       const place = (el) => ctx.target.insertBefore(el, anchor ? anchor.nextSibling : ctx.target.firstChild);
 
-      // When clicked: any element can be a button while presenting.
-      const action = obj(obj(node.props).action);
-      const click = section('When clicked', 'click');
-      const setAction = (value) => { ctx.apply({ type: 'node.set', node_id: node.id, prop: 'props.action', value }, 'click-action'); ctx.refresh(); };
-      const select = ui.selectField(text(action.type), ACTIONS, (value) => setAction(value ? Object.assign({ type: value }, value === 'goto' ? { page: text(action.page) || text(obj(pagesOf(doc)[0]).id) } : {}, value === 'custom' ? { name: text(action.name) } : {}) : null));
-      select.setAttribute('data-fmpe-action', '');
-      click.body.appendChild(ui.fieldRow('Action', select));
-      if (action.type === 'goto') {
-        const target = ui.selectField(text(action.page), pagesOf(doc).map((page, index) => [page.id, `${index + 1} \u00b7 ${text(page.name) || 'Slide ' + (index + 1)}`]), (value) => setAction({ type: 'goto', page: value }));
-        target.setAttribute('data-fmpe-action-page', '');
-        click.body.appendChild(ui.fieldRow('Slide', target));
-      }
-      if (action.type === 'custom') {
-        const name = ui.textInputField(text(action.name), (value) => setAction({ type: 'custom', name: text(value) }), { placeholder: 'sign, send\u2026' });
-        name.setAttribute('data-fmpe-action-name', '');
-        click.body.appendChild(ui.fieldRow('Name', name));
-        name.title = 'Handed to whatever is showing the presentation, such as signing or sending the estimate.';
-      }
-      place(click.root);
+      place(taps.clickSection(ctx, node));
+      const parts = taps.partsSection(ctx, node);
+      if (parts) place(parts);
 
       // A piece of a widget, or the widget itself.
       const assemblyId = assemblyOf(doc, node);
@@ -985,7 +993,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
 
     // ------------------------------------------------------ rail: Interactive
     function centered(doc, w, h) {
-      const paper = M.paperDimensions(doc);
+      const paper = M.pagePaper(doc, currentPage(doc));
       const fit = Math.min(1, (paper.w_pt - 96) / w, (paper.h_pt - 96) / h);
       const size = { w: Math.round(w * fit), h: Math.round(h * fit) };
       return Object.assign(size, { x: Math.round((paper.w_pt - size.w) / 2), y: Math.round((paper.h_pt - size.h) / 2) });
@@ -1009,11 +1017,22 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
       visual.select([built.node.id]);
       return built.id;
     }
+    /** Something from FMSlideWidgets.starters (a gallery, tabs, a calculator), in the middle of the slide. */
+    function insertStarter(id) {
+      const starter = arr(obj(global.FMSlideWidgets).starters).find((entry) => entry.id === id), doc = getDoc(), page = currentPage(doc);
+      if (!starter || !page) return null;
+      const node = starter.build(M, centered(doc, starter.size.w, starter.size.h));
+      node.frame = Object.assign({}, node.frame, { z: topZ(page) + 1 });
+      const result = apply([{ type: 'node.insert', node, page_id: page.id }]);
+      if (result && result.ok === false) { toast('Could not add that here.', false); return null; }
+      visual.select([node.id]);
+      return node.id;
+    }
     function insertButton(kind) {
       const doc = getDoc();
       const page = currentPage(doc);
       if (!page) return null;
-      const paper = M.paperDimensions(doc);
+      const paper = M.pagePaper(doc, page);
       const next = kind === 'next';
       const node = buttonNode(next ? 'Next' : 'Back', { type: next ? 'next' : 'back' }, next, { x: next ? paper.w_pt - 72 - 110 : 72, y: paper.h_pt - 62, w: next ? 110 : 92, z: topZ(page) + 1 });
       const result = apply([{ type: 'node.insert', node, page_id: page.id }]);
@@ -1122,7 +1141,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
       singlePage: true, keepSidePanelOnSelect: true, inspectTabLabel: 'Design',
       sidePanels: [{ id: 'animate', label: 'Animate', render(host) { animHost = host; wireAnimate(host); renderAnimate(); } }],
       initialSidePanel: opts.initialSidePanel || 'inspect',
-      inspectorSections,
+      inspectorSections, fieldKinds: { action: taps.actionField }, nodeShown: taps.onCanvas,
       shell: opts.shell({ panel: 'closed' }),
       agentEnabled: !!opts.agent,
       ...(opts.agent ? { documentActions: { agent: ({ task } = {}) => opts.agent.ask(text(task)) } } : {}),
@@ -1141,22 +1160,22 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
       banner = document.createElement('div');
       banner.className = 'fmpe-banner';
       banner.hidden = true;
-      banner.addEventListener('click', (event) => { if (event.target.closest('[data-fmpe-preview-off]')) setStepPreview(null); });
+      banner.addEventListener('click', (event) => { if (event.target.closest('[data-fmpe-preview-off]')) setStepPreview(null); else if (event.target.closest('[data-fmpe-banner-done]') && ask) ask.run(); });
       column.appendChild(banner);
     }
     const canvas = visual.root.querySelector('.fmde-canvas');
+    if (canvas) taps.wire(canvas);
     canvas?.addEventListener('pointermove', onCanvasMove);
     canvas?.addEventListener('pointerleave', () => { spot.hidden = true; });
     canvas?.addEventListener('pointerdown', () => { spot.hidden = true; stopPlaying(); }, true);
     canvas?.addEventListener('scroll', () => { spot.hidden = true; }, { passive: true });
     visual.on('render', () => { spot.hidden = true; decorateCanvas(); refresh(); });
-    visual.on('selection', () => { spot.hidden = true; refresh(); });
-    visual.on('page', () => { stepPreview = null; stopPlaying(); visual.refreshPages(); refresh(); });
+    visual.on('selection', () => { spot.hidden = true; taps.decorate(); refresh(); });
+    visual.on('page', (id) => { stepPreview = null; stopPlaying(); taps.stopPicking(); taps.stopEditing(true); taps.settlePopup(id); decorateCanvas(); visual.refreshPages(); refresh(); });
     // PageUp / PageDown walk the deck when nothing is being typed.
     const onKey = (event) => {
       if (player || event.defaultPrevented || !['PageDown', 'PageUp'].includes(event.key) || event.target.closest('input,textarea,select,[contenteditable="true"]')) return;
-      const list = pagesOf(getDoc());
-      const next = list[pageIndex({ pages: list }) + (event.key === 'PageDown' ? 1 : -1)];
+      const doc = getDoc(), next = slidesOf(doc)[pageIndex(doc) + (event.key === 'PageDown' ? 1 : -1)];
       if (next) { event.preventDefault(); visual.showPage(next.id); }
     };
     root.addEventListener('keydown', onKey);
@@ -1183,7 +1202,12 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
       previewStep(count) { stepPreview = count === null || count === undefined ? null : Number(count); decorateCanvas(); syncChips(); renderAnimate(); return stepPreview; },
       openAnimate: () => visual.openSidePanel('animate'),
       insertWidget: insertAssembly,
-      insertButton,
+      insertButton, insertStarter,
+      /** A new pop-up under this slide and the canvas on it: { style, template, name }; `opener`: the element that opens it. */
+      newPopup: (options) => { const opener = text(obj(options).opener); return taps.newPopup(options, opener ? (action) => [{ type: 'node.set', node_id: opener, prop: 'props.action', value: action }] : null); },
+      setPopup: taps.setPopup, renamePopup: taps.renamePopup, copyPopup: taps.copyPopup, removePopup: taps.removePopup, fillPopup: taps.fillPopup,
+      /** Bring one of several (a tab, the back of a card) onto the canvas. */
+      openPart: taps.openPart,
       present,
       /** The running player while presenting, else null. */
       player: () => (player ? player.instance : null),
@@ -1193,6 +1217,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
         if (player) player.close();
         destroyed = true;
         stopPlaying();
+        taps.destroy();
         cancelAnimationFrame(hoverFrame);
         root.removeEventListener('keydown', onKey);
         railThumbs.forEach((handle) => { try { handle.destroy(); } catch (e) { /* gone */ } });
