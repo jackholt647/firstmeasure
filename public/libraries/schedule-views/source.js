@@ -119,7 +119,7 @@
     }
     function take(value, range){
       const next = new Map();
-      let changed = !loadedAt;
+      let changed = !loadedAt || !!failed || (!project && !covers(held, range.from, range.until)); // days with nothing new on them have still arrived
       for (const row of value.items || []) {
         const key = JSON.stringify(row), known = rows.get(row.id);
         if (known?.key === key) next.set(row.id, known); else { next.set(row.id, { key, item:itemOf(row) }); changed = true; }

@@ -214,7 +214,7 @@ Suggested questions are the `guided_tab_faqs` entry `portal.scheduling`. Those a
 | --- | --- |
 | `schedule.view` | `layout` (`calendar`, `team`, `timeline`), `range`, `date`, `who`, `kinds`, `project_id` |
 | `schedule.today` | `who` (default: whoever looks): the next visits of the coming two weeks, with directions |
-| `schedule.waiting` | `project_id`: what waits; dragged onto a schedule on the same page, or picked and tapped into place |
+| `schedule.waiting` | `project_id`: what waits; dragged onto a schedule on the same page, or picked and tapped into place: work on the day, a visit at the time |
 | `schedule.day_availability` | `date`: who is on, on for part of the day, or off ([the day window](dashboards.md#the-day-window)) |
 | `schedule.day_stats` | the day's numbers; the day window's only, which has them loaded |
 

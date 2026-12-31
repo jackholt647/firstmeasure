@@ -94,7 +94,7 @@ test('days that are still on their way say so, and give way when they are here',
   const { page, errors, put, close } = await open(1280, 900);
   await put('schedule.view', { layout: 'team', range: 'week' }, 1200);
   await page.waitForSelector('.fsw-host [data-item]');
-  await page.evaluate(() => { const { publication } = window.PlatformAPI, read = publication.read; publication.read = async (...args) => { if (args[1].export === 'items') await new Promise((done) => { window.arrive = done; }); return read(...args); }; });
+  await page.evaluate(() => { const { publication } = window.PlatformAPI, read = publication.read; const gate = new Promise((done) => { window.arrive = done; }); publication.read = async (...args) => { if (args[1].export === 'items') await gate; return read(...args); }; });
   await page.click('[data-fsw-step="1"]');
   await page.waitForSelector('.fsw-cover');
   await page.evaluate(() => window.arrive());
