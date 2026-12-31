@@ -6,7 +6,7 @@
  * `fmdp:action` from its element: el.dispatchEvent(new CustomEvent('fmdp:action', { bubbles: true, detail: action })).
  *
  * Field kinds: slide (a slide's id) · popup (a pop-up's id) · nodes (elements on this slide) · visual (a doc.visual
- * element) · command (what to tell it) · url · file (media ref) · text.
+ * element) · command (what to tell it) · media (an element that plays) · url · file (media ref) · number · text.
  */
 (function (root, factory) {
   const api = factory();
@@ -22,14 +22,17 @@
     { type: 'open', name: 'Open a pop-up', icon: 'fa-window-restore', fields: { page: { kind: 'popup', required: true } } },
     { type: 'close', name: 'Close the pop-up', icon: 'fa-xmark', fields: {} },
     { type: 'visual', name: 'Move the 3D view', icon: 'fa-cube', fields: { node: { kind: 'visual', required: true }, command: { kind: 'command', required: true } } },
-    { type: 'show', name: 'Show or hide', icon: 'fa-eye', fields: { nodes: { kind: 'nodes', required: true }, mode: { kind: 'text', options: ['toggle', 'show', 'hide', 'only'] } } },
+    { type: 'show', name: 'Show or hide', icon: 'fa-eye', fields: { nodes: { kind: 'nodes', required: true }, mode: { kind: 'text', options: ['toggle', 'show', 'hide', 'only'] }, effect: { kind: 'text', options: ['rise', 'flip', 'fade'] } } },
     { type: 'next', name: 'Next', icon: 'fa-arrow-right', fields: {} },
     { type: 'back', name: 'Back', icon: 'fa-arrow-left', fields: {} },
     { type: 'first', name: 'First slide', icon: 'fa-backward-step', fields: {} },
     { type: 'goto', name: 'Go to a slide', icon: 'fa-arrow-turn-down', fields: { page: { kind: 'slide', required: true } } },
     { type: 'link', name: 'Open a link', icon: 'fa-link', fields: { url: { kind: 'url', required: true } } },
     { type: 'file', name: 'Open a file', icon: 'fa-file', fields: { file: { kind: 'file', required: true } } },
-    { type: 'play', name: 'Play or pause', icon: 'fa-play', fields: { node: { kind: 'nodes', required: true } } },
+    /** `at`: from this second of it, playing; without it, play or pause. */
+    { type: 'play', name: 'Play or pause', icon: 'fa-play', fields: { node: { kind: 'media', required: true }, at: { kind: 'number' } } },
+    /** Another presentation, over this one; closing it comes back to this slide. */
+    { type: 'presentation', name: 'Play a presentation', icon: 'fa-display', fields: { module: { kind: 'presentation', required: true } } },
     /** The host's own (sign, send). */
     { type: 'custom', name: 'Custom', icon: 'fa-bolt', fields: { name: { kind: 'text', required: true } } }
   ];
@@ -52,6 +55,52 @@
     const fit = (value, share, whole) => Math.round(Math.max(120, Math.min(whole, Number(value) || whole * share)));
     return { style: style.style, w: fit(popup.w_pt, style.w, paper.w_pt), h: fit(popup.h_pt, style.h, paper.h_pt) };
   }
+  /** Every action of an element: its own, and those of what is inside its widget (a hotspot, an answer, a chapter). */
+  function actionsOf(node) {
+    const found = [];
+    (function look(value, key) {
+      if (Array.isArray(value)) value.forEach((entry) => look(entry, ''));
+      else if (value && typeof value === 'object') { if (key === 'action' && text(value.type)) found.push(value); else Object.keys(value).forEach((name) => look(value[name], name)); }
+    })({ action: obj(obj(node).props).action, config: obj(obj(node).props).config }, '');
+    return found;
+  }
+  const walk = (nodes, fn) => arr(nodes).forEach((node) => { fn(node); walk(obj(node).children, fn); });
+  /** The pop-ups a page opens, in the order they are met. */
+  function opens(page) {
+    const ids = [];
+    walk(obj(page).children, (node) => actionsOf(node).forEach((action) => { if (action.type === 'open' && text(action.page) && !ids.includes(action.page)) ids.push(action.page); }));
+    return ids;
+  }
+  /**
+   * Which slide a pop-up hangs under: the first that opens it, by itself or through another pop-up; one nothing opens
+   * stays with the slide it stands after. Map of pop-up id to slide id.
+   */
+  function owners(doc) {
+    const pages = arr(obj(doc).pages), byId = new Map(pages.map((page) => [page.id, page])), owner = new Map();
+    const reach = (from, slide) => opens(from).forEach((id) => { const page = byId.get(id); if (page && popupOf(page) && !owner.has(id)) { owner.set(id, slide.id); reach(page, slide); } });
+    slides(doc).forEach((slide) => reach(slide, slide));
+    let last = slides(doc)[0];
+    pages.forEach((page) => { if (!popupOf(page)) last = page; else if (!owner.has(page.id) && last) owner.set(page.id, last.id); });
+    return owner;
+  }
+  const popupsOf = (doc, slideId) => { const owner = owners(doc); return popups(doc).filter((page) => owner.get(page.id) === slideId); };
+  /**
+   * A copy of an element's props with its actions rewritten: `change(action)` returns the action, another one, or null
+   * to take it away. Null when nothing changed.
+   */
+  function rewrite(node, change) {
+    let touched = false;
+    const visit = (value, key) => {
+      if (Array.isArray(value)) return value.map((entry) => visit(entry, ''));
+      if (!value || typeof value !== 'object') return value;
+      if (key === 'action' && text(value.type)) { const next = change(value); if (next !== value) touched = true; return next; }
+      return Object.fromEntries(Object.entries(value).map(([name, entry]) => [name, visit(entry, name)]));
+    };
+    const props = obj(obj(node).props), next = Object.assign({}, props);
+    if (props.action) next.action = visit(props.action, 'action');
+    if (props.config) next.config = visit(props.config, 'config');
+    return touched ? next : null;
+  }
   const SAFE_LINK = /^(https?:\/\/|mailto:|tel:|sms:)/i;
   const safeLink = (value) => (SAFE_LINK.test(text(value)) ? text(value) : '');
 
@@ -70,5 +119,5 @@
     }
     return '';
   }
-  return { ACTIONS, POPUPS, get, problem, slides, popups, popupOf, popupSize, safeLink };
+  return { ACTIONS, POPUPS, get, problem, slides, popups, popupOf, popupSize, popupsOf, owners, opens, actionsOf, rewrite, safeLink };
 });

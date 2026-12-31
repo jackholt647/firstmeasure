@@ -124,7 +124,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/documents.js",
-      "691f7120b84bdc5362f8c22cc47303a59f8aa792230c1905d31ffae7586ea189"
+      "9817017c38de3ad656a4d1bbe970ac83430a2e2e1241730b86e15872617917ea"
     ],
     [
       "libraries/apps/settings/domains.js",
@@ -4576,6 +4576,37 @@ window.FirstMateSettingsIndex = {
         "app-settings",
         "documents_done",
         "Once it is signed and paid, the customer reads"
+      ]
+    },
+    {
+      "section": "documents",
+      "tab": "Documents",
+      "view": "presentations",
+      "source": "libraries/apps/settings/documents.js",
+      "title": "Presentations",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "presentation activity slides time watched viewed analytics record tracking privacy",
+      "translation": [
+        "app-settings",
+        "documents_presentations",
+        "Presentations"
+      ]
+    },
+    {
+      "section": "documents",
+      "tab": "Documents",
+      "view": "presentations",
+      "source": "libraries/apps/settings/documents.js",
+      "title": "Record what customers look at",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"on\"]",
+      "translation": [
+        "app-settings",
+        "documents_activity",
+        "Record what customers look at"
       ]
     },
     {

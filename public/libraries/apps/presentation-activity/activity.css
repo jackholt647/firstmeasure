@@ -1,0 +1,164 @@
+/* What presentations did while they were shown (GP-807). Tokens only, over app-screens.css. In person and signed are the
+   brand's colour; by link is a paler step of it, not signed is grey: each is always named beside it as well. */
+.fms-presentation-activity,.fmsp .fmpa-panel,.fmpa-page{--fmpa-1:var(--primary-readable,#d93025);--fmpa-2:color-mix(in srgb,var(--primary-readable,#d93025) 42%,var(--fm-surface,#fff));--fmpa-3:var(--fm-text-4,#98a2b3);--fmpa-track:var(--fm-surface-3,#f2f4f7)}
+.fmpa-page{height:100%}
+.fmpa-page>.fms-slide{display:flex}
+.fmpa-page>.fms-slide>.fms{flex:1}
+.fms-tools.fmpa-tools h2{min-width:0;margin:0;overflow:hidden;font-size:17px;font-weight:700;text-overflow:ellipsis;white-space:nowrap}
+.fmpa-chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 var(--fms-pad) 10px}
+.fmpa-chips .fms-chip>i{font-size:10px;opacity:.7}
+.fmpa-scroll{transition:opacity .16s ease}
+.fmpa-scroll.fmpa-waiting{opacity:.55}
+.fmpa-in{display:grid;gap:36px;width:100%;max-width:1320px;margin:0 auto;padding:10px var(--fms-pad) 48px}
+.fmpa-in>*{min-width:0}
+.fmpa-in h3,.fmpa-panel h3{margin:0 0 12px;color:var(--fm-text,#101828);font-size:15px;font-weight:700}
+.fmpa-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:34px;margin-bottom:12px}
+.fmpa-head h3{margin:0}
+.fms-view-overview .fmdg{margin:0 max(-16px,calc(-1*var(--fms-pad)))}
+
+/* Figures: a row that wraps, no boxes. */
+.fmpa-off{display:flex;align-items:center;gap:10px;color:var(--fm-text-2,#475467)}.fmpa-off>span{flex:1;min-width:0}
+.fmpa-figures{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:20px 24px}
+.fmpa-figure{display:grid;gap:1px;align-content:start;min-width:0}
+.fmpa-figure>span{overflow:hidden;color:var(--fm-text-3,#667085);font-size:12px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
+.fmpa-figure>b{font-size:23px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.2px;line-height:1.25}
+.fmpa-figure>small{min-height:16px;color:var(--fm-text-3,#667085);font-size:12px;font-variant-numeric:tabular-nums}
+
+/* A length and what it is. */
+.fmpa-bar{display:flex;align-items:center;gap:8px;min-width:0;height:18px}
+.fmpa-bar>i{flex:none;width:calc(100%*var(--part,0));min-width:2px;height:8px;border-radius:0 4px 4px 0;background:var(--fmpa-1);transition:width .32s cubic-bezier(.22,.8,.24,1)}
+.fmpa-bar.said>i{width:calc((100% - var(--fmpa-word,62px))*var(--part,0))}
+.fmpa-row>.fmpa-bar{--fmpa-word:44px}
+.fmpa-panel [data-key="signed"] .fmpa-bar,.fmpa-panel [data-key="not_signed"] .fmpa-bar{--fmpa-word:62px}
+.fmpa-bar>b{flex:none;color:var(--fm-text-2,#344054);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.fmpa-bar.not_signed>i{background:var(--fmpa-3)}
+.fmpa-pair{display:grid;gap:1px;min-width:0}
+.fmpa-legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin-bottom:10px;color:var(--fm-text-2,#344054);font-size:12px;font-weight:600}
+.fmpa-legend>span{display:inline-flex;align-items:center;gap:6px}
+.fmpa-legend i{width:10px;height:10px;border-radius:3px;background:var(--fmpa-1)}
+.fmpa-legend .link i{background:var(--fmpa-2)}
+.fmpa-legend .not_signed i{background:var(--fmpa-3)}
+.fmpa-few{margin:0;color:var(--fm-text-3,#667085);font-size:13px}
+
+/* Day by day. */
+.fmpa-days{padding-inline-start:30px}
+.fmpa-days-plot{position:relative;height:148px;border-bottom:1px solid var(--fm-border-strong,#d0d5dd)}
+.fmpa-days-line{position:absolute;inset-inline:0;border-top:1px solid var(--fm-border,#e4e7ec)}
+.fmpa-days-line>b{position:absolute;inset-inline-end:100%;top:-8px;margin-inline-end:8px;color:var(--fm-text-3,#667085);font-size:11px;font-weight:500;font-variant-numeric:tabular-nums}
+.fmpa-days-cols{position:absolute;inset:0;display:flex}
+.fmpa-day{display:flex;flex:1;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;min-width:0;height:100%}
+.fmpa-day:hover{background:var(--fm-hover,rgba(16,24,40,.05))}
+.fmpa-day>i{width:min(22px,calc(100% - 2px));background:var(--fmpa-1)}
+.fmpa-day>i.link{background:var(--fmpa-2)}
+.fmpa-day>i:first-child{border-radius:4px 4px 0 0}
+.fmpa-days-names{display:flex;height:20px}
+.fmpa-days-names>span{position:relative;flex:1;min-width:0}
+.fmpa-days-names b{position:absolute;top:5px;inset-inline-start:0;color:var(--fm-text-3,#667085);font-size:11px;font-weight:500;white-space:nowrap}
+.fmpa-days-names b.end{inset-inline:auto 0}
+
+/* The slides, with their time on them. */
+.fmpa-slides{display:grid;grid-template-columns:repeat(auto-fill,minmax(208px,1fr));gap:22px 18px}
+.fmpa-slides.wait>i{aspect-ratio:4/3;border-radius:10px;background:var(--fm-surface-3,#f2f4f7);animation:fmdg-pulse 1.2s ease-in-out infinite alternate}
+.fmpa-slide{position:relative;display:grid;align-content:start;gap:3px;min-width:0;padding:0;border:0;background:none;color:inherit;text-align:start;font:inherit;cursor:pointer}
+fmpa-picture{position:relative;display:block;overflow:hidden;aspect-ratio:var(--fmpa-ratio,16/9);border-radius:10px;background:var(--fm-surface-3,#f2f4f7);box-shadow:0 0 0 1px var(--fm-border,#e4e7ec);transition:box-shadow .16s ease}
+.fmpa-slide:hover fmpa-picture{box-shadow:0 0 0 1px var(--fm-border-strong,#d0d5dd),0 6px 18px rgba(16,24,40,.12)}
+.fmpa-slide.open fmpa-picture,.fmpa-slide:focus-visible fmpa-picture{box-shadow:0 0 0 2px var(--primary-readable,#d93025)}
+.fmpa-slide:focus-visible{outline:0}
+.fmpa-slide.unseen{opacity:.55}
+.fmpa-stage{position:absolute;top:0;left:0;display:block;transform-origin:0 0;opacity:0;pointer-events:none;transition:opacity .2s ease}
+.fmpa-stage.shown{opacity:1}
+.fmpa-on{position:absolute;inset:0 0 auto;display:flex;align-items:flex-end;gap:6px;aspect-ratio:var(--fmpa-ratio,16/9);padding:8px;pointer-events:none}
+.fmpa-on>b{margin-inline-start:auto;padding:2px 7px;border-radius:6px;background:rgba(16,24,40,.82);color:#fff;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+.fmpa-on>em{display:inline-flex;align-items:center;gap:5px;min-width:0;padding:3px 8px;border-radius:6px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:var(--fm-shadow-sm,0 1px 2px rgba(16,24,40,.06));font-size:11px;font-style:normal;font-weight:700;white-space:nowrap}
+.fmpa-on>em>i{font-size:10px}
+.fmpa-on>em.holds>i{color:var(--fm-success,#067647)}
+.fmpa-on>em.loses>i{color:var(--fm-danger,#b42318)}
+.fmpa-slide-name{margin-top:6px;overflow:hidden;font-size:13px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
+.fmpa-slide-name>i{margin-inline-end:7px;color:var(--fm-text-3,#667085);font-style:normal;font-variant-numeric:tabular-nums}
+.fmpa-slide .fmpa-bar{height:14px}
+.fmpa-slide .fmpa-bar>i{height:6px}
+.fmpa-slide>small{color:var(--fm-text-3,#667085);font-size:12px}
+
+/* Rows: what it is, how much, and how often. */
+.fmpa-rows{display:grid}
+.fmpa-row,.fmpa-how{display:grid;grid-template-columns:32px minmax(120px,1fr) minmax(80px,1fr) minmax(76px,auto);align-items:center;gap:12px;width:100%;min-height:52px;padding:6px 0;border:0;border-top:1px solid var(--fm-border,#e4e7ec);background:none;color:inherit;font:inherit;font-size:13px;text-align:start}
+.fmpa-row:first-child,.fmpa-how:first-child{border-top-color:transparent}
+.fmpa-rows.two .fmpa-row{grid-template-columns:32px minmax(110px,2fr) minmax(130px,3fr)}
+.fmpa-choice .fmpa-row{grid-template-columns:minmax(110px,1fr) minmax(90px,1fr) minmax(76px,auto)}
+.fmpa-panel .fmpa-row{grid-template-columns:minmax(110px,1fr) minmax(90px,1fr)}
+.fmpa-panel section .fmpa-row{grid-template-columns:32px minmax(100px,1.2fr) minmax(92px,1fr) auto}
+.fmpa-how{grid-template-columns:32px minmax(0,1fr) auto}
+button.fmpa-row{cursor:pointer}
+button.fmpa-row:hover .fmpa-row-name{color:var(--primary-readable,#d93025)}
+button.fmpa-row:focus-visible,.fmpa-visit-head:focus-visible{outline:2px solid var(--primary-readable,#d93025);outline-offset:-2px;border-radius:8px}
+.fmpa-row-name{min-width:0;overflow:hidden;font-weight:600;overflow-wrap:anywhere;transition:color .14s ease}
+.fmpa-row-name>small,.fmpa-row-end>small{display:block;color:var(--fm-text-3,#667085);font-size:12px;font-weight:500}
+.fmpa-in [data-part="more"]>.fms-btn{margin-inline-start:-13px}
+.fmpa-same{padding-top:12px}
+.fmpa-row-end{text-align:end;font-variant-numeric:tabular-nums}
+.fmpa-row-end>b{font-weight:600}
+.fmpa-choices,.fmpa-hows{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:24px 48px}
+.fmpa-choice h4{margin:0 0 2px;color:var(--fm-text-2,#344054);font-size:13px;font-weight:600}
+.fmpa-hows{margin-bottom:20px}
+.fmpa-how{border:0!important}
+
+/* Beside the page: one slide, or a project's visits. */
+.fmpa-panel-title{display:grid;min-width:0}
+.fmpa-panel-title>b{overflow:hidden;font-size:16px;text-overflow:ellipsis;white-space:nowrap}
+.fmpa-panel-title>small{color:var(--fm-text-3,#667085);font-size:12px}
+.fmpa-panel{gap:22px;padding:4px 20px 28px}
+.fmpa-panel .fmpa-figures{grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:16px}
+.fmpa-panel .fmpa-figure>b{font-size:18px}
+.fmpa-panel.fmpa-visits{gap:0}
+.fmpa-visit+.fmpa-visit{border-top:1px solid var(--fm-border,#e4e7ec)}
+.fmpa-visit-head{display:grid;grid-template-columns:32px minmax(0,1fr) auto 12px;align-items:center;gap:12px;width:100%;min-height:62px;padding:8px 0;border:0;background:none;color:inherit;font:inherit;font-size:13px;text-align:start;cursor:pointer}
+.fmpa-visit-head>i{color:var(--fm-text-4,#98a2b3);font-size:10px;transition:transform .22s cubic-bezier(.22,.8,.24,1)}
+.fmpa-visit-head[aria-expanded="true"]>i{transform:rotate(90deg)}
+.fmpa-visit-in{display:grid;gap:10px;padding:2px 0 18px}
+.fmpa-visit-slides>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:12px;min-height:26px}
+.fmpa-visit-slides .fmpa-row-name{overflow:hidden;font-size:12.5px;font-weight:500;text-overflow:ellipsis;white-space:nowrap}
+.fmpa-visit-slides .fmpa-row-name>i{margin-inline-start:4px;color:var(--fm-text-3,#667085);font-size:10px}
+.fmpa-said{display:grid;grid-template-columns:16px minmax(0,1fr);gap:8px;font-size:12.5px}
+.fmpa-said>i{margin-top:3px;color:var(--fm-text-3,#667085);font-size:11.5px}
+.fmpa-said small{color:var(--fm-text-3,#667085);font-size:12px}
+
+/* One quiet line over a project's documents. */
+.fms.fmpa-strip-host{height:auto;background:none;container-type:normal}
+.fmpa-strip{display:flex;align-items:center;gap:9px;width:100%;min-height:36px;margin:0 0 10px;padding:6px 12px;border:0;border-radius:9px;background:var(--fm-surface-2,#f8fafc);color:var(--fm-text-3,#667085);font:inherit;font-size:12.5px;text-align:start;cursor:pointer;transition:background-color .16s ease}
+.fmpa-strip:hover{background:var(--fm-surface-3,#f2f4f7)}
+.fmpa-strip:focus-visible{outline:2px solid var(--primary-readable,#d93025);outline-offset:2px}
+.fmpa-strip>b{flex:none;color:var(--fm-text,#101828);font-weight:600}
+.fmpa-strip>span:not(.fmpa-live){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fmpa-strip>em{flex:none;font-style:normal}
+.fmpa-strip>i:last-child{font-size:10px}
+.fmpa-live{flex:none;width:8px;height:8px;border-radius:50%;background:#17b26a;animation:fmpa-live 2.4s ease-out infinite}
+@keyframes fmpa-live{0%{box-shadow:0 0 0 0 rgba(23,178,106,.45)}60%,100%{box-shadow:0 0 0 7px rgba(23,178,106,0)}}
+
+
+/* In a dashboard's tile. */
+.fms.in-widget .fmpa-in{gap:16px;padding:12px 16px 16px}
+.fms.in-widget.fms-view-overview .fmdg{margin:0 -16px}
+.fms.in-widget .fmpa-figure>b{font-size:19px}
+.fms.in-widget .fmpa-days-plot{height:112px}
+
+@container fms (max-width:640px){
+  .fmpa-in{gap:28px}
+  .fmpa-tools .fms-btn[data-dates]{padding:0 10px}
+  .fmpa-slides{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:18px 12px}
+  .fmpa-on{padding:6px}
+  .fmpa-on>em{width:24px;height:24px;justify-content:center;padding:0;font-size:0}
+  .fmpa-figures{grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:16px}
+  .fmpa-figure>b{font-size:20px}
+}
+@container fms (max-width:520px){
+  .fmpa-row{grid-template-columns:32px minmax(0,1fr) auto;row-gap:2px}
+  .fmpa-row>.fmpa-bar{grid-column:2/-1;grid-row:2}
+  .fmpa-rows.two .fmpa-row{grid-template-columns:32px minmax(0,1fr)}
+  .fmpa-rows.two .fmpa-row>.fmpa-pair{grid-column:2}
+  .fmpa-choice .fmpa-row{grid-template-columns:minmax(0,1fr) auto}
+  .fmpa-choice .fmpa-row>.fmpa-bar{grid-column:1/-1}
+  .fmpa-panel .fmpa-row>.fmpa-bar{grid-column:auto;grid-row:auto}
+}
+@container fms (max-width:420px){.in-widget .fmpa-figure[data-key="value"]{display:none}.fmpa-days-names b.odd{display:none}}
+@media (max-width:560px){.fmpa-strip>em{display:none}}
+@media (prefers-reduced-motion:reduce){.fmpa-live{animation:none}.fmpa-bar>i,.fmpa-stage{transition:none}}

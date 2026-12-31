@@ -1486,7 +1486,41 @@
     "m_74ad498594c0ac": "Alustavat syötteet (JSON)",
     "m_bf364e4e682d22": "Tallenna työnkuvaversio",
     "m_bbad3c5157576d": "Koko suunnitelma",
-    "m_9d5f6a454749fd": "Työnkuvaversio tallennettu. Uudet suunnitelmat käyttävät tätä versiota."
+    "m_9d5f6a454749fd": "Työnkuvaversio tallennettu. Uudet suunnitelmat käyttävät tätä versiota.",
+    "pres_visual": "Visualisointi",
+    "pres_visual_delete": "Poista",
+    "pres_visual_delete_sure": {
+      "message": "Poistetaanko “{name}”? Diat, joissa se näkyy, kertovat että se on poistettu.",
+      "format": "icu"
+    },
+    "pres_visual_delete_failed": "Sitä ei voitu poistaa.",
+    "pres_activity": "Toiminta",
+    "studio_list_activity": "Toiminta",
+    "pb_present_offline_ready": "Valmis offline-käyttöön",
+    "pb_present_offline": "Valmistaudu offline-käyttöön",
+    "pb_present_offline_again": {
+      "message": "Tallennettu tälle laitteelle {when}. Paina tallentaaksesi uudelleen.",
+      "format": "icu"
+    },
+    "pb_present_offline_tip": "Tallentaa diat, kuvat, 3D-näkymät ja videot tälle laitteelle",
+    "pb_present_here_note": "Koko näyttö, tämän luonnoksen hinnat. He valitsevat vaihtoehtonsa ja allekirjoittavat lopuksi.",
+    "pb_present_send": "Lähetä se heille",
+    "pb_present_send_note": "He käyvät sen läpi itse. Tarkistat heidän valintansa ennen sopimuksen lähettämistä.",
+    "pb_present_send_go": "Lähetä",
+    "pb_present_offline_saving": "Tallennetaan",
+    "pres_showroom": "Näyttelytilan näyttö",
+    "pres_showroom_code": "Koodi skannattavaksi näytöllä",
+    "pres_showroom_about": "Toistaa itsestään, alkaa alusta kun kukaan ei koske siihen, ja näyttää aina julkaistun sisällön.",
+    "pres_showroom_off": "Poista linkki käytöstä",
+    "pres_showroom_off_all": {
+      "message": "Poista kaikki {n} linkkiä käytöstä",
+      "format": "icu"
+    },
+    "pres_showroom_copy": "Kopioi linkki",
+    "pres_showroom_make": "Hanki linkki",
+    "pres_showroom_failed": "Linkkiä ei voitu luoda.",
+    "pres_showroom_off_failed": "Linkkiä ei voitu poistaa käytöstä.",
+    "pres_showroom_copied": "Kopioitu."
   },
   "equipment": {
     "m_f326bdcd77881a": "Käytettävissä",
@@ -14271,7 +14305,13 @@
     "conf_insights_tip": "Pieni merkki sen vieressä, mihin suositus liittyy",
     "conf_insights_ask": "Kysymyksiä voi esittää yhdessä",
     "conf_party_large_words": "Suuri juhlaefekti",
-    "conf_party_small_words": "Pieni juhlaefekti"
+    "conf_party_small_words": "Pieni juhlaefekti",
+    "documents_presentations": "Esittelyt",
+    "documents_activity": "Tallenna mitä asiakkaat katsovat",
+    "documents_activity_tip": {
+      "message": "Mitkä diat katsotaan ja kuinka kauan, mitä avataan ja mitä valitaan. Ei koskaan mitä joku kirjoittaa tai kenen laite se on. Säilytetään {days} päivää, sitten vain kokonaissummat.",
+      "format": "icu"
+    }
   },
   "settings-developer": {
     "title": "Kehittäjäasetukset",
@@ -14966,5 +15006,563 @@
       "format": "icu"
     },
     "map_open": "Avaa Canvassingissa"
+  },
+  "visuals": {
+    "picker_search": "Hae",
+    "picker_all": {
+      "message": "Kaikki {count}",
+      "format": "icu"
+    },
+    "picker_yours": "Omat",
+    "picker_nothing": "Sillä nimellä ei löytynyt",
+    "picker_fits": "Sopii tälle dialle",
+    "picker_recent": "Viimeksi käytetyt",
+    "picker_others": "Muiden alojen",
+    "tap_nothing": "Näyttää vain",
+    "settings_start": "Alkaa tästä",
+    "settings_choose_set": "Näytä",
+    "settings_no_look": "Ei kuvaa",
+    "settings_no_look_tip": "Kuva ei muutu, kun tämä valitaan. Valitse miltä se näyttää.",
+    "settings_change": "Näytä jotain muuta",
+    "settings_edit": "Muuta materiaalit",
+    "settings_gone": "Ei enää paikallaan",
+    "settings_layers": "Kerrokset",
+    "settings_choices": "Valinnat",
+    "settings_views": "Näkymät",
+    "settings_buttons": "Painikkeet siinä",
+    "settings_follow_nothing": "Ei mikään",
+    "settings_follows": {
+      "message": "{choice} seuraa",
+      "format": "icu"
+    },
+    "settings_follows_tip": "Valinta täällä valitsee sen myös laskelmassa – ja toisinpäin.",
+    "settings_estimate": "Laskelmassa",
+    "settings_taps": "Kun napautetaan",
+    "settings_tap_hint": "Napauta jotain kuvassa",
+    "upload_failed": "Kuvaa ei voitu tallentaa.",
+    "maker_logo": "Lisää logo",
+    "maker_brand_save": "Käytä tätä merkkiä",
+    "maker_brand_name": "Merkki",
+    "maker_no_brand": "Ei merkkiä",
+    "maker_new_brand": "Uusi merkki…",
+    "maker_add": "Lisää",
+    "maker_color": "Väri",
+    "maker_color_name": "Värin nimi",
+    "maker_title": "Uusi materiaali",
+    "maker_name": "Mikä sen nimi on?",
+    "close": "Sulje",
+    "maker_wide": "Leveys",
+    "maker_tall": "Korkeus",
+    "unit_in": "in",
+    "unit_ft": "ft",
+    "unit": "Yksikkö",
+    "maker_sort": "Paanu, verhoukset, tiili…",
+    "maker_kind": "Mikä se on",
+    "maker_matte": "Matta",
+    "maker_satin": "Satiini",
+    "maker_gloss": "Kiiltävä",
+    "maker_finish": "Pinta",
+    "maker_size": "Oikeasti",
+    "maker_size_tip": "Kulmien sisällä olevan kohdan leveys ja korkeus",
+    "maker_as_photo": "Kuten kuvassa",
+    "maker_more_colors": "Toinen väri",
+    "maker_done": "Valmis",
+    "maker_its_photo": "Kuva siitä",
+    "remove": "Poista",
+    "on_roof": "Katto",
+    "on_everywhere": "Kaikkialla",
+    "on_edges": "Reunoilla",
+    "on_joints": "Kattolaudoituksen saumat",
+    "on_walls": "Seinät",
+    "on_corners": "Kulmat",
+    "on_base": "Alareuna",
+    "on_around": "Aukkojen ympärillä",
+    "on_openings": "Ikkunat ja ovet",
+    "on_whole": "Koko",
+    "on_frame": "Karmi",
+    "on_glass": "Lasi",
+    "on_panel": "Paneeli",
+    "on_trim": "Listoitus",
+    "on_gutters": "Kourut ja listoitus",
+    "on_gutter": "Kourut",
+    "on_downspouts": "Syöksytorvet",
+    "on_fascia": "Räystäslauta",
+    "on_soffit": "Alapohjalaudoitus",
+    "on_ridge_cap": "Harjapaanat",
+    "on_ridge_vent": "Harjatuuletin",
+    "on_drip_edge": "Tippapelti",
+    "edge_eave": "Räystäät",
+    "edge_rake": "Päätyräystäät",
+    "edge_valley": "Jiirit",
+    "edge_ridge": "Harjat",
+    "edge_hip": "Aumat",
+    "edge_wall_side": "Sivuseinät",
+    "edge_wall_head": "Yläseinät",
+    "edge_chimney": "Savupiiput",
+    "edge_skylight": "Kattoikkunat",
+    "edge_transition": "Kaltevuuden vaihdot",
+    "edge_parapet": "Parapetit",
+    "type_window": "Ikkunat",
+    "type_door": "Ovet",
+    "type_garage": "Autotallin ovet",
+    "type_skylight": "Kattoikkunat",
+    "type_vent": "Tuuletusaukot",
+    "file_bad": "Tämä ei ole .glb-tiedosto.",
+    "file_outside": "Tämä 3D-tiedosto tarvitsee muita tiedostoja. Vie se yhtenä .glb-tiedostona.",
+    "file_unnamed": "Tässä 3D-tiedostossa millään ei ole nimeä, joten sen osia ei voi erottaa toisistaan.",
+    "builder": "Visualisointi",
+    "back": "Takaisin",
+    "name": "Nimi",
+    "done": "Valmis",
+    "new_title": "Uusi visualisointi",
+    "failed": "Se ei onnistunut.",
+    "way_photo": "Valokuva",
+    "way_home": "Tämän asiakkaan koti",
+    "way_file": "3D-tiedosto",
+    "photo_name": "Oma kuva",
+    "start": "Aloita",
+    "file_wide": "Kuinka leveä se on oikeasti?",
+    "start_search": "Tai kopioi jokin, tai aloita tyhjällä huoneella tai talolla",
+    "start_fits": "Sinun toimialalle",
+    "start_empty": "Tyhjä",
+    "start_yours": "Omat",
+    "start_copy": "Kopioi",
+    "start_scenes": "Talot ja huoneet",
+    "aim_house": "Napauta kohtaa, johon se tulee",
+    "aim_parts": "Napauta mitä se peittää",
+    "material_photo": "Mallipalan kuva",
+    "material_plain": "Yksivärinen",
+    "material_search": "Etsi materiaali",
+    "material_fits": "Sopii tähän",
+    "aim": "Napauta kuvaa",
+    "width": "Leveys",
+    "drag": "Siirrä",
+    "made_of": "Materiaalina",
+    "before": "Ennen",
+    "customer_chooses": "Asiakas valitsee",
+    "copy": "Kopioi",
+    "was_there": "Oli aiemmin",
+    "layer": "Kerros",
+    "starts_with": "Alkaa tällä",
+    "add_option": "Lisää vaihtoehto",
+    "start_with": "Aloita tästä",
+    "remove_option": "Poista tämä",
+    "every_sort": {
+      "message": "Kaikki {sort}, myös uudet",
+      "format": "icu"
+    },
+    "look": "Katso tästä",
+    "start_here": "Alkaa tästä",
+    "view": "Näkymä",
+    "area_outline": "Rajaa",
+    "area_flat": "Perspektiivi",
+    "area_wide": "Oikea leveys",
+    "area_tall": "Oikea korkeus",
+    "area_more": "Rajaa toinen osa",
+    "area_close": "Viimeistele napauttamalla ensimmäistä kulmaa",
+    "area_tap": "Napauta kulmat yksi kerrallaan",
+    "undo": "Kumoa",
+    "cancel": "Peruuta",
+    "part_roof": "Katto",
+    "part_siding": "Julkisivuverhous",
+    "part_wall": "Seinä",
+    "part_floor": "Lattia",
+    "part_counter": "Taso",
+    "part_cabinets": "Kaapistot",
+    "part_door": "Ovi",
+    "part_drive": "Ajotie",
+    "add": "Lisää",
+    "area_name": "Mikä tämä on?",
+    "area": "Alue",
+    "add_area": "Toinen alue",
+    "area_first": "Rajaa se, mikä voi muuttua: katto, seinä, lattia.",
+    "add_layer": "Kerros",
+    "no_choices": "Asiakkaalle ei ole vielä valittavaa",
+    "add_choice": "Valinta",
+    "add_view": "Tämä näkymä",
+    "show_finished": "Valmis",
+    "show_layers": "Ensimmäinen kerros",
+    "show_cutaway": "Leikkaus",
+    "opens_with": "Avautuu",
+    "on_their_home": "Asiakkaan omassa kodissa",
+    "on_their_home_tip": "Käyttää kodin mitattua mallia. Tämä talo on varamalli, jos sellaista ei ole.",
+    "mode_areas": "Alueet",
+    "mode_parts": "Osat",
+    "mode_layers": "Kerrokset",
+    "mode_choices": "Valinnat",
+    "mode_views": "Näkymät",
+    "redo": "Tee uudelleen",
+    "duplicate": "Tee kopio",
+    "delete": "Poista",
+    "delete_sure": {
+      "message": "Poistetaanko “{name}”? Diat, joissa se näkyy, kertovat että se on poistettu.",
+      "format": "icu"
+    },
+    "picker_3d": "3D ja kerrokset",
+    "picker_fits_page": "Sopii tälle sivulle",
+    "picker_next": "Seuraava-painike",
+    "picker_back": "Takaisin-painike",
+    "m_e08d9959addb6f": "\nif(uLaid",
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
+  },
+  "presentation-activity": {
+    "part_of": {
+      "message": "{part} / {whole}",
+      "format": "icu"
+    },
+    "in_person": "Paikan päällä",
+    "by_link": "Linkillä",
+    "signed": "Allekirjoitettu",
+    "not_signed": "Ei allekirjoitettu",
+    "last_7": "Viimeiset 7 pv",
+    "last_30": "Viimeiset 30 pv",
+    "last_90": "Viimeiset 90 pv",
+    "last_365": "Viimeiset 12 kk",
+    "how": "Miten",
+    "outcome": "Tulos",
+    "presented_by": "Esittänyt",
+    "branch": "Toimipiste",
+    "version": "Versio",
+    "version_since": {
+      "message": "{version}, alkaen {day}",
+      "format": "icu"
+    },
+    "back": "Takaisin",
+    "filters": "Suodattimet",
+    "download": "Lataa",
+    "remove_filter": {
+      "message": "Poista {name}",
+      "format": "icu"
+    },
+    "dates": "Päivämäärät",
+    "show": "Näytä",
+    "from": "Alkaen",
+    "to": "Päättyen",
+    "other_dates": "Muut päivämäärät",
+    "download_csv": "Lataa CSV",
+    "needs": {
+      "message": "Tarvitsee {n}",
+      "format": "icu"
+    },
+    "shown": "Esitetty",
+    "before": {
+      "message": "{n} ennen",
+      "format": "icu"
+    },
+    "before_tip": {
+      "message": "Sama määrä päiviä juuri ennen: {n}",
+      "format": "icu"
+    },
+    "typical": "Tyypillinen aika",
+    "typical_tip": "Puolet vähemmän, puolet enemmän",
+    "customers": "Asiakkaat",
+    "signed_value": "Allekirjoitettu arvo",
+    "none": "ei mitään",
+    "off": "Esitystoiminto pois päältä",
+    "turn_on": "Ota käyttöön",
+    "nothing_shown": "Ei esitetty mitään näinä päivinä",
+    "times": {
+      "message": "{count, plural, one {# kerta} other {# kertaa}}",
+      "format": "icu"
+    },
+    "saw_it_n": {
+      "message": "{count, plural, one {Nähty # kerta} other {Nähty # kertaa}}",
+      "format": "icu"
+    },
+    "tile_activity": "Esitetyt esitykset",
+    "tile_presentations": "Esitykset jotka allekirjoitetaan",
+    "tile_people": "Kuka esittää",
+    "opened": "Avattu",
+    "played": "Toistettu",
+    "looked_at": "Katsottu",
+    "tapped": "Napautettu",
+    "answered": "Vastattu",
+    "slides": "Diat",
+    "what_was_used": "Mitä avattiin",
+    "choices": "Valinnat",
+    "saw_it": {
+      "message": "{part} näki",
+      "format": "icu"
+    },
+    "stopped_here": {
+      "message": "{part} pysähtyi tähän",
+      "format": "icu"
+    },
+    "too_few": "liian vähän",
+    "holds": "Pisin aika",
+    "loses": "Useimmat pysähtyvät",
+    "whole": "Koko esitys",
+    "compare_needs": {
+      "message": "Tarvitsee {n} kumpaakin: {signed} allekirjoitettu, {not} ei allekirjoitettu",
+      "format": "icu"
+    },
+    "no_difference": "Ei selvää eroa vielä",
+    "in_sittings": {
+      "message": "{n} / {of} esityksessä",
+      "format": "icu"
+    },
+    "extras": "Lisät",
+    "chosen_by": {
+      "message": "Valittu {n} / {of} asiakkaasta",
+      "format": "icu"
+    },
+    "signed_with": {
+      "message": "Allekirjoitettu sen kanssa: {n}",
+      "format": "icu"
+    },
+    "n_signed": {
+      "message": "{n} allekirjoitettu",
+      "format": "icu"
+    },
+    "signed_n_of": {
+      "message": "{n} allekirjoitettu",
+      "format": "icu"
+    },
+    "when_they_sign": "Milloin allekirjoitetaan",
+    "everyone": "Kaikki",
+    "signed_or_not": "Allekirjoitettu vai ei",
+    "removed": {
+      "message": "Ei enää siinä: {names}",
+      "format": "icu"
+    },
+    "show_less": "Näytä vähemmän",
+    "show_all": {
+      "message": "Näytä kaikki {n}",
+      "format": "icu"
+    },
+    "slide_of": {
+      "message": "Dia {n} / {of}",
+      "format": "icu"
+    },
+    "previous": "Edellinen dia",
+    "next": "Seuraava dia",
+    "saw": "Nähty",
+    "finished": "Valmis",
+    "stopped": "Pysähtyi tähän",
+    "on_it": "Tällä dialla",
+    "slide": "Dia",
+    "tried": {
+      "message": "{count, plural, one {Kokeiltu # kerta} other {Kokeiltu # kertaa}}",
+      "format": "icu"
+    },
+    "activity": "Toiminta",
+    "presentations": "Esitykset",
+    "people": "Henkilöt",
+    "days": "Päivät",
+    "last_shown": "Viimeksi esitetty",
+    "signed_of": {
+      "message": "{n} allekirjoitettu",
+      "format": "icu"
+    },
+    "presentation": "Esitys",
+    "archived": "Arkistoitu",
+    "presenting": "Esitetään",
+    "has_stopped": "Esittäminen lopetettu",
+    "has_stopped_tip": "Esitetty juuri ennen näitä päiviä, ei sen jälkeen",
+    "person": "Henkilö",
+    "stopped_since": {
+      "message": "{count, plural, one {Viimeksi {day}, # kerta ennen} other {Viimeksi {day}, # kertaa ennen}}",
+      "format": "icu"
+    },
+    "today_at": {
+      "message": "Tänään {time}",
+      "format": "icu"
+    },
+    "last_night_at": {
+      "message": "Eilen illalla {time}",
+      "format": "icu"
+    },
+    "yesterday_at": {
+      "message": "Eilen {time}",
+      "format": "icu"
+    },
+    "customer": "Asiakas",
+    "looking_now": {
+      "message": "{name} katselee nyt",
+      "format": "icu"
+    },
+    "looked": {
+      "message": "{name} katsoi",
+      "format": "icu"
+    },
+    "was_shown": {
+      "message": "Esittänyt {name}",
+      "format": "icu"
+    },
+    "visits": "Esityskäynnit",
+    "now": "Nyt",
+    "slides_seen": {
+      "message": "{n} / {of} diaa",
+      "format": "icu"
+    },
+    "again": "Katsottu uudelleen",
+    "tried_out": "Kokeiltu",
+    "no_visits": "Ei vielä katsottu",
+    "visits_n": {
+      "message": "{count, plural, one {# käynti} other {# käyntiä}}",
+      "format": "icu"
+    },
+    "time_on_it": "Aika siinä",
+    "stopped_before": {
+      "message": "{count, plural, one {# kerta ennen} other {# kertaa ennen}}",
+      "format": "icu"
+    },
+    "no_difference_tip": "Tällä määrällä ero voi olla sattumaa"
+  },
+  "platform-offline": {
+    "sync_presentation_activity": "Esitystoiminta",
+    "sync_presentation_choice": "Valinta esityksessä",
+    "sync_presentation_slides": "Diat tälle asiakkaalle",
+    "sync_presentation_drawing": "Piirros dialla"
+  },
+  "doc-present": {
+    "sign_recording": "Allekirjoitetaan…",
+    "sign_changed": "Sopimus muuttui sen ollessa auki. Se on ladattu uudelleen: tarkista ja allekirjoita uudelleen.",
+    "sign_failed": "Allekirjoitustasi ei voitu tallentaa. Yritä uudelleen.",
+    "sign_step_signed": "Allekirjoituksesi on tallennettu sopimukseen",
+    "sign_step_sealing": "Sinetöidään ja aikaleimataan allekirjoitettu kappale",
+    "sign_finish": "Valmis",
+    "sign_step_sealed": "Allekirjoitettu kappale on sinetöity ja aikaleimattu",
+    "sign_step_seal_later": "Sinetöity kappale lähetetään sähköpostitse pian",
+    "sign_unavailable_detail": "Sopimusta ei voitu valmistella allekirjoitusta varten.",
+    "region": "esitys",
+    "slide": "dia",
+    "spoken": {
+      "message": "Dia {n} / {of}: {name}",
+      "format": "icu"
+    },
+    "popup": "Ponnahdus",
+    "close": "Sulje",
+    "back": "Takaisin",
+    "next": "Seuraava",
+    "back_key": "Takaisin (←)",
+    "slides": "Diat",
+    "next_key": "Seuraava (→)",
+    "draw": "Piirrä",
+    "more": "Lisää",
+    "full": "Koko näyttö",
+    "close_key": "Sulje (Esc)",
+    "slides_at": {
+      "message": "Diat, nyt {n} / {of}",
+      "format": "icu"
+    },
+    "slide_n": {
+      "message": "Dia {n}",
+      "format": "icu"
+    },
+    "prices_last": "Viimeisimmät tunnetut hinnat",
+    "prices_last_why": "Ei yhteyttä. Valinnat säilytetään, hinnat lasketaan uudelleen yhteyden palattua.",
+    "send": "Lähetä",
+    "way_link": "Linkki",
+    "way_text": "Tekstiviesti",
+    "way_email": "Sähköposti",
+    "sent": "Lähetetty",
+    "qr": "Puhelimella skannattava koodi",
+    "copy": "Kopioi linkki",
+    "phone": "Puhelinnumero",
+    "email": "Sähköpostiosoite",
+    "message": "Viesti",
+    "ends": "Voimassa",
+    "days": {
+      "message": "{n} päivää",
+      "format": "icu"
+    },
+    "they_can": "He voivat",
+    "can_choose": "Valita ja allekirjoittaa",
+    "can_view": "Vain katsella",
+    "from_here": "Avaa tästä diasta",
+    "make_link": "Hae linkki",
+    "need_phone": "Anna puhelinnumero.",
+    "need_email": "Anna sähköpostiosoite.",
+    "need_message": "Kirjoita viesti. Linkki lisätään sen jälkeen.",
+    "failed": "Se ei onnistunut. Yritä uudelleen.",
+    "copied": "Kopioitu",
+    "find": "Etsi dia",
+    "locked": "Lukittu: aina näkyvissä",
+    "hidden_always": "Piilotettu esityksessä",
+    "show_again": "Näytä tämä dia",
+    "keep_back": "Piilota tältä asiakkaalta",
+    "none_found": "Ei diaa, jossa on se",
+    "not_saved": "Sitä ei voitu tallentaa.",
+    "pointer": "Osoitin",
+    "black": "Musta näyttö",
+    "notes": "Muistiinpanot ja seuraava dia",
+    "send_menu": "Lähetä…",
+    "full_leave": "Poistu koko näytöstä",
+    "restart": "Aloita alusta",
+    "pen": "Kynä",
+    "marker": "Korostuskynä",
+    "erase": "Pyyhekumi",
+    "undo": "Kumoa",
+    "save_picture": "Tallenna projektiin",
+    "done": "Valmis",
+    "saved_later": "Tallennettu. Siirtyy projektiin kun yhteys on.",
+    "saved_picture": "Tallennettu projektiin",
+    "black_off": "Näytä dia uudelleen",
+    "notes_blocked": "Selain esti muistiinpanoikkunan.",
+    "next_is": {
+      "message": "Seuraava: {name}",
+      "format": "icu"
+    },
+    "last_slide": "Viimeinen dia",
+    "sign_intro_company_read": {
+      "message": "Sopimuksesi yrityksen {company} kanssa. Lue se kokonaan ja allekirjoita.",
+      "format": "icu"
+    },
+    "sign_intro_company_total": {
+      "message": "Sopimuksesi yrityksen {company} kanssa, {total}. Lue se kokonaan ja allekirjoita.",
+      "format": "icu"
+    },
+    "sign_pages": {
+      "message": "{count} sivua",
+      "format": "icu"
+    },
+    "sign_page_label": {
+      "message": "Sivu {number}",
+      "format": "icu"
+    },
+    "sign_copy_to": {
+      "message": "Allekirjoitat asiakkaana · suljettu kopio lähetetään osoitteeseen {email}",
+      "format": "icu"
+    },
+    "sign_done": {
+      "message": "Allekirjoitettu. Kiitos, {name}.",
+      "format": "icu"
+    },
+    "sign_step_mail": {
+      "message": "Lähetetään kopio sähköpostiin {email}",
+      "format": "icu"
+    },
+    "sign_step_mailed": {
+      "message": "Kopio on matkalla osoitteeseen {email}",
+      "format": "icu"
+    },
+    "m_e7caff65df9a61": "Dian lisääminen epäonnistui.",
+    "m_ab0aa4be627e5f": "Kirjasto",
+    "sign_dialog": "Allekirjoita sopimus",
+    "sign_contract": "Sopimus",
+    "sign_read": "Lue",
+    "sign_preparing": "Valmistellaan sopimustasi…",
+    "sign_disclosure_title": "Sähköisten asiakirjojen ja allekirjoituksen tiedoksianto",
+    "sign_disclosure_close": "Takaisin sopimukseen",
+    "sign_read_done": "Allekirjoita",
+    "sign_one_page": "1 sivu",
+    "sign_pdf_failed": "Sopimusta ei voitu avata.",
+    "sign_unavailable": "Tätä ei voi allekirjoittaa täällä juuri nyt",
+    "sign_back": "Takaisin esitykseen",
+    "sign_title": "Tarkista ja allekirjoita",
+    "sign_intro_read": "Lue kaikki, sitten allekirjoita.",
+    "sign_consent": "Hyväksyn allekirjoittavani ja vastaanottavani asiakirjat sähköisesti.",
+    "sign_disclosure": "Tiedoksianto",
+    "sign_full_name": "Koko nimi",
+    "sign_type": "Kirjoita",
+    "sign_draw": "Piirrä",
+    "sign_draw_hint": "Allekirjoita tässä sormella tai hiirellä",
+    "sign_clear": "Tyhjennä",
+    "sign_adopt": "Hyväksy ja allekirjoita",
+    "sign_fine": "Hyväksy ja allekirjoita käyttää tätä allekirjoitusta näytettyyn sopimukseen, juuri sellaisena kuin se nyt on. Sopimuksen sormenjälki:",
+    "sign_need_consent": "Rastita ruutu hyväksyäksesi sähköisen allekirjoituksen.",
+    "sign_need_name": "Kirjoita koko nimesi.",
+    "sign_need_drawing": "Piirrä allekirjoituksesi tai vaihda Kirjoita-tilaan."
   }
 }

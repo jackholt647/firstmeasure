@@ -17,6 +17,9 @@ export const presentationDeckEntrySchema = z.object({
   /** The slides: a document-model document (paged, or a fluid view). */
   layout: z.object({ schema_version: z.number().int().positive(), kind: z.enum(["document", "view"]) }).passthrough(),
   tags: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
+  /** Whose work it is for (visual_trade ids) and other words for it: its slides are found by them (visuals/find.js). */
+  trades: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
+  terms: z.array(z.string().trim().min(1).max(60)).max(40).default([]),
   /** Whether the customer's choices come back for review or become the contract directly. */
   customer_contract: z.enum(["review", "direct"]).optional(),
   contract: jsonObject.optional()

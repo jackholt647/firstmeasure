@@ -1382,10 +1382,11 @@
       if (state.presentationKit) return state.presentationKit;
       const module = await ownModule('./presentations.js');
       return state.presentationKit ||= { cardDetails: module.cardDetails, ...module.presentationActions({
-        orgId: orgId(), api: api(), menu: openFloatingMenu, modal: openModal, rename: openNameModal, open: openPresentation,
+        orgId: orgId(), api: api(), menu: openFloatingMenu,
+        library: async () => (window.FMVisualLibrary || await runtime.need('FMVisualLibrary')), builder: async () => (window.FMSetBuilder || await runtime.need('FMSetBuilder')), modal: openModal, rename: openNameModal, open: openPresentation, activity: openActivity,
         restore: (row) => restoreItem('presentation', row),
         confirm: (words) => window.Portal?.ui?.confirm ? window.Portal.ui.confirm(words) : Promise.resolve(window.confirm(words)),
-        failed: (error, words) => showToast(toastTitle(), errorMessage(error, words), false),
+        failed: (error, words) => showToast(toastTitle(), errorMessage(error, words), false), toast: (words, good) => showToast(toastTitle(), words, good),
         reload: async () => { await Promise.all([readPresentations(), filterOf('presentation').archived && loadArchived('presentation')]); if (!state.destroyed) render(); }
       }) };
     }
@@ -1394,6 +1395,8 @@
         const [result] = await Promise.all([api().presentations.list(orgId()), presentationKit()]);
         state.presentations = arrayValue(result.presentations).map(objectValue);
         state.presentationsError = null;
+        // The company's own visualizations are cards here too. They never hold the presentations up.
+        void state.presentationKit.visuals().then((rows) => { if (state.destroyed || JSON.stringify(rows) === JSON.stringify(state.visuals || [])) return; state.visuals = rows; render(); }, () => {});
       } catch (error) { state.presentationsError = error; }
     }
     function renderPresentationList(body){
@@ -1405,7 +1408,7 @@
         body.querySelector('[data-retry]').addEventListener('click', () => { again(); render(); });
         return;
       }
-      if (!state.presentations.length && !filterOf('presentation').archived) {
+      if (!state.presentations.length && !arrayValue(state.visuals).length && !filterOf('presentation').archived) {
         page(`<i class="fas fa-desktop"></i><strong>${esc(themeText('pres_none', 'No presentations yet'))}</strong><button type="button" class="fmdx-btn primary" data-empty-new><i class="fas fa-plus"></i> ${esc(themeText('studio_make_presentation', 'New presentation'))}</button>`);
         body.querySelector('[data-empty-new]').addEventListener('click', () => void openMaker('presentations'));
         return;
@@ -1431,6 +1434,28 @@
       if (!token.left) window.Portal?.navigation?.backOrClose?.(['studioDocument'], { studioSection: 'presentations', studioDocument: null }, { source: 'documents-studio-presentation-close' });
       render();
       if (state.presentations) void readPresentations().then(() => { if (!state.destroyed) render(); });
+    }
+    /** What presentations did when they were shown (apps/presentation-activity): the company's page, or one's, at `studioDocument=activity[:<presentation>]`. */
+    async function openActivity(module = '', { fromRoute = false } = {}){
+      const place = (id, options) => writeStudioRoute('presentations', { studioDocument: ['activity', id].filter(Boolean).join(':') }, { source: 'documents-studio-activity', ...options });
+      if (state.activity) { state.activity.handle?.show(module); return; }
+      const space = editorSpace('presentation_activity'), token = state.activity = { space, handle: null };
+      state.tab = 'presentations';
+      if (!fromRoute) place(module);
+      try {
+        const library = window.FirstMatePresentationActivity || await runtime.need('FirstMatePresentationActivity');
+        if (!library) throw new Error(themeText('list_load_failed', 'Could not load.'));
+        if (state.activity === token) token.handle = library.open(space.body, { orgId: orgId(), module, back: () => closeActivity(), onPlace: place });
+      } catch (error) { showToast(toastTitle(), errorMessage(error, 'Could not load.'), false); if (state.activity === token) closeActivity(); }
+    }
+    function closeActivity({ fromRoute = false } = {}){
+      const open = state.activity;
+      if (!open) return;
+      state.activity = null;
+      open.handle?.destroy();
+      open.space.close();
+      if (!fromRoute) writeStudioRoute('presentations', {}, { source: 'documents-studio-activity' });
+      if (!state.destroyed) render();
     }
     /** The address left it (Back, a link): closed as its own way back does. False while a change could not be saved: it stays open. */
     async function leavePresentation(){
@@ -1462,6 +1487,7 @@
     function typeOfRow(kind, row){
       if (kind === 'message') return state.messages.type(row);
       const own = kind === 'workflow' && { call_script: ['workflow_kind_call', 'Call script', 'fa-headset', 1000], staff: ['workflow_kind_staff', 'Staff workflow', 'fa-diagram-project', 1010] }[cleanText(row.kind)];
+      if (row.visual) return { id: 'kind:visual', label: themeText('pres_visual', 'Visualization'), icon: 'fa-cube', at: 1000 };
       if (own) return { id: `kind:${row.kind}`, label: themeText(own[0], own[1]), icon: own[2], at: own[3] };
       const template = kind === 'template' ? row : kind === 'workflow'
         ? arrayValue(state.templates).find((entry) => cleanText(objectValue(entry.metadata).default_workflow_id) === cleanText(row.id)) : null;
@@ -1579,7 +1605,8 @@
       listController = {
         state: () => shownState(kind), query: () => filterOf(kind).query,
         search(value){ filterOf(kind).query = value; redrawList(); },
-        shown: (panel) => openShown(panel, kind)
+        shown: (panel) => openShown(panel, kind),
+        activity: kind === 'presentation' ? () => void openActivity() : null
       };
       if (state.tagNames === null && kind !== 'message' && arrayValue(CARDS[kind].rows()).some((row) => arrayValue(row.tags).length)) void loadTagNames();
       slots.ready.then(() => {
@@ -1755,7 +1782,7 @@
     const CARDS = {
       theme: { rows: () => state.themes, open: (row) => openThemeEditor(row), menu: (trigger, row) => openThemeActionsMenu(trigger, row) },
       template: { rows: () => state.templates, open: (row) => openTemplateEditor(row), menu: (trigger, row) => openTemplateActionsMenu(trigger, row) },
-      presentation: { rows: () => state.presentations, open: (row) => openPresentation(cleanText(row.id)), menu: (trigger, row) => state.presentationKit?.menu(trigger, row) },
+      presentation: { rows: () => state.presentations && [...state.presentations, ...arrayValue(state.visuals)], open: (row) => row.visual ? state.presentationKit.openVisual(row, document.activeElement) : openPresentation(cleanText(row.id)), menu: (trigger, row) => state.presentationKit?.menu(trigger, row) },
       workflow: { rows: () => state.workflows, open: (row) => openWorkflow(row), menu: (trigger, row) => openWorkflowActionsMenu(trigger, row) },
       message: { rows: () => state.messages?.rows(), open: (row) => openMessage(row), menu: (trigger, row) => state.messages.menu(trigger, row, openMessage) },
       item: { rows: () => state.folderItems[cleanText(currentFolder()?.id)], open: (row) => openFolderItem(row, currentFolder()), menu: (trigger, row) => openFolderItemActionsMenu(trigger, row, currentFolder()) }
@@ -1815,7 +1842,8 @@
         if (pin.hidden !== isArchived(row)) pin.hidden = isArchived(row);
       }
       const picture = card.querySelector('[data-card-picture]');
-      if (kind === 'message') state.messages.paint(picture, row);
+      if (row.visual) state.presentationKit.paintVisual(picture, row);
+      else if (kind === 'message') state.messages.paint(picture, row);
       else if (kind === 'item' && !isDocItem(row)) paintUpload(picture, row);
       else if (kind === 'workflow') api()?.thumbnails?.icon(picture, scriptsOnly && (!row.icon || row.icon_source === 'default') ? 'fa-phone-volume' : row.icon);
       else api()?.thumbnails?.paint(picture, orgId(), kind, row);
@@ -3675,6 +3703,9 @@
       }
 
       if (state.view === 'folder_item') await closeFolderItemEditor({ fromRoute:true });
+      const activity = section === 'presentations' ? /^activity(?::(.+))?$/.exec(documentId) : null;
+      if (activity) { if (state.activity || state.view === 'list') void openActivity(activity[1] || '', { fromRoute: true }); return; }
+      closeActivity({ fromRoute: true });
       if (section === 'presentations' && documentId && state.view === 'list') { void openPresentation(documentId, '', { fromRoute: true }); return; }
       // Forms › a form (GP-728): opened when Forms mounts; its builder writes the route itself after that.
       if (section === 'forms' && documentId.startsWith('form:') && !state.forms?.handle) state.formsOpen = documentId.slice('form:'.length);
@@ -3786,6 +3817,7 @@
         destroyFormsSection();
         closeMessage({ fromRoute: true });
         void state.presentation?.host?.close?.();
+        closeActivity({ fromRoute: true });
         releaseEditorSidebar();
         root.innerHTML = '';
       }
@@ -3803,6 +3835,7 @@
     run(){},
     popover: (panel) => listController?.shown(panel)
   });
+  window.AppSlots?.handler?.('documents.studio_activity', { run: () => listController?.activity?.() });
 
   runtime.registerApp({
     id: 'documents.studio',

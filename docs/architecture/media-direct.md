@@ -25,7 +25,9 @@ picture and the bucket sends it.
 3. **Only raster images** (JPEG, PNG, WebP, GIF, AVIF). SVG, HTML, PDF, video
    and anything served as a download keep the file route, where the uploaded
    file rules of [request security](request-security.md) apply. Receipts keep
-   the route (they are never kept by a browser).
+   the route (they are never kept by a browser). One exception: a `<video>` element on a customer's presentation is
+   sent to a signed address after the presentation is checked (`mediaDirectVideoUrl`), because a phone asks for a
+   film in dozens of ranges.
 4. **A signed URL is never stored.** It stops working within two windows. Store
    the media id; ask for the URL when drawing.
 5. **Anything that reads the bytes uses the file route.** The bucket answers no
@@ -58,6 +60,7 @@ is asked about every time.
 | `GET /v1/channels/.../feed/catalog` | the same on `media` and `unassigned_media` |
 | `GET .../media/:id/file` | a 302 to the signed URL for a plain `<img>` |
 | `GET /customer-portals/.../media/:id/file` | the same, never kept (the share is checked on every view) |
+| `GET /document-modules/public/presentations/:token/media/:id` | the same, for a plain `<img>` and a `<video>`; only what that presentation shows |
 
 A record whose file route makes a check a list does not (a post's attachment,
 which follows the post) gets no `direct_urls`; its file route redirects after

@@ -97,7 +97,7 @@ function documentWidgets() {
   ];
   widgets = null;
   for (const candidate of candidates) {
-    try { widgets = require(candidate); break; } catch { /* next */ }
+    try { widgets = require(candidate); require(path.join(path.dirname(candidate), "slide-widgets.js")); break; } catch { /* next */ }
   }
   return widgets;
 }

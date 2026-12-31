@@ -1446,7 +1446,41 @@
     "m_74ad498594c0ac": "Dane początkowe (JSON)",
     "m_bf364e4e682d22": "Zapisz wersję zakresu",
     "m_bbad3c5157576d": "Cały plan",
-    "m_9d5f6a454749fd": "Wersja zakresu zapisana. Nowe plany będą z niej korzystać."
+    "m_9d5f6a454749fd": "Wersja zakresu zapisana. Nowe plany będą z niej korzystać.",
+    "pres_visual": "Wizualizacja",
+    "pres_visual_delete": "Usuń",
+    "pres_visual_delete_sure": {
+      "message": "Usunąć „{name}”? Slajdy, które to pokazują, będą informować, że nie istnieje.",
+      "format": "icu"
+    },
+    "pres_visual_delete_failed": "Nie udało się usunąć.",
+    "pres_activity": "Aktywność",
+    "studio_list_activity": "Aktywność",
+    "pb_present_offline_ready": "Gotowe do trybu offline",
+    "pb_present_offline": "Przygotuj do trybu offline",
+    "pb_present_offline_again": {
+      "message": "Zapisano na tym urządzeniu {when}. Naciśnij, aby zapisać ponownie.",
+      "format": "icu"
+    },
+    "pb_present_offline_tip": "Zapisuje slajdy, zdjęcia, 3D i filmy na tym urządzeniu",
+    "pb_present_here_note": "Pełny ekran na cenach tej wersji. Wybierają opcje i podpisują na końcu.",
+    "pb_present_send": "Wyślij im",
+    "pb_present_send_note": "Przechodzą samodzielnie. Sprawdzasz wybory przed wysłaniem umowy.",
+    "pb_present_send_go": "Wyślij",
+    "pb_present_offline_saving": "Zapisywanie",
+    "pres_showroom": "Ekran showroom",
+    "pres_showroom_code": "Kod do zeskanowania na ekranie",
+    "pres_showroom_about": "Odtwarza się automatycznie, zaczyna od początku bez dotyku i zawsze pokazuje opublikowane.",
+    "pres_showroom_off": "Wyłącz link",
+    "pres_showroom_off_all": {
+      "message": "Wyłącz wszystkie {n} linki",
+      "format": "icu"
+    },
+    "pres_showroom_copy": "Kopiuj link",
+    "pres_showroom_make": "Pobierz link",
+    "pres_showroom_failed": "Nie można utworzyć linku.",
+    "pres_showroom_off_failed": "Nie można wyłączyć linku.",
+    "pres_showroom_copied": "Skopiowano."
   },
   "equipment": {
     "m_f326bdcd77881a": "Dostępny",
@@ -14075,7 +14109,13 @@
     "conf_insights_tip": "Mały znacznik obok tego, czego dotyczy rekomendacja",
     "conf_insights_ask": "Pytania można zadać w jednym",
     "conf_party_large_words": "Duże świętowanie",
-    "conf_party_small_words": "Małe świętowanie"
+    "conf_party_small_words": "Małe świętowanie",
+    "documents_presentations": "Prezentacje",
+    "documents_activity": "Rejestruj co oglądają klienci",
+    "documents_activity_tip": {
+      "message": "Które slajdy są oglądane i jak długo, co jest otwierane i wybierane. Nigdy nie to, co ktoś wpisuje ani czyje to urządzenie. Przechowywane przez {days} dni, potem tylko podsumowania.",
+      "format": "icu"
+    }
   },
   "settings-developer": {
     "title": "Ustawienia deweloperskie",
@@ -14770,5 +14810,563 @@
       "format": "icu"
     },
     "map_open": "Otwórz w Canvassing"
+  },
+  "visuals": {
+    "picker_search": "Szukaj",
+    "picker_all": {
+      "message": "Wszystkie ({count})",
+      "format": "icu"
+    },
+    "picker_yours": "Twoje",
+    "picker_nothing": "Brak wyników",
+    "picker_fits": "Pasuje do tego slajdu",
+    "picker_recent": "Ostatnio używane",
+    "picker_others": "Inne branże",
+    "tap_nothing": "Tylko pokazuje",
+    "settings_start": "Start tutaj",
+    "settings_choose_set": "Pokaż",
+    "settings_no_look": "Brak obrazu",
+    "settings_no_look_tip": "Po wybraniu tego opcja nie zmienia obrazu. Wybierz, jak ma wyglądać.",
+    "settings_change": "Pokaż coś innego",
+    "settings_edit": "Zmień materiały",
+    "settings_gone": "Już tego nie ma",
+    "settings_layers": "Warstwy",
+    "settings_choices": "Wybory",
+    "settings_views": "Widoki",
+    "settings_buttons": "Przyciski na modelu",
+    "settings_follow_nothing": "Nic",
+    "settings_follows": {
+      "message": "{choice}: powiązanie",
+      "format": "icu"
+    },
+    "settings_follows_tip": "Wybór tutaj wybiera też w kosztorysie — i odwrotnie.",
+    "settings_estimate": "W kosztorysie",
+    "settings_taps": "Po stuknięciu",
+    "settings_tap_hint": "Stuknij coś na obrazie",
+    "upload_failed": "Nie udało się zapisać obrazu.",
+    "maker_logo": "Dodaj logo",
+    "maker_brand_save": "Użyj tej marki",
+    "maker_brand_name": "Marka",
+    "maker_no_brand": "Bez marki",
+    "maker_new_brand": "Nowa marka…",
+    "maker_add": "Dodaj",
+    "maker_color": "Kolor",
+    "maker_color_name": "Nazwa koloru",
+    "maker_title": "Nowy materiał",
+    "maker_name": "Jak się nazywa?",
+    "close": "Zamknij",
+    "maker_wide": "Szer.",
+    "maker_tall": "Wys.",
+    "unit_in": "cal",
+    "unit_ft": "ft",
+    "unit": "Jednostka",
+    "maker_sort": "Gont, elewacja, dachówka…",
+    "maker_kind": "Rodzaj",
+    "maker_matte": "Mat",
+    "maker_satin": "Satyna",
+    "maker_gloss": "Połysk",
+    "maker_finish": "Wykończenie",
+    "maker_size": "Rzeczywisty",
+    "maker_size_tip": "Rzeczywista szerokość i wysokość tego, co jest wewnątrz narożników",
+    "maker_as_photo": "Jak na zdjęciu",
+    "maker_more_colors": "Inny kolor",
+    "maker_done": "Gotowe",
+    "maker_its_photo": "Zdjęcie",
+    "remove": "Usuń",
+    "on_roof": "Dach",
+    "on_everywhere": "Wszędzie",
+    "on_edges": "Wzdłuż krawędzi",
+    "on_joints": "Łączenia poszycia",
+    "on_walls": "Ściany",
+    "on_corners": "Narożniki",
+    "on_base": "Przy dole",
+    "on_around": "Wokół otworów",
+    "on_openings": "Okna i drzwi",
+    "on_whole": "Całość",
+    "on_frame": "Rama",
+    "on_glass": "Szyba",
+    "on_panel": "Panel",
+    "on_trim": "Obróbki",
+    "on_gutters": "Rynny i obróbki",
+    "on_gutter": "Rynny",
+    "on_downspouts": "Rury spustowe",
+    "on_fascia": "Deska czołowa",
+    "on_soffit": "Podsufitka",
+    "on_ridge_cap": "Gąsior",
+    "on_ridge_vent": "Wentylacja kalenicy",
+    "on_drip_edge": "Pas nadrynnowy",
+    "edge_eave": "Okapy",
+    "edge_rake": "Krawędzie szczytowe",
+    "edge_valley": "Kosze",
+    "edge_ridge": "Kalenice",
+    "edge_hip": "Naroża",
+    "edge_wall_side": "Ściany boczne",
+    "edge_wall_head": "Ściany czołowe",
+    "edge_chimney": "Kominy",
+    "edge_skylight": "Świetliki",
+    "edge_transition": "Zmiany spadku",
+    "edge_parapet": "Attyki",
+    "type_window": "Okna",
+    "type_door": "Drzwi",
+    "type_garage": "Bramy garażowe",
+    "type_skylight": "Świetliki",
+    "type_vent": "Wywietrzniki",
+    "file_bad": "To nie jest plik .glb.",
+    "file_outside": "Ten plik 3D potrzebuje innych plików. Wyeksportuj go jako jeden .glb.",
+    "file_unnamed": "Nic w tym pliku 3D nie ma nazwy, więc nie da się rozróżnić jego części.",
+    "builder": "Wizualizacja",
+    "back": "Wstecz",
+    "name": "Nazwa",
+    "done": "Gotowe",
+    "new_title": "Nowa wizualizacja",
+    "failed": "Nie udało się.",
+    "way_photo": "Zdjęcie",
+    "way_home": "Dom tego klienta",
+    "way_file": "Plik 3D",
+    "photo_name": "Twoje zdjęcie",
+    "start": "Start",
+    "file_wide": "Jaka jest jego rzeczywista szerokość?",
+    "start_search": "Albo skopiuj istniejącą, albo zacznij od pustego pomieszczenia lub domu",
+    "start_fits": "Dla Twojej branży",
+    "start_empty": "Puste",
+    "start_yours": "Twoje",
+    "start_copy": "Skopiuj",
+    "start_scenes": "Domy i pomieszczenia",
+    "aim_house": "Dotknij, gdzie się znajduje",
+    "aim_parts": "Dotknij, co pokrywa",
+    "material_photo": "Zdjęcie próbki",
+    "material_plain": "Jednolity kolor",
+    "material_search": "Znajdź materiał",
+    "material_fits": "Pasuje tutaj",
+    "aim": "Dotknij obrazu",
+    "width": "Szerokość",
+    "drag": "Przesuń",
+    "made_of": "Wykonane z",
+    "before": "Przed",
+    "customer_chooses": "Klient wybiera",
+    "copy": "Kopiuj",
+    "was_there": "Było wcześniej",
+    "layer": "Warstwa",
+    "starts_with": "Zaczyna od tego",
+    "add_option": "Dodaj opcję",
+    "start_with": "Zacznij od tej",
+    "remove_option": "Usuń tę",
+    "every_sort": {
+      "message": "Każdy {sort}, także nowe",
+      "format": "icu"
+    },
+    "look": "Widok stąd",
+    "start_here": "Zaczyna się tutaj",
+    "view": "Widok",
+    "area_outline": "Obrys",
+    "area_flat": "Perspektywa",
+    "area_wide": "Rzeczywista szerokość",
+    "area_tall": "Rzeczywista wysokość",
+    "area_more": "Obrysuj kolejny fragment",
+    "area_close": "Dotknij pierwszego narożnika, aby zakończyć",
+    "area_tap": "Dotykaj narożników po kolei",
+    "undo": "Cofnij",
+    "cancel": "Anuluj",
+    "part_roof": "Dach",
+    "part_siding": "Elewacja",
+    "part_wall": "Ściana",
+    "part_floor": "Podłoga",
+    "part_counter": "Blat",
+    "part_cabinets": "Szafki",
+    "part_door": "Drzwi",
+    "part_drive": "Podjazd",
+    "add": "Dodaj",
+    "area_name": "Co to jest?",
+    "area": "Obszar",
+    "add_area": "Kolejny obszar",
+    "area_first": "Obrysuj to, co może się zmieniać: dach, ścianę, podłogę.",
+    "add_layer": "Warstwa",
+    "no_choices": "Na razie brak wyborów dla klienta",
+    "add_choice": "Wybór",
+    "add_view": "Ten widok",
+    "show_finished": "Wykończenie",
+    "show_layers": "Pierwsza warstwa",
+    "show_cutaway": "Przekrój",
+    "opens_with": "Otwiera się z",
+    "on_their_home": "Na domu klienta",
+    "on_their_home_tip": "Używa zmierzonego modelu domu. Ten dom zastępuje go, gdy go nie ma.",
+    "mode_areas": "Obszary",
+    "mode_parts": "Elementy",
+    "mode_layers": "Warstwy",
+    "mode_choices": "Wybory",
+    "mode_views": "Widoki",
+    "redo": "Ponów",
+    "duplicate": "Utwórz kopię",
+    "delete": "Usuń",
+    "delete_sure": {
+      "message": "Usunąć „{name}”? Slajdy, które to pokazują, będą informować, że nie istnieje.",
+      "format": "icu"
+    },
+    "picker_3d": "3D i warstwy",
+    "picker_fits_page": "Pasuje do tej strony",
+    "picker_next": "Przycisk Dalej",
+    "picker_back": "Przycisk Wstecz",
+    "m_e08d9959addb6f": "\nif(uLaid",
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
+  },
+  "presentation-activity": {
+    "part_of": {
+      "message": "{part} z {whole}",
+      "format": "icu"
+    },
+    "in_person": "Osobiście",
+    "by_link": "Przez link",
+    "signed": "Podpisano",
+    "not_signed": "Nie podpisano",
+    "last_7": "Ostatnie 7 dni",
+    "last_30": "Ostatnie 30 dni",
+    "last_90": "Ostatnie 90 dni",
+    "last_365": "Ostatnie 12 miesięcy",
+    "how": "Jak",
+    "outcome": "Wynik",
+    "presented_by": "Pokazał",
+    "branch": "Oddział",
+    "version": "Wersja",
+    "version_since": {
+      "message": "{version}, od {day}",
+      "format": "icu"
+    },
+    "back": "Wstecz",
+    "filters": "Filtry",
+    "download": "Pobierz",
+    "remove_filter": {
+      "message": "Usuń {name}",
+      "format": "icu"
+    },
+    "dates": "Daty",
+    "show": "Pokaż",
+    "from": "Od",
+    "to": "Do",
+    "other_dates": "Inne daty",
+    "download_csv": "Pobierz CSV",
+    "needs": {
+      "message": "Potrzeba {n}",
+      "format": "icu"
+    },
+    "shown": "Pokazano",
+    "before": {
+      "message": "{n} wcześniej",
+      "format": "icu"
+    },
+    "before_tip": {
+      "message": "Tyle samo dni wcześniej: {n}",
+      "format": "icu"
+    },
+    "typical": "Typowy czas",
+    "typical_tip": "Połowa zajęła mniej, połowa więcej",
+    "customers": "Klienci",
+    "signed_value": "Wartość podpisanych",
+    "none": "brak",
+    "off": "Aktywność prezentacji wyłączona",
+    "turn_on": "Włącz",
+    "nothing_shown": "Nic nie pokazano w tym okresie",
+    "times": {
+      "message": "{count, plural, one {# raz} few {# razy} many {# razy} other {# razy}}",
+      "format": "icu"
+    },
+    "saw_it_n": {
+      "message": "{count, plural, one {Widziano # raz} few {Widziano # razy} many {Widziano # razy} other {Widziano # razy}}",
+      "format": "icu"
+    },
+    "tile_activity": "Pokazane prezentacje",
+    "tile_presentations": "Prezentacje kończące się podpisem",
+    "tile_people": "Kto pokazuje",
+    "opened": "Otwarto",
+    "played": "Odtworzono",
+    "looked_at": "Obejrzano",
+    "tapped": "Kliknięto",
+    "answered": "Odpowiedziano",
+    "slides": "Slajdy",
+    "what_was_used": "Co otwarto",
+    "choices": "Wybory",
+    "saw_it": {
+      "message": "{part} widziało",
+      "format": "icu"
+    },
+    "stopped_here": {
+      "message": "{part} zatrzymało się tu",
+      "format": "icu"
+    },
+    "too_few": "za mało",
+    "holds": "Najdłużej zatrzymuje",
+    "loses": "Tu najwięcej rezygnuje",
+    "whole": "Cała prezentacja",
+    "compare_needs": {
+      "message": "Potrzeba {n} z każdej: {signed} podpisane, {not} niepodpisane",
+      "format": "icu"
+    },
+    "no_difference": "Brak wyraźnej różnicy",
+    "in_sittings": {
+      "message": "W {n} z {of} prezentacji",
+      "format": "icu"
+    },
+    "extras": "Dodatki",
+    "chosen_by": {
+      "message": "Wybrano przez {n} z {of} klientów",
+      "format": "icu"
+    },
+    "signed_with": {
+      "message": "Podpisano z tym: {n}",
+      "format": "icu"
+    },
+    "n_signed": {
+      "message": "{n} podpisano",
+      "format": "icu"
+    },
+    "signed_n_of": {
+      "message": "{n} podpisano",
+      "format": "icu"
+    },
+    "when_they_sign": "Kiedy podpisują",
+    "everyone": "Wszyscy",
+    "signed_or_not": "Podpisano czy nie",
+    "removed": {
+      "message": "Już nie ma: {names}",
+      "format": "icu"
+    },
+    "show_less": "Pokaż mniej",
+    "show_all": {
+      "message": "Pokaż wszystkie {n}",
+      "format": "icu"
+    },
+    "slide_of": {
+      "message": "Slajd {n} z {of}",
+      "format": "icu"
+    },
+    "previous": "Poprzedni slajd",
+    "next": "Następny slajd",
+    "saw": "Widziano",
+    "finished": "Ukończono",
+    "stopped": "Zatrzymano tu",
+    "on_it": "Na tym slajdzie",
+    "slide": "Slajd",
+    "tried": {
+      "message": "{count, plural, one {Wypróbowano # raz} few {Wypróbowano # razy} many {Wypróbowano # razy} other {Wypróbowano # razy}}",
+      "format": "icu"
+    },
+    "activity": "Aktywność",
+    "presentations": "Prezentacje",
+    "people": "Osoby",
+    "days": "Dni",
+    "last_shown": "Ostatnio pokazano",
+    "signed_of": {
+      "message": "{n} podpisano",
+      "format": "icu"
+    },
+    "presentation": "Prezentacja",
+    "archived": "Zarchiwizowano",
+    "presenting": "W trakcie prezentacji",
+    "has_stopped": "Zakończono prezentowanie",
+    "has_stopped_tip": "Pokazywano wcześniej, potem nie",
+    "person": "Osoba",
+    "stopped_since": {
+      "message": "{count, plural, one {Ostatnio {day}, # raz wcześniej} few {Ostatnio {day}, # razy wcześniej} many {Ostatnio {day}, # razy wcześniej} other {Ostatnio {day}, # razy wcześniej}}",
+      "format": "icu"
+    },
+    "today_at": {
+      "message": "Dzisiaj {time}",
+      "format": "icu"
+    },
+    "last_night_at": {
+      "message": "Wczoraj wieczorem {time}",
+      "format": "icu"
+    },
+    "yesterday_at": {
+      "message": "Wczoraj {time}",
+      "format": "icu"
+    },
+    "customer": "Klient",
+    "looking_now": {
+      "message": "{name} ogląda teraz",
+      "format": "icu"
+    },
+    "looked": {
+      "message": "{name} oglądał",
+      "format": "icu"
+    },
+    "was_shown": {
+      "message": "Pokazał {name}",
+      "format": "icu"
+    },
+    "visits": "Odwiedziny prezentacji",
+    "now": "Teraz",
+    "slides_seen": {
+      "message": "{n} z {of} slajdów",
+      "format": "icu"
+    },
+    "again": "Obejrzano ponownie",
+    "tried_out": "Wypróbowano",
+    "no_visits": "Nikt jeszcze nie oglądał",
+    "visits_n": {
+      "message": "{count, plural, one {# odwiedzina} few {# odwiedziny} many {# odwiedzin} other {# odwiedzin}}",
+      "format": "icu"
+    },
+    "time_on_it": "Czas na tym",
+    "stopped_before": {
+      "message": "{count, plural, one {# raz przed} few {# razy przed} many {# razy przed} other {# razy przed}}",
+      "format": "icu"
+    },
+    "no_difference_tip": "Przy tej liczbie różnice mogą być przypadkowe"
+  },
+  "platform-offline": {
+    "sync_presentation_activity": "Aktywność prezentacji",
+    "sync_presentation_choice": "Wybór w prezentacji",
+    "sync_presentation_slides": "Slajdy dla tego klienta",
+    "sync_presentation_drawing": "Rysunek na slajdzie"
+  },
+  "doc-present": {
+    "sign_recording": "Podpisywanie…",
+    "sign_changed": "Umowa zmieniła się podczas otwarcia. Została ponownie załadowana: przejrzyj ją i podpisz ponownie.",
+    "sign_failed": "Nie można zapisać podpisu. Spróbuj ponownie.",
+    "sign_step_signed": "Twój podpis został zapisany w umowie",
+    "sign_step_sealing": "Pieczętowanie i oznaczanie czasem podpisanej kopii",
+    "sign_finish": "Gotowe",
+    "sign_step_sealed": "Podpisana kopia jest opieczętowana i oznaczona czasem",
+    "sign_step_seal_later": "Opieczętowana kopia zostanie wkrótce wysłana e-mailem",
+    "sign_unavailable_detail": "Nie można przygotować umowy do podpisania.",
+    "region": "prezentacja",
+    "slide": "slajd",
+    "spoken": {
+      "message": "Slajd {n} z {of}: {name}",
+      "format": "icu"
+    },
+    "popup": "Wyskakujące okno",
+    "close": "Zamknij",
+    "back": "Wstecz",
+    "next": "Dalej",
+    "back_key": "Wstecz (←)",
+    "slides": "Slajdy",
+    "next_key": "Dalej (→)",
+    "draw": "Rysuj",
+    "more": "Więcej",
+    "full": "Pełny ekran",
+    "close_key": "Zamknij (Esc)",
+    "slides_at": {
+      "message": "Slajdy, teraz {n} z {of}",
+      "format": "icu"
+    },
+    "slide_n": {
+      "message": "Slajd {n}",
+      "format": "icu"
+    },
+    "prices_last": "Ostatnie znane ceny",
+    "prices_last_why": "Brak połączenia. Wybory są zachowane, ceny przeliczane po powrocie.",
+    "send": "Wyślij",
+    "way_link": "Link",
+    "way_text": "SMS",
+    "way_email": "E-mail",
+    "sent": "Wysłano",
+    "qr": "Kod do zeskanowania telefonem",
+    "copy": "Kopiuj link",
+    "phone": "Numer telefonu",
+    "email": "Adres e-mail",
+    "message": "Wiadomość",
+    "ends": "Działa przez",
+    "days": {
+      "message": "{n} dni",
+      "format": "icu"
+    },
+    "they_can": "Mogą",
+    "can_choose": "Wybierać i podpisywać",
+    "can_view": "Tylko przeglądać",
+    "from_here": "Otwórz na tym slajdzie",
+    "make_link": "Pobierz link",
+    "need_phone": "Podaj numer telefonu.",
+    "need_email": "Podaj adres e-mail.",
+    "need_message": "Napisz wiadomość. Link zostanie dodany po niej.",
+    "failed": "Nie udało się wysłać. Spróbuj ponownie.",
+    "copied": "Skopiowano",
+    "find": "Znajdź slajd",
+    "locked": "Zablokowany: zawsze widoczny",
+    "hidden_always": "Ukryty w prezentacji",
+    "show_again": "Pokaż ten slajd",
+    "keep_back": "Ukryj dla tego klienta",
+    "none_found": "Nie znaleziono slajdu",
+    "not_saved": "Nie można zapisać.",
+    "pointer": "Wskaźnik",
+    "black": "Czarny ekran",
+    "notes": "Notatki i następny slajd",
+    "send_menu": "Wyślij…",
+    "full_leave": "Wyjdź z pełnego ekranu",
+    "restart": "Zacznij od nowa",
+    "pen": "Pióro",
+    "marker": "Zakreślacz",
+    "erase": "Gumka",
+    "undo": "Cofnij",
+    "save_picture": "Zapisz do projektu",
+    "done": "Gotowe",
+    "saved_later": "Zapisano. Zostanie dodane do projektu po połączeniu.",
+    "saved_picture": "Zapisano do projektu",
+    "black_off": "Pokaż slajd ponownie",
+    "notes_blocked": "Przeglądarka zablokowała okno notatek.",
+    "next_is": {
+      "message": "Następny: {name}",
+      "format": "icu"
+    },
+    "last_slide": "Ostatni slajd",
+    "sign_intro_company_read": {
+      "message": "Twoja umowa z {company}. Przeczytaj ją całą, a następnie podpisz.",
+      "format": "icu"
+    },
+    "sign_intro_company_total": {
+      "message": "Twoja umowa z {company}, {total}. Przeczytaj ją całą, a następnie podpisz.",
+      "format": "icu"
+    },
+    "sign_pages": {
+      "message": "{count} stron",
+      "format": "icu"
+    },
+    "sign_page_label": {
+      "message": "Strona {number}",
+      "format": "icu"
+    },
+    "sign_copy_to": {
+      "message": "Podpisujesz jako klient · kopia trafi na {email}",
+      "format": "icu"
+    },
+    "sign_done": {
+      "message": "Podpisano. Dziękujemy, {name}.",
+      "format": "icu"
+    },
+    "sign_step_mail": {
+      "message": "Wysyłanie kopii na {email}",
+      "format": "icu"
+    },
+    "sign_step_mailed": {
+      "message": "Kopia została wysłana na {email}",
+      "format": "icu"
+    },
+    "m_e7caff65df9a61": "Nie można dodać tego slajdu.",
+    "m_ab0aa4be627e5f": "Biblioteka",
+    "sign_dialog": "Podpisz umowę",
+    "sign_contract": "Umowa",
+    "sign_read": "Czytaj",
+    "sign_preparing": "Przygotowywanie umowy…",
+    "sign_disclosure_title": "Oświadczenie o dokumentach i podpisie elektronicznym",
+    "sign_disclosure_close": "Powrót do umowy",
+    "sign_read_done": "Podpisz",
+    "sign_one_page": "1 strona",
+    "sign_pdf_failed": "Nie można otworzyć umowy.",
+    "sign_unavailable": "Nie można teraz podpisać tutaj",
+    "sign_back": "Powrót do prezentacji",
+    "sign_title": "Przejrzyj i podpisz",
+    "sign_intro_read": "Przeczytaj wszystko, potem podpisz.",
+    "sign_consent": "Zgadzam się na podpis i otrzymywanie dokumentów elektronicznie.",
+    "sign_disclosure": "Oświadczenie",
+    "sign_full_name": "Imię i nazwisko",
+    "sign_type": "Wpisz",
+    "sign_draw": "Narysuj",
+    "sign_draw_hint": "Podpisz tutaj palcem lub myszką",
+    "sign_clear": "Wyczyść",
+    "sign_adopt": "Przyjmij i podpisz",
+    "sign_fine": "Przyjmij i podpisz stosuje ten podpis do pokazanej umowy dokładnie takiej, jaka jest teraz. Odcisk umowy:",
+    "sign_need_consent": "Zaznacz pole, aby zgodzić się na podpis elektroniczny.",
+    "sign_need_name": "Wpisz imię i nazwisko.",
+    "sign_need_drawing": "Narysuj podpis lub przełącz na Wpisz."
   }
 }

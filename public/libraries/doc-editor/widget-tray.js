@@ -307,7 +307,7 @@
         const known = custom ? null : samples.builtin(ref.id);
         const panel = arr(def.configPanel);
         const fields = custom ? arr(def.settings)
-          : known ? known.settings.map((field) => Object.assign({}, panel.find((other) => other.key === field.key), field)) : panel;
+          : known && known.settings ? known.settings.map((field) => Object.assign({}, panel.find((other) => other.key === field.key), field)) : panel;
         return {
           title: text(known && known.title) || text(def.title) || t('tray_widget', 'Widget'), icon: text(def.icon) || 'fa-cube', explain: arr(custom ? def.explain : known && known.explain), custom, ref, entry,
           samples: samples.samplesFor(node, arr(custom ? def.samples : known && known.samples).map((sample) => ({ id: sample.id, title: sample.title }))),

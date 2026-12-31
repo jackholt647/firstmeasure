@@ -17,8 +17,11 @@
   const text = JSON.stringify(materials).replace(/asset:([0-9a-f]{64})/g, '/v1/config-library/assets/$1'), id = query.get('set') || 'roof_layers';
   const set = JSON.parse(JSON.stringify(sets[id]));
   set.choices.forEach((choice) => { const listed = choice.options.map((ref) => ref.split('#')[0]); Object.entries(materials).forEach(([key, entry]) => { if ((choice.sorts || []).includes(entry.sort) && !listed.includes(key)) choice.options.push(key); }); });
+  const house = query.get('house') ? await (await fetch(query.get('house'))).json() : null;
+  if (query.has('dark')) Object.assign(document.body.style, { background: '#12161d', color: '#f3f5f8' });
   window.events = [];
-  window.visual = FMVisuals.mount(document.getElementById('host'), { visual: { id, set, scene: scenes[query.get('scene') || set.scene], materials: JSON.parse(text), brands }, config: {}, reduced: query.has('still'), onEvent: (event) => window.events.push(event) });
+  window.visualData = { id, set, scene: scenes[query.get('scene') || set.scene], materials: JSON.parse(text), brands, ...(house ? { house } : {}) };
+  window.visual = FMVisuals.mount(document.getElementById('host'), { visual: window.visualData, config: JSON.parse(query.get('config') || '{}'), reduced: query.has('still'), onEvent: (event) => window.events.push(event) });
 })();
 </script>
 </body>

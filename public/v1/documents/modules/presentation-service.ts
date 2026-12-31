@@ -16,12 +16,17 @@ import { createPublicLink, resolvePublicLink, revokePublicLink } from "../../pub
 import { normalizeScheduleRows, resolveScheduleItems } from "../../payments/schedule_terms.js";
 import { documentWidgetResolver, type WidgetResolveContext } from "../widgets/registry.js";
 import { choiceKey, registerPresentationWidgetResolvers, PRESENTATION_STATE_KEY, PRESENTATION_WIDGETS } from "./presentation-widgets.js";
+import { mediaShown, withMediaAddresses } from "../../visuals/pictures.js";
+import { companyWidgetData, COMPANY_WIDGETS } from "./slide-data.js";
 import { registerVisualWidget, VISUAL_WIDGET } from "../../visuals/widget.js";
+import { keptBackSlides, layoutWithoutSlides, slideConditionContext } from "./presentation-visibility.js";
+import { linkedPresentation, saveSlideDrawing, showroomPresentation, SHOWROOM_LINK, type SlideDrawing } from "./presentation-presenting.js";
+import { hasPermission } from "../../platform/auth.js";
 
 registerPresentationWidgetResolvers();
 registerVisualWidget();
 /** Widgets a slide gets data for: a presentation's own, and what looks the same wherever it is placed. */
-const SLIDE_WIDGETS: readonly string[] = [...PRESENTATION_WIDGETS, VISUAL_WIDGET];
+const SLIDE_WIDGETS: readonly string[] = [...PRESENTATION_WIDGETS, ...COMPANY_WIDGETS];
 
 /**
  * Presentation modules: the customer-facing, re-evaluated surface between a
@@ -34,7 +39,7 @@ export type PresentationActor =
   | { kind: "customer"; organizationId: string; shareId: string; access: "view" | "choose"; audit: JsonObject };
 export type PresentationChange = { input: string; value?: unknown };
 type Level = "read" | "write" | "issue";
-type Meta = { source: JsonObject | null; shares: JsonObject[]; contract: JsonObject | null; submitted: JsonObject | null; missing: string[]; ready: boolean; createdBy: string };
+type Meta = { source: JsonObject | null; shares: JsonObject[]; contract: JsonObject | null; submitted: JsonObject | null; missing: string[]; ready: boolean; createdBy: string; hidden_slides?: string[] };
 type Definition = ModuleDefinition & { presentation: PresentationSpec };
 type Computed = { outputs: JsonObject; view: JsonObject | null; customerView: JsonObject | null; missing: string[]; ready: boolean; items: unknown[] };
 
@@ -122,7 +127,8 @@ async function compute(organizationId: string, definition: Definition, projectId
   const document = await sourceDocument(organizationId, source) || { project_id: projectId, outputs: {}, delivery: {} };
   const entities = await documentScopeEntities(organizationId, document, inputs);
   const branding = object(entities.org.branding);
-  const org = { name: text(entities.org.name), logo_url: await organizationLogoUrl(organizationId, branding, entities.org, false).catch(() => ""), colors: object(branding.colors) };
+  const contact = object(entities.org);
+  const org = { name: text(contact.name), phone: text(contact.phone), email: text(contact.email), website: text(contact.website), address: text(contact.address), logo_url: await organizationLogoUrl(organizationId, branding, entities.org, false).catch(() => ""), colors: object(branding.colors) };
   let outputs: JsonObject = { org }, items: unknown[] = [];
   if (spec.pricing === "scope") {
     const price = async (choices: ScopeChoices) => {
@@ -193,9 +199,14 @@ async function widgetData(organizationId: string, instance: ModuleInstance, defi
   const targets = Object.fromEntries(nodes.filter(node => node.widget === "doc.choice_selection").map(node => [choiceKey(node.config), { page_id: node.pageId, node_id: node.id }]));
   const context = { organizationId, document: { project_id: text(instance.projectId) }, project: null, target: "interactive", services: {}, params: { [PRESENTATION_STATE_KEY]: { pricing: outputs.pricing, offered: outputs.offered, targets, writable,
     inputs: { scope_selections: inputNamed(definition, "scope_selections") || "", variant: inputNamed(definition, "variant") || "" } } } } as unknown as WidgetResolveContext;
-  for (const node of nodes) if (SLIDE_WIDGETS.includes(node.widget)) data[node.id] = await documentWidgetResolver(node.widget)!(context, node.config).catch(() => null) ?? null;
+  await Promise.all(nodes.filter(node => SLIDE_WIDGETS.includes(node.widget)).map(async node => {
+    data[node.id] = COMPANY_WIDGETS.includes(node.widget) ? await companyWidgetData(organizationId, node.widget, node.config, text(instance.projectId)) : await documentWidgetResolver(node.widget)!(context, node.config).catch(() => null) ?? null;
+  }));
   return data;
 }
+
+/** Widget data for slides with no estimate behind them (presentation-presenting.ts). */
+export const slideWidgetData = (organizationId: string, layout: JsonObject) => widgetData(organizationId, { id: "", organizationId, projectId: "", inputs: {}, outputs: {} } as unknown as ModuleInstance, { presentation: presentationSpecSchema.parse({}), exports: {} } as unknown as Definition, layout, false);
 
 /** The stable response shape for both audiences. Private state never appears in it. */
 async function state(instance: ModuleInstance, definition: Definition, audience: PresentationAudience, access: "view" | "choose") {
@@ -208,7 +219,10 @@ async function state(instance: ModuleInstance, definition: Definition, audience:
     inputs[name] = { kind: input.kind, ...(input.label ? { label: input.label } : {}), ...(input.description ? { description: input.description } : {}), writable: !frozen && access === "choose", value: visible[name] ?? null };
   }
   const contract = info.contract;
-  const layout = ((audience === "customer" ? instance.customerView : instance.view) || null) as JsonObject | null;
+  // Slides nobody, or not this customer, is shown (presentation-visibility.ts), worked out from the estimate as it is now.
+  const drawn = ((audience === "customer" ? instance.customerView : instance.view) || null) as JsonObject | null;
+  const kept = keptBackSlides(drawn, info.hidden_slides, slideConditionContext({ inputs: instance.inputs, outputs }));
+  const layout = audience === "customer" ? layoutWithoutSlides(drawn, kept) : drawn;
   const base = {
     id: instance.id, revision: instance.revision, kind: "presentation" as const, name: definition.name, audience, access: frozen ? "view" as const : access,
     status: frozen ? "contracted" : info.submitted && info.submitted.stateHash === contentHash(instance.inputs) ? "submitted" : "open",
@@ -216,11 +230,13 @@ async function state(instance: ModuleInstance, definition: Definition, audience:
     layout, widgetData: await widgetData(text(instance.organizationId), instance, definition, layout, !frozen && access === "choose"),
     exports: visible, inputs, pricing: outputs.pricing || null, offered: outputs.offered || null,
     org: outputs.org || null, customer: visible.customer ?? null, project: visible.project ?? null, measurements: visible.measurements ?? null,
-    settings: { customerContract: spec.customer.contract }
+    settings: { customerContract: spec.customer.contract },
+    // How the page times what is looked at (presentation-activity.ts); null when the company records nothing.
+    activity: await (await import("./presentation-activity-service.js")).activityConfig(text(instance.organizationId)).catch(() => null)
   };
   if (audience === "customer") return { ...base, contract: contract ? { state: frozen ? "sent" : "draft" } : null };
   return {
-    ...base, projectId: instance.projectId, moduleId: instance.moduleId, version: instance.version, source: info.source,
+    ...base, kept_back: kept, hidden_slides: info.hidden_slides || [], projectId: instance.projectId, moduleId: instance.moduleId, version: instance.version, source: info.source,
     submitted: info.submitted, contract: contract ? { ...contract, current: contract.stateHash === contentHash(instance.inputs) } : null,
     shares: info.shares.map(share => ({ ...share, active: !share.revokedAt && (!share.expiresAt || Date.parse(text(share.expiresAt)) > Date.now()) }))
   };
@@ -493,6 +509,34 @@ async function change(actor: PresentationActor, organizationId: string, instance
 }
 export const changePresentation = (ctx: PublicationContext, instanceId: string, input: { expectedRevision: number; changes: PresentationChange[] }) => change({ kind: "user", ctx }, ctx.organizationId, instanceId, input);
 
+/** Slides left out for this customer. A locked one stays, unless whoever asks may change presentations themselves. */
+export async function hidePresentationSlides(ctx: PublicationContext, instanceId: string, input: { expectedRevision?: number; hidden: string[] }) {
+  const { instance, definition } = await load(ctx.organizationId, instanceId);
+  await allowed(ctx, instance.projectId, "write");
+  if (input.expectedRevision && input.expectedRevision !== instance.revision) throw conflict("module_revision", "The current revision is required.");
+  const before = new Set(meta(instance).hidden_slides || []), pages = new Map(list(object(instance.view).pages).map(object).map(page => [text(page.id), page]));
+  const hidden = [...new Set(input.hidden.map(text))].filter(slide => pages.has(slide));
+  const locked = hidden.filter(slide => !before.has(slide) && pages.get(slide)!.locked === true);
+  if (locked.length && !(ctx.auth && hasPermission(ctx.auth, "manage_company_settings"))) throw forbidden("presentation_slide_locked", "That slide is locked: it is always shown.", { slides: locked });
+  if (hidden.length === before.size && hidden.every(slide => before.has(slide))) return state(instance, definition, "internal", "choose");
+  const saved = await save(ctx.organizationId, instance, { presentation: { hidden_slides: hidden } });
+  await record(ctx.organizationId, saved, { kind: "user", ctx }, "slides_hidden", { hidden });
+  return state(saved, definition, "internal", "choose");
+}
+/** What the rep drew on a slide, as a photo of the project (presentation-presenting.ts). */
+export async function savePresentationDrawing(ctx: PublicationContext, instanceId: string, drawing: SlideDrawing) {
+  const { instance, definition } = await load(ctx.organizationId, instanceId);
+  await allowed(ctx, instance.projectId, "write");
+  const layout = object(instance.view);
+  return saveSlideDrawing(userAuth(ctx), { id: instance.id, projectId: text(instance.projectId), name: definition.name, layout, widgetData: await widgetData(ctx.organizationId, instance, definition, layout, false) as JsonObject }, drawing);
+}
+/** Another presentation, played from this one. */
+export async function presentationPlayedFrom(ctx: PublicationContext, instanceId: string, moduleId: string) {
+  const { instance } = await load(ctx.organizationId, instanceId);
+  await allowed(ctx, instance.projectId, "read");
+  return linkedPresentation(ctx.organizationId, instance.view, moduleId);
+}
+
 /** Re-evaluate; with refresh, recapture the source the salesperson has since edited and keep the picks that still apply. */
 export async function evaluatePresentation(ctx: PublicationContext, instanceId: string, input: { expectedRevision: number; refresh?: boolean }) {
   const loaded = await load(ctx.organizationId, instanceId), definition = loaded.definition;
@@ -598,30 +642,52 @@ export async function sendPresentationContract(ctx: PublicationContext, instance
 // view or choose on this one presentation and nothing else.
 // ---------------------------------------------------------------------------
 
-type ShareInput = { access?: "view" | "choose"; recipients?: JsonObject[]; expiresAt?: string; deliver?: boolean; message?: string; contract?: { mode?: "review" | "direct"; consentContact?: string; includePdf?: boolean } };
+type ShareInput = { access?: "view" | "choose"; recipients?: JsonObject[]; expiresAt?: string; deliver?: boolean; slide?: string; message?: string; contract?: { mode?: "review" | "direct"; signer?: "customer"; consentContact?: string; includePdf?: boolean } };
 async function share_(ctx: PublicationContext, instance: ModuleInstance, definition: Definition, input: ShareInput) {
   const auth = userAuth(ctx), info = meta(instance), access = input.access || "view";
   if (access === "choose" && instance.frozen) throw conflict("presentation_frozen", "A sent presentation can only be shared for viewing.");
   if (info.shares.length >= MAX_SHARES) throw conflict("presentation_share_limit", "Revoke an existing link before creating another.");
   const recipients = (input.recipients || []).map(object).map(recipient => ({ name: text(recipient.name), email: text(recipient.email).toLowerCase(), phone: text(recipient.phone), ...(text(recipient.signer_id || recipient.role) ? { signer_id: text(recipient.signer_id || recipient.role) } : {}) })).filter(recipient => recipient.name || recipient.email || recipient.phone).slice(0, 10);
-  const mode = access === "choose" && definition.presentation.customer.contract === "direct" && input.contract?.mode !== "review" ? "direct" : "review";
-  let resolvedContact = "";
+  let mode = access === "choose" && definition.presentation.customer.contract === "direct" && input.contract?.mode !== "review" ? "direct" : "review";
+  let resolvedContact = "", signers = recipients.filter(recipient => recipient.email);
   if (mode === "direct") {
     // The sender authorizes the later issue now, against the draft it will issue.
     const document = await sourceDocument(ctx.organizationId, info.source);
     if (!document) throw badRequest("presentation_direct_source", "Direct contracts need a source draft and its signer.");
+    // A link that signs names who signs. A link to hand over, or a text, has no email in it: whoever sends it can say the
+    // draft's own customer signs. With no email on file for them, what they choose comes back to us first.
+    if (!signers.length && input.contract?.signer === "customer") {
+      const { customer } = await (await documents()).documentScopeEntities(ctx.organizationId, document, object(document.params)), email = text(object(customer).email).toLowerCase();
+      if (email) signers = [{ name: text(object(customer).name) || recipients[0]?.name || "", email, phone: "" }]; else mode = "review";
+    }
+  }
+  if (mode === "direct") {
+    const document = (await sourceDocument(ctx.organizationId, info.source))!;
     // The contact a signer is given is settled now too: the company's own, or the sender when it has none on file.
-    const plan = await (await import("../signing/service.js")).validateSigningIssue(ctx.organizationId, document, recipients, { consent_contact: input.contract?.consentContact, consent_contact_fallback: text(object(auth.identity).email) || text(object(auth.user).email) });
+    const plan = await (await import("../signing/service.js")).validateSigningIssue(ctx.organizationId, document, signers, { consent_contact: input.contract?.consentContact, consent_contact_fallback: text(object(auth.identity).email) || text(object(auth.user).email) });
     resolvedContact = text(object(plan).contact);
   }
+  if (input.expiresAt && Date.parse(input.expiresAt) <= Date.now()) throw badRequest("presentation_share_expiry", "Choose a date that is still to come.");
+  // Opens at this slide, when it is one the customer is shown.
+  const starts = text(input.slide), start = starts && list(object(layoutWithoutSlides(object(instance.customerView), keptBackSlides(instance.customerView, info.hidden_slides, slideConditionContext({ inputs: instance.inputs, outputs: object(instance.outputs) })))).pages).map(object).some(page => text(page.id) === starts) ? starts : "";
+  // FirstMate writes no text for a business (messaging/own_words.ts): somebody's phone needs somebody's words.
+  if (input.deliver && !text(input.message) && recipients.some(recipient => recipient.phone && !recipient.email)) throw badRequest("presentation_share_message", "Write the message that goes with the link.");
   const expiresAt = input.expiresAt || new Date(Date.now() + SHARE_DAYS * 86_400_000).toISOString();
-  const link = await createPublicLink(ctx.organizationId, { kind: "presentation", resource_type: "document_module_instance", resource_id: instance.id, destination_path: PRESENTATION_PORTAL_PATH,
+  const link = await createPublicLink(ctx.organizationId, { kind: "presentation", resource_type: "document_module_instance", resource_id: instance.id, destination_path: PRESENTATION_PORTAL_PATH + (start ? `?slide=${encodeURIComponent(start)}` : ""),
     allowed_actions: access === "choose" ? ["view", "choose", "submit"] : ["view"], expires_at: expiresAt, created_by: auth.userId, metadata: { project_id: instance.projectId } });
-  const share = { id: link.document.id, access, contract: { mode, ...(input.contract?.consentContact || resolvedContact ? { consentContact: input.contract?.consentContact || resolvedContact } : {}), includePdf: input.contract?.includePdf === true }, recipients, expiresAt, createdBy: auth.userId, createdAt: new Date().toISOString() };
+  const share = { id: link.document.id, access, contract: { mode, ...(mode === "direct" ? { signers } : {}), ...(input.contract?.consentContact || resolvedContact ? { consentContact: input.contract?.consentContact || resolvedContact } : {}), includePdf: input.contract?.includePdf === true }, recipients, expiresAt, createdBy: auth.userId, createdAt: new Date().toISOString() };
   const saved = await save(ctx.organizationId, instance, { presentation: { shares: [...info.shares, share] } });
   await record(ctx.organizationId, saved, { kind: "user", ctx }, "shared", { shareId: share.id, access, recipients: recipients.map(recipient => recipient.email || recipient.phone) });
   await documentEvent(ctx.organizationId, saved, "shared", { share_id: share.id, access }, auth);
-  const emailed: JsonObject[] = [];
+  const emailed: JsonObject[] = [], texted: JsonObject[] = [];
+  if (input.deliver) for (const recipient of recipients.filter(entry => entry.phone && !entry.email)) {
+    const { sendProjectSms } = await import("../../comms/service.js");
+    const result = await sendProjectSms(ctx.organizationId, ctx.branchId || "default", instance.projectId, { to: recipient.phone, text: `${text(input.message)} ${link.url}`, source: { type: "user", id: "presentation_share", user_id: auth.userId }, idempotency_key: `presentation_share_sms:${share.id}:${recipient.phone}` }, auth)
+      .catch(error => ({ ok: false, error: error instanceof Error ? error.message : "sms_failed" }));
+    // The message carries the link, so only how it went is answered.
+    const sent = object(result), wrong = text(sent.error) || text(object(sent.message).error);
+    texted.push({ phone: recipient.phone, ok: sent.ok !== false && !wrong, ...(wrong ? { error: wrong } : {}) });
+  }
   if (input.deliver) {
     const { sendOrganizationTransactionalEmail } = await import("../../email/organization_outbound.js");
     for (const recipient of recipients.filter(entry => entry.email)) {
@@ -633,7 +699,7 @@ async function share_(ctx: PublicationContext, instance: ModuleInstance, definit
     }
   }
   // The token is returned once to the authorized sender; only its hash is stored.
-  return { instance: saved, result: { share, token: link.token, url: link.url, emailed } };
+  return { instance: saved, result: { share, token: link.token, url: link.url, emailed, texted } };
 }
 export async function sharePresentation(ctx: PublicationContext, instanceId: string, input: ShareInput & { expectedRevision: number }) {
   const loaded = await load(ctx.organizationId, instanceId);
@@ -665,14 +731,66 @@ async function publicAccess(token: string, action: "view" | "choose" | "submit")
   if (!(await isCapabilityEnabled(link.orgId, "platform.documents"))) throw forbidden("document_feature_disabled", "Documents are not available for this organization.");
   return { organizationId: link.orgId, ...loaded, share, access: (share.access === "choose" ? "choose" : "view") as "view" | "choose" };
 }
-export async function publicPresentation(token: string) {
+/** Where a customer's page gets this presentation's own pictures and videos: its link is the credential there too. */
+const publicMediaAddress = (token: string, played = "") => (mediaId: string, variant = "") => {
+  const query = new URLSearchParams({ ...(variant ? { variant } : {}), ...(played ? { played } : {}) }).toString();
+  return `/v1/document-modules/public/presentations/${encodeURIComponent(token)}/media/${encodeURIComponent(mediaId)}${query ? `?${query}` : ""}`;
+};
+/** What a customer's page is answered: media addresses it can read, and no speaker notes. */
+function forCustomer<T extends { layout: JsonObject | null }>(presentation: T, organizationId: string, token: string, played = ""): T {
+  const layout = presentation.layout && Array.isArray(presentation.layout.pages) ? { ...presentation.layout, pages: presentation.layout.pages.map(object).map(({ notes: _notes, ...page }) => page) } : presentation.layout;
+  return withMediaAddresses({ ...presentation, layout }, organizationId, publicMediaAddress(token, played));
+}
+/** What recording activity needs to know: who the link is from, whose project, and what is on the slides (presentation-activity-api.ts). */
+export async function linkForActivity(token: string) {
   const found = await publicAccess(token, "view");
-  return state(found.instance, found.definition, "customer", found.access);
+  return { orgId: found.organizationId, instance: found.instance, shareId: text(found.share.id), personId: text(found.share.createdBy) || meta(found.instance).createdBy };
+}
+export async function presentationForActivity(ctx: PublicationContext, instanceId: string) {
+  const { instance } = await load(ctx.organizationId, instanceId);
+  await allowed(ctx, instance.projectId, "read");
+  return instance;
+}
+export const projectForActivity = (ctx: PublicationContext, projectId: string) => allowed(ctx, projectId, "read");
+/** What a link shows, before its addresses are made this link's: a customer's presentation or a showroom screen, or one it plays. */
+async function shownByLink(token: string, played = "") {
+  const link = await resolvePublicLink(token, { action: "view" });
+  if (link.data.kind === SHOWROOM_LINK) {
+    const shown = () => showroomPresentation(link.orgId, text(link.data.resource_id), object(link.document.metadata));
+    return { organizationId: link.orgId, key: `${link.orgId}:${text(link.data.resource_id)}:${played}`, read: async () => played ? linkedPresentation(link.orgId, (await shown()).layout, played) : shown() };
+  }
+  const found = await publicAccess(token, "view"), shown = () => state(found.instance, found.definition, "customer", found.access);
+  return { organizationId: found.organizationId, key: `${found.organizationId}:${found.instance.id}:${found.instance.revision}:${played}`, read: async () => played ? linkedPresentation(found.organizationId, (await shown()).layout, played) : shown() };
+}
+export async function publicPresentation(token: string) {
+  const link = await shownByLink(token);
+  return forCustomer(await link.read(), link.organizationId, token);
+}
+/** A presentation this one plays, for whoever holds its link (a customer's, or a showroom's). */
+export async function publicPresentationPlayed(token: string, moduleId: string) {
+  const link = await shownByLink(token, moduleId);
+  return forCustomer(await link.read(), link.organizationId, token, moduleId);
+}
+// What each presentation shows, by revision: a page asks for many pictures at once and the answer is the same for all.
+const shownMedia = new Map<string, { at: number; ids: Promise<Set<string>> }>();
+const SHOWN_FOR_MS = 60_000;
+/** The organization a picture or video of this presentation is in, or refused: what it does not show is not given out. */
+export async function publicPresentationMedia(token: string, mediaId: string, played = "") {
+  const link = await shownByLink(token, played), { organizationId, key } = link, known = shownMedia.get(key);
+  const read = () => {
+    const ids = link.read().then(shown => mediaShown(shown, organizationId));
+    shownMedia.delete(key); shownMedia.set(key, { at: Date.now(), ids });
+    ids.catch(() => shownMedia.delete(key));
+    if (shownMedia.size > 200) shownMedia.delete(shownMedia.keys().next().value!);
+    return ids;
+  };
+  if (!(await (known && Date.now() - known.at < SHOWN_FOR_MS ? known.ids : read())).has(mediaId)) throw notFound("presentation_media_not_found", "This is not part of the presentation.");
+  return { organizationId };
 }
 export async function publicPresentationChange(token: string, input: { expectedRevision: number; changes: PresentationChange[] }, audit: JsonObject = {}) {
   const found = await publicAccess(token, "choose");
   const changed = await change({ kind: "customer", organizationId: found.organizationId, shareId: text(found.share.id), access: found.access, audit }, found.organizationId, found.instance.id, input);
-  return { ...changed, access: found.access };
+  return forCustomer({ ...changed, access: found.access }, found.organizationId, token);
 }
 /** Customer finished choosing. review: staff take it from here. direct: the contract goes out for signature. */
 export async function publicPresentationSubmit(token: string, input: { expectedRevision: number }, audit: JsonObject = {}) {
@@ -685,14 +803,14 @@ export async function publicPresentationSubmit(token: string, input: { expectedR
     const receipt = await record(organizationId, instance, actor, "submitted", { stateHash, totalAfterCents: total(instance.outputs) });
     instance = await save(organizationId, instance, { lastAttemptId: receipt.id, presentation: { submitted: { at: new Date().toISOString(), shareId: found.share.id, stateHash, totalCents: total(instance.outputs) } } });
     await documentEvent(organizationId, instance, "submitted", { share_id: found.share.id, state_hash: stateHash, total_cents: total(instance.outputs) }, null);
-    return { presentation: await state(instance, definition, "customer", found.access), signing: null, signTarget: null };
+    return { presentation: forCustomer(await state(instance, definition, "customer", found.access), organizationId, token), signing: null, signTarget: null };
   }
   const auth = systemAuth(organizationId);
   instance = (await produce(organizationId, instance, definition, auth, actor)).instance;
-  const recipients = list(found.share.recipients).map(object);
+  const signers = list(contract.signers).map(object), recipients = signers.length ? signers : list(found.share.recipients).map(object);
   const sent = await (await documents()).sendDocument(organizationId, text(meta(instance).contract!.documentId), { recipients, ...(contract.consentContact ? { consent_contact: contract.consentContact } : {}), include_pdf: contract.includePdf === true }, auth);
   instance = await freeze(organizationId, instance);
   await record(organizationId, instance, actor, "contract_sent", { documentId: sent.document.id, snapshotId: sent.snapshot.id });
   // The share was issued to these signers, so its holder continues straight into their signing invitation.
-  return { presentation: await state(instance, definition, "customer", found.access), signing: { portalUrl: sent.signing?.invitations[0]?.portal_url || sent.portal_url }, signTarget: await signTarget(sent) };
+  return { presentation: forCustomer(await state(instance, definition, "customer", found.access), organizationId, token), signing: { portalUrl: sent.signing?.invitations[0]?.portal_url || sent.portal_url }, signTarget: await signTarget(sent) };
 }

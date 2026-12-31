@@ -13,10 +13,10 @@ type Json = Record<string, any>;
 const PUBLIC = new URL("../../../", import.meta.url);
 const ORIGIN = "http://fm.test";
 export const SHOTS = process.env.DOCUMENT_EDITOR_SHOTS || "";
-const FILES = ["platform-api/platform-api.js", "documents-api/documents-api.js", "doc-model/firstmate-doc-model.js", "doc-widgets/firstmate-doc-widgets.js", "doc-renderer/firstmate-doc-renderer.js", "doc-markdown/firstmate-markdown.js",
+const FILES = ["platform-api/platform-api.js", "documents-api/documents-api.js", "doc-model/firstmate-doc-model.js", "doc-widgets/firstmate-doc-widgets.js", "doc-widgets/slide-widgets.js", "doc-renderer/firstmate-doc-renderer.js", "doc-markdown/firstmate-markdown.js",
   "editor-frame/editor-frame.js", "doc-editor/firstmate-doc-editor.js", "doc-widgets/widget-previews.js", "doc-editor/sample-previews.js", "doc-editor/document-values.js", "doc-editor/widget-tray.js", "doc-fields/variable-blocks.js", "doc-fields/doc-fields.js",
-  "doc-inline-edit/doc-inline-edit.js", "visual-editor/firstmate-visual-editor.js", "apps/documents/template-editor.js", "apps/documents/document-editor.js"];
-const TYPES: Record<string, string> = { css: "text/css", js: "text/javascript", jpg: "image/jpeg", png: "image/png", webp: "image/webp", svg: "image/svg+xml", json: "application/json" };
+  "doc-inline-edit/doc-inline-edit.js", "visuals/find.js", "visuals/library.js", "visuals/picker.js", "visual-editor/firstmate-visual-editor.js", "apps/documents/template-editor.js", "apps/documents/document-editor.js"];
+const TYPES: Record<string, string> = { html: "text/html", css: "text/css", js: "text/javascript", glb: "model/gltf-binary", jpg: "image/jpeg", png: "image/png", webp: "image/webp", svg: "image/svg+xml", json: "application/json" };
 
 let browser: Browser | null = null, made: Promise<Json> | null = null, storageRoot = "";
 after(async () => {
@@ -51,9 +51,9 @@ export function organization(): Promise<Json> {
   return made;
 }
 
-interface PageOptions { viewport?: { width: number; height: number }; dark?: boolean; touch?: boolean; offline?: (url: string, method: string) => number }
+export interface PageOptions { viewport?: { width: number; height: number }; dark?: boolean; touch?: boolean; offline?: (url: string, method: string) => number; path?: string }
 /** A page of these library files on this server, signed in. `body` is what stands in it before them. */
-async function newPage(org: Json, files: string[], body: string, options: PageOptions) {
+export async function newPage(org: Json, files: string[], body: string, options: PageOptions) {
   browser ||= await chromium.launch({ executablePath: process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true });
   const page = await browser.newPage({ viewport: options.viewport || { width: 1280, height: 900 }, reducedMotion: SHOTS ? "no-preference" : "reduce", ...(options.touch ? { isMobile: true, hasTouch: true } : {}) });
   const errors: string[] = [], calls: string[] = [];
@@ -69,14 +69,14 @@ async function newPage(org: Json, files: string[], body: string, options: PageOp
       const refused = options.offline?.(pathname, asked.method()) || 0;
       calls.push(`${asked.method()} ${pathname.replace(/^.*\/documents\/organizations\/[^/]+/, "")}`);
       if (refused) return refused === 1 ? route.abort("internetdisconnected") : route.fulfill({ status: refused, contentType: "application/json", body: "{}" });
-      const answer = await org.app.inject({ method: asked.method(), url: pathname + search, headers: { ...org.headers, ...(asked.postData() ? { "content-type": "application/json" } : {}) }, payload: asked.postData() || undefined });
+      const answer = await org.app.inject({ method: asked.method(), url: pathname + search, headers: { ...org.headers, ...(asked.postDataBuffer() ? { "content-type": asked.headers()["content-type"] || "application/json" } : {}) }, payload: asked.postDataBuffer() || undefined });
       return route.fulfill({ status: answer.statusCode, contentType: String(answer.headers["content-type"] || "application/json"), body: answer.rawPayload }).catch(() => undefined);
     }
     if (pathname !== "/") return readFile(new URL(`.${pathname}`, PUBLIC)).then((body) => route.fulfill({ contentType: TYPES[pathname.split(".").pop()!] || "text/plain", body }), () => route.fulfill({ status: 404, body: "" }));
     return route.fulfill({ contentType: "text/html", body: `<!doctype html><html${options.dark ? ' data-fm-theme="dark"' : ""}><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${SHOTS ? '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">' : ""}<style>${theme}</style><link rel="stylesheet" href="/libraries/apps/documents/documents.css"><style>html,body{margin:0;height:100%;font-family:system-ui,Segoe UI,sans-serif;background:var(--fm-bg,#f2f4f7);--primary:#b42318}#host{position:fixed;inset:12px;display:flex;flex-direction:column}#host>*{flex:1;min-height:0}</style><div id="host"></div>${body}${files.map((file) => `<script src="/libraries/${file}"></script>`).join("")}` });
   });
   await page.addInitScript("window.__name = (fn) => fn");
-  await page.goto(`${ORIGIN}/`, { timeout: 60000 });
+  await page.goto(`${ORIGIN}${options.path || "/"}`, { timeout: 60000 });
   return { page, errors, calls };
 }
 
@@ -114,10 +114,10 @@ export async function openDocument(id: string, run: (opened: Opened) => Promise<
   assert.deepEqual(errors, []);
 }
 
-const APP_FILES = ["assistant-api/assistant-api.js", "agents-api/agents-api.js", ...FILES, "doc-workflow/firstmate-doc-workflow.js", "platform-assistant/platform-assistant.js", "flows/agentic.js", "apps/documents/project.js"];
+export const APP_FILES = ["assistant-api/assistant-api.js", "agents-api/agents-api.js", ...FILES, "doc-workflow/firstmate-doc-workflow.js", "platform-assistant/platform-assistant.js", "flows/agentic.js", "apps/documents/project.js"];
 export interface OpenedApp { page: Page; org: Json; shot(name: string): Promise<unknown>; view(): Promise<string>; read(): Promise<Json>; calls: string[]; said(): Promise<Json[]> }
 /** What the portal gives an app here: who is signed in and what they may do. */
-function portalStub(org: Json, options: { agent?: boolean; designer?: boolean }) {
+export function portalStub(org: Json, options: { agent?: boolean; designer?: boolean }) {
   return `<script>window.__said=[];window.__APP={userOrgId:${JSON.stringify(org.ctx.orgId)},orgName:"Sample Roofing"};window.FirstMateEmbeddableApps={registerApp:(app)=>{window.docsApp=app},need:async(name)=>window[name]};
     window.Portal={cfg:{orgId:window.__APP.userOrgId},can:(key)=>!(key==="apps.assistant"&&${options.agent === false}),appFlags:{current:()=>({}),has:()=>true},capabilities:{current:()=>(${JSON.stringify({ effective_by_key: { "documents.agent": options.agent !== false, ...(options.designer === false ? { "documents.designer_profile": false, "documents.templates_studio": false } : {}) } })}),value:(key,fallback)=>fallback},ui:{showToast:(_,message,ok)=>window.__said.push({message,ok})},navigation:{registerHandler:(_,handler)=>{(window.__routes||=[]).push(handler);return()=>{}},write(){},backOrClose:()=>null},util:{currentActor:()=>({id:"me",name:"Me"})}};</script>`;
 }
@@ -157,7 +157,7 @@ export async function openInFolder(folderId: string, id: string, run: (opened: O
   assert.deepEqual(errors, []);
 }
 
-const PRESENTATION_FILES = ["app-runtime/app-slots.js", "doc-parts/firstmate-doc-parts.js", "doc-present/firstmate-doc-present.js", "doc-present/templates/roofing-presentation.js", "doc-present/firstmate-presentation-editor.js", "apps/documents/presentation-editor.js"];
+const PRESENTATION_FILES = ["app-runtime/app-slots.js", "doc-parts/firstmate-doc-parts.js", "doc-present/firstmate-present-actions.js", "doc-present/firstmate-doc-present.js", "doc-present/templates/roofing-presentation.js", "visuals/firstmate-visuals.js", "visuals/visual-settings.js", "visuals/photo-tools.js", "visuals/material-maker.js", "visuals/set-builder.js", "doc-present/presentation-taps.js", "doc-present/presentation-media.js", "doc-present/firstmate-presentation-editor.js", "apps/documents/presentation-editor.js"];
 export interface OpenedStudio { page: Page; org: Json; shot(name: string): Promise<unknown>; route(): Promise<Json>; calls: string[]; said(): Promise<Json[]> }
 /** Template Studio itself at an address (`{ studioSection, studioDocument }`), with a browser history of its own: `history.back()` works as in the portal. */
 export async function openStudio(route: Json, run: (opened: OpenedStudio) => Promise<void>, options: PageOptions & { agent?: boolean; designer?: boolean; mayUse?: boolean } = {}) {

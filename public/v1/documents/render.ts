@@ -22,7 +22,8 @@ const LIBRARY_FILES = {
   docModel: "doc-model/firstmate-doc-model.js",
   docRenderer: "doc-renderer/firstmate-doc-renderer.js",
   docRendererCss: "doc-renderer/doc-renderer.css",
-  docWidgets: "doc-widgets/firstmate-doc-widgets.js"
+  docWidgets: "doc-widgets/firstmate-doc-widgets.js",
+  slideWidgets: "doc-widgets/slide-widgets.js"
 } as const;
 
 function librariesRootCandidates() {
@@ -41,6 +42,7 @@ type LibrarySources = {
   docRenderer: string;
   docRendererCss: string;
   docWidgets: string;
+  slideWidgets: string;
   loadedAt: number;
 };
 
@@ -87,14 +89,15 @@ async function librarySources(): Promise<LibrarySources> {
   // The renderer/widget libraries EMBED their own CSS — the harness only needs
   // the three JS files. A standalone doc-renderer.css is inlined when present
   // but is not required.
-  const [markdown, docModel, docRenderer, docWidgets, docRendererCss] = await Promise.all([
+  const [markdown, docModel, docRenderer, docWidgets, slideWidgets, docRendererCss] = await Promise.all([
     readLibraryFile(LIBRARY_FILES.markdown),
     readLibraryFile(LIBRARY_FILES.docModel),
     readLibraryFile(LIBRARY_FILES.docRenderer),
     readLibraryFile(LIBRARY_FILES.docWidgets),
+    readLibraryFile(LIBRARY_FILES.slideWidgets),
     readLibraryFile(LIBRARY_FILES.docRendererCss).catch(() => "")
   ]);
-  cachedSources = { markdown, docModel, docRenderer, docRendererCss, docWidgets, loadedAt: Date.now() };
+  cachedSources = { markdown, docModel, docRenderer, docRendererCss, docWidgets, slideWidgets, loadedAt: Date.now() };
   return cachedSources;
 }
 
@@ -114,8 +117,9 @@ export function escapeJsonPayload(value: unknown) {
 }
 
 /** What the harness renders: the resolved document and what its widgets and theme need. */
-export function renderHarnessPayload(input: { resolved_definition: JsonObject; theme: JsonObject; themeContext: JsonObject; widgetData: Record<string, unknown>; scope: JsonObject }) {
+export function renderHarnessPayload(input: { resolved_definition: JsonObject; theme: JsonObject; themeContext: JsonObject; widgetData: Record<string, unknown>; scope: JsonObject; slide?: { over?: string; column?: { width: number; minHeight: number; zoom: number } } }) {
   return {
+    ...(input.slide ? { slide: input.slide } : {}),
     document: input.resolved_definition,
     theme: input.theme || {},
     themeContext: input.themeContext || {},
@@ -132,6 +136,8 @@ export async function buildRenderHarnessHtml(input: {
   scope: JsonObject;
   title?: string;
   language_snapshot?: LanguageSnapshot;
+  /** Whose document it is: only this organization's own pictures are put in a visualization (visuals/print.ts). */
+  organization_id?: string;
   /**
    * Leave the render payload out of the HTML: the caller sends it to the page
    * (sendJsonToPage) and starts the render with window.__fmdocStart(key). A
@@ -154,11 +160,21 @@ export async function buildRenderHarnessHtml(input: {
   const languageBoot = language && (language.locale !== "en-US" || Object.keys(language.terminology?.labels || {}).length || Object.keys(language.terminology?.localized_labels || {}).length)
     ? `<script>${escapeInlineScript(await readLibraryFile("platform-language/platform-language.js"))}</script><script>${(await frozenCatalogs(language, DOCUMENT_NAMESPACES)).map(bundle => `PlatformLanguage.register(${escapeJsonPayload(bundle)});`).join("")}PlatformLanguage.configure({context:${escapeJsonPayload(language)}});PlatformLanguage.setTerminology(${escapeJsonPayload(language.terminology || {})});</script>`
     : "";
+  const visuals = await (await import("../visuals/print.js")).visualPrintScripts(input.resolved_definition, input.widgetData || {}, String(input.organization_id || ""), readLibraryFile, escapeInlineScript, escapeJsonPayload);
   const boot = `
 (function () {
   window.__fmdocReady = false;
   var container = document.getElementById("fmdoc-root");
-  function done() { window.__fmdocReady = true; }
+  // A slide as it was shown (payload.slide): laid out as one column when it was, with what was drawn over it.
+  var handle = null, slide = null;
+  function done() {
+    try {
+      if (slide && slide.column && handle) handle.layoutSlides(slide.column);
+      var sheet = slide && slide.over ? container.querySelector(".fmdoc-page") : null;
+      if (sheet && !sheet.querySelector("[data-over]")) { var over = document.createElement("div"); over.setAttribute("data-over", ""); over.style.cssText = "position:absolute;inset:0;z-index:99;pointer-events:none"; over.innerHTML = slide.over; if (getComputedStyle(sheet).position === "static") sheet.style.position = "relative"; sheet.appendChild(over); }
+    } catch (error) { window.__fmdocError = String(error); }
+    window.__fmdocReady = true;
+  }
   function start(read) {
   var payload;
   try {
@@ -170,7 +186,8 @@ export async function buildRenderHarnessHtml(input: {
   }
   try {
     container.addEventListener("fmdoc:ready", done, { once: true });
-    FMDocRenderer.render(container, {
+    slide = payload.slide || null;
+    handle = FMDocRenderer.render(container, {
       document: payload.document,
       theme: payload.theme,
       themeContext: payload.themeContext,
@@ -214,6 +231,8 @@ ${languageBoot}
 <script>${escapeInlineScript(sources.markdown)}</script>
 <script>${escapeInlineScript(sources.docModel)}</script>
 <script>${escapeInlineScript(sources.docWidgets)}</script>
+${visuals}
+<script>${escapeInlineScript(sources.slideWidgets)}</script>
 <script>${escapeInlineScript(sources.docRenderer)}</script>
 <script type="application/json" id="fmdoc-payload">${payload}</script>
 <script>${escapeInlineScript(boot)}</script>

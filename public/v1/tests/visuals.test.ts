@@ -95,3 +95,24 @@ test("the engine and the widget name no trade or product", () => {
     assert.doesNotMatch(code, /\b(gaf|timberline|tiger|corning|malarkey|hardie|kitchen|bathroom)\b/i, file);
   }
 });
+
+test("a site is shown inside a slide only when it says it may be", async () => {
+  const { letsItselfIn, embedAnswer } = await import("../visuals/embed.js");
+  assert.equal(letsItselfIn({}), true);
+  for (const headers of [{ "x-frame-options": "DENY" }, { "x-frame-options": "SAMEORIGIN" }, { "content-security-policy": "default-src 'self'; frame-ancestors 'self' https://partner.example" }, { "content-security-policy": "frame-ancestors 'none'" }]) assert.equal(letsItselfIn(headers), false, JSON.stringify(headers));
+  assert.equal(letsItselfIn({ "x-frame-options": "DENY", "content-security-policy": "frame-ancestors *" }), true, "as browsers do, frame-ancestors decides");
+  for (const address of ["http://127.0.0.1/", "https://localhost/admin", "https://169.254.169.254/latest/meta-data", "file:///etc/passwd", "not a web address"]) await assert.rejects(embedAnswer(address), (error: any) => error.statusCode === 400, address);
+});
+
+test("only a presentation's own pictures are found in it, and only this organization's addresses change", async () => {
+  const { mediaInUrl, mediaShown, withMediaAddresses } = await import("../visuals/pictures.js");
+  const own = "/v1/platform/organizations/org_a/media/media_abc123/file?variant=thumb_640", other = "/v1/platform/organizations/org_b/media/media_xyz789/file";
+  assert.deepEqual(mediaInUrl(own, "org_a"), { id: "media_abc123", variant: "thumb_640" });
+  assert.equal(mediaInUrl(other, "org_a"), null);
+  const layout = { pages: [{ children: [{ props: { src: own, config: { media: { media_id: "media_film01" } } } }, { props: { src: other } }] }] };
+  assert.deepEqual([...mediaShown(layout, "org_a")].sort(), ["media_abc123", "media_film01"]);
+  const shown = withMediaAddresses(layout, "org_a", (id, variant) => `/p/${id}/${variant}`) as any;
+  assert.equal(shown.pages[0].children[0].props.src, "/p/media_abc123/thumb_640");
+  assert.equal(shown.pages[0].children[1].props.src, other);
+  assert.equal(layout.pages[0]!.children[0]!.props.src, own, "the presentation itself is not changed");
+});

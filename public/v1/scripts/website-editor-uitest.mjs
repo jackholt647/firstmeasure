@@ -867,7 +867,7 @@ const portalCanvasPreviews = await page.evaluate(async () => {
     ["portal.portfolio", { title: "Transformation", layout: "slider", show_labels: true, show_captions: true }, ".fmpw-pair"],
     ["portal.nearby_jobs", { title: "Work nearby", layout: "map_list" }, ".fmpw-nearby-map"],
     ["portal.welcome_video", { title: "Welcome", caption: "A message from our team" }, ".fmpw-video-placeholder"],
-    ["doc.video", { caption: "A welcome message from our team" }, ".fmdoc-video-frame"]
+    ["doc.video", { caption: "A welcome message from our team" }, ".fmsw-video"]
   ];
   const inserted = [];
   for (const [widget, config] of specs) {

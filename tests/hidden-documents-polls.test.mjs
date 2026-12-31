@@ -36,7 +36,9 @@ const ALLOWED = {
   "libraries/channels-ui/channels-ui.js": 6,
   "libraries/dev-console/quick-tray.js": 1,
   "libraries/dev-console/sections/test-run.js": 1,
-  "libraries/doc-widgets/firstmate-doc-widgets.js": 1,
+  // Times how long each slide is seen, only while a presentation is on screen; it notices a device that slept.
+  "libraries/doc-present/firstmate-present-activity.js": 1,
+  "libraries/doc-widgets/slide-widgets.js": 1,
   "libraries/document-scanner/document-scanner.js": 1,
   "libraries/edit-mode/edit-mode.js": 1,
   "libraries/flows/agentic-flow-chat.js": 1,

@@ -1486,7 +1486,41 @@
     "m_74ad498594c0ac": "Pradinės įvestys (JSON)",
     "m_bf364e4e682d22": "Išsaugoti darbų apimties versiją",
     "m_bbad3c5157576d": "Visas planas",
-    "m_9d5f6a454749fd": "Darbų apimties versija išsaugota. Naujuose planuose bus naudojama ši versija."
+    "m_9d5f6a454749fd": "Darbų apimties versija išsaugota. Naujuose planuose bus naudojama ši versija.",
+    "pres_visual": "Vizualizacija",
+    "pres_visual_delete": "Ištrinti",
+    "pres_visual_delete_sure": {
+      "message": "Ištrinti „{name}“? Skaidrėse, kur jis rodomas, bus parašyta, kad jo nebėra.",
+      "format": "icu"
+    },
+    "pres_visual_delete_failed": "Nepavyko ištrinti.",
+    "pres_activity": "Veikla",
+    "studio_list_activity": "Veikla",
+    "pb_present_offline_ready": "Paruošta neprisijungus",
+    "pb_present_offline": "Paruošti neprisijungus",
+    "pb_present_offline_again": {
+      "message": "Išsaugota šiame įrenginyje {when}. Spustelėkite, kad išsaugotumėte dar kartą.",
+      "format": "icu"
+    },
+    "pb_present_offline_tip": "Išsaugo skaidres, nuotraukas, 3D ir vaizdo įrašus šiame įrenginyje",
+    "pb_present_here_note": "Visas ekranas su šio juodraščio kainomis. Jie pasirenka ir pasirašo pabaigoje.",
+    "pb_present_send": "Siųsti jiems",
+    "pb_present_send_note": "Jie peržiūri patys. Jūs patikrinate jų pasirinkimus prieš siunčiant sutartį.",
+    "pb_present_send_go": "Siųsti",
+    "pb_present_offline_saving": "Išsaugoma",
+    "pres_showroom": "Parodų salės ekranas",
+    "pres_showroom_code": "Kodas nuskaityti su ekranu",
+    "pres_showroom_about": "Pats groja, pradeda iš naujo, kai niekas neliečia, ir visada rodo publikuotą turinį.",
+    "pres_showroom_off": "Išjungti nuorodą",
+    "pres_showroom_off_all": {
+      "message": "Išjungti visas {n} nuorodas",
+      "format": "icu"
+    },
+    "pres_showroom_copy": "Kopijuoti nuorodą",
+    "pres_showroom_make": "Gauti nuorodą",
+    "pres_showroom_failed": "Nepavyko sukurti nuorodos.",
+    "pres_showroom_off_failed": "Nepavyko išjungti nuorodos.",
+    "pres_showroom_copied": "Nukopijuota."
   },
   "equipment": {
     "m_f326bdcd77881a": "Laisva",
@@ -14271,7 +14305,13 @@
     "conf_insights_tip": "Maža žyma šalia to, apie ką yra rekomendacija",
     "conf_insights_ask": "Vienoje galima užduoti klausimus",
     "conf_party_large_words": "Didelė šventė",
-    "conf_party_small_words": "Maža šventė"
+    "conf_party_small_words": "Maža šventė",
+    "documents_presentations": "Pristatymai",
+    "documents_activity": "Įrašyti, ką peržiūri klientai",
+    "documents_activity_tip": {
+      "message": "Kurių skaidrių peržiūra ir kiek laiko, kas atidaroma ir pasirenkama. Niekada ne tai, ką kas nors rašo ar kieno įrenginys. Saugoma {days} dienas, tada tik bendri duomenys.",
+      "format": "icu"
+    }
   },
   "settings-developer": {
     "title": "Kūrėjo nustatymai",
@@ -14966,5 +15006,563 @@
       "format": "icu"
     },
     "map_open": "Atidaryti „Canvassing“"
+  },
+  "visuals": {
+    "picker_search": "Ieškoti",
+    "picker_all": {
+      "message": "Visi {count}",
+      "format": "icu"
+    },
+    "picker_yours": "Jūsų",
+    "picker_nothing": "Nieko tokiu pavadinimu",
+    "picker_fits": "Tinka šiai skaidrei",
+    "picker_recent": "Neseniai naudota",
+    "picker_others": "Kitos specialybės",
+    "tap_nothing": "Tik parodo",
+    "settings_start": "Prasideda čia",
+    "settings_choose_set": "Rodyti",
+    "settings_no_look": "Nėra vaizdo",
+    "settings_no_look_tip": "Pasirinkus tai vaizdas nesikeičia. Pasirinkite, kaip turi atrodyti.",
+    "settings_change": "Rodyti ką nors kita",
+    "settings_edit": "Keisti, iš ko sudaryta",
+    "settings_gone": "Nebėra",
+    "settings_layers": "Sluoksniai",
+    "settings_choices": "Pasirinkimai",
+    "settings_views": "Vaizdai",
+    "settings_buttons": "Mygtukai ant jo",
+    "settings_follow_nothing": "Nieko",
+    "settings_follows": {
+      "message": "{choice} pagal",
+      "format": "icu"
+    },
+    "settings_follows_tip": "Pasirinkus čia, pasirenkama ir sąmatoje, ir atvirkščiai.",
+    "settings_estimate": "Sąmatoje",
+    "settings_taps": "Palietus",
+    "settings_tap_hint": "Palieskite ką nors paveikslėlyje",
+    "upload_failed": "Paveikslėlio nepavyko išsaugoti.",
+    "maker_logo": "Pridėti logotipą",
+    "maker_brand_save": "Naudoti šį prekės ženklą",
+    "maker_brand_name": "Prekės ženklas",
+    "maker_no_brand": "Be prekės ženklo",
+    "maker_new_brand": "Naujas prekės ženklas…",
+    "maker_add": "Pridėti",
+    "maker_color": "Spalva",
+    "maker_color_name": "Spalvos pavadinimas",
+    "maker_title": "Nauja medžiaga",
+    "maker_name": "Kaip vadinasi?",
+    "close": "Uždaryti",
+    "maker_wide": "Plotis",
+    "maker_tall": "Aukštis",
+    "unit_in": "in",
+    "unit_ft": "ft",
+    "unit": "Vnt.",
+    "maker_sort": "Čerpės, dailylentės, plytelės…",
+    "maker_kind": "Kas tai",
+    "maker_matte": "Matinis",
+    "maker_satin": "Satinas",
+    "maker_gloss": "Blizgus",
+    "maker_finish": "Paviršius",
+    "maker_size": "Tikras",
+    "maker_size_tip": "Koks yra plotis ir aukštis to, kas yra kampuose",
+    "maker_as_photo": "Kaip nuotraukoje",
+    "maker_more_colors": "Kita spalva",
+    "maker_done": "Atlikta",
+    "maker_its_photo": "Jo nuotrauka",
+    "remove": "Pašalinti",
+    "on_roof": "Stogas",
+    "on_everywhere": "Visur",
+    "on_edges": "Palei kraštus",
+    "on_joints": "Pakloto siūlės",
+    "on_walls": "Sienos",
+    "on_corners": "Kampai",
+    "on_base": "Apačioje",
+    "on_around": "Aplink angas",
+    "on_openings": "Langai ir durys",
+    "on_whole": "Visas",
+    "on_frame": "Rėmas",
+    "on_glass": "Stiklas",
+    "on_panel": "Skydas",
+    "on_trim": "Apdaila",
+    "on_gutters": "Lietvamzdžiai ir apdaila",
+    "on_gutter": "Lietvamzdžiai",
+    "on_downspouts": "Lietvamzdžio vamzdžiai",
+    "on_fascia": "Karnizo lenta",
+    "on_soffit": "Pakalas",
+    "on_ridge_cap": "Kraigo gaubtas",
+    "on_ridge_vent": "Kraigo ventiliacija",
+    "on_drip_edge": "Karnizo skarda",
+    "edge_eave": "Karnizai",
+    "edge_rake": "Vėjalenčiai",
+    "edge_valley": "Įlajos",
+    "edge_ridge": "Kraigai",
+    "edge_hip": "Klubai",
+    "edge_wall_side": "Šoninės sienos",
+    "edge_wall_head": "Viršutinės sienos",
+    "edge_chimney": "Kaminai",
+    "edge_skylight": "Stoglangiai",
+    "edge_transition": "Nuolydžio perėjimai",
+    "edge_parapet": "Parapetai",
+    "type_window": "Langai",
+    "type_door": "Durys",
+    "type_garage": "Garažo vartai",
+    "type_skylight": "Stoglangiai",
+    "type_vent": "Ventiliacijos angos",
+    "file_bad": "Tai nėra .glb failas.",
+    "file_outside": "Šiam 3D failui reikia kitų failų. Eksportuokite kaip vieną .glb.",
+    "file_unnamed": "Šiame 3D faile niekas neturi pavadinimo, todėl jo dalių neįmanoma atskirti.",
+    "builder": "Vizualizacija",
+    "back": "Atgal",
+    "name": "Pavadinimas",
+    "done": "Atlikta",
+    "new_title": "Nauja vizualizacija",
+    "failed": "Nepavyko.",
+    "way_photo": "Nuotrauka",
+    "way_home": "Šio kliento namas",
+    "way_file": "3D failas",
+    "photo_name": "Jūsų nuotrauka",
+    "start": "Pradėti",
+    "file_wide": "Koks tikrasis plotis?",
+    "start_search": "Arba nukopijuokite, arba pradėkite nuo tuščio kambario ar namo",
+    "start_fits": "Jūsų darbams",
+    "start_empty": "Tuščia",
+    "start_yours": "Jūsų",
+    "start_copy": "Kopijuoti",
+    "start_scenes": "Namai ir kambariai",
+    "aim_house": "Palieskite, kur tai yra",
+    "aim_parts": "Palieskite, ką tai dengia",
+    "material_photo": "Pavyzdžio nuotrauka",
+    "material_plain": "Vientisa spalva",
+    "material_search": "Rasti medžiagą",
+    "material_fits": "Tinka čia",
+    "aim": "Palieskite vaizdą",
+    "width": "Plotis",
+    "drag": "Perkelti",
+    "made_of": "Sudaryta iš",
+    "before": "Prieš",
+    "customer_chooses": "Klientas pasirenka",
+    "copy": "Kopijuoti",
+    "was_there": "Buvo anksčiau",
+    "layer": "Sluoksnis",
+    "starts_with": "Prasideda nuo šito",
+    "add_option": "Pridėti parinktį",
+    "start_with": "Pradėti nuo šio",
+    "remove_option": "Pašalinti šį",
+    "every_sort": {
+      "message": "Visos {sort}, ir naujos taip pat",
+      "format": "icu"
+    },
+    "look": "Žiūrėti iš čia",
+    "start_here": "Prasideda čia",
+    "view": "Vaizdas",
+    "area_outline": "Kontūras",
+    "area_flat": "Perspektyva",
+    "area_wide": "Tikrasis plotis",
+    "area_tall": "Tikrasis aukštis",
+    "area_more": "Apibrėžkite dar vieną dalį",
+    "area_close": "Užbaikite paliesdami pirmą kampą",
+    "area_tap": "Palieskite kampus vieną po kito",
+    "undo": "Anuliuoti",
+    "cancel": "Atšaukti",
+    "part_roof": "Stogas",
+    "part_siding": "Dailylentės",
+    "part_wall": "Siena",
+    "part_floor": "Grindys",
+    "part_counter": "Stalviršis",
+    "part_cabinets": "Spintelės",
+    "part_door": "Durys",
+    "part_drive": "Įvažiavimas",
+    "add": "Pridėti",
+    "area_name": "Kas tai?",
+    "area": "Zona",
+    "add_area": "Kita zona",
+    "area_first": "Apibrėžkite, kas gali keistis: stogą, sieną, grindis.",
+    "add_layer": "Sluoksnis",
+    "no_choices": "Kol kas klientui nėra ką rinktis",
+    "add_choice": "Pasirinkimas",
+    "add_view": "Šis vaizdas",
+    "show_finished": "Baigta",
+    "show_layers": "Pirmas sluoksnis",
+    "show_cutaway": "Pjūvis",
+    "opens_with": "Atidaroma su",
+    "on_their_home": "Kliento namuose",
+    "on_their_home_tip": "Naudojamas išmatuotas namo modelis. Šis namas rodomas, kai jo nėra.",
+    "mode_areas": "Zonos",
+    "mode_parts": "Dalys",
+    "mode_layers": "Sluoksniai",
+    "mode_choices": "Pasirinkimai",
+    "mode_views": "Vaizdai",
+    "redo": "Grąžinti",
+    "duplicate": "Sukurti kopiją",
+    "delete": "Ištrinti",
+    "delete_sure": {
+      "message": "Ištrinti „{name}“? Skaidrėse, kur jis rodomas, bus parašyta, kad jo nebėra.",
+      "format": "icu"
+    },
+    "picker_3d": "3D ir sluoksniai",
+    "picker_fits_page": "Tinka šiam puslapiui",
+    "picker_next": "Mygtukas „Toliau“",
+    "picker_back": "Mygtukas „Atgal“",
+    "m_e08d9959addb6f": "\nif(uLaid",
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
+  },
+  "presentation-activity": {
+    "part_of": {
+      "message": "{part} iš {whole}",
+      "format": "icu"
+    },
+    "in_person": "Asmeniškai",
+    "by_link": "Per nuorodą",
+    "signed": "Pasirašyta",
+    "not_signed": "Nepasirašyta",
+    "last_7": "Paskutinės 7 dienos",
+    "last_30": "Paskutinės 30 dienų",
+    "last_90": "Paskutinės 90 dienų",
+    "last_365": "Paskutiniai 12 mėnesių",
+    "how": "Kaip",
+    "outcome": "Rezultatas",
+    "presented_by": "Pateikė",
+    "branch": "Filialas",
+    "version": "Versija",
+    "version_since": {
+      "message": "{version}, nuo {day}",
+      "format": "icu"
+    },
+    "back": "Atgal",
+    "filters": "Filtrai",
+    "download": "Atsisiųsti",
+    "remove_filter": {
+      "message": "Pašalinti {name}",
+      "format": "icu"
+    },
+    "dates": "Datos",
+    "show": "Rodyti",
+    "from": "Nuo",
+    "to": "Iki",
+    "other_dates": "Kitos datos",
+    "download_csv": "Atsisiųsti kaip CSV",
+    "needs": {
+      "message": "Reikia {n}",
+      "format": "icu"
+    },
+    "shown": "Parodyta",
+    "before": {
+      "message": "{n} prieš",
+      "format": "icu"
+    },
+    "before_tip": {
+      "message": "Tiek pat dienų prieš: {n}",
+      "format": "icu"
+    },
+    "typical": "Tipiškas laikas",
+    "typical_tip": "Pusei užtruko mažiau, pusei daugiau",
+    "customers": "Klientai",
+    "signed_value": "Pasirašyta vertė",
+    "none": "nėra",
+    "off": "Pristatymo veikla išjungta",
+    "turn_on": "Įjungti",
+    "nothing_shown": "Šiomis datomis niekas nepateikta",
+    "times": {
+      "message": "{count, plural, one {# kartą} few {# kartus} other {# kartų}}",
+      "format": "icu"
+    },
+    "saw_it_n": {
+      "message": "{count, plural, one {Matytas # kartą} few {Matytas # kartus} other {Matytas # kartų}}",
+      "format": "icu"
+    },
+    "tile_activity": "Pateikti pristatymai",
+    "tile_presentations": "Pristatymai, kurie pasirašomi",
+    "tile_people": "Kas pateikia",
+    "opened": "Atidaryta",
+    "played": "Paleista",
+    "looked_at": "Peržiūrėta",
+    "tapped": "Bakstelėta",
+    "answered": "Atsakyta",
+    "slides": "Skaidrės",
+    "what_was_used": "Kas atidaryta",
+    "choices": "Pasirinkimai",
+    "saw_it": {
+      "message": "{part} matė",
+      "format": "icu"
+    },
+    "stopped_here": {
+      "message": "{part} sustojo čia",
+      "format": "icu"
+    },
+    "too_few": "per mažai",
+    "holds": "Laiko ilgiausiai",
+    "loses": "Daugiausia sustoja čia",
+    "whole": "Visas pristatymas",
+    "compare_needs": {
+      "message": "Reikia {n} kiekvieno: {signed} pasirašyta, {not} nepasirašyta kol kas",
+      "format": "icu"
+    },
+    "no_difference": "Dar nėra aiškaus skirtumo",
+    "in_sittings": {
+      "message": "{n} iš {of} pristatymų",
+      "format": "icu"
+    },
+    "extras": "Papildymai",
+    "chosen_by": {
+      "message": "Pasirinko {n} iš {of} klientų",
+      "format": "icu"
+    },
+    "signed_with": {
+      "message": "Pasirašė su juo: {n}",
+      "format": "icu"
+    },
+    "n_signed": {
+      "message": "{n} pasirašė",
+      "format": "icu"
+    },
+    "signed_n_of": {
+      "message": "{n} pasirašė",
+      "format": "icu"
+    },
+    "when_they_sign": "Kai pasirašo",
+    "everyone": "Visi",
+    "signed_or_not": "Pasirašė ar ne",
+    "removed": {
+      "message": "Jau nebėra: {names}",
+      "format": "icu"
+    },
+    "show_less": "Rodyti mažiau",
+    "show_all": {
+      "message": "Rodyti visus {n}",
+      "format": "icu"
+    },
+    "slide_of": {
+      "message": "Skaidrė {n} iš {of}",
+      "format": "icu"
+    },
+    "previous": "Ankstesnė skaidrė",
+    "next": "Kita skaidrė",
+    "saw": "Matė",
+    "finished": "Baigė",
+    "stopped": "Sustojo čia",
+    "on_it": "Šioje skaidrėje",
+    "slide": "Skaidrė",
+    "tried": {
+      "message": "{count, plural, one {Bandė # kartą} few {Bandė # kartus} other {Bandė # kartų}}",
+      "format": "icu"
+    },
+    "activity": "Veikla",
+    "presentations": "Pristatymai",
+    "people": "Žmonės",
+    "days": "Dienos",
+    "last_shown": "Paskutinį kartą rodyta",
+    "signed_of": {
+      "message": "{n} pasirašė",
+      "format": "icu"
+    },
+    "presentation": "Pristatymas",
+    "archived": "Archyvuota",
+    "presenting": "Pateikia",
+    "has_stopped": "Nebepateikia",
+    "has_stopped_tip": "Pateikė dienomis prieš tai, bet ne nuo tada",
+    "person": "Asmuo",
+    "stopped_since": {
+      "message": "{count, plural, one {Paskutinį kartą {day}, # kartą prieš} few {Paskutinį kartą {day}, # kartus prieš} other {Paskutinį kartą {day}, # kartų prieš}}",
+      "format": "icu"
+    },
+    "today_at": {
+      "message": "Šiandien {time}",
+      "format": "icu"
+    },
+    "last_night_at": {
+      "message": "Vakar vakare {time}",
+      "format": "icu"
+    },
+    "yesterday_at": {
+      "message": "Vakar {time}",
+      "format": "icu"
+    },
+    "customer": "Klientas",
+    "looking_now": {
+      "message": "{name} dabar žiūri",
+      "format": "icu"
+    },
+    "looked": {
+      "message": "{name} žiūrėjo",
+      "format": "icu"
+    },
+    "was_shown": {
+      "message": "Pateikė {name}",
+      "format": "icu"
+    },
+    "visits": "Pristatymo apsilankymai",
+    "now": "Dabar",
+    "slides_seen": {
+      "message": "{n} iš {of} skaidrių",
+      "format": "icu"
+    },
+    "again": "Žiūrėta dar kartą",
+    "tried_out": "Bandyta",
+    "no_visits": "Dar niekas nežiūrėjo",
+    "visits_n": {
+      "message": "{count, plural, one {# apsilankymas} few {# apsilankymai} other {# apsilankymų}}",
+      "format": "icu"
+    },
+    "time_on_it": "Laikas jame",
+    "stopped_before": {
+      "message": "{count, plural, one {# kartą prieš} few {# kartus prieš} many {# kartų prieš} other {# kartų prieš}}",
+      "format": "icu"
+    },
+    "no_difference_tip": "Esant tokiam kiekiui, skirtumai gali būti atsitiktiniai"
+  },
+  "platform-offline": {
+    "sync_presentation_activity": "Pristatymo veikla",
+    "sync_presentation_choice": "Pasirinkimas pristatyme",
+    "sync_presentation_slides": "Skaidrės šiam klientui",
+    "sync_presentation_drawing": "Piešimas ant skaidrės"
+  },
+  "doc-present": {
+    "sign_recording": "Pasirašoma…",
+    "sign_changed": "Sutartis pasikeitė, kol ji buvo atidaryta. Ji buvo įkelta iš naujo: peržiūrėkite ir pasirašykite dar kartą.",
+    "sign_failed": "Parašo nepavyko įrašyti. Bandykite dar kartą.",
+    "sign_step_signed": "Jūsų parašas įrašytas sutartyje",
+    "sign_step_sealing": "Užantspauduojama ir žymima laiku pasirašyta kopija",
+    "sign_finish": "Atlikta",
+    "sign_step_sealed": "Pasirašyta kopija užantspauduota ir su laiko žyma",
+    "sign_step_seal_later": "Užantspauduota kopija netrukus bus išsiųsta el. paštu",
+    "sign_unavailable_detail": "Sutarties nepavyko paruošti pasirašymui.",
+    "region": "pristatymas",
+    "slide": "skaidrė",
+    "spoken": {
+      "message": "Skaidrė {n} iš {of}: {name}",
+      "format": "icu"
+    },
+    "popup": "Iššokantis langas",
+    "close": "Uždaryti",
+    "back": "Atgal",
+    "next": "Kitas",
+    "back_key": "Atgal (←)",
+    "slides": "Skaidrės",
+    "next_key": "Kitas (→)",
+    "draw": "Piešti",
+    "more": "Daugiau",
+    "full": "Visas ekranas",
+    "close_key": "Uždaryti (Esc)",
+    "slides_at": {
+      "message": "Skaidrės, dabar {n} iš {of}",
+      "format": "icu"
+    },
+    "slide_n": {
+      "message": "Skaidrė {n}",
+      "format": "icu"
+    },
+    "prices_last": "Paskutinės žinomos kainos",
+    "prices_last_why": "Nėra ryšio. Pasirinkimai išsaugoti, kainos bus perskaičiuotos, kai ryšys atsiras.",
+    "send": "Siųsti",
+    "way_link": "Nuoroda",
+    "way_text": "Tekstas",
+    "way_email": "El. paštas",
+    "sent": "Išsiųsta",
+    "qr": "Kodas nuskaityti telefonu",
+    "copy": "Kopijuoti nuorodą",
+    "phone": "Telefono numeris",
+    "email": "El. pašto adresas",
+    "message": "Žinutė",
+    "ends": "Galioja",
+    "days": {
+      "message": "{n} dienų",
+      "format": "icu"
+    },
+    "they_can": "Jie gali",
+    "can_choose": "Pasirinkti ir pasirašyti",
+    "can_view": "Tik peržiūrėti",
+    "from_here": "Atidaryti nuo šios skaidrės",
+    "make_link": "Gauti nuorodą",
+    "need_phone": "Įveskite telefono numerį.",
+    "need_email": "Įveskite el. pašto adresą.",
+    "need_message": "Parašykite žinutę. Nuoroda bus pridėta po jos.",
+    "failed": "Nepavyko. Bandykite dar kartą.",
+    "copied": "Nukopijuota",
+    "find": "Rasti skaidrę",
+    "locked": "Užrakinta: visada rodoma",
+    "hidden_always": "Paslėpta pristatyme",
+    "show_again": "Rodyti šią skaidrę",
+    "keep_back": "Slėpti šiam klientui",
+    "none_found": "Nėra tokios skaidrės",
+    "not_saved": "Nepavyko išsaugoti.",
+    "pointer": "Rodyklė",
+    "black": "Juodas ekranas",
+    "notes": "Pastabos ir kita skaidrė",
+    "send_menu": "Siųsti…",
+    "full_leave": "Išeiti iš viso ekrano",
+    "restart": "Pradėti iš naujo",
+    "pen": "Rašiklis",
+    "marker": "Markeris",
+    "erase": "Trintukas",
+    "undo": "Atšaukti",
+    "save_picture": "Išsaugoti projektui",
+    "done": "Atlikta",
+    "saved_later": "Išsaugota. Prisijungus bus pridėta prie projekto.",
+    "saved_picture": "Išsaugota projektui",
+    "black_off": "Rodyti skaidrę vėl",
+    "notes_blocked": "Naršyklė užblokavo pastabų langą.",
+    "next_is": {
+      "message": "Kita: {name}",
+      "format": "icu"
+    },
+    "last_slide": "Paskutinė skaidrė",
+    "sign_intro_company_read": {
+      "message": "Jūsų sutartis su {company}. Perskaitykite visą ir pasirašykite.",
+      "format": "icu"
+    },
+    "sign_intro_company_total": {
+      "message": "Jūsų sutartis su {company}, {total}. Perskaitykite visą ir pasirašykite.",
+      "format": "icu"
+    },
+    "sign_pages": {
+      "message": "{count} puslapiai",
+      "format": "icu"
+    },
+    "sign_page_label": {
+      "message": "{number} puslapis",
+      "format": "icu"
+    },
+    "sign_copy_to": {
+      "message": "Pasirašote kaip klientas · užantspauduota kopija siunčiama {email}",
+      "format": "icu"
+    },
+    "sign_done": {
+      "message": "Pasirašyta. Ačiū, {name}.",
+      "format": "icu"
+    },
+    "sign_step_mail": {
+      "message": "Siunčiama jūsų kopija {email}",
+      "format": "icu"
+    },
+    "sign_step_mailed": {
+      "message": "Kopija siunčiama {email}",
+      "format": "icu"
+    },
+    "m_e7caff65df9a61": "Nepavyko pridėti tos skaidrės.",
+    "m_ab0aa4be627e5f": "Biblioteka",
+    "sign_dialog": "Pasirašyti sutartį",
+    "sign_contract": "Sutartis",
+    "sign_read": "Skaityti",
+    "sign_preparing": "Ruošiama jūsų sutartis…",
+    "sign_disclosure_title": "Elektroninių įrašų ir parašo atskleidimas",
+    "sign_disclosure_close": "Atgal į sutartį",
+    "sign_read_done": "Pasirašyti",
+    "sign_one_page": "1 puslapis",
+    "sign_pdf_failed": "Nepavyko atidaryti sutarties.",
+    "sign_unavailable": "Šiuo metu čia negalima pasirašyti",
+    "sign_back": "Atgal į pristatymą",
+    "sign_title": "Peržiūrėti ir pasirašyti",
+    "sign_intro_read": "Perskaitykite viską, tada pasirašykite.",
+    "sign_consent": "Sutinku pasirašyti ir gauti įrašus elektroniniu būdu.",
+    "sign_disclosure": "Atskleidimas",
+    "sign_full_name": "Vardas ir pavardė",
+    "sign_type": "Rašyti",
+    "sign_draw": "Piešti",
+    "sign_draw_hint": "Pasirašykite čia pirštu arba pele",
+    "sign_clear": "Išvalyti",
+    "sign_adopt": "Patvirtinti ir pasirašyti",
+    "sign_fine": "Patvirtinti ir pasirašyti pritaiko šį parašą rodomai sutarčiai tiksliai tokį, koks jis yra dabar. Sutarties atspaudas:",
+    "sign_need_consent": "Pažymėkite langelį, kad sutinkate pasirašyti elektroniniu būdu.",
+    "sign_need_name": "Įveskite savo vardą ir pavardę.",
+    "sign_need_drawing": "Nupieškite savo parašą arba perjunkite į Rašyti."
   }
 }

@@ -21,6 +21,7 @@ import { addAccessRole } from "./entries/add_access_role.js";
 import { fileReceiptsFromChat } from "./entries/file_receipts_from_chat.js";
 import { connectOutsideAgent } from "./entries/connect_outside_agent.js";
 import { makeMarketing } from "./entries/make_marketing.js";
+import { presentationThatOpensUp } from "./entries/presentation_that_opens_up.js";
 import { marketingDesignLooks } from "./entries/marketing_design_looks.js";
 import { workCanvassing } from "./entries/work_canvassing.js";
 import { workHailStorm } from "./entries/work_hail_storm.js";
@@ -65,6 +66,7 @@ export const HOW_TO_ENTRIES: HowToEntry[] = [
   workHailStorm,
   makeMarketing,
   marketingDesignLooks,
+  presentationThatOpensUp,
   setAvailability,
   payrollRun,
   approveTimeSheets,

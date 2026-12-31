@@ -52,7 +52,8 @@
   // ---- each widget ---------------------------------------------------------------------------------------------
   // samples: situations to look at. data is what the server would resolve; config and output apply to the preview only.
   // settings: what the tray offers, in plain words; advanced ones are under More settings. The keys are the widget's own
-  // config keys (tests/document-widgets.test.ts checks them).
+  // config keys (tests/document-widgets.test.ts checks them). Without any, the tray shows the widget's own settings
+  // (slide-widgets.js), which are in plain words already.
 
   const WIDGETS = {
     'doc.line_items': {
@@ -129,28 +130,23 @@
     'doc.photo_grid': {
       explain: ['Photos you choose here, or the project’s when the document is made.'],
       samples: [{ id: 'six', title: 'Six photos', data: { media: PHOTOS } }, { id: 'two', title: 'Two photos', data: { media: PHOTOS.slice(0, 2) } }],
-      preview: [{ key: 'count', kind: 'range', label: 'Number of photos', input: 'media', min: 1, max: 12 }],
-      settings: [{ key: 'columns', label: 'Photos across', kind: 'range', min: 1, max: 6 }, { key: 'captions', label: 'Captions', kind: 'toggle' }, { key: 'media', label: 'Always show these photos', kind: 'list', advanced: true }]
+      preview: [{ key: 'count', kind: 'range', label: 'Number of photos', input: 'media', min: 1, max: 12 }]
     },
     'doc.photo_carousel': {
       explain: ['One photo at a time on a screen; printed, it shows the first.'],
-      samples: [{ id: 'five', title: 'Five photos', data: { media: PHOTOS.slice(0, 5) } }, { id: 'two', title: 'Two photos', data: { media: PHOTOS.slice(1, 3) } }],
-      settings: [{ key: 'captions', label: 'Captions', kind: 'toggle' }, { key: 'autoplay', label: 'Move on by itself', kind: 'toggle' }, { key: 'fit', label: 'Fit', kind: 'select', options: FIT }, { key: 'interval_ms', label: 'Time on each photo, in milliseconds', kind: 'number', min: 1000, advanced: true }, { key: 'media', label: 'Photos', kind: 'list', advanced: true }]
+      samples: [{ id: 'five', title: 'Five photos', data: { media: PHOTOS.slice(0, 5) } }, { id: 'two', title: 'Two photos', data: { media: PHOTOS.slice(1, 3) } }]
     },
     'doc.video': {
       explain: ['Plays on a screen. Printed, it shows its picture.'],
-      samples: [{ id: 'walkthrough', title: 'A walk-around', data: { url: 'https://www.youtube.com/watch?v=sample', poster: { url: `${PHOTO_BASE}walkaround-poster.jpg` } } }, { id: 'project', title: 'A project video', data: { url: 'https://www.youtube.com/watch?v=sample', poster: PHOTOS[2] } }],
-      settings: [{ key: 'media', label: 'Video', kind: 'media' }, { key: 'url', label: 'Or a web address', kind: 'text' }, { key: 'caption', label: 'Caption', kind: 'text' }, { key: 'poster', label: 'Picture before it plays', kind: 'media', advanced: true }]
+      samples: [{ id: 'walkthrough', title: 'A walk-around', data: { url: 'https://www.youtube.com/watch?v=sample', poster: { url: `${PHOTO_BASE}walkaround-poster.jpg` } } }, { id: 'project', title: 'A project video', data: { url: 'https://www.youtube.com/watch?v=sample', poster: PHOTOS[2] } }]
     },
     'doc.media_popup': {
       explain: ['A small picture that opens larger when it is clicked.'],
-      samples: [{ id: 'photo', title: 'A photo', data: { media: PHOTOS[3] } }, { id: 'wide', title: 'The whole house', data: { media: PHOTOS[0] } }],
-      settings: [{ key: 'media', label: 'Photo', kind: 'media' }, { key: 'video_url', label: 'Or a video’s address', kind: 'text' }, { key: 'caption', label: 'Caption', kind: 'text' }, { key: 'thumb_size_pt', label: 'Size', kind: 'range', min: 32, max: 160 }]
+      samples: [{ id: 'photo', title: 'A photo', data: { media: PHOTOS[3] } }, { id: 'wide', title: 'The whole house', data: { media: PHOTOS[0] } }]
     },
     'doc.audio': {
       explain: ['A recording played from the page.'],
-      samples: [{ id: 'note', title: 'A voice note', data: { media: { url: AUDIO } } }, { id: 'titled', title: 'With a title', config: { title: 'A note from your estimator' }, data: { media: { url: AUDIO } } }],
-      settings: [{ key: 'title', label: 'Title', kind: 'text' }, { key: 'media', label: 'Recording', kind: 'media' }, { key: 'url', label: 'Or a web address', kind: 'text', advanced: true }]
+      samples: [{ id: 'note', title: 'A voice note', data: { media: { url: AUDIO } } }, { id: 'titled', title: 'With a title', config: { title: 'A note from your estimator' }, data: { media: { url: AUDIO } } }]
     },
     'doc.qr': {
       explain: ['Opens the document’s own page unless you give an address.'],
@@ -309,6 +305,24 @@
     return { id: picked.id, data, config: copy(picked.config || {}), output: picked.output ? copy(picked.output) : null };
   }
 
+  // ---- what a click widget looks like in the picker (FMPicker): a filled-in one, never what is placed ----
+  // `whole`: what it is shows in its shape, not in its words.
+  const TILES = {
+    'doc.hotspots': { config: { media: PHOTOS[0], points: [{ x: .3, y: .3, title: 'Ridge vent' }, { x: .55, y: .5, title: 'Gutters' }, { x: .8, y: .68, title: 'Siding' }] } },
+    'doc.before_after': { config: { before: photo('left'), after: photo('right') } },
+    'doc.steps': { whole: true, config: { items: [{ title: 'Inspection', icon: 'info' }, { title: 'Agreement', icon: 'check' }, { title: 'Installation', icon: 'tool' }, { title: 'Walk around', icon: 'home' }] } },
+    'doc.video_swipe': { config: { url: `${PHOTO_BASE}walkaround.mp4`, poster: photo('walkaround-poster') } },
+    'doc.photo_360': { config: { media: PHOTOS[2] } },
+    'doc.compare_table': { whole: true, config: { columns: [{ title: 'Good' }, { title: 'Better', best: true }, { title: 'Best' }], rows: [{ label: 'Wind rating', a: '110 mph', b: '130 mph', c: '140 mph' }, { label: 'Impact rated', a: 'no', b: 'yes', c: 'yes' }, { label: 'Colors', a: '12', b: '18', c: '9' }] } },
+    'doc.calculator': {}, 'doc.quiz': {},
+    'doc.reviews': { data: { average_rating: 4.8, rating_count: 37, reviews: [{ author: 'Jordan E.', rating: 5, comment: 'On time, tidy, and they explained every step.' }, { author: 'Sam R.', rating: 5, comment: 'The crew was done in a day.' }, { author: 'Alex M.', rating: 4, comment: 'Good work and a fair price.' }] } },
+    'doc.nearby_jobs': { whole: true, data: { center: { lat: 41.6, lng: -93.7 }, jobs: [[.02, .03, 'Roof replacement', 'front'], [-.03, .05, 'Gutters', 'left'], [.05, -.04, 'Siding', 'right']].map(([lat, lng, label, name], index) => ({ id: `job_${index + 1}`, lat: 41.6 + lat, lng: -93.7 + lng, label, distance_miles: 2 + index, thumbnail_url: photo(name).url })) } },
+    'doc.number': { config: { value: '25', label: 'years in business' } },
+    'doc.countdown': { whole: true, config: { to: new Date(Date.now() + 9.3e8).toISOString() } }
+  };
+  /** { config, data, whole } for a tile, or null: then its icon says what it is. */
+  function tile(ref) { const entry = TILES[String(ref || '').split('@')[0]]; return entry ? copy({ config: entry.config || {}, data: entry.data || null, whole: !!entry.whole }) : sample(ref); }
+
   // ---- the document itself ----------------------------------------------------------------------------------------
 
   const PROJECT = { id: 'proj_sample', name: 'Ellis Residence roof', title: 'Ellis Residence roof', customer_name: 'Jordan Ellis', address: '1204 Maple Street, Springfield', status: 'sold', photos: PHOTOS };
@@ -433,5 +447,5 @@
     return Object.keys(out).length ? { custom_field_values: nested } : {};
   }
 
-  return { get, sample, scope, followLines, people, jobDocuments, countRows, listSample, listSamples, paymentRows, TOTAL, WIDGETS, PHOTOS, ids: () => Object.keys(WIDGETS) };
+  return { get, sample, tile, scope, followLines, people, jobDocuments, countRows, listSample, listSamples, paymentRows, TOTAL, WIDGETS, PHOTOS, ids: () => Object.keys(WIDGETS) };
 });

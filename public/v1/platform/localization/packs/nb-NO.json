@@ -1486,7 +1486,41 @@
     "m_74ad498594c0ac": "Første inndata (JSON)",
     "m_bf364e4e682d22": "Lagre arbeidsomfangversjon",
     "m_bbad3c5157576d": "Hele planen",
-    "m_9d5f6a454749fd": "Arbeidsomfangversjon lagret. Nye planer bruker denne versjonen."
+    "m_9d5f6a454749fd": "Arbeidsomfangversjon lagret. Nye planer bruker denne versjonen.",
+    "pres_visual": "Visualisering",
+    "pres_visual_delete": "Slett",
+    "pres_visual_delete_sure": {
+      "message": "Slette «{name}»? Lysbilder som viser den vil si at den er borte.",
+      "format": "icu"
+    },
+    "pres_visual_delete_failed": "Kunne ikke slettes.",
+    "pres_activity": "Aktivitet",
+    "studio_list_activity": "Aktivitet",
+    "pb_present_offline_ready": "Klar for frakoblet",
+    "pb_present_offline": "Gjør klar for frakoblet",
+    "pb_present_offline_again": {
+      "message": "Lagret på denne enheten {when}. Trykk for å lagre igjen.",
+      "format": "icu"
+    },
+    "pb_present_offline_tip": "Lagrer lysbilder, bilder, 3D og videoer på denne enheten",
+    "pb_present_here_note": "Fullskjerm, på prisene i dette utkastet. De velger alternativer og signerer til slutt.",
+    "pb_present_send": "Send til dem",
+    "pb_present_send_note": "De går gjennom det selv. Du ser over valgene deres før en kontrakt sendes ut.",
+    "pb_present_send_go": "Send",
+    "pb_present_offline_saving": "Lagrer",
+    "pres_showroom": "Showroom-skjerm",
+    "pres_showroom_code": "Kode å skanne med skjermen",
+    "pres_showroom_about": "Den spiller av seg selv, starter på nytt når ingen rører den, og viser alltid det som er publisert.",
+    "pres_showroom_off": "Slå av lenken",
+    "pres_showroom_off_all": {
+      "message": "Slå av alle {n} lenker",
+      "format": "icu"
+    },
+    "pres_showroom_copy": "Kopier lenke",
+    "pres_showroom_make": "Få en lenke",
+    "pres_showroom_failed": "Lenken kunne ikke opprettes.",
+    "pres_showroom_off_failed": "Lenken kunne ikke slås av.",
+    "pres_showroom_copied": "Kopiert."
   },
   "equipment": {
     "m_f326bdcd77881a": "Tilgjengelig",
@@ -14279,7 +14313,13 @@
     "conf_insights_tip": "Et lite merke ved siden av det en anbefaling handler om",
     "conf_insights_ask": "Spørsmål kan stilles i én",
     "conf_party_large_words": "En stor feiring",
-    "conf_party_small_words": "En liten feiring"
+    "conf_party_small_words": "En liten feiring",
+    "documents_presentations": "Presentasjoner",
+    "documents_activity": "Registrer hva kunder ser på",
+    "documents_activity_tip": {
+      "message": "Hvilke lysbilder som sees på og hvor lenge, hva som åpnes og velges. Aldri hva noen skriver eller hvilken enhet. Lagres i {days} dager, deretter bare totalene.",
+      "format": "icu"
+    }
   },
   "settings-developer": {
     "title": "Utviklerinnstillinger",
@@ -14974,5 +15014,563 @@
       "format": "icu"
     },
     "map_open": "Åpne i Canvassing"
+  },
+  "visuals": {
+    "picker_search": "Søk",
+    "picker_all": {
+      "message": "Alle {count}",
+      "format": "icu"
+    },
+    "picker_yours": "Dine",
+    "picker_nothing": "Ingen med det navnet",
+    "picker_fits": "Passer til denne lysbildet",
+    "picker_recent": "Nylig brukt",
+    "picker_others": "Andre fag",
+    "tap_nothing": "Viser det bare",
+    "settings_start": "Starter her",
+    "settings_choose_set": "Vis",
+    "settings_no_look": "Ingen bilde",
+    "settings_no_look_tip": "Bildet endres ikke når dette velges. Velg hvordan det skal se ut.",
+    "settings_change": "Vis noe annet",
+    "settings_edit": "Endre hva det er laget av",
+    "settings_gone": "Ikke der lenger",
+    "settings_layers": "Lag",
+    "settings_choices": "Valg",
+    "settings_views": "Visninger",
+    "settings_buttons": "Knapper på den",
+    "settings_follow_nothing": "Ingenting",
+    "settings_follows": {
+      "message": "{choice} følger",
+      "format": "icu"
+    },
+    "settings_follows_tip": "Når du velger det her, velges det i tilbudet – og omvendt.",
+    "settings_estimate": "I tilbudet",
+    "settings_taps": "Ved trykk",
+    "settings_tap_hint": "Trykk på noe i bildet",
+    "upload_failed": "Bildet kunne ikke lagres.",
+    "maker_logo": "Legg til logo",
+    "maker_brand_save": "Bruk dette merket",
+    "maker_brand_name": "Merke",
+    "maker_no_brand": "Ingen merke",
+    "maker_new_brand": "Nytt merke…",
+    "maker_add": "Legg til",
+    "maker_color": "Farge",
+    "maker_color_name": "Navn på fargen",
+    "maker_title": "Nytt materiale",
+    "maker_name": "Hva heter det?",
+    "close": "Lukk",
+    "maker_wide": "Bred",
+    "maker_tall": "Høy",
+    "unit_in": "in",
+    "unit_ft": "ft",
+    "unit": "Enhet",
+    "maker_sort": "Takshingel, kledning, takstein…",
+    "maker_kind": "Hva det er",
+    "maker_matte": "Matt",
+    "maker_satin": "Silkematt",
+    "maker_gloss": "Blank",
+    "maker_finish": "Overflate",
+    "maker_size": "Egentlig",
+    "maker_size_tip": "Hvor bredt og høyt det som er innenfor hjørnene er",
+    "maker_as_photo": "Som i bildet",
+    "maker_more_colors": "En farge til",
+    "maker_done": "Ferdig",
+    "maker_its_photo": "Et bilde av det",
+    "remove": "Fjern",
+    "on_roof": "Tak",
+    "on_everywhere": "Overalt",
+    "on_edges": "Langs kanter",
+    "on_joints": "Skjøter i taktro",
+    "on_walls": "Vegger",
+    "on_corners": "Hjørner",
+    "on_base": "Langs nederkant",
+    "on_around": "Rundt åpninger",
+    "on_openings": "Vinduer og dører",
+    "on_whole": "Hele",
+    "on_frame": "Karm",
+    "on_glass": "Glass",
+    "on_panel": "Panel",
+    "on_trim": "Listverk",
+    "on_gutters": "Takrenner og listverk",
+    "on_gutter": "Takrenner",
+    "on_downspouts": "Nedløp",
+    "on_fascia": "Vindski",
+    "on_soffit": "Soffit",
+    "on_ridge_cap": "Mønekappe",
+    "on_ridge_vent": "Mønelufter",
+    "on_drip_edge": "Dryppkant",
+    "edge_eave": "Gesimser",
+    "edge_rake": "Gavlkanter",
+    "edge_valley": "Renner",
+    "edge_ridge": "Møner",
+    "edge_hip": "Valmer",
+    "edge_wall_side": "Sidevegger",
+    "edge_wall_head": "Toppskjøt mot vegg",
+    "edge_chimney": "Piper",
+    "edge_skylight": "Takvinduer",
+    "edge_transition": "Takvinkel-skift",
+    "edge_parapet": "Parapeter",
+    "type_window": "Vinduer",
+    "type_door": "Dører",
+    "type_garage": "Garasjeporter",
+    "type_skylight": "Takvinduer",
+    "type_vent": "Luftehatter",
+    "file_bad": "Dette er ikke en .glb-fil.",
+    "file_outside": "Denne 3D-filen trenger andre filer. Eksporter den som én .glb.",
+    "file_unnamed": "Ingenting i denne 3D-filen har navn, så delene kan ikke skilles fra hverandre.",
+    "builder": "Visualisering",
+    "back": "Tilbake",
+    "name": "Navn",
+    "done": "Ferdig",
+    "new_title": "Ny visualisering",
+    "failed": "Det fungerte ikke.",
+    "way_photo": "Et bilde",
+    "way_home": "Kundens bolig",
+    "way_file": "En 3D-fil",
+    "photo_name": "Ditt bilde",
+    "start": "Start",
+    "file_wide": "Hvor bred er den egentlig?",
+    "start_search": "Eller kopier en, eller start med et tomt rom eller hus",
+    "start_fits": "For ditt fag",
+    "start_empty": "Tom",
+    "start_yours": "Dine",
+    "start_copy": "Kopier en",
+    "start_scenes": "Hus og rom",
+    "aim_house": "Trykk der det ligger",
+    "aim_parts": "Trykk på det det dekker",
+    "material_photo": "Bilde av en prøve",
+    "material_plain": "Ensfarget",
+    "material_search": "Finn et materiale",
+    "material_fits": "Passer her",
+    "aim": "Trykk på bildet",
+    "width": "Bredde",
+    "drag": "Flytt",
+    "made_of": "Består av",
+    "before": "Før",
+    "customer_chooses": "Kunden velger",
+    "copy": "Kopier",
+    "was_there": "Var der før",
+    "layer": "Lag",
+    "starts_with": "Starter med dette",
+    "add_option": "Legg til et alternativ",
+    "start_with": "Start med denne",
+    "remove_option": "Fjern denne",
+    "every_sort": {
+      "message": "Alle {sort}, også nye",
+      "format": "icu"
+    },
+    "look": "Se herfra",
+    "start_here": "Starter her",
+    "view": "Visning",
+    "area_outline": "Omriss",
+    "area_flat": "Perspektiv",
+    "area_wide": "Reell bredde",
+    "area_tall": "Reell høyde",
+    "area_more": "Marker en del til",
+    "area_close": "Trykk på første hjørne for å fullføre",
+    "area_tap": "Trykk på hjørnene, ett etter ett",
+    "undo": "Angre",
+    "cancel": "Avbryt",
+    "part_roof": "Tak",
+    "part_siding": "Kledning",
+    "part_wall": "Vegg",
+    "part_floor": "Gulv",
+    "part_counter": "Benkeplate",
+    "part_cabinets": "Skap",
+    "part_door": "Dør",
+    "part_drive": "Oppkjørsel",
+    "add": "Legg til",
+    "area_name": "Hva er dette?",
+    "area": "Område",
+    "add_area": "Et område til",
+    "area_first": "Marker det som kan endres: et tak, en vegg, et gulv.",
+    "add_layer": "Lag",
+    "no_choices": "Ingenting kunden kan velge ennå",
+    "add_choice": "Valg",
+    "add_view": "Denne visningen",
+    "show_finished": "Ferdig",
+    "show_layers": "Første lag",
+    "show_cutaway": "Kuttet åpen",
+    "opens_with": "Åpner med",
+    "on_their_home": "På kundens egen bolig",
+    "on_their_home_tip": "Bruker boligens oppmålte modell. Dette huset brukes når det ikke finnes en.",
+    "mode_areas": "Områder",
+    "mode_parts": "Deler",
+    "mode_layers": "Lag",
+    "mode_choices": "Valg",
+    "mode_views": "Visninger",
+    "redo": "Gjør om",
+    "duplicate": "Lag en kopi",
+    "delete": "Slett",
+    "delete_sure": {
+      "message": "Slette «{name}»? Lysbilder som viser den vil si at den er borte.",
+      "format": "icu"
+    },
+    "picker_3d": "3D og lag",
+    "picker_fits_page": "Passer denne siden",
+    "picker_next": "Neste-knapp",
+    "picker_back": "Tilbake-knapp",
+    "m_e08d9959addb6f": "\nif(uLaid",
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
+  },
+  "presentation-activity": {
+    "part_of": {
+      "message": "{part} av {whole}",
+      "format": "icu"
+    },
+    "in_person": "Personlig",
+    "by_link": "Via lenke",
+    "signed": "Signert",
+    "not_signed": "Ikke signert",
+    "last_7": "Siste 7 dager",
+    "last_30": "Siste 30 dager",
+    "last_90": "Siste 90 dager",
+    "last_365": "Siste 12 måneder",
+    "how": "Hvordan",
+    "outcome": "Resultat",
+    "presented_by": "Presentert av",
+    "branch": "Avdeling",
+    "version": "Versjon",
+    "version_since": {
+      "message": "{version}, fra {day}",
+      "format": "icu"
+    },
+    "back": "Tilbake",
+    "filters": "Filtre",
+    "download": "Last ned",
+    "remove_filter": {
+      "message": "Fjern {name}",
+      "format": "icu"
+    },
+    "dates": "Datoer",
+    "show": "Vis",
+    "from": "Fra",
+    "to": "Til",
+    "other_dates": "Andre datoer",
+    "download_csv": "Last ned som CSV",
+    "needs": {
+      "message": "Trenger {n}",
+      "format": "icu"
+    },
+    "shown": "Vist",
+    "before": {
+      "message": "{n} før",
+      "format": "icu"
+    },
+    "before_tip": {
+      "message": "Samme antall dager rett før: {n}",
+      "format": "icu"
+    },
+    "typical": "Typisk tid",
+    "typical_tip": "Halvparten tok mindre, halvparten tok mer",
+    "customers": "Kunder",
+    "signed_value": "Signert verdi",
+    "none": "ingen",
+    "off": "Presentasjonsaktivitet er av",
+    "turn_on": "Slå på",
+    "nothing_shown": "Ingenting ble vist i disse datoene",
+    "times": {
+      "message": "{count, plural, one {# gang} other {# ganger}}",
+      "format": "icu"
+    },
+    "saw_it_n": {
+      "message": "{count, plural, one {Sett # gang} other {Sett # ganger}}",
+      "format": "icu"
+    },
+    "tile_activity": "Presentasjoner vist",
+    "tile_presentations": "Presentasjoner som signeres",
+    "tile_people": "Hvem presenterer",
+    "opened": "Åpnet",
+    "played": "Spilt av",
+    "looked_at": "Sett på",
+    "tapped": "Tappet",
+    "answered": "Besvart",
+    "slides": "Lysbilder",
+    "what_was_used": "Hva ble åpnet",
+    "choices": "Valg",
+    "saw_it": {
+      "message": "{part} så det",
+      "format": "icu"
+    },
+    "stopped_here": {
+      "message": "{part} stoppet her",
+      "format": "icu"
+    },
+    "too_few": "for få",
+    "holds": "Holder lengst",
+    "loses": "Flest stopper her",
+    "whole": "Hele presentasjonen",
+    "compare_needs": {
+      "message": "Trenger {n} av hver: {signed} signert, {not} ikke signert så langt",
+      "format": "icu"
+    },
+    "no_difference": "Ingen klar forskjell ennå",
+    "in_sittings": {
+      "message": "I {n} av {of} presentasjoner",
+      "format": "icu"
+    },
+    "extras": "Ekstra",
+    "chosen_by": {
+      "message": "Valgt av {n} av {of} kunder",
+      "format": "icu"
+    },
+    "signed_with": {
+      "message": "Signert med det: {n}",
+      "format": "icu"
+    },
+    "n_signed": {
+      "message": "{n} signert",
+      "format": "icu"
+    },
+    "signed_n_of": {
+      "message": "{n} signert",
+      "format": "icu"
+    },
+    "when_they_sign": "Når de signerer",
+    "everyone": "Alle",
+    "signed_or_not": "Signert eller ikke",
+    "removed": {
+      "message": "Ikke lenger i den: {names}",
+      "format": "icu"
+    },
+    "show_less": "Vis mindre",
+    "show_all": {
+      "message": "Vis alle {n}",
+      "format": "icu"
+    },
+    "slide_of": {
+      "message": "Lysbilde {n} av {of}",
+      "format": "icu"
+    },
+    "previous": "Forrige lysbilde",
+    "next": "Neste lysbilde",
+    "saw": "Så det",
+    "finished": "Fullført",
+    "stopped": "Stoppet her",
+    "on_it": "På dette lysbildet",
+    "slide": "Lysbilde",
+    "tried": {
+      "message": "{count, plural, one {Prøvde # gang} other {Prøvde # ganger}}",
+      "format": "icu"
+    },
+    "activity": "Aktivitet",
+    "presentations": "Presentasjoner",
+    "people": "Personer",
+    "days": "Dager",
+    "last_shown": "Sist vist",
+    "signed_of": {
+      "message": "{n} signert",
+      "format": "icu"
+    },
+    "presentation": "Presentasjon",
+    "archived": "Arkivert",
+    "presenting": "Presenterer",
+    "has_stopped": "Stoppet å presentere",
+    "has_stopped_tip": "Presentert i dagene rett før disse, og ikke siden",
+    "person": "Person",
+    "stopped_since": {
+      "message": "{count, plural, one {Sist {day}, # gang før} other {Sist {day}, # ganger før}}",
+      "format": "icu"
+    },
+    "today_at": {
+      "message": "I dag {time}",
+      "format": "icu"
+    },
+    "last_night_at": {
+      "message": "I går kveld {time}",
+      "format": "icu"
+    },
+    "yesterday_at": {
+      "message": "I går {time}",
+      "format": "icu"
+    },
+    "customer": "Kunde",
+    "looking_now": {
+      "message": "{name} ser på det nå",
+      "format": "icu"
+    },
+    "looked": {
+      "message": "{name} så",
+      "format": "icu"
+    },
+    "was_shown": {
+      "message": "Presentert av {name}",
+      "format": "icu"
+    },
+    "visits": "Presentasjonsbesøk",
+    "now": "Nå",
+    "slides_seen": {
+      "message": "{n} av {of} lysbilder",
+      "format": "icu"
+    },
+    "again": "Sett på igjen",
+    "tried_out": "Prøvd",
+    "no_visits": "Ingen har sett ennå",
+    "visits_n": {
+      "message": "{count, plural, one {# besøk} other {# besøk}}",
+      "format": "icu"
+    },
+    "time_on_it": "Tid på den",
+    "stopped_before": {
+      "message": "{count, plural, one {# gang før} other {# ganger før}}",
+      "format": "icu"
+    },
+    "no_difference_tip": "Med så mange kan forskjeller være tilfeldige"
+  },
+  "platform-offline": {
+    "sync_presentation_activity": "Presentasjonsaktivitet",
+    "sync_presentation_choice": "Valg i presentasjon",
+    "sync_presentation_slides": "Lysbilder for denne kunden",
+    "sync_presentation_drawing": "Tegning på lysbilde"
+  },
+  "doc-present": {
+    "sign_recording": "Signerer…",
+    "sign_changed": "Avtalen ble endret mens den var åpen. Den er lastet på nytt: vennligst gjennomgå og signer på nytt.",
+    "sign_failed": "Signaturen din kunne ikke registreres. Vennligst prøv igjen.",
+    "sign_step_signed": "Signaturen din er registrert på avtalen",
+    "sign_step_sealing": "Forsegler og tidsstempler den signerte kopien",
+    "sign_finish": "Ferdig",
+    "sign_step_sealed": "Den signerte kopien er forseglet og tidsstemplet",
+    "sign_step_seal_later": "Den forseglede kopien sendes på e-post snart",
+    "sign_unavailable_detail": "Avtalen kunne ikke klargjøres for signering.",
+    "region": "presentasjon",
+    "slide": "lysbilde",
+    "spoken": {
+      "message": "Lyskilde {n} av {of}: {name}",
+      "format": "icu"
+    },
+    "popup": "Pop-up",
+    "close": "Lukk",
+    "back": "Tilbake",
+    "next": "Neste",
+    "back_key": "Tilbake (←)",
+    "slides": "Lysbilder",
+    "next_key": "Neste (→)",
+    "draw": "Tegn",
+    "more": "Mer",
+    "full": "Fullskjerm",
+    "close_key": "Lukk (Esc)",
+    "slides_at": {
+      "message": "Lysbilder, nå {n} av {of}",
+      "format": "icu"
+    },
+    "slide_n": {
+      "message": "Lyskilde {n}",
+      "format": "icu"
+    },
+    "prices_last": "Siste kjente priser",
+    "prices_last_why": "Ingen tilkobling. Valg beholdes, og priser beregnes på nytt når tilkoblingen er tilbake.",
+    "send": "Send",
+    "way_link": "Lenke",
+    "way_text": "Tekst",
+    "way_email": "E-post",
+    "sent": "Sendt",
+    "qr": "Kode å skanne med telefon",
+    "copy": "Kopier lenke",
+    "phone": "Telefonnummer",
+    "email": "E-postadresse",
+    "message": "Melding",
+    "ends": "Gjelder i",
+    "days": {
+      "message": "{n} dager",
+      "format": "icu"
+    },
+    "they_can": "De kan",
+    "can_choose": "Velge og signere",
+    "can_view": "Bare se",
+    "from_here": "Åpne på dette lysbildet",
+    "make_link": "Få lenken",
+    "need_phone": "Skriv inn et telefonnummer.",
+    "need_email": "Skriv inn en e-postadresse.",
+    "need_message": "Skriv en melding. Lenken legges til etterpå.",
+    "failed": "Det gikk ikke. Prøv igjen.",
+    "copied": "Kopiert",
+    "find": "Finn lysbilde",
+    "locked": "Låst: alltid vist",
+    "hidden_always": "Skjult i presentasjonen",
+    "show_again": "Vis dette lysbildet",
+    "keep_back": "Skjul for denne kunden",
+    "none_found": "Ingen lysbilder treffer",
+    "not_saved": "Kunne ikke lagres.",
+    "pointer": "Peker",
+    "black": "Svart skjerm",
+    "notes": "Notater og neste",
+    "send_menu": "Send…",
+    "full_leave": "Avslutt fullskjerm",
+    "restart": "Start på nytt",
+    "pen": "Penn",
+    "marker": "Markering",
+    "erase": "Viskelær",
+    "undo": "Angre",
+    "save_picture": "Lagre til prosjektet",
+    "done": "Ferdig",
+    "saved_later": "Lagret. Legges til prosjektet når det er tilkobling.",
+    "saved_picture": "Lagret til prosjektet",
+    "black_off": "Vis lysbildet igjen",
+    "notes_blocked": "Nettleseren blokkerte notatvinduet.",
+    "next_is": {
+      "message": "Neste: {name}",
+      "format": "icu"
+    },
+    "last_slide": "Siste lysbilde",
+    "sign_intro_company_read": {
+      "message": "Din avtale med {company}. Les alt, så signer.",
+      "format": "icu"
+    },
+    "sign_intro_company_total": {
+      "message": "Din avtale med {company}, {total}. Les alt, så signer.",
+      "format": "icu"
+    },
+    "sign_pages": {
+      "message": "{count} sider",
+      "format": "icu"
+    },
+    "sign_page_label": {
+      "message": "Side {number}",
+      "format": "icu"
+    },
+    "sign_copy_to": {
+      "message": "Signerer som kunde · forseglet kopi sendes til {email}",
+      "format": "icu"
+    },
+    "sign_done": {
+      "message": "Signert. Takk, {name}.",
+      "format": "icu"
+    },
+    "sign_step_mail": {
+      "message": "Sender kopien din til {email}",
+      "format": "icu"
+    },
+    "sign_step_mailed": {
+      "message": "En kopi er på vei til {email}",
+      "format": "icu"
+    },
+    "m_e7caff65df9a61": "Kunne ikke legge til det lysbildet.",
+    "m_ab0aa4be627e5f": "Bibliotek",
+    "sign_dialog": "Signer avtalen",
+    "sign_contract": "Avtalen",
+    "sign_read": "Les",
+    "sign_preparing": "Forbereder avtalen din…",
+    "sign_disclosure_title": "Opplysninger om elektroniske registre og signatur",
+    "sign_disclosure_close": "Tilbake til avtalen",
+    "sign_read_done": "Signer",
+    "sign_one_page": "1 side",
+    "sign_pdf_failed": "Avtalen kunne ikke åpnes.",
+    "sign_unavailable": "Dette kan ikke signeres her nå",
+    "sign_back": "Tilbake til presentasjonen",
+    "sign_title": "Se gjennom og signer",
+    "sign_intro_read": "Les alt, deretter signer.",
+    "sign_consent": "Jeg godtar å signere og motta dokumenter elektronisk.",
+    "sign_disclosure": "Opplysninger",
+    "sign_full_name": "Fullt navn",
+    "sign_type": "Skriv",
+    "sign_draw": "Tegn",
+    "sign_draw_hint": "Signer her med finger eller mus",
+    "sign_clear": "Tøm",
+    "sign_adopt": "Godta og signer",
+    "sign_fine": "Godta og signer bruker denne signaturen på den viste avtalen, nøyaktig som nå. Avtalefingeravtrykk:",
+    "sign_need_consent": "Vennligst kryss av for å godta elektronisk signering.",
+    "sign_need_name": "Vennligst skriv fullt navn.",
+    "sign_need_drawing": "Vennligst tegn signaturen din, eller bytt til Skriv."
   }
 }

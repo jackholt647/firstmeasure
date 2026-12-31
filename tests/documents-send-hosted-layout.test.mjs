@@ -40,12 +40,14 @@ test('the proposal builder hosts the Send dialog in its pane', () => {
   assert.match(send, /openSendModal\(doc, \{ host: el\.querySelector\('\[data-pb-send\]'\)/);
 });
 
-test('Present offers presenting now and emailing a link, without a second confirm', () => {
+test('Present offers presenting now, getting ready for offline, and sending', () => {
   const present = between('const presentWidget = {', '// A proposal by line items');
   assert.match(present, /data-pb-launch/);
   assert.match(present, /data-pb-share/);
-  assert.match(present, /sendPresentation\(\{ confirmed: true \}\)/);
-  const share = between('async function sendPresentation(options = {}){', '/** The company');
-  assert.match(share, /options\.confirmed !== true && !window\.confirm\(/);
+  assert.match(present, /data-pb-offline/);
+  // One Send sheet, the one the presenter has on a slide: no second dialog and no browser confirm.
+  const share = between('async function sendPresentation(){', '// ---------------------------------------------------------------- ready for offline');
+  assert.match(share, /tools\.sendSheet\(host/);
+  assert.doesNotMatch(share, /window\.confirm\(/);
   assert.match(css + project, /\.fmdx-pb-present\{max-width:560px;margin:0 auto;/);
 });

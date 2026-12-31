@@ -33,6 +33,7 @@
     maxReadBytes: 20 * MB,
     maxMediaBytes: 8 * MB,
     maxFileBytes: 40 * MB,        // a file a contract declares (a report PDF)
+    maxNamedBytes: 120 * MB,      // a file a page names for a kept project (a video on a slide)
     pinFiles: 40,                 // files a page may name for one kept project
     fileReserveBytes: 10 * MB,
     backoffMs: [2000, 5000, 15000, 60000],
@@ -1447,7 +1448,7 @@
         try {
           const url = new URL(file, ORIGIN);
           const response = await config.fetch(url.href, { credentials: 'include', headers: { 'x-fm-offline-replay': '1' } });
-          if (response.status === 200 && await media.store(identity, url, response, { keep: true, limit: media.match(url.pathname).declared ? limits.maxFileBytes : limits.maxMediaBytes })) kept.push(media.urlKey(url));
+          if (response.status === 200 && await media.store(identity, url, response, { keep: true, limit: limits.maxNamedBytes })) kept.push(media.urlKey(url));
         } catch (_) { /* no answer: the next refresh fetches it */ }
       });
       if (kept.length) {
@@ -1568,7 +1569,7 @@
         const response = await config.fetch(url.href, { credentials: 'include', headers: { accept: 'application/json', 'x-fm-offline-replay': '1' } });
         if (refusedNow('GET', url, response)) return null;
         if (media.match(url.pathname)) {
-          if (response.status === 200) { mediaKeys.add(media.urlKey(url)); await media.store(identity, url, response, { keep: true, limit: media.match(url.pathname).declared ? limits.maxFileBytes : limits.maxMediaBytes }); }
+          if (response.status === 200) { mediaKeys.add(media.urlKey(url)); await media.store(identity, url, response, { keep: true, limit: named && named.includes(url.pathname + url.search) ? limits.maxNamedBytes : media.match(url.pathname).declared ? limits.maxFileBytes : limits.maxMediaBytes }); }
           return null;
         }
         if (!reads.savable(response)) return null;

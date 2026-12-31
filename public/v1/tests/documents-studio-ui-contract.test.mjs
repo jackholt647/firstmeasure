@@ -34,6 +34,7 @@ const require = createRequire(import.meta.url);
 const FMDocModel = require(path.join(publicRoot, 'libraries/doc-model/firstmate-doc-model.js'));
 const FMDocEditor = require(path.join(publicRoot, 'libraries/doc-editor/firstmate-doc-editor.js'));
 const FMDocWidgets = require(path.join(publicRoot, 'libraries/doc-widgets/firstmate-doc-widgets.js'));
+require(path.join(publicRoot, 'libraries/doc-widgets/slide-widgets.js'));
 
 test('Template Studio uses the shared app header with its sections as the shared tab strip', () => {
   assert.match(documentStudio, /function renderLists\(\)[\s\S]*?chrome\.header\(\{ title, icon:'fa-pen-ruler', strip:chrome\.tabStrip\(\{ label:sectionsLabel, attribute:'data-tab', selected:stripTab\(state\.tab\), items:sections \}\), actions:tools \}\)/);
@@ -1043,15 +1044,13 @@ test('Visual editor centers page thumbnails and lists document widgets with cata
   assert.match(visualEditor, /id: 'widgets', label: 'Widgets', icon: 'fa-puzzle-piece'/);
   assert.match(visualEditor, /contentKind !== 'document'[\s\S]*?id !== 'widgets'/);
   assert.match(visualEditor, /state\.chromeTab === 'widgets'\) renderWidgetsPanel\(body\)/);
-  assert.match(visualEditor, /function renderWidgetsPanel\(body\)[\s\S]*?data-ch-widget-search[\s\S]*?data-ch-widget-item/);
+  assert.match(visualEditor, /function renderWidgetsPanel\(body\)[\s\S]*?FMPicker\.mount/);
   assert.match(visualEditor, /function renderElementsPanel\(body\)[\s\S]*?const cats = elementCategories\(\)/);
   assert.doesNotMatch(visualEditor, /id: 'qr', label: 'QR codes'/);
   assert.match(visualEditor, /id: 'el_qr_widget', name: 'QR code'[\s\S]*?doc\.qr/);
 });
 
-test('widget palette uses uniform labeled square tiles and distinct canonical icons', () => {
-  assert.match(visualEditor, /\.fmwe-ch-widgetgrid \{[\s\S]*?grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)[\s\S]*?\.fmwe-ch-widgetgrid \.fmwe-ch-el \{[\s\S]*?aspect-ratio: 1 \/ 1/);
-  assert.match(visualEditor, /function renderWidgetsPanel\(body\)[\s\S]*?fmwe-ch-widget-icon[\s\S]*?fmwe-ch-widget-name/);
+test('widget palette is the one picker, with distinct canonical icons', () => {
   assert.doesNotMatch(visualEditor, /data-ch-widget-item="\$\{esc\(item\.id\)\}" data-ch-el-span=/);
   assert.match(visualEditor, /const documentWidgetIcons = \{[\s\S]*?'doc\.line_items': 'fa-receipt'[\s\S]*?'doc\.signature': 'fa-file-signature'[\s\S]*?'doc\.form_field': 'fa-pen-to-square'[\s\S]*?'doc\.choice_group': 'fa-square-check'/);
 });
@@ -1067,9 +1066,8 @@ test('single photos and videos stay in Media while composite photo widgets stay 
   assert.ok(FMDocWidgets.get('doc.photo', 1), 'legacy photo widgets must remain renderable');
   assert.ok(FMDocWidgets.get('doc.video', 1), 'legacy video widgets must remain renderable');
   const carousel = FMDocWidgets.get('doc.photo_carousel', 1);
-  assert.equal(carousel?.title, 'Photo carousel');
-  assert.match(documentWidgets, /id: "doc\.photo_carousel"[\s\S]*?renderInteractive\(el, ctx\)/);
-  assert.match(documentRenderer, /\.fmdoc-photo-carousel[\s\S]*?\.fmdoc-photo-carousel-dots/);
+  assert.equal(carousel?.title, 'Gallery');
+  assert.equal(typeof carousel.renderInteractive, 'function');
 });
 
 test('keyboard shortcut help is grouped, searchable, and uses keycaps', () => {

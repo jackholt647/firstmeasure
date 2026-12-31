@@ -500,7 +500,24 @@
       return false;
     }
 
+    /** A locked slide (page.locked) stays as it is: what is on it, and all of its own but the lock and its section's name. */
+    function pageLocked(d, cmd) {
+      const locked = (d.pages || []).filter(function (page) { return page && page.locked === true; });
+      if (!locked.length) return false;
+      const root = String(cmd.prop || "").split(".")[0];
+      if (cmd.type === "page.move" || cmd.type === "page.insert" || cmd.type.indexOf("doc.") === 0) return false;
+      if (cmd.type === "page.set" && (root === "locked" || root === "section")) return false;
+      if (cmd.page_id && locked.some(function (page) { return page.id === cmd.page_id; })) return true;
+      return [cmd.node_id, cmd.parent_id].concat(cmd.node_ids || []).some(function (id) { return id && onLockedPage(d, id, locked); });
+    }
+    function onLockedPage(d, id, locked) {
+      const found = M.findNode(d, id);
+      return !!found && !!found.page && locked.indexOf(found.page) >= 0;
+    }
+
     function lockBlocked(node, key) {
+      const locked = (doc().pages || []).filter(function (page) { return page && page.locked === true; });
+      if (locked.length && node && onLockedPage(doc(), node.id, locked)) return true;
       const value = node && node.locks ? node.locks[key] : undefined;
       if (value === true) return true;
       if (typeof value === "string" && value.indexOf("role:") === 0) {
@@ -569,6 +586,7 @@
       // Fill profile: only text content edits pass the bus (widget inputs go
       // through the renderer's interactive widgets, not commands).
       if (profile() === "fill" && cmd.type !== "text.edit" && cmd.type !== "header_footer.sync") return reject("profile_readonly");
+      if (pageLocked(d, cmd)) return reject("locked:slide");
       switch (cmd.type) {
         case "node.set": {
           const found = M.findNode(d, cmd.node_id);
@@ -1417,6 +1435,7 @@
     ".fmde-insp-collapse:hover{background:color-mix(in srgb,var(--fm-app-text,#111827) 6%,transparent);color:var(--fmde-text)}\n" +
     ".fmde-insp-collapse svg{width:14px;height:14px}\n" +
     ".fmde-side-expand{display:none;flex:0 0 24px;align-items:flex-start;justify-content:center;padding:12px 0;border:none;background:var(--fmde-panel);color:var(--fmde-muted);cursor:pointer;z-index:20}\n" +
+    ".fmde-list-object{border:1px solid var(--fmde-border-soft);border-radius:8px;background:var(--fmde-panel);transition:translate .16s ease}.fmde-list-object.is-moving{position:relative;z-index:2;transition:none;box-shadow:var(--fmde-shadow)}.fmde-list-object-head{display:flex;align-items:center;gap:2px;min-height:34px;padding:0 4px}.fmde-list-grip{display:grid;place-items:center;flex:none;width:18px;height:30px;border:0;background:none;color:var(--fmde-muted);cursor:grab;touch-action:none}.fmde-list-name{display:flex;align-items:center;gap:8px;flex:1;min-width:0;min-height:32px;border:0;padding:0 4px;background:none;color:inherit;font:inherit;font-weight:600;text-align:left;cursor:pointer}.fmde-list-name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fmde-list-object-body{display:flex;flex-direction:column;gap:8px;padding:4px 8px 10px}.fmde-list-object .fmde-list-object-body .fmde-list-object{background:transparent}.fmde-list-object .fmde-textarea{font:inherit}.fmde-media-thumb{flex:none!important;width:32px;height:24px;border-radius:4px;object-fit:cover}.fmde-field-own .fmde-field-control{display:block}\n" +
     ".fmde-side-expand svg{width:14px;height:14px}\n" +
     ".fmde-side-expand:hover{color:var(--fmde-accent);background:color-mix(in srgb,var(--fm-app-text,#111827) 4%,transparent)}\n" +
     ".fmde-side-expand-left{border-right:1px solid var(--fmde-border)}\n" +
@@ -1827,7 +1846,11 @@
       : [];
     if (state.sidePanels.length && opts.initialSidePanel) state.activeInspTab = String(opts.initialSidePanel);
 
-    const dims = function () { return M.paperDimensions(state.doc); };
+    // One page at a time (slides): the page on the canvas may have a size of its own, a pop-up.
+    const dims = function () {
+      const found = opts.singlePage === true && state.currentPageId ? M.findPage(state.doc, state.currentPageId) : null;
+      return found ? M.pagePaper(state.doc, found.page) : M.paperDimensions(state.doc);
+    };
     const isViewDoc = function () { return state.doc && state.doc.kind === "view"; };
     if (isViewDoc() && typeof M.normalizeViewHorizontalPositions === "function") {
       M.normalizeViewHorizontalPositions(state.doc, { default_responsive_mode: opts.viewResponsiveDefault });
@@ -2116,6 +2139,7 @@
 
     function reasonText(reason) {
       const r = String(reason || "");
+      if (r === "locked:slide") return "That slide is locked. Unlock it first.";
       if (r.indexOf("locked:") === 0) return "That element is locked (" + r.slice(7) + ")";
       if (r.indexOf("feature_disabled:") === 0) return "Not available in this mode (" + r.slice(17) + ")";
       if (r === "profile_readonly") return "This document is fill-only";
@@ -2819,7 +2843,8 @@
         emit("output", key, value);
       },
       outputs: state.previewOutputs,
-      api: {},
+      // `widgetApi` ({ orgId }): what a widget just placed reads for itself (a visualization its set), nobody having filled it yet.
+      api: Object.assign({}, opts.widgetApi),
       refresh: function () { renderCanvas(); }
     };
 
@@ -5828,7 +5853,7 @@
         return list.indexOf(b) - list.indexOf(a);
       });
       for (const node of ordered) {
-        if (node.visible === false) continue;
+        if (node.visible === false || (typeof opts.nodeShown === "function" && !opts.nodeShown(node))) continue; // a host may show one of several elements at a time (a slide's tabs)
         if (node.frame && M.pointInFrame(pt.x, pt.y, node.frame)) return { id: node.id, node: node };
       }
       return null;
@@ -16726,6 +16751,16 @@
       return area;
     }
 
+    /** A day and a time, kept as an ISO moment. */
+    function dateTimeField(value, onCommit, o) {
+      const input = el("input", { class: "fmde-input", type: "datetime-local" }), at = value ? new Date(value) : null;
+      if (at && !Number.isNaN(at.getTime())) input.value = new Date(at.getTime() - at.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      if (o && o.disabled) input.disabled = true;
+      input.addEventListener("change", function () { const next = input.value ? new Date(input.value) : null; onCommit(next && !Number.isNaN(next.getTime()) ? next.toISOString() : ""); });
+      input.addEventListener("keydown", function (ev) { ev.stopPropagation(); });
+      return input;
+    }
+
     function selectField(value, options, onCommit, o) {
       o = o || {};
       const select = el("select", { class: "fmde-input fmde-select" });
@@ -16930,10 +16965,22 @@
       return wrap;
     }
 
+    /** The picture a value names, small; null for a file that is not a picture (or when the host gives no address). */
+    function mediaThumb(value) {
+      const type = String(value && (value.content_type || value.mime_type) || ""), isPicture = !type || type.indexOf("image/") === 0;
+      if (!value || !(value.url || value.media_id || value.thumbnail_url) || (!isPicture && !value.thumbnail_url)) return null;
+      const src = value.thumbnail_url || (opts.media && typeof opts.media.url === "function" && value.media_id ? opts.media.url(value, "thumb_320") : value.url);
+      if (!src || (!type && /\.(mp4|mov|webm|m4a|mp3|wav|pdf)(\?|$)/i.test(String(src)))) return null;
+      const img = el("img", { class: "fmde-media-thumb", src: src, alt: "" });
+      img.addEventListener("error", function () { img.remove(); });
+      return img;
+    }
+
     function mediaField(value, onCommit, o) {
       o = o || {};
-      const wrap = el("div", { class: "fmde-mediafield" });
-      const label = value && (value.url || value.media_id) ? (value.media_id || String(value.url).split("/").pop() || "media") : "None";
+      const wrap = el("div", { class: "fmde-mediafield" }), thumb = mediaThumb(value);
+      if (thumb) wrap.appendChild(thumb);
+      const label = value && (value.url || value.media_id) ? (value.file_name || value.name || (value.url && String(value.url).split("?")[0].split("/").pop()) || value.media_id || "media") : "None";
       wrap.appendChild(el("span", { class: "fmde-media-name", text: String(label).slice(0, 26), title: value && value.url ? value.url : "" }));
       const pick = el("button", { type: "button", class: "fmde-btn fmde-btn-labeled", html: iconSvg("image") + `<span>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_bca9e3fd6cf405","Choose") ?? "Choose")}</span>` });
       if (o.disabled || !(opts.media && typeof opts.media.pick === "function")) pick.disabled = true;
@@ -16943,6 +16990,7 @@
         }).catch(function () { /* cancelled */ });
       });
       wrap.appendChild(pick);
+      if (value && !o.disabled) wrap.appendChild(iconBtn("x", says("value_clear", "Clear"), function () { onCommit(null); }, "fmde-btn-sm"));
       return wrap;
     }
 
@@ -16989,51 +17037,88 @@
       const allStrings = !itemFields.length && items.every(function (item) { return typeof item === "string"; });
       const wrap = el("div", { class: "fmde-listfield" });
       if (itemFields.length) {
+        // Each part is one line (its picture and its own words); the one being worked on shows its settings.
+        const openKey = "list:" + (state.selection[0] || "") + ":" + (o.path || "");
+        state.listOpen = state.listOpen || {};
+        const give = function () { onCommit(M.deepClone(items)); };
+        const nameOf = function (item, index) {
+          const field = itemFields.find(function (entry) { return (entry.kind === "text" || entry.kind === "textarea") && String(item[entry.key] || "").trim(); });
+          return field ? String(item[field.key]).trim().slice(0, 60) : (o.itemLabel || "Item") + " " + (index + 1);
+        };
         const renderObjects = function () {
           wrap.innerHTML = "";
           items.forEach(function (item, index) {
-            const valueObject = isObj(item) ? Object.assign({}, item) : {};
-            const card = el("div", { class: "fmde-list-object" });
-            const heading = el("div", { class: "fmde-list-object-head" },
-              el("strong", { text: (o.itemLabel || "Item") + " " + (index + 1) })
-            );
-            heading.appendChild(iconBtn("x", "Remove", function () {
+            const valueObject = isObj(item) ? Object.assign({}, item) : {}, open = state.listOpen[openKey] === index || (items.length === 1 && state.listOpen[openKey] === undefined);
+            const card = el("div", { class: "fmde-list-object" + (open ? " is-open" : "") });
+            const mediaKey = itemFields.find(function (field) { return field.kind === "media" && isObj(valueObject[field.key]); });
+            const grip = el("button", { type: "button", class: "fmde-list-grip", title: says("list_move", "Drag to move"), "aria-label": says("list_move", "Drag to move"), html: '<svg viewBox="0 0 10 16" width="8" height="13" fill="currentColor" aria-hidden="true"><circle cx="2.5" cy="3" r="1.4"/><circle cx="7.5" cy="3" r="1.4"/><circle cx="2.5" cy="8" r="1.4"/><circle cx="7.5" cy="8" r="1.4"/><circle cx="2.5" cy="13" r="1.4"/><circle cx="7.5" cy="13" r="1.4"/></svg>' });
+            const title = el("button", { type: "button", class: "fmde-list-name", "aria-expanded": String(open) });
+            const small = mediaKey && mediaThumb(valueObject[mediaKey.key]);
+            if (small) title.appendChild(small);
+            title.appendChild(el("span", { text: nameOf(valueObject, index) }));
+            const place = function (to) {
+              if (o.disabled || to === index || to < 0 || to >= items.length) return;
+              items.splice(to, 0, items.splice(index, 1)[0]);
+              if (state.listOpen[openKey] === index) state.listOpen[openKey] = to;
+              give(); renderObjects();
+            };
+            grip.addEventListener("keydown", function (ev) { if (ev.key === "ArrowUp" || ev.key === "ArrowDown") { ev.preventDefault(); ev.stopPropagation(); place(index + (ev.key === "ArrowUp" ? -1 : 1)); } });
+            grip.addEventListener("pointerdown", function (down) {
+              if (o.disabled || down.button > 0) return;
+              down.preventDefault();
+              const cards = Array.from(wrap.querySelectorAll(":scope>.fmde-list-object")), boxes = cards.map(function (node) { return node.getBoundingClientRect(); });
+              let to = index;
+              const move = function (ev) {
+                to = 0; boxes.forEach(function (box, at) { if (at !== index && ev.clientY > box.top + box.height / 2) to += 1; });
+                card.style.translate = "0 " + (ev.clientY - down.clientY) + "px";
+                cards.forEach(function (node, at) { if (at !== index) node.style.translate = "0 " + (at > index && at <= to ? -boxes[index].height - 6 : at < index && at >= to ? boxes[index].height + 6 : 0) + "px"; });
+              };
+              const up = function (ev) { document.removeEventListener("pointermove", move); document.removeEventListener("pointerup", up); document.removeEventListener("pointercancel", up); card.classList.remove("is-moving"); cards.forEach(function (node) { node.style.translate = ""; }); if (ev.type === "pointerup") place(to); };
+              card.classList.add("is-moving");
+              document.addEventListener("pointermove", move); document.addEventListener("pointerup", up); document.addEventListener("pointercancel", up);
+            });
+            title.addEventListener("click", function () { state.listOpen[openKey] = open ? -1 : index; renderObjects(); });
+            const heading = el("div", { class: "fmde-list-object-head" }, items.length > 1 ? grip : null, title);
+            if (!o.disabled) heading.appendChild(iconBtn("x", "Remove", function () {
               items.splice(index, 1);
-              onCommit(M.deepClone(items));
-              renderObjects();
+              state.listOpen[openKey] = -1;
+              give(); renderObjects();
             }, "fmde-btn-sm"));
             card.appendChild(heading);
-            itemFields.forEach(function (field) {
-              const fieldOptions = {
-                disabled: o.disabled,
-                min: field.min,
-                max: field.max,
-                step: field.step,
-                placeholder: field.placeholder,
-                accept: field.accept,
-                mediaKind: field.mediaKind
-              };
-              let control;
-              const commitValue = function (next) {
-                valueObject[field.key] = next;
-                items[index] = valueObject;
-                onCommit(M.deepClone(items));
-              };
-              if (field.kind === "number") control = numberInput(valueObject[field.key], commitValue, fieldOptions);
-              else if (field.kind === "toggle") control = toggleField(!!valueObject[field.key], commitValue, fieldOptions);
-              else if (field.kind === "select") control = selectField(valueObject[field.key], field.options || [], commitValue, fieldOptions);
-              else if (field.kind === "media") control = mediaField(valueObject[field.key], commitValue, fieldOptions);
-              else control = textInputField(valueObject[field.key], commitValue, fieldOptions);
-              card.appendChild(fieldRow(field.label || field.key, control));
-            });
+            if (open) {
+              const body = card.appendChild(el("div", { class: "fmde-list-object-body" }));
+              itemFields.forEach(function (field) {
+                // A part per part of another list (a table's cells): only as many as there are.
+                if (field.upTo && !(field.at < (Array.isArray(o.values && o.values[field.upTo]) ? o.values[field.upTo].length : 0))) return;
+                const named = field.upTo && isObj(o.values[field.upTo][field.at]) ? Object.assign({}, field, { label: String(o.values[field.upTo][field.at].title || "").trim() || field.label }) : field;
+                const row = renderDslField(Object.assign({}, named, { path: (o.path || "") + "." + index + "." + field.key }), valueObject, function (key, next) {
+                  valueObject[key] = next;
+                  items[index] = valueObject;
+                  give();
+                  if (field.kind === "media" || field.kind === "select" || field.kind === "toggle") renderObjects();
+                }, o.disabled);
+                if (row) body.appendChild(row);
+              });
+            }
             wrap.appendChild(card);
           });
-          const add = el("button", { type: "button", class: "fmde-add-btn fmde-add-sm", html: iconSvg("plus") + "<span>Add " + (o.itemLabel || "item").toLowerCase() + "</span>" });
-          if (o.disabled) add.disabled = true;
+          if (o.disabled || (o.max && items.length >= o.max)) return;
+          const add = el("button", { type: "button", class: "fmde-add-btn fmde-add-sm", html: iconSvg("plus") + "<span>Add " + esc((o.itemLabel || "item").toLowerCase()) + "</span>" });
           add.addEventListener("click", function () {
-            items.push({});
-            onCommit(M.deepClone(items));
-            renderObjects();
+            const fresh = function (more) { return Object.assign({}, M.deepClone(o.itemNew || {}), more); };
+            const picks = o.addPicks && itemFields.find(function (field) { return field.key === o.addPicks; });
+            if (picks && opts.media && typeof opts.media.pick === "function") {
+              Promise.resolve(opts.media.pick({ accept: picks.accept || "image/*", mediaKind: picks.mediaKind || "media", multiple: true })).then(function (given) {
+                const refs = (Array.isArray(given) ? given : [given]).filter(Boolean);
+                if (!refs.length) return;
+                refs.forEach(function (ref) { items.push(fresh({ [o.addPicks]: ref })); });
+                give(); renderObjects();
+              }).catch(function () { /* cancelled */ });
+              return;
+            }
+            items.push(fresh());
+            state.listOpen[openKey] = items.length - 1;
+            give(); renderObjects();
           });
           wrap.appendChild(add);
         };
@@ -17085,14 +17170,19 @@
     }
 
     /** Render one configPanel DSL field (contract §4):
-     *  { key, label, kind: text|number|toggle|select|color|font|media|binding|list,
-     *    options?, min?, max?, step?, when? } */
+     *  { key, label, kind: text|textarea|number|toggle|select|color|font|media|datetime|binding|list|<a kind of opts.fieldKinds>,
+     *    options?, min?, max?, step?, when? }; a list: itemFields (any kind, lists too), itemLabel, itemNew (what a new part
+     *    starts with), addPicks (the media field Add fills, several at once), max */
     function renderDslField(field, values, commit, disabled) {
       if (!fieldVisible(field, values)) return null;
       const value = M.getPath(values, field.key);
       const onCommit = function (v) { commit(field.key, v); };
-      const o = { disabled: disabled, min: field.min, max: field.max, step: field.step, placeholder: field.placeholder, accept: field.accept, mediaKind: field.mediaKind, itemFields: field.itemFields, itemLabel: field.itemLabel };
+      const o = { disabled: disabled, min: field.min, max: field.max, step: field.step, placeholder: field.placeholder, accept: field.accept, mediaKind: field.mediaKind, itemFields: field.itemFields, itemLabel: field.itemLabel, itemNew: field.itemNew, addPicks: field.addPicks, path: field.path || field.key, values: values };
       let control;
+      // A kind the host draws (what a tap does, in a presentation). Where there is no such host the field is not offered.
+      const own = opts.fieldKinds && typeof opts.fieldKinds[field.kind] === "function" ? opts.fieldKinds[field.kind] : null;
+      if (own) { control = own(value, onCommit, { field: field, values: values, disabled: !!disabled, nodeId: state.selection[0] || "" }); return control ? fieldRow(field.label || field.key, control, "fmde-field-stack fmde-field-own") : null; }
+      if (field.kind === "action") return null;
       // Filled in from a value whatever kind it is: its name, never its formula.
       const filled = typeof value === "string" && /^\{\{[\s\S]*\}\}$/.test(value.trim()) || (/^(source|rows)$/.test(field.key) && typeof value === "string" && /^(params|computed)\.\w+$/.test(value));
       switch (filled ? "binding" : field.kind) {
@@ -17105,6 +17195,7 @@
         case "binding": control = bindingField(value, onCommit, Object.assign({ accepts: field.accepts || (field.kind === "binding" ? "list" : field.kind === "media" ? "image" : "text"), bare: field.kind !== "binding" && value.trim().indexOf("{{") !== 0 }, o)); break;
         case "list": control = listField(value, onCommit, o); break;
         case "textarea": control = textareaField(value, onCommit, o); break;
+        case "datetime": control = dateTimeField(value, onCommit, o); break;
         case "text":
         default: control = textInputField(value, onCommit, o); break;
       }

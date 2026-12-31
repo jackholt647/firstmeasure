@@ -83,7 +83,7 @@ export function measurementPayloadFromInstant(manifest:ProjectManifest,insights:
  return {measurements,artifacts:[{id:`${manifest.id}/insights.json`,kind:"instant.estimate",sourceRevision:contentHash({insights,structureInsights:structureInsights||null})}]};
 }
 const optionalArtifact = async (read:()=>Promise<{content:Buffer}>) => {try{return await read();}catch(error){if(error instanceof FirstMeasureError&&error.statusCode===404)return null;throw error;}};
-function linkedReport(project:Obj){const m=obj(project.measurement_project||project.measurement),raw=obj(m.raw);return String(m.id||m.project_id||raw.id||raw.project_id||project.measurement_project_id||project.folder||"");}
+export function linkedReport(project:Obj){const m=obj(project.measurement_project||project.measurement),raw=obj(m.raw);return String(m.id||m.project_id||raw.id||raw.project_id||project.measurement_project_id||project.folder||"");}
 /** Shared read-only normalization for provider exports and completion projection. */
 export async function readFirstMeasureMeasurements(manifest:ProjectManifest) {
  // Internal trial measurements must never become customer publications.

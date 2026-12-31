@@ -4969,7 +4969,42 @@
     "studio_make_failed": "That could not be made.",
     "studio_new_folder": "New Folder",
     "studio_make_more": "Upload examples or more options",
-    "m_7fdeab3b4a5138": "messages"
+    "m_7fdeab3b4a5138": "messages",
+    "pres_visual": "Visualization",
+    "pres_visual_delete": "Delete",
+    "pres_visual_delete_sure": {
+      "message": "Delete “{name}”? Slides that show it will say it is gone.",
+      "format": "icu"
+    },
+    "pres_visual_delete_failed": "It could not be deleted.",
+    "pres_activity": "Activity",
+    "studio_list_activity": "Activity",
+    "pb_present_offline_ready": "Ready for offline",
+    "pb_present_offline": "Get ready for offline",
+    "pb_present_offline_again": {
+      "message": "Saved on this device {when}. Press to save it again.",
+      "format": "icu"
+    },
+    "pb_present_offline_tip": "Saves the slides, pictures, 3D and videos on this device",
+    "pb_present_here_note": "Full screen, on the prices of this draft. They pick their options and sign at the end.",
+    "pb_present_send": "Send it to them",
+    "pb_present_send_note": "They go through it on their own. You review their choices before a contract goes out.",
+    "pb_present_send_go": "Send",
+    "pb_present_offline_saving": "Saving",
+    "pres_showroom": "Showroom screen",
+    "pres_showroom_code": "Code to scan with the screen",
+    "pres_showroom_about": "It plays by itself, starts over when nobody touches it, and always shows what is published.",
+    "pres_showroom_off": "Turn off the link",
+    "pres_showroom_off_all": {
+      "message": "Turn off all {n} links",
+      "format": "icu"
+    },
+    "pres_showroom_copy": "Copy link",
+    "pres_showroom_make": "Get a link",
+    "pres_showroom_failed": "The link could not be made.",
+    "pres_showroom_off_failed": "The link could not be turned off.",
+    "pres_showroom_copied": "Copied.",
+    "m_d44d446ed84aff": "This needs a connection."
   },
   "equipment": {
     "m_f326bdcd77881a": "Available",
@@ -17679,6 +17714,8 @@
     "m_541062754041b8": "Name on the to-do list",
     "m_50df8f45563414": "The next call",
     "m_f747ec5ccea4d5": "Time of day",
+    "m_b5e8c49a9f40bb": "Presentations",
+    "m_a1bb9368e37f03": "Record what customers look at",
     "m_40f54c4dcb180c": "A move",
     "m_1e005ae0194f4c": "AI agents move visits",
     "m_4bda275691b569": "AI agents see open times",
@@ -19744,7 +19781,24 @@
     "m_e582e6c2daa378": "Roof replacement",
     "m_965a46c6df8779": "Change order 1",
     "m_4de896f9d84417": "Deposit paid",
-    "m_9d5853688e5646": "Job list"
+    "m_9d5853688e5646": "Job list",
+    "m_96881dff6fa9a6": "YouTube, Vimeo, Loom, Wistia…",
+    "m_24cf90e0f2f838": "English",
+    "m_9bd0e675df5a56": "en",
+    "m_4f6721770452db": "area",
+    "m_970ed5bc93bf9e": "area * 1.2",
+    "m_de640c90c8d483": "Google",
+    "m_1c200628fa8b42": "Ridge vent",
+    "m_0b3666d6758ecd": "Gutters",
+    "m_d071c548205be7": "Siding",
+    "m_83790275e0c8cb": "Inspection",
+    "m_1dfbdf402547aa": "Agreement",
+    "m_dc44b82cda00e8": "Installation",
+    "m_33ff25af932648": "Walk around",
+    "m_93e33fba318e33": "Wind rating",
+    "m_9769c0ea60f671": "Impact rated",
+    "m_f7d9b60d47e781": "Colors",
+    "m_a5e023bc9ac53b": "years in business"
   },
   "field-visit": {
     "m_ae8e4953e07d70": "Customer",
@@ -25200,7 +25254,7 @@
     "config_library_denied": "The config library is edited by platform administrators and the development tools audience, in development.",
     "config_library_kind_unknown": "No such readable kind.",
     "config_library_key_missing": "No such active key.",
-    "config_library_asset_type": "Only PNG, JPEG, WebP, GIF and AVIF images are taken.",
+    "config_library_asset_type": "Only PNG, JPEG, WebP, GIF and AVIF images and .glb files are taken.",
     "config_library_asset_missing": "No such asset.",
     "sandbox_org_required": "Only sandbox test organizations keep a starting state.",
     "initial_state_missing": "This test organization has no starting state recorded. Record the current state first.",
@@ -26014,6 +26068,21 @@
     "custom_field_calculated": "This field is filled in from other data; its kind of answer follows that.",
     "custom_field_choices": "Say what the choices are.",
     "custom_field_builtin": "This field is always there. It cannot be deleted.",
+    "presentation_required": "Choose the presentation.",
+    "presentation_activity_subject": "These figures were read by someone else, who may see others.",
+    "presentation_sitting_long": "This presentation has been open too long to record.",
+    "presentation_activity_mark": "Name what is to be taken out.",
+    "presentation_media_not_found": "This is not part of the presentation.",
+    "presentation_slide_missing": "That slide is not in this presentation any more.",
+    "presentation_drawing_failed": "The slide could not be drawn.",
+    "presentation_slide_locked": "That slide is locked: it is always shown.",
+    "presentation_share_expiry": "Choose a date that is still to come.",
+    "presentation_share_message": "Write the message that goes with the link.",
+    "embed_url": "That is not a web address.",
+    "embed_unreachable": "That page did not answer.",
+    "visual_no_material": "There is no material to start with yet.",
+    "visual_no_part": "Mark what can change first.",
+    "visual_property_house": "This customer's model needs a house for when there is none.",
     "appointment_change_too_late": "It is too close to the appointment to change it online. Please contact the team.",
     "appointment_not_open": "This appointment can no longer be canceled.",
     "customer_cancel_disabled": "This appointment cannot be canceled online.",
@@ -27083,7 +27152,171 @@
     "m_0eb79cda084910": "Transition",
     "m_7b62e158593033": "One click each, in order",
     "m_c00b0cc4fd8625": "Handed to whatever is showing the presentation, such as signing or sending the estimate.",
-    "m_4c68db9f933cff": "Nothing on this slide yet."
+    "m_4c68db9f933cff": "Nothing on this slide yet.",
+    "m_e7caff65df9a61": "Could not add that slide.",
+    "m_ab0aa4be627e5f": "Library",
+    "sign_dialog": "Sign the agreement",
+    "sign_contract": "The agreement",
+    "sign_read": "Read",
+    "sign_preparing": "Preparing your agreement…",
+    "sign_disclosure_title": "Electronic records and signature disclosure",
+    "sign_disclosure_close": "Back to the agreement",
+    "sign_read_done": "Sign",
+    "sign_one_page": "1 page",
+    "sign_pdf_failed": "The agreement could not be opened.",
+    "sign_unavailable": "This can’t be signed here right now",
+    "sign_back": "Back to the presentation",
+    "sign_title": "Review and sign",
+    "sign_intro_read": "Read all of it, then sign.",
+    "sign_consent": "I agree to sign and receive records electronically.",
+    "sign_disclosure": "Disclosure",
+    "sign_full_name": "Full name",
+    "sign_type": "Type",
+    "sign_draw": "Draw",
+    "sign_draw_hint": "Sign here with your finger or mouse",
+    "sign_clear": "Clear",
+    "sign_adopt": "Adopt & sign",
+    "sign_fine": "Adopt & sign applies this signature to the agreement shown, exactly as it is now. Agreement fingerprint:",
+    "sign_need_consent": "Please check the box to agree to sign electronically.",
+    "sign_need_name": "Please type your full name.",
+    "sign_need_drawing": "Please draw your signature, or switch to Type.",
+    "sign_recording": "Signing…",
+    "sign_changed": "The agreement changed while it was open. It has been reloaded: please review it and sign again.",
+    "sign_failed": "Your signature could not be recorded. Please try again.",
+    "sign_step_signed": "Your signature is recorded on the agreement",
+    "sign_step_sealing": "Sealing and timestamping the signed copy",
+    "sign_finish": "Done",
+    "sign_step_sealed": "The signed copy is sealed and timestamped",
+    "sign_step_seal_later": "The sealed copy will follow by email shortly",
+    "sign_unavailable_detail": "The agreement could not be prepared for signing.",
+    "region": "presentation",
+    "slide": "slide",
+    "spoken": {
+      "message": "Slide {n} of {of}: {name}",
+      "format": "icu"
+    },
+    "popup": "Pop-up",
+    "close": "Close",
+    "back": "Back",
+    "next": "Next",
+    "back_key": "Back (←)",
+    "slides": "Slides",
+    "next_key": "Next (→)",
+    "draw": "Draw",
+    "more": "More",
+    "full": "Full screen",
+    "close_key": "Close (Esc)",
+    "slides_at": {
+      "message": "Slides, now {n} of {of}",
+      "format": "icu"
+    },
+    "slide_n": {
+      "message": "Slide {n}",
+      "format": "icu"
+    },
+    "prices_last": "Last known prices",
+    "prices_last_why": "No connection. Choices are kept, and prices are worked out again when it is back.",
+    "send": "Send",
+    "way_link": "Link",
+    "way_text": "Text",
+    "way_email": "Email",
+    "sent": "Sent",
+    "qr": "Code to scan with a phone",
+    "copy": "Copy link",
+    "phone": "Phone number",
+    "email": "Email address",
+    "message": "Message",
+    "ends": "Works for",
+    "days": {
+      "message": "{n} days",
+      "format": "icu"
+    },
+    "they_can": "They can",
+    "can_choose": "Choose and sign",
+    "can_view": "Only look",
+    "from_here": "Open at this slide",
+    "make_link": "Get the link",
+    "need_phone": "Enter a phone number.",
+    "need_email": "Enter an email address.",
+    "need_message": "Write a message. The link is added after it.",
+    "failed": "That did not go through. Try again.",
+    "copied": "Copied",
+    "find": "Find a slide",
+    "locked": "Locked: always shown",
+    "hidden_always": "Hidden in the presentation",
+    "show_again": "Show this slide",
+    "keep_back": "Hide for this customer",
+    "none_found": "No slide has that",
+    "not_saved": "That could not be saved.",
+    "pointer": "Pointer",
+    "black": "Black screen",
+    "notes": "Notes and next slide",
+    "send_menu": "Send…",
+    "full_leave": "Leave full screen",
+    "restart": "Start over",
+    "pen": "Pen",
+    "marker": "Highlighter",
+    "erase": "Eraser",
+    "undo": "Undo",
+    "save_picture": "Save to the project",
+    "done": "Done",
+    "saved_later": "Saved. It goes to the project when there is a connection.",
+    "saved_picture": "Saved to the project",
+    "black_off": "Show the slide again",
+    "notes_blocked": "The browser blocked the notes window.",
+    "next_is": {
+      "message": "Next: {name}",
+      "format": "icu"
+    },
+    "last_slide": "Last slide",
+    "sign_intro_company_read": {
+      "message": "Your agreement with {company}. Read all of it, then sign.",
+      "format": "icu"
+    },
+    "sign_intro_company_total": {
+      "message": "Your agreement with {company}, {total}. Read all of it, then sign.",
+      "format": "icu"
+    },
+    "sign_pages": {
+      "message": "{count} pages",
+      "format": "icu"
+    },
+    "sign_page_label": {
+      "message": "Page {number}",
+      "format": "icu"
+    },
+    "sign_copy_to": {
+      "message": "Signing as the customer · a sealed copy goes to {email}",
+      "format": "icu"
+    },
+    "sign_done": {
+      "message": "Signed. Thank you, {name}.",
+      "format": "icu"
+    },
+    "sign_step_mail": {
+      "message": "Emailing your copy to {email}",
+      "format": "icu"
+    },
+    "sign_step_mailed": {
+      "message": "A copy is on its way to {email}",
+      "format": "icu"
+    },
+    "m_8febdba32a4da9": "Move the 3D view",
+    "m_cf4a785ce26bf2": "That slide is locked. Unlock it first.",
+    "m_d600d91b2cf414": "There is no media library here.",
+    "m_7639a3a60d39bc": "That could not be changed.",
+    "m_586f9a248e27e5": "Section",
+    "m_204a582c886d4b": "Only when the estimate has",
+    "m_7a08eb1698cf08": "Pop-up under this slide",
+    "m_1adb0ba732e679": "Could not add a pop-up here.",
+    "m_e32e6dab52dcf9": "Rename",
+    "m_24fc1d3519ef6a": "Duplicate",
+    "m_4fc60207629a44": "Delete",
+    "m_8cbe39d7f067b8": "Pop-up",
+    "m_91bafee6c2cda3": "That address cannot be opened.",
+    "m_5ae3066eb753c1": "Ice and water barrier",
+    "m_0b3666d6758ecd": "Gutters",
+    "m_84ac23f07fcb66": "Guards"
   },
   "image-viewer": {
     "m_2d8510904d5879": "Fit",
@@ -27779,7 +28012,11 @@
     "m_e2f688300156b9": "Weather Report",
     "m_ab3df34a8730df": "Receipt",
     "m_db97f048cd99aa": "Required",
-    "m_9c9b98b1f4e8c9": "Document"
+    "m_9c9b98b1f4e8c9": "Document",
+    "sync_presentation_activity": "Presentation activity",
+    "sync_presentation_choice": "Choice in a presentation",
+    "sync_presentation_slides": "Slides for this customer",
+    "sync_presentation_drawing": "Drawing on a slide"
   },
   "camera-capture": {
     "waiting_upload": "Saved on this device. Uploads when you are back online."
@@ -31585,6 +31822,564 @@
     "try_again": "Try again",
     "yesterday": "Yesterday"
   },
+  "weather": {
+    "speed_kmh": {
+      "message": "{speed} km/h",
+      "format": "icu"
+    },
+    "speed_mph": {
+      "message": "{speed} mph",
+      "format": "icu"
+    },
+    "amount_mm": {
+      "message": "{amount} mm",
+      "format": "icu"
+    },
+    "amount_in": {
+      "message": "{amount} in",
+      "format": "icu"
+    },
+    "sky_clear": "Clear",
+    "sky_partly_cloudy": "Partly cloudy",
+    "sky_cloudy": "Cloudy",
+    "sky_fog": "Fog",
+    "sky_rain": "Rain",
+    "sky_storms": "Thunderstorms",
+    "sky_snow": "Snow",
+    "sky_ice": "Ice",
+    "sky_wind": "Windy",
+    "reason_falls": {
+      "message": "{what} {value}",
+      "format": "icu"
+    },
+    "reason_gusts": {
+      "message": "Gusts {speed}",
+      "format": "icu"
+    },
+    "reason_wind": {
+      "message": "Wind {speed}",
+      "format": "icu"
+    },
+    "reason_high": {
+      "message": "High {temperature}",
+      "format": "icu"
+    },
+    "reason_low": {
+      "message": "Low {temperature}",
+      "format": "icu"
+    },
+    "alert_until": {
+      "message": "until {when}",
+      "format": "icu"
+    },
+    "night_rain": {
+      "message": "Night {value}",
+      "format": "icu"
+    },
+    "hours_label": "Hour by hour",
+    "house_reported": {
+      "message": "{size} reported {distance} away",
+      "format": "icu"
+    },
+    "house_near": {
+      "message": "{size} close by",
+      "format": "icu"
+    },
+    "house_failed": "Hail history could not be read",
+    "house_none": "No hail on record here",
+    "house_about": {
+      "message": "About {size}",
+      "format": "icu"
+    },
+    "house_count": {
+      "message": "{count} storms",
+      "format": "icu"
+    },
+    "unit_mm": "mm",
+    "unit_in": "in",
+    "unit_kmh": "km/h",
+    "unit_mph": "mph",
+    "limit_about_rain_chance": "The chance of rain in the working day",
+    "limit_about_rain_in": "The rain that falls that day",
+    "limit_about_gust": "The strongest gust in the working day",
+    "limit_about_wind": "The strongest wind in the working day",
+    "limit_about_high": "The warmest the working day gets",
+    "limit_about_low": "The coldest the working day gets",
+    "limit_rain": "Rain",
+    "limit_wind": "Wind gusts",
+    "limit_cold": "Cold",
+    "limit_heat": "Heat",
+    "limit_between": {
+      "message": "{limit} is from {min} to {max}.",
+      "format": "icu"
+    },
+    "settings_title": "Weather",
+    "settings_failed": "These settings could not be loaded.",
+    "limits_reset": "Use FirstMate’s",
+    "limits_title": "Mark a day that reaches",
+    "map_house": "The house",
+    "map_failed": "The map could not load",
+    "mark_hail": {
+      "message": "{size} hail reported",
+      "format": "icu"
+    },
+    "mark_hail_any": "Hail reported",
+    "mark_wind": {
+      "message": "{speed} wind reported",
+      "format": "icu"
+    },
+    "mark_wind_damage": "Wind damage reported",
+    "mark_tornado": "Tornado reported",
+    "mark_warning_tornado": "Tornado warning",
+    "mark_warning_severe": "Severe thunderstorm warning",
+    "strip_all": "All",
+    "strip_storms": "Storms",
+    "strip_sizes": "Hail size",
+    "strip_failed": "Storms could not be read",
+    "strip_too_far": "Zoom in to see storms",
+    "strip_live": "Now",
+    "strip_up_to": {
+      "message": "up to {size}",
+      "format": "icu"
+    },
+    "strip_not_here": "not in view",
+    "strip_none": "No hail here",
+    "strip_one": "1 storm",
+    "strip_many": {
+      "message": "{count} storms",
+      "format": "icu"
+    },
+    "strip_since": {
+      "message": "since {date}",
+      "format": "icu"
+    },
+    "strip_size_up": {
+      "message": "{name}, {size} and up",
+      "format": "icu"
+    },
+    "strip_all_storms": "All storms",
+    "read_failed": "Weather could not be read.",
+    "size_cm": {
+      "message": "{size} cm",
+      "format": "icu"
+    },
+    "size_in": {
+      "message": "{size} in",
+      "format": "icu"
+    },
+    "distance_km": {
+      "message": "{distance} km",
+      "format": "icu"
+    },
+    "distance_mi": {
+      "message": "{distance} mi",
+      "format": "icu"
+    },
+    "map_open": "Open in Canvassing"
+  },
+  "visuals": {
+    "picker_search": "Search",
+    "picker_all": {
+      "message": "All {count}",
+      "format": "icu"
+    },
+    "picker_yours": "Yours",
+    "picker_nothing": "Nothing by that name",
+    "picker_fits": "Fits this slide",
+    "picker_recent": "Recently used",
+    "picker_others": "Other trades",
+    "tap_nothing": "Only shows it",
+    "settings_start": "Start here",
+    "settings_choose_set": "Show",
+    "settings_no_look": "No look",
+    "settings_no_look_tip": "The picture does not change when this is chosen. Pick how it looks.",
+    "settings_change": "Show something else",
+    "settings_edit": "Change what it is made of",
+    "settings_gone": "No longer there",
+    "settings_layers": "Layers",
+    "settings_choices": "Choices",
+    "settings_views": "Views",
+    "settings_buttons": "Buttons on it",
+    "settings_follow_nothing": "Nothing",
+    "settings_follows": {
+      "message": "{choice} follows",
+      "format": "icu"
+    },
+    "settings_follows_tip": "Choosing it here chooses it in the estimate, and the other way around.",
+    "settings_estimate": "In the estimate",
+    "settings_taps": "When tapped",
+    "settings_tap_hint": "Tap something in the picture",
+    "upload_failed": "The picture could not be saved.",
+    "maker_logo": "Add a logo",
+    "maker_brand_save": "Use this brand",
+    "maker_brand_name": "Brand",
+    "maker_no_brand": "No brand",
+    "maker_new_brand": "New brand…",
+    "maker_add": "Add",
+    "maker_color": "Color",
+    "maker_color_name": "Name of the color",
+    "maker_title": "New material",
+    "maker_name": "What is it called?",
+    "close": "Close",
+    "maker_wide": "Wide",
+    "maker_tall": "Tall",
+    "unit_in": "in",
+    "unit_ft": "ft",
+    "unit": "Unit",
+    "maker_sort": "Shingle, siding, tile…",
+    "maker_kind": "What it is",
+    "maker_matte": "Matte",
+    "maker_satin": "Satin",
+    "maker_gloss": "Glossy",
+    "maker_finish": "Finish",
+    "maker_size": "Really",
+    "maker_size_tip": "How wide and tall what is inside the corners is",
+    "maker_as_photo": "As in the photo",
+    "maker_more_colors": "Another color",
+    "maker_done": "Done",
+    "maker_its_photo": "A photo of it",
+    "remove": "Remove",
+    "on_roof": "Roof",
+    "on_everywhere": "Everywhere",
+    "on_edges": "Along edges",
+    "on_joints": "Deck seams",
+    "on_walls": "Walls",
+    "on_corners": "Corners",
+    "on_base": "Along the bottom",
+    "on_around": "Around openings",
+    "on_openings": "Windows and doors",
+    "on_whole": "Whole",
+    "on_frame": "Frame",
+    "on_glass": "Glass",
+    "on_panel": "Panel",
+    "on_trim": "Trim",
+    "on_gutters": "Gutters and trim",
+    "on_gutter": "Gutters",
+    "on_downspouts": "Downspouts",
+    "on_fascia": "Fascia",
+    "on_soffit": "Soffit",
+    "on_ridge_cap": "Ridge cap",
+    "on_ridge_vent": "Ridge vent",
+    "on_drip_edge": "Drip edge",
+    "edge_eave": "Eaves",
+    "edge_rake": "Rakes",
+    "edge_valley": "Valleys",
+    "edge_ridge": "Ridges",
+    "edge_hip": "Hips",
+    "edge_wall_side": "Side walls",
+    "edge_wall_head": "Head walls",
+    "edge_chimney": "Chimneys",
+    "edge_skylight": "Skylights",
+    "edge_transition": "Pitch changes",
+    "edge_parapet": "Parapets",
+    "type_window": "Windows",
+    "type_door": "Doors",
+    "type_garage": "Garage doors",
+    "type_skylight": "Skylights",
+    "type_vent": "Vents",
+    "file_bad": "This is not a .glb file.",
+    "file_outside": "This 3D file needs other files. Export it as one .glb.",
+    "file_unnamed": "Nothing in this 3D file has a name, so its parts cannot be told apart.",
+    "builder": "Visualization",
+    "back": "Back",
+    "name": "Name",
+    "done": "Done",
+    "new_title": "New visualization",
+    "failed": "That did not work.",
+    "way_photo": "A photo",
+    "way_home": "This customer’s home",
+    "way_file": "A 3D file",
+    "photo_name": "Your photo",
+    "start": "Start",
+    "file_wide": "How wide is it really?",
+    "start_search": "Or copy one, or start with an empty room or house",
+    "start_fits": "For your trade",
+    "start_empty": "Empty",
+    "start_yours": "Yours",
+    "start_copy": "Copy one",
+    "start_scenes": "Houses and rooms",
+    "aim_house": "Tap where it lies",
+    "aim_parts": "Tap what it covers",
+    "material_photo": "Photo of a sample",
+    "material_plain": "Plain color",
+    "material_search": "Find a material",
+    "material_fits": "Fits here",
+    "aim": "Tap the picture",
+    "width": "Width",
+    "drag": "Move",
+    "made_of": "Made of",
+    "before": "Before",
+    "customer_chooses": "The customer chooses",
+    "copy": "Copy",
+    "was_there": "Was there before",
+    "layer": "Layer",
+    "starts_with": "Starts with this",
+    "add_option": "Add an option",
+    "start_with": "Start with this one",
+    "remove_option": "Take this one out",
+    "every_sort": {
+      "message": "Every {sort}, new ones too",
+      "format": "icu"
+    },
+    "look": "Look from here",
+    "start_here": "Starts here",
+    "view": "View",
+    "area_outline": "Outline",
+    "area_flat": "Perspective",
+    "area_wide": "Really wide",
+    "area_tall": "Really tall",
+    "area_more": "Outline another piece of it",
+    "area_close": "Tap the first corner to finish",
+    "area_tap": "Tap its corners, one after the other",
+    "undo": "Undo",
+    "cancel": "Cancel",
+    "part_roof": "Roof",
+    "part_siding": "Siding",
+    "part_wall": "Wall",
+    "part_floor": "Floor",
+    "part_counter": "Counter",
+    "part_cabinets": "Cabinets",
+    "part_door": "Door",
+    "part_drive": "Driveway",
+    "add": "Add",
+    "area_name": "What is this?",
+    "area": "Area",
+    "add_area": "Another area",
+    "area_first": "Outline what can change: a roof, a wall, a floor.",
+    "add_layer": "Layer",
+    "no_choices": "Nothing for the customer to choose yet",
+    "add_choice": "Choice",
+    "add_view": "This view",
+    "show_finished": "Finished",
+    "show_layers": "First layer",
+    "show_cutaway": "Cut open",
+    "opens_with": "Opens with",
+    "on_their_home": "On the customer’s own home",
+    "on_their_home_tip": "Uses the home’s measured model. This house stands in when there is none.",
+    "mode_areas": "Areas",
+    "mode_parts": "Parts",
+    "mode_layers": "Layers",
+    "mode_choices": "Choices",
+    "mode_views": "Views",
+    "redo": "Redo",
+    "duplicate": "Make a copy",
+    "delete": "Delete",
+    "delete_sure": {
+      "message": "Delete “{name}”? Slides that show it will say it is gone.",
+      "format": "icu"
+    },
+    "picker_3d": "3D and layers",
+    "picker_fits_page": "Fits this page",
+    "picker_next": "Next button",
+    "picker_back": "Back button",
+    "m_b221d8c2848661": "3D and layers",
+    "m_e08d9959addb6f": "\nif(uLaid",
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
+  },
+  "presentation-activity": {
+    "part_of": {
+      "message": "{part} of {whole}",
+      "format": "icu"
+    },
+    "in_person": "In person",
+    "by_link": "By link",
+    "signed": "Signed",
+    "not_signed": "Not signed",
+    "last_7": "Last 7 days",
+    "last_30": "Last 30 days",
+    "last_90": "Last 90 days",
+    "last_365": "Last 12 months",
+    "how": "How",
+    "outcome": "Outcome",
+    "presented_by": "Presented by",
+    "branch": "Branch",
+    "version": "Version",
+    "version_since": {
+      "message": "{version}, from {day}",
+      "format": "icu"
+    },
+    "back": "Back",
+    "filters": "Filters",
+    "download": "Download",
+    "remove_filter": {
+      "message": "Remove {name}",
+      "format": "icu"
+    },
+    "dates": "Dates",
+    "show": "Show",
+    "from": "From",
+    "to": "To",
+    "other_dates": "Other dates",
+    "download_csv": "Download as CSV",
+    "needs": {
+      "message": "Needs {n}",
+      "format": "icu"
+    },
+    "shown": "Shown",
+    "before": {
+      "message": "{n} before",
+      "format": "icu"
+    },
+    "before_tip": {
+      "message": "The same number of days just before: {n}",
+      "format": "icu"
+    },
+    "typical": "Typical time",
+    "typical_tip": "Half took less, half took more",
+    "customers": "Customers",
+    "signed_value": "Signed value",
+    "none": "none",
+    "off": "Presentation activity is off",
+    "turn_on": "Turn on",
+    "nothing_shown": "Nothing was presented in these dates",
+    "times": {
+      "message": "{count, plural, one {# time} other {# times}}",
+      "format": "icu"
+    },
+    "saw_it_n": {
+      "message": "{count, plural, one {Seen # time} other {Seen # times}}",
+      "format": "icu"
+    },
+    "tile_activity": "Presentations shown",
+    "tile_presentations": "Presentations that sign",
+    "tile_people": "Who presents",
+    "opened": "Opened",
+    "played": "Played",
+    "looked_at": "Looked at",
+    "tapped": "Tapped",
+    "answered": "Answered",
+    "slides": "Slides",
+    "what_was_used": "What was opened",
+    "choices": "Choices",
+    "saw_it": {
+      "message": "{part} saw it",
+      "format": "icu"
+    },
+    "stopped_here": {
+      "message": "{part} stopped here",
+      "format": "icu"
+    },
+    "too_few": "too few",
+    "holds": "Holds longest",
+    "loses": "Most stop here",
+    "time_on_it": "Time on it",
+    "compare_needs": {
+      "message": "Needs {n} of each: {signed} signed, {not} not signed so far",
+      "format": "icu"
+    },
+    "whole": "Whole presentation",
+    "no_difference_tip": "From this many, what differs could be chance",
+    "no_difference": "No clear difference yet",
+    "in_sittings": {
+      "message": "In {n} of {of} presentations",
+      "format": "icu"
+    },
+    "extras": "Extras",
+    "chosen_by": {
+      "message": "Chosen by {n} of {of} customers",
+      "format": "icu"
+    },
+    "signed_with": {
+      "message": "Signed with it: {n}",
+      "format": "icu"
+    },
+    "n_signed": {
+      "message": "{n} signed",
+      "format": "icu"
+    },
+    "signed_n_of": {
+      "message": "{n} signed",
+      "format": "icu"
+    },
+    "when_they_sign": "When they sign",
+    "everyone": "Everyone",
+    "signed_or_not": "Signed or not",
+    "removed": {
+      "message": "No longer in it: {names}",
+      "format": "icu"
+    },
+    "show_less": "Show less",
+    "show_all": {
+      "message": "Show all {n}",
+      "format": "icu"
+    },
+    "slide_of": {
+      "message": "Slide {n} of {of}",
+      "format": "icu"
+    },
+    "previous": "Previous slide",
+    "next": "Next slide",
+    "saw": "Saw it",
+    "finished": "Finished",
+    "stopped": "Stopped here",
+    "on_it": "On this slide",
+    "slide": "Slide",
+    "tried": {
+      "message": "{count, plural, one {Tried # time} other {Tried # times}}",
+      "format": "icu"
+    },
+    "activity": "Activity",
+    "presentations": "Presentations",
+    "people": "People",
+    "days": "Days",
+    "last_shown": "Last shown",
+    "signed_of": {
+      "message": "{n} signed",
+      "format": "icu"
+    },
+    "presentation": "Presentation",
+    "archived": "Archived",
+    "presenting": "Presenting",
+    "has_stopped": "Stopped presenting",
+    "has_stopped_tip": "Presented in the days just before these, and not since",
+    "person": "Person",
+    "stopped_since": {
+      "message": "{count, plural, one {Last on {day}, # time before} other {Last on {day}, # times before}}",
+      "format": "icu"
+    },
+    "stopped_before": {
+      "message": "{count, plural, one {# time before} other {# times before}}",
+      "format": "icu"
+    },
+    "today_at": {
+      "message": "Today {time}",
+      "format": "icu"
+    },
+    "last_night_at": {
+      "message": "Last night {time}",
+      "format": "icu"
+    },
+    "yesterday_at": {
+      "message": "Yesterday {time}",
+      "format": "icu"
+    },
+    "customer": "Customer",
+    "looking_now": {
+      "message": "{name} is looking at it now",
+      "format": "icu"
+    },
+    "looked": {
+      "message": "{name} looked",
+      "format": "icu"
+    },
+    "was_shown": {
+      "message": "Presented by {name}",
+      "format": "icu"
+    },
+    "visits": "Presentation visits",
+    "now": "Now",
+    "slides_seen": {
+      "message": "{n} of {of} slides",
+      "format": "icu"
+    },
+    "again": "Looked at again",
+    "tried_out": "Tried",
+    "no_visits": "Nobody has looked yet",
+    "visits_n": {
+      "message": "{count, plural, one {# visit} other {# visits}}",
+      "format": "icu"
+    }
+  },
   "settings-scopes": {
     "departments": "Departments",
     "name_needed": "A scope needs a name.",
@@ -32125,6 +32920,12 @@
     "documents_archived": "Archived",
     "documents_restore": "Restore",
     "documents_domains": "Domains & Hosting",
+    "documents_presentations": "Presentations",
+    "documents_activity": "Record what customers look at",
+    "documents_activity_tip": {
+      "message": "Which slides are looked at and for how long, what is opened and what is chosen. Never what somebody types or whose device it is. Kept for {days} days, then only the totals.",
+      "format": "icu"
+    },
     "not_loaded": "This could not be loaded.",
     "equipment_scheduling": "Scheduling",
     "equipment_scheduling_tip": "Equipment on schedule events, with conflicts shown.",
@@ -32623,163 +33424,5 @@
     "book_variants_tip": "Size, thickness and the like, each with its own price.",
     "book_catalog": "FirstMate catalog",
     "book_soon": "Coming soon"
-  },
-  "weather": {
-    "speed_kmh": {
-      "message": "{speed} km/h",
-      "format": "icu"
-    },
-    "speed_mph": {
-      "message": "{speed} mph",
-      "format": "icu"
-    },
-    "amount_mm": {
-      "message": "{amount} mm",
-      "format": "icu"
-    },
-    "amount_in": {
-      "message": "{amount} in",
-      "format": "icu"
-    },
-    "sky_clear": "Clear",
-    "sky_partly_cloudy": "Partly cloudy",
-    "sky_cloudy": "Cloudy",
-    "sky_fog": "Fog",
-    "sky_rain": "Rain",
-    "sky_storms": "Thunderstorms",
-    "sky_snow": "Snow",
-    "sky_ice": "Ice",
-    "sky_wind": "Windy",
-    "reason_falls": {
-      "message": "{what} {value}",
-      "format": "icu"
-    },
-    "reason_gusts": {
-      "message": "Gusts {speed}",
-      "format": "icu"
-    },
-    "reason_wind": {
-      "message": "Wind {speed}",
-      "format": "icu"
-    },
-    "reason_high": {
-      "message": "High {temperature}",
-      "format": "icu"
-    },
-    "reason_low": {
-      "message": "Low {temperature}",
-      "format": "icu"
-    },
-    "alert_until": {
-      "message": "until {when}",
-      "format": "icu"
-    },
-    "night_rain": {
-      "message": "Night {value}",
-      "format": "icu"
-    },
-    "hours_label": "Hour by hour",
-    "house_reported": {
-      "message": "{size} reported {distance} away",
-      "format": "icu"
-    },
-    "house_near": {
-      "message": "{size} close by",
-      "format": "icu"
-    },
-    "house_failed": "Hail history could not be read",
-    "house_none": "No hail on record here",
-    "house_about": {
-      "message": "About {size}",
-      "format": "icu"
-    },
-    "house_count": {
-      "message": "{count} storms",
-      "format": "icu"
-    },
-    "unit_mm": "mm",
-    "unit_in": "in",
-    "unit_kmh": "km/h",
-    "unit_mph": "mph",
-    "limit_about_rain_chance": "The chance of rain in the working day",
-    "limit_about_rain_in": "The rain that falls that day",
-    "limit_about_gust": "The strongest gust in the working day",
-    "limit_about_wind": "The strongest wind in the working day",
-    "limit_about_high": "The warmest the working day gets",
-    "limit_about_low": "The coldest the working day gets",
-    "limit_rain": "Rain",
-    "limit_wind": "Wind gusts",
-    "limit_cold": "Cold",
-    "limit_heat": "Heat",
-    "limit_between": {
-      "message": "{limit} is from {min} to {max}.",
-      "format": "icu"
-    },
-    "settings_title": "Weather",
-    "settings_failed": "These settings could not be loaded.",
-    "limits_reset": "Use FirstMate’s",
-    "limits_title": "Mark a day that reaches",
-    "map_house": "The house",
-    "map_failed": "The map could not load",
-    "mark_hail": {
-      "message": "{size} hail reported",
-      "format": "icu"
-    },
-    "mark_hail_any": "Hail reported",
-    "mark_wind": {
-      "message": "{speed} wind reported",
-      "format": "icu"
-    },
-    "mark_wind_damage": "Wind damage reported",
-    "mark_tornado": "Tornado reported",
-    "mark_warning_tornado": "Tornado warning",
-    "mark_warning_severe": "Severe thunderstorm warning",
-    "strip_all": "All",
-    "strip_storms": "Storms",
-    "strip_sizes": "Hail size",
-    "strip_failed": "Storms could not be read",
-    "strip_too_far": "Zoom in to see storms",
-    "strip_live": "Now",
-    "strip_up_to": {
-      "message": "up to {size}",
-      "format": "icu"
-    },
-    "strip_not_here": "not in view",
-    "strip_none": "No hail here",
-    "strip_one": "1 storm",
-    "strip_many": {
-      "message": "{count} storms",
-      "format": "icu"
-    },
-    "strip_since": {
-      "message": "since {date}",
-      "format": "icu"
-    },
-    "strip_size_up": {
-      "message": "{name}, {size} and up",
-      "format": "icu"
-    },
-    "strip_all_storms": "All storms",
-    "read_failed": "Weather could not be read.",
-    "size_cm": {
-      "message": "{size} cm",
-      "format": "icu"
-    },
-    "size_in": {
-      "message": "{size} in",
-      "format": "icu"
-    },
-    "distance_km": {
-      "message": "{distance} km",
-      "format": "icu"
-    },
-    "distance_mi": {
-      "message": "{distance} mi",
-      "format": "icu"
-    },
-    "map_open": "Open in Canvassing"
-  },
-  "visuals": {
-    "m_b221d8c2848661": "3D and layers"
   }
 }
