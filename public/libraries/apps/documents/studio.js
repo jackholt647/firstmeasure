@@ -1389,7 +1389,8 @@
       if (state.presentationKit) return state.presentationKit;
       const module = await ownModule('./presentations.js');
       return state.presentationKit ||= { cardDetails: module.cardDetails, ...module.presentationActions({
-        orgId: orgId(), api: api(), menu: openFloatingMenu, modal: openModal, rename: openNameModal, open: openPresentation,
+        orgId: orgId(), api: api(), menu: openFloatingMenu,
+        library: async () => (window.FMVisualLibrary || await runtime.need('FMVisualLibrary')), builder: async () => (window.FMSetBuilder || await runtime.need('FMSetBuilder')), modal: openModal, rename: openNameModal, open: openPresentation,
         restore: (row) => restoreItem('presentation', row),
         confirm: (words) => window.Portal?.ui?.confirm ? window.Portal.ui.confirm(words) : Promise.resolve(window.confirm(words)),
         failed: (error, words) => showToast(toastTitle(), errorMessage(error, words), false),
@@ -1401,6 +1402,8 @@
         const [result] = await Promise.all([api().presentations.list(orgId()), presentationKit()]);
         state.presentations = arrayValue(result.presentations).map(objectValue);
         state.presentationsError = null;
+        // The company's own visualizations are cards here too. They never hold the presentations up.
+        void state.presentationKit.visuals().then((rows) => { if (state.destroyed || JSON.stringify(rows) === JSON.stringify(state.visuals || [])) return; state.visuals = rows; render(); }, () => {});
       } catch (error) { state.presentationsError = error; }
     }
     function renderPresentationList(body){
@@ -1412,7 +1415,7 @@
         body.querySelector('[data-retry]').addEventListener('click', () => { again(); render(); });
         return;
       }
-      if (!state.presentations.length && !filterOf('presentation').archived) {
+      if (!state.presentations.length && !arrayValue(state.visuals).length && !filterOf('presentation').archived) {
         page(`<i class="fas fa-desktop"></i><strong>${esc(themeText('pres_none', 'No presentations yet'))}</strong><button type="button" class="fmdx-btn primary" data-empty-new><i class="fas fa-plus"></i> ${esc(themeText('studio_make_presentation', 'New presentation'))}</button>`);
         body.querySelector('[data-empty-new]').addEventListener('click', () => void openMaker('presentations'));
         return;
@@ -1469,6 +1472,7 @@
     function typeOfRow(kind, row){
       if (kind === 'message') return state.messages.type(row);
       const own = kind === 'workflow' && { call_script: ['workflow_kind_call', 'Call script', 'fa-headset', 1000], staff: ['workflow_kind_staff', 'Staff workflow', 'fa-diagram-project', 1010] }[cleanText(row.kind)];
+      if (row.visual) return { id: 'kind:visual', label: themeText('pres_visual', 'Visualization'), icon: 'fa-cube', at: 1000 };
       if (own) return { id: `kind:${row.kind}`, label: themeText(own[0], own[1]), icon: own[2], at: own[3] };
       const template = kind === 'template' ? row : kind === 'workflow'
         ? arrayValue(state.templates).find((entry) => cleanText(objectValue(entry.metadata).default_workflow_id) === cleanText(row.id)) : null;
@@ -1762,7 +1766,7 @@
     const CARDS = {
       theme: { rows: () => state.themes, open: (row) => openThemeEditor(row), menu: (trigger, row) => openThemeActionsMenu(trigger, row) },
       template: { rows: () => state.templates, open: (row) => openTemplateEditor(row), menu: (trigger, row) => openTemplateActionsMenu(trigger, row) },
-      presentation: { rows: () => state.presentations, open: (row) => openPresentation(cleanText(row.id)), menu: (trigger, row) => state.presentationKit?.menu(trigger, row) },
+      presentation: { rows: () => state.presentations && [...state.presentations, ...arrayValue(state.visuals)], open: (row) => row.visual ? state.presentationKit.openVisual(row, document.activeElement) : openPresentation(cleanText(row.id)), menu: (trigger, row) => state.presentationKit?.menu(trigger, row) },
       workflow: { rows: () => state.workflows, open: (row) => openWorkflow(row), menu: (trigger, row) => openWorkflowActionsMenu(trigger, row) },
       message: { rows: () => state.messages?.rows(), open: (row) => openMessage(row), menu: (trigger, row) => state.messages.menu(trigger, row, openMessage) },
       item: { rows: () => state.folderItems[cleanText(currentFolder()?.id)], open: (row) => openFolderItem(row, currentFolder()), menu: (trigger, row) => openFolderItemActionsMenu(trigger, row, currentFolder()) }
@@ -1822,7 +1826,8 @@
         if (pin.hidden !== isArchived(row)) pin.hidden = isArchived(row);
       }
       const picture = card.querySelector('[data-card-picture]');
-      if (kind === 'message') state.messages.paint(picture, row);
+      if (row.visual) state.presentationKit.paintVisual(picture, row);
+      else if (kind === 'message') state.messages.paint(picture, row);
       else if (kind === 'item' && !isDocItem(row)) paintUpload(picture, row);
       else if (kind === 'workflow') api()?.thumbnails?.icon(picture, scriptsOnly && (!row.icon || row.icon_source === 'default') ? 'fa-phone-volume' : row.icon);
       else api()?.thumbnails?.paint(picture, orgId(), kind, row);

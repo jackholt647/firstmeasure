@@ -2824,7 +2824,8 @@
         emit("output", key, value);
       },
       outputs: state.previewOutputs,
-      api: {},
+      // `widgetApi` ({ orgId }): what a widget just placed reads for itself (a visualization its set), nobody having filled it yet.
+      api: Object.assign({}, opts.widgetApi),
       refresh: function () { renderCanvas(); }
     };
 

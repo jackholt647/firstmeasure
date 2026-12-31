@@ -98,7 +98,7 @@ loads (with three.js, from our own files) only when a visualization is about to 
 | --- | --- |
 | `set` | The set's id |
 | `show` | Which controls are on it: `{ choices, layers, views }` |
-| `start` | `{ show: finished, layers, before or cutaway, view, choices }` |
+| `start` | `{ show: finished, layers, before, cutaway or a layer's id, view, camera, choices }` |
 | `links` | A choice priced in the estimate: `{ shingle: { group, options: { <option id>: <material> } } }`. A pick in the picture sends the same input a card on the slide sends, and a pick on the slide changes the picture; without `options`, names are matched (`matches`) |
 | `taps` | `[{ layer, part or view, action }]`: what a tap on that thing does |
 
@@ -183,10 +183,58 @@ estimate are samples (`doc-present/templates/roofing-presentation.js`), never pa
 
 ## Finding things
 
-`libraries/visuals/find.js` is the one search, for the person's box and the assistant's tool alike. The company's own trades
-(`visuals/library.ts companyTrades`, from what it said it does) come first, what suits everyone with them; what only another
-trade would use comes back in `others`, for the closed "Other trades". Everything that can be added carries `trades`, `tags`
-and `terms`. `GET /v1/visuals/organizations/:orgId/library?q=&kinds=` answers with it.
+`libraries/visuals/find.js` is the one list and the one search, for the person's box and the assistant's tool alike (no page
+in it; the server loads it with `sharedLibrary`). `things({ visuals, parts, decks, widgets })` makes the list: visualization
+sets, choices and prices (`FMDocParts`, by preset), ready slides (every slide of the library's decks, one of each name),
+buttons and widgets, each `{ id, kind, name, trades, tags, terms }`. Something new to add is a source there, never a second list.
+A widget that should not be offered says `offer: false`. `starters` (`FMSlideWidgets.starters`) are widgets that come with something in
+them; each stands in for the bare widget it `covers`.
+
+`find` orders a search and `arrange` what is seen before typing. The company's own trades (`visuals/library.ts companyTrades`,
+from what it said it does) come first, what suits everyone with them; what only another trade would use comes back in
+`others`, for the closed "Other trades". A company that never said gets everything in one list. `slide`, the words on it and
+the names of what its estimate lets the customer choose, puts a few that fit at the top (`fits`).
+
+`libraries/visuals/picker.js` (`FMPicker`) is the one picker. The visual editor's Library tab mounts it for presentations,
+documents and websites, the set builder for sets and materials; a host adds its own things with `chrome.picker` and gives
+each a `paint(stage)`: **a tile is the thing itself**, drawn by the document renderer with the widget's sample
+(`FMDocWidgetPreviews.tile`, for the picker only, never what is placed), or a still of the set. An icon stands in only where
+there is nothing to draw (a web page, a PDF). Tiles are drawn when seen and kept by `stamp`, which changes when a set's
+scene or any material in it does. `FMPicker.popover` and `choose` are the same picker in a card, or a sheet on a phone.
+
+## Settings
+
+`libraries/visuals/visual-settings.js` (`FMVisualSettings`) is the Design panel's part for one visualization. The small picture
+in it is live: turning and opening it, then "Start here", writes `start` (with `start.camera`, `{ at, around, above, fill }`,
+which wins over `start.view`); tapping a layer or part chooses what a tap on it does (`taps`, with
+the host's `actionField`, which reads and writes through `info.read` and `info.write`). A visualization has no "When clicked" of its own.
+**The link to the estimate** is made when a set is placed (`FMVisualLibrary.linksOf`, by the words of the choice and its
+materials against the selection and its options) and corrected by hand. An option with no look is marked: picking it on the
+slide would leave the picture as it was.
+
+## Making your own
+
+`libraries/visuals/set-builder.js`: `FMSetBuilder.open({ orgId, id?, from?, theme }) -> { id, name } | null`, full screen, out of
+what opened it and back into it. Without an `id` it asks what to start from: any set, a house, this customer's home, a room, a
+photo, a 3D file. FirstMate's own sets are never changed; the first change makes a copy. Everything saves itself through the
+routes below with the entry's `revision`; when somebody else changed it first, the frame says so and offers theirs or mine.
+
+- **Layers** are dragged into order; each is put where the person taps the model (`placeOf` turns the engine's tap into `on`).
+- **Choices** hold materials; `material-maker.js` (`FMMaterialMaker`) makes one from a photo of a sample: crop, evened light and
+  a seamless edge (`photo-tools.js`), how wide the sample really is, colors. The width is asked because nothing in a photo says it.
+- **Photo** areas are outlined by tapping corners; four corners of something square give the plane, and its real width the scale. A new
+  area starts with what its name says it wears (`FMFind.wears`: a counter a countertop, a roof shingles).
+- **Views** are where the camera is when "Keep this view" is pressed.
+
+| Route (`visuals/api.ts`) | |
+| --- | --- |
+| `GET /organizations/:orgId/library?q=&kinds=&about=&estimate=` | The library in the company's order. Rows carry `stamp`, and for a material its colors and picture |
+| `GET .../sets/:id`, `.../entries/:kind/:id` | One set ready to draw; one entry as it is stored, with its `revision` |
+| `POST .../start` | A whole set from the first moment: `{ from: set, scene, photo or file }` (`startOwnSet`) |
+| `POST .../entries/:kind`, `PUT .../entries/:kind/:id`, `DELETE .../entries/:id` | `saveOwnVisual`, `deleteOwnVisual`; a stale `expected_revision` is 409, and so is deleting what a set still uses |
+
+Reading needs `view_projects`; changing needs `manage_company_settings`. The company's own are listed with its presentations in
+Template Studio, as "Visualization".
 
 ## The assistant
 
@@ -210,9 +258,9 @@ typed, or a slide's text; a preview from the editor is not recorded.
 steps lead somewhere, no filler words, every maker's picture has a credit. `LIBRARY_ENTRIES=<folder>` lays entries that are
 not saved yet (`<kind>/<id>.json`, pictures in `_assets`) over the snapshot, so they can be checked first.
 `tests/visuals.test.ts`, `tests/visual-geometry.test.ts`, `tests/visuals-browser.test.mjs` (with `CHROME_PATH`),
-`tests/visuals-print-browser.test.ts`, `tests/doc-present-popups-browser.test.mjs` and `tests/presentation-edit-flow.test.ts` (the
-assistant) in `public/v1`. To look at one set by itself:
-`/libraries/visuals/dev-visual.html?set=roof_layers` (`&still` leaves out the motion, `&scene=house_hip` lays it on another
-scene, `&house=<url>` on a report's house, `&dark` puts it on a dark slide).
-Every click widget in every look: `/libraries/doc-present/dev-slide-widgets.html` (`?sheet=1`, with `&mode=static` as printed and
-`&only=doc.video,doc.quiz`); its test is `tests/slide-widgets-browser.test.mjs`.
+`tests/visuals-print-browser.test.ts`, `tests/visual-library.test.ts` (order, own entries), `tests/visual-builder-browser.test.ts`
+(find, add, link, build from a photo, reopen), `tests/doc-present-popups-browser.test.mjs`, `tests/slide-widgets-browser.test.mjs`,
+`tests/presentation-edit-flow.test.ts` (the assistant) and `tests/publication-presentations.test.ts` in `public/v1`. Every click
+widget in every look: `/libraries/doc-present/dev-slide-widgets.html` (`?sheet=1`, with `&mode=static` as printed and
+`&only=doc.video,doc.quiz`). To look at one set by itself: `/libraries/visuals/dev-visual.html?set=roof_layers` (`&still` leaves
+out the motion, `&scene=house_hip` lays it on another scene, `&house=<url>` on a report's house, `&dark` puts it on a dark slide).

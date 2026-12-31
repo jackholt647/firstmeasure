@@ -192,6 +192,11 @@
       ]);
     }
     const up = press('fmpe-up', '', '', () => back());
+    /** A pop-up is smaller than the canvas is wide: it stays in the middle of what is seen when a panel opens beside it. */
+    let watched = null;
+    const middle = () => { if (watched && !up.hidden) watched.scrollLeft = Math.round((watched.scrollWidth - watched.clientWidth) / 2); };
+    const sized = root.ResizeObserver ? new root.ResizeObserver(middle) : null;
+    const keepMiddle = () => { const canvas = holder.querySelector('.fmde-canvas'); if (canvas && canvas !== watched) { if (watched) sized?.unobserve(watched); watched = canvas; sized?.observe(canvas); } middle(); };
     up.hidden = true;
     /** Back to the slide, on what opens this pop-up. */
     function back() {
@@ -377,11 +382,14 @@
       draw();
       return section.root;
     }
-    /** The same, for a widget's own field (FMDocEditor fieldKinds.action). */
+    /**
+     * The same, for a widget's own field (FMDocEditor fieldKinds.action). An action that is not at one place in the config
+     * (what a tap on a layer of a visualization does) brings `info.read(config)` and `info.write(config, action)`.
+     */
     function actionField(value, commit, info) {
-      const path = text(info.field.path || info.field.key), id = info.nodeId, box = el('div');
-      const config = () => { const node = findNode(getDoc(), id); return clone(obj(obj(node).props).config) || {}; }, read = () => M.getPath(config(), path);
-      const write = (next) => { const whole = config(); M.setPath(whole, path, next); return { type: 'node.set', node_id: id, prop: 'props.config', value: whole }; };
+      const path = text(obj(info.field).path || obj(info.field).key), id = info.nodeId, box = el('div');
+      const config = () => { const node = findNode(getDoc(), id); return clone(obj(obj(node).props).config) || {}; }, read = () => (info.read ? info.read(config()) : M.getPath(config(), path));
+      const write = (next) => { const whole = config(); if (info.write) info.write(whole, next); else M.setPath(whole, path, next); return { type: 'node.set', node_id: id, prop: 'props.config', value: whole }; };
       const draw = () => box.replaceChildren(what(read(), give, { nodeId: id, inside: true, read, commands: (open) => [write(open)], draw, disabled: info.disabled }));
       const give = (next, more) => { apply([write(next), ...arr(more)], 'click-action'); showPicked(); draw(); };
       draw();
@@ -411,6 +419,7 @@
       // The canvas is as wide as the widest page: a smaller one goes in the middle of it.
       const widths = arr(doc.pages).map((entry) => (isPopup(entry) ? popupSize(doc, entry).w : M.paperDimensions(doc).w_pt));
       holder.style.setProperty('--fmpe-mid', up.hidden ? '0' : `${(Math.max(M.paperDimensions(doc).w_pt, ...widths) - popupSize(doc, page).w) / 2}pt`);
+      keepMiddle();
       if (!up.hidden) up.innerHTML = `${icon('fa-arrow-left')}<span>${esc(`Slide ${slides(doc).findIndex((entry) => entry.id === ownerOf(doc, page.id)) + 1}`)}</span>`;
       sides.hidden = true;
       if (!stage) return;
@@ -532,7 +541,7 @@
       isPopup, slides, slideId, ownerOf, makePopup, newPopup, removePopup, renamePopup, copyPopup, copyHung, moveCommands, forget, goesWith, settlePopup, setPopup, fillPopup: (id, template) => { const found = arr(obj(Widgets()).popups).find((entry) => entry.id === template); if (found) fill(id, found); },
       strip, popupPanel, clickSection, actionField, partsSection, openPart, onCanvas, decorate, wire, back,
       picking: () => picking, stopPicking, stopEditing, setConfig,
-      destroy() { stopPicking(); stopEditing(false); sides.remove(); up.remove(); }
+      destroy() { stopPicking(); stopEditing(false); sized?.disconnect(); sides.remove(); up.remove(); }
     };
   }
   root.FMPresentationTaps = { create };

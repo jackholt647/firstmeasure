@@ -2563,7 +2563,14 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/doc-fields/variable-blocks.js?v=<?= portalAssetVersion('../libraries/doc-fields/variable-blocks.js') ?>"></script>
   <script src="../libraries/doc-fields/doc-fields.js?v=<?= portalAssetVersion('../libraries/doc-fields/doc-fields.js') ?>"></script>
   <script src="../libraries/doc-inline-edit/doc-inline-edit.js?v=<?= portalAssetVersion('../libraries/doc-inline-edit/doc-inline-edit.js') ?>"></script>
+  <script src="../libraries/visuals/find.js?v=<?= portalAssetVersion('../libraries/visuals/find.js') ?>"></script>
+  <script src="../libraries/visuals/library.js?v=<?= portalAssetVersion('../libraries/visuals/library.js') ?>"></script>
+  <script src="../libraries/visuals/picker.js?v=<?= portalAssetVersion('../libraries/visuals/picker.js') ?>"></script>
   <script src="../libraries/visual-editor/firstmate-visual-editor.js?v=<?= portalAssetVersion('../libraries/visual-editor/firstmate-visual-editor.js') ?>"></script>
+  <script src="../libraries/visuals/visual-settings.js?v=<?= portalAssetVersion('../libraries/visuals/visual-settings.js') ?>"></script>
+  <script src="../libraries/visuals/photo-tools.js?v=<?= portalAssetVersion('../libraries/visuals/photo-tools.js') ?>"></script>
+  <script src="../libraries/visuals/material-maker.js?v=<?= portalAssetVersion('../libraries/visuals/material-maker.js') ?>"></script>
+  <script src="../libraries/visuals/set-builder.js?v=<?= portalAssetVersion('../libraries/visuals/set-builder.js') ?>"></script>
   <script src="../libraries/doc-present/presentation-taps.js?v=<?= portalAssetVersion('../libraries/doc-present/presentation-taps.js') ?>"></script>
   <script src="../libraries/doc-present/presentation-media.js?v=<?= portalAssetVersion('../libraries/doc-present/presentation-media.js') ?>"></script>
   <script src="../libraries/doc-present/firstmate-presentation-editor.js?v=<?= portalAssetVersion('../libraries/doc-present/firstmate-presentation-editor.js') ?>"></script>
