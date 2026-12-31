@@ -34,7 +34,8 @@
 .crm-rail-item .crm-rail-pin.is-on i,.crm-rail-item[aria-current="true"] .crm-rail-pin.is-on i{opacity:1;transform:none;color:var(--primary-readable,var(--crm-accent-ink))}
 .crm-rail-add{color:var(--crm-muted);font-weight:600}
 @media (min-width:821px){
-  .crm-rail{position:absolute;z-index:42;top:var(--crm-rail-top,72px);left:var(--crm-rail-left,16px);width:min(320px,calc(100% - 24px));max-height:calc(100% - var(--crm-rail-top,72px) - 16px);border:1px solid var(--crm-line-strong);border-radius:14px;background:var(--fm-surface,#fff);box-shadow:0 16px 40px rgba(16,24,40,.18);overflow:hidden}
+  /* Above the docked assistant, which floats over a map at z-index 60 (platform-assistant.js, GP-810); .crm-pop too. */
+  .crm-rail{position:absolute;z-index:62;top:var(--crm-rail-top,72px);left:var(--crm-rail-left,16px);width:min(320px,calc(100% - 24px));max-height:calc(100% - var(--crm-rail-top,72px) - 16px);border:1px solid var(--crm-line-strong);border-radius:14px;background:var(--fm-surface,#fff);box-shadow:0 16px 40px rgba(16,24,40,.18);overflow:hidden}
   .crm:not(.rail-open) .crm-rail{display:none}
   .crm.rail-open .crm-rail{animation:crm-menu-in .14s ease-out}
   .crm-rail-head{display:none}
@@ -234,7 +235,7 @@
 .crm-bulkbar .crm-btn:hover{background:rgba(255,255,255,.1)}
 
 /* Popovers */
-.crm-pop{position:absolute;z-index:40;min-width:240px;max-width:min(520px,calc(100vw - 24px));max-height:min(520px,calc(100% - 24px));overflow:auto;background:var(--fm-surface,#fff);border:1px solid var(--crm-line-strong);border-radius:12px;box-shadow:0 16px 40px rgba(16,24,40,.18);padding:8px}
+.crm-pop{position:absolute;z-index:62;min-width:240px;max-width:min(520px,calc(100vw - 24px));max-height:min(520px,calc(100% - 24px));overflow:auto;background:var(--fm-surface,#fff);border:1px solid var(--crm-line-strong);border-radius:12px;box-shadow:0 16px 40px rgba(16,24,40,.18);padding:8px}
 .crm-pop h5{margin:6px 8px 6px;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--crm-muted)}
 .crm-pop-item{display:flex;align-items:center;gap:8px;width:100%;min-height:32px;padding:5px 8px;border:0;border-radius:7px;background:none;text-align:left;cursor:pointer;color:var(--crm-soft)}
 .crm-pop-item:hover,.crm-pop-item:focus-visible{background:var(--crm-hover);outline:none}
