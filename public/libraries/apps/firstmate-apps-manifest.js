@@ -26,7 +26,7 @@
   };
   const bookingBundle = versionedBundle('../appointment-booking/booking.js', '20261124-gp181');
   // Scheduling's calendar, also drawn by Crew's Schedule tab in its crew mode (GP-564).
-  const schedulingAppBundles = ['waiting-column', 'placement', 'event-editor', 'app'].map((file) => versionedBundle(`scheduling/${file}.js`, '20261230-gp785'));
+  const schedulingAppBundles = ['waiting-column', 'placement', 'event-editor', 'app'].map((file) => versionedBundle(`scheduling/${file}.js`, '20261231-gp775c'));
   const priorityFieldsBundle = versionedBundle('../priority-fields/priority-fields.js', '20261015-ready-event');
   const gifDisplayBundle=versionedBundle('../platform-widgets/gifs.js','20261012-composer-media-fixes-v1');
   const quickbooksMarksBundle = versionedBundle('../platform-widgets/quickbooks-marks.js', '20261227-gp744b');

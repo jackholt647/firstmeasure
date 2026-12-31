@@ -151,7 +151,7 @@
       : `<span class="fst-face${lane.kind === 'person' ? '' : ' square'}">${lane.photo ? `<img src="${esc(lane.photo)}" alt="" loading="lazy" decoding="async">` : lane.kind === 'equipment' ? `<i class="fas ${esc(lane.icon || 'fa-truck')}" aria-hidden="true"></i>` : esc(initials(lane.name))}</span>`);
     const place = (from, until, day) => `--x:${round((Math.max(+from, +day.start) - day.start) / HOUR)};--w:${round((Math.min(+until, +day.end) - Math.max(+from, +day.start)) / HOUR)}`;
     const clock = (item) => (item.all_day ? '' : `${days.time(item.start)} – ${days.time(item.end)}`);
-    const flags = (entry, lane) => `${entry.clash ? ' clash' : ''}${entry.out ? ' out' : ''}${entry.ghost ? ' ghost' : ''}${entry.leg?.short ? ' late' : ''}${entry.item.locked ? ' locked' : ''}${entry.item.done ? ' done' : ''}${lane.key ? '' : ' nobody'}`;
+    const flags = (entry, lane) => `${entry.clash ? ' clash' : ''}${entry.out ? ' out' : ''}${entry.ghost ? ' ghost' : ''}${entry.leg?.short ? ' late' : ''}${entry.item.locked ? ' locked' : ''}${entry.item.done ? ' done' : ''}${sky(entry.item) ? ' marked' : ''}${lane.key ? '' : ' nobody'}`;
     const kindColor = (item) => esc(/^#[0-9a-f]{3,8}$/i.test(item.color) ? item.color : KIND_COLOR[item.kind] || KIND_COLOR.other);
     function tip(entry, lane){
       const { item, leg } = entry;

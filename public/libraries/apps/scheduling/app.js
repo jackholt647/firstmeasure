@@ -3369,7 +3369,7 @@
   /* ---- Team and Timeline (GP-775) ----
    * docs/architecture/schedule-views.md. The views live in libraries/schedule-views and know nothing of this app: they
    * are given `scheduleSource` below and hand back what the shared header shows. */
-  const VIEW_FILES = '/libraries/schedule-views/core.js?v=20261231-gp787';
+  const VIEW_FILES = '/libraries/schedule-views/core.js?v=20261231-gp775c';
   let libraryLoading = null;
   function loadScheduleViews(){
     if (window.FirstMateScheduleViews) return Promise.resolve(window.FirstMateScheduleViews);

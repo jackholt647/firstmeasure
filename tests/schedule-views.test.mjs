@@ -118,6 +118,7 @@ test('the forecast: one question for everything shown, named work that is stoppe
   assert.match(reader.warning(items[2]), /Gusts 38 mph/);
   assert.equal(reader.warning(items[0]), '');
   assert.equal(reader.warning({ ...items[2], done: true }), '');
+  assert.equal(reader.warning({ ...items[2], kind: 'visit' }), '', 'a work limit is about work');
   await settle();
   assert.equal(asked.length, 1, 'kept');
 });
