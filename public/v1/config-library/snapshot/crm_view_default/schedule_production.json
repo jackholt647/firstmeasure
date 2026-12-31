@@ -1,0 +1,53 @@
+{
+  "kind": "crm_view_default",
+  "id": "schedule_production",
+  "revision": 1,
+  "sha256": "868ce484f6c3486e1db5e958679cf37cefede4dbb4768c760ae3f9b008a00239",
+  "title": "Production, next two weeks",
+  "updated_at": "2026-12-31T05:49:54.773Z",
+  "updated_by": "gp-787",
+  "data": {
+    "name": "Production, next two weeks",
+    "collection": "schedule",
+    "order": 22,
+    "pinned": false,
+    "definition": {
+      "icon": "fa-hammer",
+      "layout": "team",
+      "layouts": [
+        "calendar",
+        "team",
+        "jobs",
+        "list"
+      ],
+      "sort": [
+        {
+          "key": "start_at",
+          "dir": "asc"
+        }
+      ],
+      "quick": [
+        "kind",
+        "assigned_user_ids",
+        "crew_ids"
+      ],
+      "filter": {
+        "match": "all",
+        "rules": [
+          {
+            "field": "kind",
+            "operator": "in",
+            "value": [
+              "job",
+              "delivery",
+              "equipment"
+            ]
+          }
+        ]
+      },
+      "options": {
+        "range": "2week"
+      }
+    }
+  }
+}

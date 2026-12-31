@@ -1,0 +1,187 @@
+{
+  "kind": "guided_tab_faqs",
+  "id": "portal.scheduling",
+  "revision": 1,
+  "sha256": "63e1dedf06abd0c169182613dbcd6cc9edf144fa737465157cb507b73877c190",
+  "title": "Questions on portal.scheduling",
+  "updated_at": "2026-12-31T05:49:54.773Z",
+  "updated_by": "gp-787",
+  "data": {
+    "tab": "portal.scheduling",
+    "questions": [
+      {
+        "id": "scheduling.fix_tomorrow",
+        "text": {
+          "key": "gx_faq_schedule_fix_tomorrow",
+          "text": "Fix tomorrow's double booking"
+        },
+        "action": "ask",
+        "eligibility": {
+          "when": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "schedule.double_booked_tomorrow",
+                "operator": "equals",
+                "value": true
+              },
+              {
+                "field": "schedule.can_change",
+                "operator": "equals",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "scheduling.nobody_tomorrow",
+        "text": {
+          "key": "gx_faq_schedule_nobody_tomorrow",
+          "text": "Who can take tomorrow's work with nobody on it?"
+        },
+        "action": "ask",
+        "eligibility": {
+          "when": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "schedule.nobody_tomorrow",
+                "operator": "equals",
+                "value": true
+              },
+              {
+                "field": "schedule.can_change",
+                "operator": "equals",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "scheduling.place_waiting",
+        "text": {
+          "key": "gx_faq_schedule_place_waiting",
+          "text": "Find a date for the jobs that are waiting"
+        },
+        "action": "ask",
+        "eligibility": {
+          "when": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "schedule.waiting",
+                "operator": "equals",
+                "value": true
+              },
+              {
+                "field": "schedule.can_change",
+                "operator": "equals",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "scheduling.fix_week",
+        "text": {
+          "key": "gx_faq_schedule_fix_week",
+          "text": "Fix this week's double bookings"
+        },
+        "action": "ask",
+        "eligibility": {
+          "when": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "schedule.double_booked_this_week",
+                "operator": "equals",
+                "value": true
+              },
+              {
+                "field": "schedule.can_change",
+                "operator": "equals",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "scheduling.nobody_week",
+        "text": {
+          "key": "gx_faq_schedule_nobody_week",
+          "text": "What has nobody on it this week?"
+        },
+        "action": "ask",
+        "eligibility": {
+          "when": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "schedule.nobody_this_week",
+                "operator": "equals",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "scheduling.plan_route",
+        "text": {
+          "key": "gx_faq_schedule_plan_route",
+          "text": "Plan the best route for tomorrow's visits"
+        },
+        "action": "ask",
+        "eligibility": {
+          "when": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "schedule.several_visits_tomorrow",
+                "operator": "equals",
+                "value": true
+              },
+              {
+                "field": "schedule.can_change",
+                "operator": "equals",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "scheduling.tomorrow",
+        "text": {
+          "key": "gx_faq_schedule_tomorrow",
+          "text": "What's on tomorrow?"
+        },
+        "action": "ask",
+        "eligibility": {
+          "when": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "schedule.anything_tomorrow",
+                "operator": "equals",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "scheduling.free",
+        "text": {
+          "key": "gx_faq_schedule_free",
+          "text": "Who is free this week?"
+        },
+        "action": "ask"
+      }
+    ]
+  }
+}

@@ -56,8 +56,9 @@ Mark an item with `data-item="<id>"`, a lane with `data-lane="<key>"`, and anyth
 
 ## The source
 
-`scheduleSource` in `apps/scheduling/app.js` is the office's source (`window.FirstMateScheduling.source`). A widget brings
-its own with the same shape.
+`scheduleSource` in `apps/scheduling/app.js` is the office's source (`window.FirstMateScheduling.source`). Everywhere else
+`source.js` is: `FirstMateScheduleViews.source({ orgId, ... })` reads the published schedule and saves through its actions,
+so a page needs none of the Scheduling app. One source is shared by every widget with the same filters.
 
 | Read | Gives |
 | --- | --- |
@@ -168,6 +169,63 @@ A change made by dragging or placing saves at once and is undone from its toast 
 `PlatformUndo`. `withScheduleUndo(label, ids, task)` compares the items before and after, so an undo puts back exactly what
 the change touched, linked work included. Wrap any new change to scheduled items in it.
 
+## The published schedule
+
+One server function answers what is on the schedule: `readSchedule` in `public/v1/scheduling/schedule.ts`. The widgets, a
+saved view, the assistant and the API all go through it, as the person asking.
+
+| Published read (`provider: "schedule"`) | Gives |
+| --- | --- |
+| `items` | what is on between two company days, with filters (`who`, `project_id`, `kinds`, `text`), counts, and on request the lanes, what waits and the departments |
+| `waiting` | what is sold or made and has no date, or a date and nobody on it |
+| `attention` | what needs a look in a range: double booked, nobody on it, someone off, staffing not met, and what waits |
+| `free_time` | when someone is free, or who is free then |
+
+`who` takes names, `me`, or lane keys; a person's own schedule includes their crews'. `can_edit` says whether this person
+may change what is dated (`manage_schedule`), so a page never offers a drag that would be refused.
+
+## Changing the published schedule
+
+`schedule.changes.preview` works a list of changes out and saves nothing; `schedule.changes.apply` saves them;
+`schedule.changes.undo` takes one save back. A change is a move, a new time, who is on it, a place for something waiting,
+back to waiting, a link, a lock, or a new item (`scheduling/changes.ts`). Each goes through the ordinary
+[event writers](schedule-events.md) as the person, so what sits under an item and what is linked to it moves too, and a
+person or company set to refuse double booking refuses it. The answer says what else moved and what to warn about.
+`schedule.route.preview` plans who takes which visit on a day; it changes who goes, never when.
+
+## The assistant
+
+`public/v1/assistant/agent/schedule-tools.ts` puts names in front of those reads and actions. `schedule_change` shows what
+would change; `schedule_save` saves exactly that, on the person's yes. That is the one question it asks. An undo is offered
+under the answer and in the page. It takes a person to a view and a date with
+[`platform_navigate`](agent-navigation.md), or shows a widget when a picture answers better.
+
+Suggested questions are the `guided_tab_faqs` entry `portal.scheduling`. Those about something wrong show only while it is
+(`scheduling/schedule-facts.ts`: a double booking tomorrow, a visit with nobody, jobs waiting), read as the person.
+
+## Widgets
+
+`widgets.js` puts a view in a [platform widget](platform-widgets.md): on a dashboard, in a chat, beside the assistant.
+`platform-widgets/schedule-widgets.js` loads it when the first one is shown.
+
+| Widget | Config |
+| --- | --- |
+| `schedule.view` | `layout` (`calendar`, `team`, `timeline`), `range`, `date`, `who`, `kinds`, `project_id` |
+| `schedule.today` | `who` (default: whoever looks): the next visits of the coming two weeks, with directions |
+| `schedule.waiting` | `project_id`: what waits; dragged onto a schedule on the same page, or picked and tapped into place |
+| `schedule.day_availability` | `date`: who is on, on for part of the day, or off ([the day window](dashboards.md#the-day-window)) |
+| `schedule.day_stats` | the day's numbers; the day window's only, which has them loaded |
+
+A person who may change the schedule drags, places and opens in a widget as in the tab; anyone else sees it without
+handles. The header folds to icons and then one menu from the widget's own width. "Today" is the company's.
+
+## A schedule view
+
+`schedule` is a [kind of view](crm.md#kinds) (`crm/kinds/schedule.ts`, drawn by `view-kind.js`): the calendar, Team or the
+Timeline under a saved filter, or a plain list. Its filters are the one condition contract over the rows `readSchedule`
+gives. `options.range` is the period it opens with; moving in time is not a change to the view. The defaults (Schedule,
+Sales today, Production next two weeks, Unassigned) are `crm_view_default` entries.
+
 ## Adding a view
 
 Add its files to `FILES` in `core.js`, its entry to `LIBRARY_VIEWS` in the Scheduling app, and its id to `scheduleView` in
@@ -178,4 +236,5 @@ and the last one read wins.
 
 `tests/schedule-views.test.mjs` holds the contract, `tests/schedule-team-browser.test.mjs` and
 `tests/schedule-timeline-browser.test.mjs` (with `CHROME_PATH`) use the views on a made-up source, and in `public/v1`
-`tests/routing-day.test.ts`, `tests/routing-optimizer.test.ts` and `tests/routing-travel-legs.test.ts` cover Plan route.
+`tests/routing-day.test.ts`, `tests/routing-optimizer.test.ts` and `tests/routing-travel-legs.test.ts` cover Plan route. `tests/schedule-changes.test.ts` covers
+the published schedule and its changes, `tests/schedule-widgets-browser.test.mjs` the widgets.
