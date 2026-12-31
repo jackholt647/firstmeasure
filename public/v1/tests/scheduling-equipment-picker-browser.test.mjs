@@ -8,8 +8,8 @@ test('equipment picker requires confirmation for down units and supports keyboar
   try {
     const page = await browser.newPage();
     page.setDefaultTimeout(5000);
-    await page.setContent('<main id="app" style="width:320px"></main><button id="outside">Outside</button>');
-    page.on('pageerror', (error) => console.log('page:', error.message)); await page.addStyleTag({ content: css + '.fas{display:inline-block;width:12px;height:12px}' });
+    await page.setContent('<main id="app" class="dash-event-popover" style="width:372px"></main><button id="outside">Outside</button>');
+    page.on('pageerror', (error) => console.log('page:', error.message)); await page.addStyleTag({ content: css + '.fas{display:inline-block;width:12px;height:12px}#outside{position:fixed;right:0;bottom:0}' });
     await page.evaluate(() => {
       window.clean = value => String(value || '').trim();
       window.escapeHtml = value => String(value || '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');

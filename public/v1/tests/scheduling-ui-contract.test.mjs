@@ -245,7 +245,7 @@ test('scheduling calendars expose a routed four-day view between day and week', 
   assert.match(scheduleViewSource, /const timedDayCount = mode === 'day' \? 1 : \(mode === '4day' \? shortRangeDayCount : 7\);/);
   assert.match(scheduleViewSource, /const navDayCount = mode === 'week' \? 7 : \(mode === '4day' \? shortRangeDayCount : 1\);/);
   // Week columns shrink to fit (Saturday stays visible) before the grid scrolls sideways.
-  assert.match(scheduleViewSource, /const timedDayMinWidth = days\.length >= 7 \? 92 : 120;/);
+  assert.match(scheduleViewSource, /const timedDayMinWidth = days\.length >= 7 \? 60 : 120;/);
   assert.match(scheduleViewSource, /const timedGridMinWidth = 62 \+ days\.length \* timedDayMinWidth;/);
   assert.match(scheduleViewSource, /id === '4day' \? '4 Day'/);
   assert.match(schedulingSource, /\['day', terminology\('scheduling\.day_view', 'Day'\), 'D'\]/);

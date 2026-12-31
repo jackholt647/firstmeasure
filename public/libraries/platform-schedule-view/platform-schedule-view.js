@@ -1165,6 +1165,13 @@
       .prs-time-grid.prs-time-header-grid { min-height: 0; position: sticky; top: 0; z-index: 7; background: var(--fm-surface-2,#f8fafc); }
       .prs-time-head, .prs-day-head { height: 40px; background: var(--fm-surface-2,#f8fafc); border-right: 1px solid var(--fm-border,#e4e7ec); border-bottom: 1px solid var(--fm-border,#e4e7ec); display: flex; align-items: center; justify-content: center; color: var(--fm-text-2,#344054); font-size: 11px; font-weight: 600; position: sticky; top: 0; z-index: 7; }
       .prs-day-head-mobile, .prs-all-day-label-mobile { display: none; }
+      /* "Sun, Dec 27" while it fits, else "Sun 27". */
+      .prs-wrap:not(.mobile-layout) .prs-day-head { container: prs-head / inline-size; }
+      @container prs-head (max-width: 84px) {
+        .prs-day-head-desktop { display: none; }
+        .prs-day-head-mobile { display: inline-flex; gap: 4px; }
+        .prs-day-head-mobile strong { font-weight: inherit; }
+      }
       .prs-all-day-grid { display: grid; grid-template-columns: 62px repeat(var(--prs-days,7),minmax(var(--prs-day-min,120px),1fr)); min-width: 920px; background: var(--fm-surface,#fff); border-bottom: 1px solid var(--fm-border,#e4e7ec); position: sticky; top: 40px; z-index: 6; min-height: 58px; }
       .prs-all-day-label-cell { grid-column: 1; grid-row: 1; background: var(--fm-surface-2,#f8fafc); border-right: 1px solid var(--fm-border,#e4e7ec); color: var(--fm-text-3,#667085); font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; padding: 6px; box-sizing: border-box; }
       .prs-all-day-cell { min-height: 58px; border-right: 1px solid var(--fm-border,#e4e7ec); background: var(--fm-surface,#fff); box-sizing: border-box; }
@@ -3461,7 +3468,7 @@
       // Day columns shrink to fit the space available (a full week at
       // desktop/tablet widths shows Saturday); the grid only scrolls sideways
       // once columns would get narrower than this.
-      const timedDayMinWidth = days.length >= 7 ? 92 : 120;
+      const timedDayMinWidth = days.length >= 7 ? 60 : 120;
       const timedGridMinWidth = 62 + days.length * timedDayMinWidth;
       // Grid slots are written day by day (each placed explicitly in its
       // row/column), so Tab walks one day's items in time order before the

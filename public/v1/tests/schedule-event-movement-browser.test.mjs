@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core';
 /* GP-785: a calendar drawn again shows what changed as movement, both ways: a moved event glides, a new one fades in, one
  * that went leaves a fading copy; and a phone's bottom tray follows the finger. docs/architecture/schedule-views.md. */
 const lib = (file) => readFile(new URL(`../../libraries/${file}`, import.meta.url), 'utf8');
-const [scheduling, view, header] = await Promise.all(['platform-scheduling/platform-scheduling.js', 'platform-schedule-view/platform-schedule-view.js', 'platform-schedule-view/schedule-header.js'].map(lib));
+const [ui, scheduling, view, header] = await Promise.all(['platform-ui/platform-ui.js', 'platform-scheduling/platform-scheduling.js', 'platform-schedule-view/platform-schedule-view.js', 'platform-schedule-view/schedule-header.js'].map(lib));
 let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true }); });
 after(() => browser?.close());
@@ -17,7 +17,7 @@ async function calendar(options = {}) {
   const page = await context.newPage();
   await page.route('http://localhost/', (route) => route.fulfill({ contentType: 'text/html', body: '<body style="margin:0"><div id="cal" style="height:680px"></div></body>' }));
   await page.goto('http://localhost/');
-  for (const content of [scheduling, header, view]) await page.addScriptTag({ content });
+  for (const content of [ui, scheduling, header, view]) await page.addScriptTag({ content });
   await page.evaluate(() => {
     window.draw = (events) => window.PlatformScheduleView.renderProjectRangeScheduler(document.querySelector('#cal'), { mode: 'week', date: '2026-10-20T12:00:00.000Z', events, allowCreate: false, allowEdit: true });
     // What is moving right now: the event, or a copy that is leaving.
@@ -51,7 +51,7 @@ test('a phone sheet follows the finger: a little springs back, far closes it, a 
   const page = await calendar({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true });
   await page.evaluate(() => {
     document.body.insertAdjacentHTML('beforeend', window.PlatformScheduleHeader.sheetHtml({ closeAttrs: 'data-close', body: '<div class="long" style="height:1400px">x</div>' }));
-    document.querySelector('[data-close]').addEventListener('click', () => { window.closed = (window.closed || 0) + 1; document.querySelector('.psh-sheet-backdrop').classList.add('closing'); });
+    document.querySelector('[data-close]').addEventListener('click', () => { window.closes = (window.closes || 0) + 1; document.querySelector('.psh-sheet-backdrop').classList.add('closing'); });
   });
   await page.waitForTimeout(400);
   const cdp = await page.context().newCDPSession(page);
@@ -66,7 +66,7 @@ test('a phone sheet follows the finger: a little springs back, far closes it, a 
   await send('touchEnd');
   await page.waitForTimeout(500);
   assert.equal(await top(), open);
-  assert.equal(await page.evaluate(() => window.closed || 0), 0);
+  assert.equal(await page.evaluate(() => window.closes || 0), 0);
   // A list that is scrolled moves itself.
   await page.evaluate(() => { document.querySelector('.psh-sheet-body').scrollTop = 300; });
   await pull(open + 120, 200, 16); await send('touchEnd');
@@ -74,5 +74,5 @@ test('a phone sheet follows the finger: a little springs back, far closes it, a 
   await page.evaluate(() => { document.querySelector('.psh-sheet-body').scrollTop = 0; });
   await page.waitForTimeout(300);
   await pull(open + 30, 260, 16); await send('touchEnd');
-  assert.equal(await page.evaluate(() => window.closed), 1);
+  assert.equal(await page.evaluate(() => window.closes), 1);
 });

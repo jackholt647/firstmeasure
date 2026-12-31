@@ -132,6 +132,8 @@
     .psh-sheet-head strong{font-size:15px;font-weight:600}
     .psh-sheet-close{width:32px;height:32px;border:0;border-radius:8px;background:var(--psh-hover);color:var(--psh-text-2);cursor:pointer}
     .psh-sheet-body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 10px calc(14px + var(--fm-window-safe-bottom,0px))}
+    /* The smallest phones: every button stays, closer together. */
+    @media (max-width:350px){.psh-phone-tools{gap:0}.psh-phone-btn,.psh-menu>summary.psh-phone-btn,.psh-phone-new{width:29px;min-width:0}}
     @keyframes psh-fade-in{from{opacity:0}to{opacity:1}}
     @keyframes psh-fade-out{from{opacity:1}to{opacity:0}}
     @keyframes psh-sheet-in{from{transform:translateY(100%)}to{transform:translateY(0)}}
@@ -226,7 +228,12 @@
         const far = last > Math.min(140, tray.offsetHeight / 3), quick = speed > .5 && last > 24;
         if (up.type === 'touchend' && (far || quick)) {
           const button = tray.querySelector('.psh-sheet-close');
-          if (tray.__prsTrayClose) tray.__prsTrayClose(); else button?.click();
+          if (tray.__prsTrayClose) tray.__prsTrayClose();
+          else {
+            // From where the finger left it; the redraw that closes it may drop the style.
+            if (!window.matchMedia?.('(prefers-reduced-motion:reduce)').matches) tray.animate?.([{ translate:tray.style.translate }, { translate:'0 100%' }], { duration:180, easing:'ease-in', fill:'forwards' });
+            button?.click();
+          }
           // Closed, or asked first and still here: then it goes back up.
           if (!tray.isConnected || tray.inert || tray.closest('.closing')) return;
         }
