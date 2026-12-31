@@ -1,0 +1,64 @@
+{
+  "kind": "visual_material",
+  "id": "moen_align",
+  "revision": 1,
+  "sha256": "10239b71245fb8ae4d03b12cb43aa2db6e35b0cf05976e914c6aae8336dc03e4",
+  "title": "Moen Align",
+  "updated_at": "2026-12-31T07:09:54.678Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Moen Align",
+    "brand": "moen",
+    "about": "High arc, one handle, pulls down",
+    "trades": [
+      "kitchen"
+    ],
+    "tags": [],
+    "terms": [
+      "gooseneck",
+      "pulldown"
+    ],
+    "sort": "faucet",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "chrome",
+        "name": "Chrome",
+        "hex": "#c9ccce"
+      },
+      {
+        "id": "spot_resist_stainless",
+        "name": "Spot Resist Stainless",
+        "hex": "#aeaaa3"
+      },
+      {
+        "id": "brushed_gold",
+        "name": "Brushed Gold",
+        "hex": "#c2a46a"
+      },
+      {
+        "id": "matte_black",
+        "name": "Matte Black",
+        "hex": "#1f1f20"
+      },
+      {
+        "id": "oil_rubbed_bronze",
+        "name": "Oil Rubbed Bronze",
+        "hex": "#3b2e27"
+      }
+    ],
+    "finish": {
+      "roughness": 0.28,
+      "metalness": 0.8,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0,
+    "matches": [
+      "align"
+    ]
+  }
+}

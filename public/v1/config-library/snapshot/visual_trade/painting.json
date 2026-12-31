@@ -1,0 +1,24 @@
+{
+  "kind": "visual_trade",
+  "id": "painting",
+  "revision": 1,
+  "sha256": "c8ba4fd17564c2cc47f19e85ce30c24fddbf184e3d53699daa0c9c69e4358fc1",
+  "title": "Painting",
+  "updated_at": "2026-12-31T06:19:31.912Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Painting",
+    "icon": "fa-paint-roller",
+    "order": 50,
+    "services": [
+      "painting_exterior",
+      "painting_interior",
+      "cabinet_painting",
+      "staining"
+    ],
+    "terms": [
+      "paint",
+      "color"
+    ]
+  }
+}

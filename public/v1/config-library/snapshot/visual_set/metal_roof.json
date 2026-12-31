@@ -1,0 +1,115 @@
+{
+  "kind": "visual_set",
+  "id": "metal_roof",
+  "revision": 1,
+  "sha256": "954fa969da9e1d6b9fd3338f91b9e03b50dda68f500e3374c52a1675609f406a",
+  "title": "Metal roof",
+  "updated_at": "2026-12-31T09:12:49.047Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Metal roof",
+    "about": "Standing seam and stone-coated steel, and what goes under them",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "metal",
+      "layers",
+      "choices"
+    ],
+    "terms": [
+      "standing seam",
+      "steel",
+      "stone coated",
+      "lifetime"
+    ],
+    "source": "property",
+    "scene": "house_gable",
+    "choices": [
+      {
+        "id": "panel",
+        "name": "Metal",
+        "options": [
+          "mcelroy_medallion_lok",
+          "mcelroy_medallion",
+          "decra_shake_xd",
+          "decra_farmhouse_shake",
+          "decra_mediterranean_tile",
+          "decra_spanish_tile"
+        ],
+        "sorts": [
+          "metal_roof"
+        ],
+        "start": "mcelroy_medallion_lok#charcoal"
+      },
+      {
+        "id": "underlayment",
+        "name": "High-heat barrier",
+        "options": [
+          "atlas_wm_hpflex",
+          "oc_titanium_psu30",
+          "tamko_tw_metal_tile"
+        ],
+        "sorts": [],
+        "start": "atlas_wm_hpflex"
+      }
+    ],
+    "layers": [
+      {
+        "id": "deck",
+        "name": "Solid deck",
+        "about": "Sound wood for the clips to hold",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "material": "plywood_new"
+      },
+      {
+        "id": "underlayment",
+        "name": "High-heat barrier",
+        "about": "Sticks down, and takes the heat metal builds up",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "choice": "underlayment"
+      },
+      {
+        "id": "drip_edge",
+        "name": "Edge metal",
+        "about": "Locks the panels at the edge",
+        "on": {
+          "surface": "trim",
+          "piece": "drip_edge"
+        },
+        "material": "drip_edge#black"
+      },
+      {
+        "id": "panels",
+        "name": "Metal",
+        "about": "Clipped down so it can grow and shrink",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "choice": "panel"
+      },
+      {
+        "id": "ridge_caps",
+        "name": "Ridge cap",
+        "about": "Bent metal over the peak",
+        "on": {
+          "surface": "trim",
+          "piece": "ridge_cap"
+        },
+        "choice": "panel"
+      }
+    ],
+    "views": [],
+    "start": {
+      "show": "finished",
+      "view": "front"
+    }
+  }
+}

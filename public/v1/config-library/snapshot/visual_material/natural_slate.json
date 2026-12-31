@@ -1,0 +1,147 @@
+{
+  "kind": "visual_material",
+  "id": "natural_slate",
+  "revision": 1,
+  "sha256": "f366f78fd43ee2400ec21b3b6c00fcf375d4efd93294c8522d766f55ff21695c",
+  "title": "Natural slate",
+  "updated_at": "2026-12-31T07:10:00.915Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Natural slate",
+    "about": "Real stone, split by hand",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "slate",
+      "stone"
+    ],
+    "sort": "slate_roof",
+    "look": {
+      "type": "image",
+      "image": "asset:2bc6d14e6e4e66f0b02a80a4bbee75f69be845a1cc9e43a97bc335eaf12140c1",
+      "w": 6,
+      "h": 5,
+      "normal": "asset:14d2f3762f08b129d84f91dc74d4e16c4e45723a3508929e3076de6f8e9858f0",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "gray",
+        "name": "Gray",
+        "hex": "#7c8288",
+        "look": {
+          "type": "image",
+          "image": "asset:2bc6d14e6e4e66f0b02a80a4bbee75f69be845a1cc9e43a97bc335eaf12140c1",
+          "w": 6,
+          "h": 5,
+          "normal": "asset:14d2f3762f08b129d84f91dc74d4e16c4e45723a3508929e3076de6f8e9858f0",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "black",
+        "name": "Black",
+        "hex": "#42464c",
+        "look": {
+          "type": "image",
+          "image": "asset:a6bf5e9a27ffa680c11d85f6fdde08c71a9f770a976d3b9fc36d7b57abcb8591",
+          "w": 6,
+          "h": 5,
+          "normal": "asset:14d2f3762f08b129d84f91dc74d4e16c4e45723a3508929e3076de6f8e9858f0",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "green",
+        "name": "Green",
+        "hex": "#757e6e",
+        "look": {
+          "type": "image",
+          "image": "asset:92f729a3e0e1b1443f46d035ce0b9fcedd932fb64a5c5d633edf7d3023c0a3bf",
+          "w": 6,
+          "h": 5,
+          "normal": "asset:14d2f3762f08b129d84f91dc74d4e16c4e45723a3508929e3076de6f8e9858f0",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "purple",
+        "name": "Purple",
+        "hex": "#73666d",
+        "look": {
+          "type": "image",
+          "image": "asset:5da0db952d5a8ace3e2f04f3a945c83482e9f10aa7c84a4dc1279d9d17859e94",
+          "w": 6,
+          "h": 5,
+          "normal": "asset:14d2f3762f08b129d84f91dc74d4e16c4e45723a3508929e3076de6f8e9858f0",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "mixed",
+        "name": "Mixed",
+        "hex": "#717474",
+        "look": {
+          "type": "image",
+          "image": "asset:f03ed35cf41bad8ed5fa628b3315f8af44a7a432d3b5957b69e1e538a87bb94f",
+          "w": 6,
+          "h": 5,
+          "normal": "asset:14d2f3762f08b129d84f91dc74d4e16c4e45723a3508929e3076de6f8e9858f0",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "red",
+        "name": "Red",
+        "hex": "#875347",
+        "look": {
+          "type": "image",
+          "image": "asset:124bf5fe692f8101c78bc27abe8ac432b3934b59b2b7fdd87d26a54a704c410e",
+          "w": 6,
+          "h": 5,
+          "normal": "asset:14d2f3762f08b129d84f91dc74d4e16c4e45723a3508929e3076de6f8e9858f0",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.8,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.4,
+    "matches": []
+  }
+}

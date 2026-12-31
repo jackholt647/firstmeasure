@@ -1,0 +1,284 @@
+{
+  "kind": "visual_set",
+  "id": "kitchen_designer",
+  "revision": 1,
+  "sha256": "0afdbbf20842beccc63be48101dbc5a730658ca84967d95c0310d15a50e5275f",
+  "title": "Kitchen designer",
+  "updated_at": "2026-12-31T07:54:44.620Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Kitchen designer",
+    "about": "Try cabinets, counters, tile and fixtures in a finished kitchen",
+    "trades": [
+      "kitchen"
+    ],
+    "tags": [
+      "kitchen",
+      "choices"
+    ],
+    "terms": [
+      "cabinets",
+      "countertop",
+      "backsplash",
+      "island",
+      "remodel",
+      "visualizer"
+    ],
+    "source": "scene",
+    "scene": "kitchen",
+    "choices": [
+      {
+        "id": "cabinets",
+        "name": "Cabinets",
+        "options": [
+          "cabinet_shaker",
+          "fabuwood_galaxy",
+          "cabinet_slab",
+          "fabuwood_luxe"
+        ],
+        "sorts": [],
+        "start": "cabinet_shaker#white"
+      },
+      {
+        "id": "island",
+        "name": "Island",
+        "options": [
+          "cabinet_shaker",
+          "fabuwood_galaxy",
+          "cabinet_slab",
+          "fabuwood_luxe",
+          "island_none"
+        ],
+        "sorts": [],
+        "start": "cabinet_shaker#navy"
+      },
+      {
+        "id": "counter",
+        "name": "Counters",
+        "options": [
+          "msi_q_quartz",
+          "msi_granite",
+          "msi_marble",
+          "formica_laminate",
+          "butcher_block"
+        ],
+        "sorts": [],
+        "start": "msi_q_quartz#calacatta_laza"
+      },
+      {
+        "id": "backsplash",
+        "name": "Backsplash",
+        "options": [
+          "msi_subway_3x6",
+          "msi_subway_4x12",
+          "msi_subway_stacked",
+          "msi_zest",
+          "msi_herringbone",
+          "msi_carrara_subway"
+        ],
+        "sorts": [],
+        "start": "msi_zest#star"
+      },
+      {
+        "id": "floor",
+        "name": "Floor",
+        "options": [
+          "hardwood_plank",
+          "msi_andover",
+          "msi_architecta",
+          "msi_aria"
+        ],
+        "sorts": [],
+        "start": "hardwood_plank#white_oak"
+      },
+      {
+        "id": "faucet",
+        "name": "Faucet",
+        "options": [
+          "moen_align",
+          "delta_trinsic",
+          "faucet_bridge"
+        ],
+        "sorts": [],
+        "start": "moen_align#brushed_gold"
+      },
+      {
+        "id": "sink",
+        "name": "Sink",
+        "options": [
+          "kohler_whitehaven",
+          "sink_undermount"
+        ],
+        "sorts": [],
+        "start": "kohler_whitehaven#white"
+      },
+      {
+        "id": "hardware",
+        "name": "Hardware",
+        "options": [
+          "hardware_bar",
+          "hardware_knob"
+        ],
+        "sorts": [],
+        "start": "hardware_bar#brushed_brass"
+      },
+      {
+        "id": "walls",
+        "name": "Walls",
+        "options": [
+          "wall_paint"
+        ],
+        "sorts": [],
+        "start": "wall_paint#soft_white"
+      }
+    ],
+    "layers": [
+      {
+        "id": "walls",
+        "name": "Walls",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "walls"
+          ]
+        },
+        "choice": "walls"
+      },
+      {
+        "id": "floor",
+        "name": "Floor",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "floor"
+          ]
+        },
+        "choice": "floor"
+      },
+      {
+        "id": "cabinets",
+        "name": "Cabinets",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "cabinets",
+            "hood"
+          ]
+        },
+        "choice": "cabinets"
+      },
+      {
+        "id": "island",
+        "name": "Island",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "island"
+          ]
+        },
+        "choice": "island"
+      },
+      {
+        "id": "counter",
+        "name": "Counters",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "counter",
+            "island_counter"
+          ]
+        },
+        "choice": "counter"
+      },
+      {
+        "id": "backsplash",
+        "name": "Backsplash",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "backsplash"
+          ]
+        },
+        "choice": "backsplash"
+      },
+      {
+        "id": "sink",
+        "name": "Sink",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "sink_under",
+            "sink_farm"
+          ]
+        },
+        "choice": "sink"
+      },
+      {
+        "id": "faucet",
+        "name": "Faucet",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "faucet_goose",
+            "faucet_bridge"
+          ]
+        },
+        "choice": "faucet"
+      },
+      {
+        "id": "hardware",
+        "name": "Hardware",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "pulls_bar",
+            "pulls_knob",
+            "pendants"
+          ]
+        },
+        "choice": "hardware"
+      },
+      {
+        "id": "appliances",
+        "name": "Appliances",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "appliances",
+            "dishwasher",
+            "appliance_handles"
+          ]
+        },
+        "material": "steel"
+      },
+      {
+        "id": "shelves",
+        "name": "Shelves and stools",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "shelves",
+            "stools"
+          ]
+        },
+        "material": "cabinet_slab#white_oak"
+      }
+    ],
+    "views": [],
+    "start": {
+      "show": "finished",
+      "view": "room"
+    }
+  }
+}

@@ -1,0 +1,118 @@
+{
+  "kind": "visual_material",
+  "id": "decra_shake_xd",
+  "revision": 1,
+  "sha256": "779c7f7568f3294e97cf743df1ea799c0bd67e0abb5a1fc40cf8eb0031976e46",
+  "title": "DECRA Shake XD",
+  "updated_at": "2026-12-31T07:09:31.644Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "DECRA Shake XD",
+    "brand": "decra",
+    "about": "Steel with a stone surface, shaped like wood shake",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "stone-coated"
+    ],
+    "terms": [
+      "stone coated steel",
+      "shake"
+    ],
+    "sort": "metal_roof",
+    "look": {
+      "type": "image",
+      "image": "asset:c5f997f84c560c0c6faada31a967a9655683484e14575a78101a84fef9139e56",
+      "w": 6,
+      "h": 4.5,
+      "normal": "asset:5303d622d7ac36a282c767a88ea15a252dcee7ad75f1b47391b942d0f7f25893",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "antique_chestnut",
+        "name": "Antique Chestnut",
+        "hex": "#43362c",
+        "look": {
+          "type": "image",
+          "image": "asset:c5f997f84c560c0c6faada31a967a9655683484e14575a78101a84fef9139e56",
+          "w": 6,
+          "h": 4.5,
+          "normal": "asset:5303d622d7ac36a282c767a88ea15a252dcee7ad75f1b47391b942d0f7f25893",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "midnight_eclipse",
+        "name": "Midnight Eclipse",
+        "hex": "#323332",
+        "look": {
+          "type": "image",
+          "image": "asset:0f94f6eef743dc0ab1958596823a19ea2fda078d5d46b8c2e33879c3b09a425d",
+          "w": 6,
+          "h": 4.5,
+          "normal": "asset:5303d622d7ac36a282c767a88ea15a252dcee7ad75f1b47391b942d0f7f25893",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "pinnacle_grey",
+        "name": "Pinnacle Grey",
+        "hex": "#565049",
+        "look": {
+          "type": "image",
+          "image": "asset:91481351ac1e237e57b1de66ec89c216b2a668809a96dd298a7885d95ac69d2c",
+          "w": 6,
+          "h": 4.5,
+          "normal": "asset:5303d622d7ac36a282c767a88ea15a252dcee7ad75f1b47391b942d0f7f25893",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "woodland_green",
+        "name": "Woodland Green",
+        "hex": "#324137",
+        "look": {
+          "type": "image",
+          "image": "asset:21f7466d350c2c50e78bbc963b2390cb804c9d21905fdfbd96bd5818f374486f",
+          "w": 6,
+          "h": 4.5,
+          "normal": "asset:5303d622d7ac36a282c767a88ea15a252dcee7ad75f1b47391b942d0f7f25893",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.6,
+    "matches": [
+      "decra shake xd"
+    ]
+  }
+}

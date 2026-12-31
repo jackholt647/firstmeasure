@@ -1,0 +1,68 @@
+{
+  "kind": "visual_material",
+  "id": "gaf_everguard_tpo",
+  "revision": 1,
+  "sha256": "ba95843113187ae57d57e258c331b437cbcc629ba24f0cdf15a7504d995821ff",
+  "title": "GAF EverGuard TPO",
+  "updated_at": "2026-12-31T07:09:37.689Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "GAF EverGuard TPO",
+    "brand": "gaf",
+    "about": "White sheet with welded seams",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "tpo"
+    ],
+    "terms": [
+      "tpo",
+      "flat roof",
+      "single ply",
+      "membrane"
+    ],
+    "sort": "membrane",
+    "look": {
+      "type": "image",
+      "image": "asset:0fbca64415ad62fcbcc8b49c65423160d089c9184016cc1a2a662da6467c685a",
+      "w": 10,
+      "h": 10,
+      "tint": true,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "white",
+        "name": "White",
+        "hex": "#e6e8e7"
+      },
+      {
+        "id": "gray",
+        "name": "Gray",
+        "hex": "#a5a9ab"
+      },
+      {
+        "id": "tan",
+        "name": "Tan",
+        "hex": "#cbbb9d"
+      }
+    ],
+    "finish": {
+      "roughness": 0.7,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.06,
+    "matches": [
+      "everguard",
+      "everguard tpo",
+      "tpo"
+    ]
+  }
+}

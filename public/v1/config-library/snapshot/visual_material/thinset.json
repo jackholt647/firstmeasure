@@ -1,0 +1,49 @@
+{
+  "kind": "visual_material",
+  "id": "thinset",
+  "revision": 1,
+  "sha256": "1eb9775be461502d24f6a0df140cd27f2a70751ee4fbf533d195e844929ea54a",
+  "title": "Mortar",
+  "updated_at": "2026-12-31T07:10:21.341Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Mortar",
+    "about": "Combed so the whole tile is held",
+    "trades": [
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "thinset",
+      "adhesive"
+    ],
+    "sort": "mortar",
+    "look": {
+      "type": "image",
+      "image": "asset:2f366e7f1dc13bdce1ba17df24997c6c283210483927c51b1f24668963292457",
+      "w": 3,
+      "h": 1.33333,
+      "tint": true,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "gray",
+        "name": "Gray",
+        "hex": "#b6b4ae"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0,
+    "matches": []
+  }
+}

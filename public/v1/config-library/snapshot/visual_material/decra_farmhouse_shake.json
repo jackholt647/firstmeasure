@@ -1,0 +1,169 @@
+{
+  "kind": "visual_material",
+  "id": "decra_farmhouse_shake",
+  "revision": 1,
+  "sha256": "938509d764ad73d56097f4d65b599622c7842a77c83b756955a0fb473a3d4ed8",
+  "title": "DECRA Farmhouse Shake",
+  "updated_at": "2026-12-31T07:09:31.275Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "DECRA Farmhouse Shake",
+    "brand": "decra",
+    "about": "Steel with a stone surface, shaped like wood shake",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "stone-coated"
+    ],
+    "terms": [
+      "stone coated steel",
+      "shake"
+    ],
+    "sort": "metal_roof",
+    "look": {
+      "type": "image",
+      "image": "asset:b7dfde71fee1a8be01a2523fabb4f1e4826c63bb84b3b7de3c79e66c40772ec9",
+      "w": 6,
+      "h": 4.5,
+      "normal": "asset:5303d622d7ac36a282c767a88ea15a252dcee7ad75f1b47391b942d0f7f25893",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "blacksmith",
+        "name": "Blacksmith",
+        "hex": "#2c2c2c",
+        "look": {
+          "type": "image",
+          "image": "asset:b7dfde71fee1a8be01a2523fabb4f1e4826c63bb84b3b7de3c79e66c40772ec9",
+          "w": 6,
+          "h": 4.5,
+          "normal": "asset:5303d622d7ac36a282c767a88ea15a252dcee7ad75f1b47391b942d0f7f25893",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "country_millstone",
+        "name": "Country Millstone",
+        "hex": "#676767",
+        "look": {
+          "type": "image",
+          "image": "asset:4e363a8d8a6ac2c66875e6c007459d239fc2446797fd0bd09449ac4943669cfc",
+          "w": 6,
+          "h": 4.5,
+          "normal": "asset:5303d622d7ac36a282c767a88ea15a252dcee7ad75f1b47391b942d0f7f25893",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "finished_oak",
+        "name": "Finished Oak",
+        "hex": "#644940",
+        "look": {
+          "type": "image",
+          "image": "asset:a8b9889d974628646dc3a3b5f4a3de289b34c91c3e8231509cb4e814082840c2",
+          "w": 6,
+          "h": 4.5,
+          "normal": "asset:5303d622d7ac36a282c767a88ea15a252dcee7ad75f1b47391b942d0f7f25893",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "heritage_clay",
+        "name": "Heritage Clay",
+        "hex": "#8a4d40",
+        "look": {
+          "type": "image",
+          "image": "asset:edaff26078727bec66517eb19119eac6c6faf16bea3964018e29dccfaf26b01a",
+          "w": 6,
+          "h": 4.5,
+          "normal": "asset:5303d622d7ac36a282c767a88ea15a252dcee7ad75f1b47391b942d0f7f25893",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "heritage_stone",
+        "name": "Heritage Stone",
+        "hex": "#5d4c49",
+        "look": {
+          "type": "image",
+          "image": "asset:26447905d51918b2c358848e76661a90ac99b3285084b4dc45c948fa8e0e90d0",
+          "w": 6,
+          "h": 4.5,
+          "normal": "asset:5303d622d7ac36a282c767a88ea15a252dcee7ad75f1b47391b942d0f7f25893",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "timber_green",
+        "name": "Timber Green",
+        "hex": "#53544f",
+        "look": {
+          "type": "image",
+          "image": "asset:c03dbc47548345eaeef9a3714605f26030de9bf6d8c2d95e2b14c49fe9bed894",
+          "w": 6,
+          "h": 4.5,
+          "normal": "asset:5303d622d7ac36a282c767a88ea15a252dcee7ad75f1b47391b942d0f7f25893",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "walnut",
+        "name": "Walnut",
+        "hex": "#4f4240",
+        "look": {
+          "type": "image",
+          "image": "asset:8eb5b0caf5368c700dec368964ce16de6cfff386a0fe5e2b29ccbf8dd7ca9e65",
+          "w": 6,
+          "h": 4.5,
+          "normal": "asset:5303d622d7ac36a282c767a88ea15a252dcee7ad75f1b47391b942d0f7f25893",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.6,
+    "matches": [
+      "decra farmhouse shake"
+    ]
+  }
+}

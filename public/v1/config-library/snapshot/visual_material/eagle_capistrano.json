@@ -1,0 +1,134 @@
+{
+  "kind": "visual_material",
+  "id": "eagle_capistrano",
+  "revision": 1,
+  "sha256": "3cfaa579df8fd80db3b06be66e23b6a903c290aab975692ba645b6535f66bd23",
+  "title": "Eagle Roofing Capistrano",
+  "updated_at": "2026-12-31T07:09:33.437Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Eagle Roofing Capistrano",
+    "brand": "eagle",
+    "about": "Concrete tile with a high, round barrel",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "spanish",
+      "barrel",
+      "concrete tile"
+    ],
+    "sort": "tile_roof",
+    "look": {
+      "type": "image",
+      "image": "asset:4bade7da4a40e63987c66241779edfe929034c991265a33952cb23ba257db400",
+      "w": 4,
+      "h": 4,
+      "normal": "asset:d8c74d4dbe3e462e936483dae308a7f31ba6d2077bd9c4b7fbb65b32ceb04f7e",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "concord_blend",
+        "name": "Concord Blend 3602",
+        "hex": "#8a8475",
+        "look": {
+          "type": "image",
+          "image": "asset:4bade7da4a40e63987c66241779edfe929034c991265a33952cb23ba257db400",
+          "w": 4,
+          "h": 4,
+          "normal": "asset:d8c74d4dbe3e462e936483dae308a7f31ba6d2077bd9c4b7fbb65b32ceb04f7e",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "adobe_blend",
+        "name": "Adobe Blend 3723",
+        "hex": "#9c7865",
+        "look": {
+          "type": "image",
+          "image": "asset:6f3c57326a22c0abe68b2f36dd74d1e23229cc92c30832df97343a9306fcdcfc",
+          "w": 4,
+          "h": 4,
+          "normal": "asset:d8c74d4dbe3e462e936483dae308a7f31ba6d2077bd9c4b7fbb65b32ceb04f7e",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "arcadia_canyon_brown",
+        "name": "Arcadia Canyon Brown 3581",
+        "hex": "#85735d",
+        "look": {
+          "type": "image",
+          "image": "asset:eb3ca3a81dc42d4fe1c3299626d7efda7de78d23720a7cc429cc6003ad08b1a2",
+          "w": 4,
+          "h": 4,
+          "normal": "asset:d8c74d4dbe3e462e936483dae308a7f31ba6d2077bd9c4b7fbb65b32ceb04f7e",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "kings_canyon_blend",
+        "name": "Kings Canyon Blend 3634",
+        "hex": "#847b6c",
+        "look": {
+          "type": "image",
+          "image": "asset:047473d65b10d0540422035a60ed223cf2e60a7bbf3dd1d2a2a2aeccdf3877ae",
+          "w": 4,
+          "h": 4,
+          "normal": "asset:d8c74d4dbe3e462e936483dae308a7f31ba6d2077bd9c4b7fbb65b32ceb04f7e",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "pebble_beach_blend",
+        "name": "Pebble Beach Blend 8823",
+        "hex": "#816f5b",
+        "look": {
+          "type": "image",
+          "image": "asset:3e59d8b8c5e387f3f7fc30001480dd6d13c14e0698b314095522c4837e42359b",
+          "w": 4,
+          "h": 4,
+          "normal": "asset:d8c74d4dbe3e462e936483dae308a7f31ba6d2077bd9c4b7fbb65b32ceb04f7e",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 1.5,
+    "matches": [
+      "capistrano"
+    ]
+  }
+}

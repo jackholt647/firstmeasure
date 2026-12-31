@@ -1,0 +1,65 @@
+{
+  "kind": "visual_material",
+  "id": "trim_plain",
+  "revision": 1,
+  "sha256": "934ad14babc56479a6468e2d474e21b0d271a2af7151818fb0987b4ba459799c",
+  "title": "Trim boards",
+  "updated_at": "2026-12-31T07:10:21.551Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Trim boards",
+    "about": "Corners, windows and roof edge",
+    "trades": [
+      "siding",
+      "windows_doors",
+      "painting",
+      "gutters"
+    ],
+    "tags": [],
+    "terms": [
+      "corner boards",
+      "fascia",
+      "casing"
+    ],
+    "sort": "trim",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "white",
+        "name": "White",
+        "hex": "#f2f1ed"
+      },
+      {
+        "id": "almond",
+        "name": "Almond",
+        "hex": "#ddd2bd"
+      },
+      {
+        "id": "black",
+        "name": "Black",
+        "hex": "#2a2b2d"
+      },
+      {
+        "id": "bronze",
+        "name": "Bronze",
+        "hex": "#4a3f36"
+      },
+      {
+        "id": "gray",
+        "name": "Gray",
+        "hex": "#8a8e91"
+      }
+    ],
+    "finish": {
+      "roughness": 0.55,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.75,
+    "matches": []
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "kind": "visual_brand",
+  "id": "carlisle",
+  "revision": 1,
+  "sha256": "9adc3ba26fb0a8506e5398356126b4e12a48c01dc34d21b30dfcd14280acede9",
+  "title": "Carlisle SynTec",
+  "updated_at": "2026-12-31T07:09:04.974Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Carlisle SynTec",
+    "url": "https://www.carlislesyntec.com/",
+    "trades": [
+      "roofing"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "Carlisle SynTec",
+      "url": "https://www.carlislesyntec.com/",
+      "permission": "ask"
+    }
+  }
+}

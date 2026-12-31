@@ -1,0 +1,186 @@
+{
+  "kind": "visual_material",
+  "id": "decra_mediterranean_tile",
+  "revision": 1,
+  "sha256": "14e3f07453868f44bf81200c363afa83886f35b793ec39b8a7d81255ad6c6b3d",
+  "title": "DECRA Mediterranean Tile",
+  "updated_at": "2026-12-31T07:09:31.481Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "DECRA Mediterranean Tile",
+    "brand": "decra",
+    "about": "Steel with a stone surface, shaped like tile",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "stone-coated"
+    ],
+    "terms": [
+      "stone coated steel",
+      "tile"
+    ],
+    "sort": "metal_roof",
+    "look": {
+      "type": "image",
+      "image": "asset:fe8cfd5bedebcbf60d8964c53a95fd1703b7dffc0f0c09ec7d738942e84743ca",
+      "w": 4,
+      "h": 4,
+      "normal": "asset:d8c74d4dbe3e462e936483dae308a7f31ba6d2077bd9c4b7fbb65b32ceb04f7e",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "aged_chestnut",
+        "name": "Aged Chestnut",
+        "hex": "#564744",
+        "look": {
+          "type": "image",
+          "image": "asset:fe8cfd5bedebcbf60d8964c53a95fd1703b7dffc0f0c09ec7d738942e84743ca",
+          "w": 4,
+          "h": 4,
+          "normal": "asset:d8c74d4dbe3e462e936483dae308a7f31ba6d2077bd9c4b7fbb65b32ceb04f7e",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "bronzed_oak",
+        "name": "Bronzed Oak",
+        "hex": "#684e3e",
+        "look": {
+          "type": "image",
+          "image": "asset:ecda384fdd15927e46caff388ab83484e84c2a6cc4304ac739270ce64f6c3102",
+          "w": 4,
+          "h": 4,
+          "normal": "asset:d8c74d4dbe3e462e936483dae308a7f31ba6d2077bd9c4b7fbb65b32ceb04f7e",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "canyon_terra",
+        "name": "Canyon Terra",
+        "hex": "#834637",
+        "look": {
+          "type": "image",
+          "image": "asset:994a38b4037c4fd5f2695a0473c7c482502e0734f7e5be8ada537002db7b9aad",
+          "w": 4,
+          "h": 4,
+          "normal": "asset:d8c74d4dbe3e462e936483dae308a7f31ba6d2077bd9c4b7fbb65b32ceb04f7e",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "carbon",
+        "name": "Carbon",
+        "hex": "#2d2c2c",
+        "look": {
+          "type": "image",
+          "image": "asset:e06b1db486f3830dddbba372aa8dd32a73f4da238a326963c7400fcf666c1da3",
+          "w": 4,
+          "h": 4,
+          "normal": "asset:d8c74d4dbe3e462e936483dae308a7f31ba6d2077bd9c4b7fbb65b32ceb04f7e",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "cathedral_stone",
+        "name": "Cathedral Stone",
+        "hex": "#686868",
+        "look": {
+          "type": "image",
+          "image": "asset:6e4929051a00387b1e76b96b3d0f197e983d506518e968a8e7dca84805a16866",
+          "w": 4,
+          "h": 4,
+          "normal": "asset:d8c74d4dbe3e462e936483dae308a7f31ba6d2077bd9c4b7fbb65b32ceb04f7e",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "ironwood",
+        "name": "Ironwood",
+        "hex": "#594947",
+        "look": {
+          "type": "image",
+          "image": "asset:b7a65d66aa252011d69f5deec1f42c0ed7ffc0d2a7b1c1082aab166cb95d0635",
+          "w": 4,
+          "h": 4,
+          "normal": "asset:d8c74d4dbe3e462e936483dae308a7f31ba6d2077bd9c4b7fbb65b32ceb04f7e",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "sienna_clay",
+        "name": "Sienna Clay",
+        "hex": "#8f5b45",
+        "look": {
+          "type": "image",
+          "image": "asset:d689d33917b67059f81558d4c976fed5d056851f3ba9bbb32f4ae1f963adc87e",
+          "w": 4,
+          "h": 4,
+          "normal": "asset:d8c74d4dbe3e462e936483dae308a7f31ba6d2077bd9c4b7fbb65b32ceb04f7e",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "woodland_pine",
+        "name": "Woodland Pine",
+        "hex": "#53544d",
+        "look": {
+          "type": "image",
+          "image": "asset:74ac0e5caeb5e9379cc549803e49a8cc330efb0aa6daf302ead8e6d2e60a5cad",
+          "w": 4,
+          "h": 4,
+          "normal": "asset:d8c74d4dbe3e462e936483dae308a7f31ba6d2077bd9c4b7fbb65b32ceb04f7e",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 1.2,
+    "matches": [
+      "decra mediterranean tile"
+    ]
+  }
+}

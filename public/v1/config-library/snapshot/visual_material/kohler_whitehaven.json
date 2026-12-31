@@ -1,0 +1,44 @@
+{
+  "kind": "visual_material",
+  "id": "kohler_whitehaven",
+  "revision": 1,
+  "sha256": "0aa237b5747e0d80dc7c9fca3ef3bb9a45db4a82494e79df64dc9e64534e16be",
+  "title": "Kohler Whitehaven",
+  "updated_at": "2026-12-31T07:09:49.216Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Kohler Whitehaven",
+    "brand": "kohler",
+    "about": "Farmhouse sink in enameled cast iron",
+    "trades": [
+      "kitchen"
+    ],
+    "tags": [],
+    "terms": [
+      "farmhouse",
+      "apron front"
+    ],
+    "sort": "sink",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "white",
+        "name": "White",
+        "hex": "#f8f8f5"
+      }
+    ],
+    "finish": {
+      "roughness": 0.18,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0,
+    "matches": [
+      "whitehaven"
+    ]
+  }
+}

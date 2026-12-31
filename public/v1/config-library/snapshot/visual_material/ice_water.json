@@ -1,0 +1,50 @@
+{
+  "kind": "visual_material",
+  "id": "ice_water",
+  "revision": 2,
+  "sha256": "714ff656deebd1121a7a0edd44bf6e71a75614c9b48d5125c730d638c8171d62",
+  "title": "Ice and water shield",
+  "updated_at": "2026-12-31T07:09:43.914Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Ice and water shield",
+    "about": "Sticks down and seals round every nail",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "leak barrier",
+      "membrane",
+      "peel and stick"
+    ],
+    "sort": "ice_water",
+    "look": {
+      "type": "image",
+      "image": "asset:d288b57ff3e35ea0b6e5dc81b3c87c68be3c13fa1247a48259abc1e6c5c51bc0",
+      "w": 6,
+      "h": 6,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "black",
+        "name": "Black",
+        "hex": "#2b3138"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.06,
+    "matches": []
+  }
+}

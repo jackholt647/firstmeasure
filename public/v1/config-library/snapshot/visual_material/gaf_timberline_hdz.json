@@ -1,0 +1,294 @@
+{
+  "kind": "visual_material",
+  "id": "gaf_timberline_hdz",
+  "revision": 2,
+  "sha256": "aec313cd1e3da6287af384830d9df6ebc25d173aabf2bde080e9a3e98b530245",
+  "title": "GAF Timberline HDZ",
+  "updated_at": "2026-12-31T07:09:39.097Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "GAF Timberline HDZ",
+    "brand": "gaf",
+    "about": "Laminated architectural asphalt shingle with blended granule colors",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "architectural"
+    ],
+    "terms": [
+      "asphalt",
+      "architectural",
+      "laminate",
+      "composition"
+    ],
+    "sort": "shingle",
+    "look": {
+      "type": "image",
+      "image": "asset:0bbf6e22add6f7bc1f2279f7bd0ae800db007bd78a8b2121d1022ca571c523c5",
+      "w": 6.5625,
+      "h": 3.75,
+      "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "charcoal",
+        "name": "Charcoal",
+        "hex": "#383b3d",
+        "look": {
+          "type": "image",
+          "image": "asset:0bbf6e22add6f7bc1f2279f7bd0ae800db007bd78a8b2121d1022ca571c523c5",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "weathered_wood",
+        "name": "Weathered Wood",
+        "hex": "#6e6758",
+        "look": {
+          "type": "image",
+          "image": "asset:070ec5878f98560d45a073a8d8b5e57359d4024075abdc528bf7ce3a3f202a4c",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "barkwood",
+        "name": "Barkwood",
+        "hex": "#5f5142",
+        "look": {
+          "type": "image",
+          "image": "asset:e060c327e734cf74a9a99867563a601f2bc507596a821ea797970de26a50f530",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "pewter_gray",
+        "name": "Pewter Gray",
+        "hex": "#586162",
+        "look": {
+          "type": "image",
+          "image": "asset:0045281284a25132d2efe87a2edfaff80cc25f60cce1c71a54fbf406ca5f4772",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "shakewood",
+        "name": "Shakewood",
+        "hex": "#876e50",
+        "look": {
+          "type": "image",
+          "image": "asset:e80bb7dd2ec7ef0045f19dc3b183dea856dad57e63144f7966f884abaa025976",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "slate",
+        "name": "Slate",
+        "hex": "#5d655c",
+        "look": {
+          "type": "image",
+          "image": "asset:8830b2bef17450703167f3290af0f19d10d17d115f9e4d5b6e3427696e03b8d3",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "hickory",
+        "name": "Hickory",
+        "hex": "#5a4134",
+        "look": {
+          "type": "image",
+          "image": "asset:d885eb7050b3cf58eaad4eb69d1ff85cf72b7538614050e8b28406a228eb81fb",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "mission_brown",
+        "name": "Mission Brown",
+        "hex": "#695c52",
+        "look": {
+          "type": "image",
+          "image": "asset:373f902cef2da0b1f8c6fcdc512e4544780e5614e1786f7347c8cbba292307f8",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "hunter_green",
+        "name": "Hunter Green",
+        "hex": "#32483e",
+        "look": {
+          "type": "image",
+          "image": "asset:943626b7ec6f82df7c9011c3e66792a44941a8e7f46436b9ea6742342531c5b7",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "birchwood",
+        "name": "Birchwood",
+        "hex": "#858a85",
+        "look": {
+          "type": "image",
+          "image": "asset:4b556108369ee83cfc09b24f40041789870d812a012505a178b0e35d30c6ba71",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "driftwood",
+        "name": "Driftwood",
+        "hex": "#8c7968",
+        "look": {
+          "type": "image",
+          "image": "asset:faf10b5da87217f5c072256737fa3f15a8ed0b7cf1d6053909bce6f69f69d678",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "oyster_gray",
+        "name": "Oyster Gray",
+        "hex": "#67696c",
+        "look": {
+          "type": "image",
+          "image": "asset:5d153470517b99ba5e92534f980e424e40c0684d5f07a3b9e39678bae18d108e",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "williamsburg_slate",
+        "name": "Williamsburg Slate",
+        "hex": "#5a5f58",
+        "look": {
+          "type": "image",
+          "image": "asset:b90b912fd2d2fe640e4d4cdddcd59a933040ad0b449f5bd517ad1e9a3f81f885",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "copper_canyon",
+        "name": "Copper Canyon",
+        "hex": "#948269",
+        "look": {
+          "type": "image",
+          "image": "asset:9fadb6c6ab4d599b0c517a570423bacf4c99586944e9e95a7c54552a7c013127",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.25,
+    "matches": [
+      "architectural shingle",
+      "gaf hdz",
+      "gaf timberline hdz",
+      "timberline hd",
+      "timberline hdz"
+    ]
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "kind": "visual_material",
+  "id": "gutter_aluminum",
+  "revision": 1,
+  "sha256": "cca7d47b570ac95775d3f7f320a8b8d97a66e11efc25f5e38f8c59a6c14c8426",
+  "title": "Seamless aluminum gutters",
+  "updated_at": "2026-12-31T07:09:41.833Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Seamless aluminum gutters",
+    "about": "Cut on site to the length of the house, so there are no joints",
+    "trades": [
+      "gutters",
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "k-style",
+      "5 inch",
+      "6 inch",
+      "seamless"
+    ],
+    "sort": "gutter",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "white",
+        "name": "White",
+        "hex": "#eceeed"
+      },
+      {
+        "id": "almond",
+        "name": "Almond",
+        "hex": "#ddd2bd"
+      },
+      {
+        "id": "brown",
+        "name": "Brown",
+        "hex": "#4c3b30"
+      },
+      {
+        "id": "bronze",
+        "name": "Bronze",
+        "hex": "#453b33"
+      },
+      {
+        "id": "gray",
+        "name": "Gray",
+        "hex": "#83878a"
+      },
+      {
+        "id": "black",
+        "name": "Black",
+        "hex": "#2a2b2d"
+      }
+    ],
+    "finish": {
+      "roughness": 0.4,
+      "metalness": 0.2,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.032,
+    "matches": []
+  }
+}

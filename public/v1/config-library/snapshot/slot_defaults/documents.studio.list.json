@@ -1,0 +1,68 @@
+{
+  "kind": "slot_defaults",
+  "id": "documents.studio.list",
+  "revision": 2,
+  "sha256": "8f536f0f7670bc23ace62684dffb6efd2e7b70f7229658830ee769f43f60405e",
+  "title": "documents.studio.list",
+  "updated_at": "2026-12-31T09:12:57.371Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "slot": "documents.studio.list",
+    "items": [
+      {
+        "id": "search",
+        "kind": "search",
+        "label": {
+          "key": "documents.studio_list_search",
+          "fallback": "Search"
+        },
+        "group": "search",
+        "priority": 100,
+        "action": {
+          "type": "handler",
+          "id": "documents.studio_search"
+        }
+      },
+      {
+        "id": "activity",
+        "kind": "button",
+        "label": {
+          "key": "documents.studio_list_activity",
+          "fallback": "Activity"
+        },
+        "icon": "fa-chart-column",
+        "group": "display",
+        "priority": 50,
+        "when": {
+          "match": "all",
+          "rules": [
+            {
+              "field": "studio.section",
+              "operator": "equals",
+              "value": "presentations"
+            }
+          ]
+        },
+        "action": {
+          "type": "handler",
+          "id": "documents.studio_activity"
+        }
+      },
+      {
+        "id": "shown",
+        "kind": "popover",
+        "label": {
+          "key": "documents.studio_list_shown",
+          "fallback": "Shown"
+        },
+        "icon": "fa-sliders",
+        "group": "display",
+        "priority": 100,
+        "action": {
+          "type": "handler",
+          "id": "documents.studio_shown"
+        }
+      }
+    ]
+  }
+}

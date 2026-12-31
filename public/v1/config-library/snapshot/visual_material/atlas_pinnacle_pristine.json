@@ -1,0 +1,276 @@
+{
+  "kind": "visual_material",
+  "id": "atlas_pinnacle_pristine",
+  "revision": 1,
+  "sha256": "bb61ebf6cfc3ee012694f721b9ff3ffdc8a9faedf6da6bb42510cdcf25522264",
+  "title": "Atlas Roofing Pinnacle Pristine",
+  "updated_at": "2026-12-31T07:09:19.973Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Atlas Roofing Pinnacle Pristine",
+    "brand": "atlas",
+    "about": "Architectural shingle with algae-resistant granules",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "architectural"
+    ],
+    "terms": [
+      "asphalt",
+      "architectural",
+      "laminate",
+      "composition"
+    ],
+    "sort": "shingle",
+    "look": {
+      "type": "image",
+      "image": "asset:480d62c1ea88965736bd62ab2b3bc0dd3b809af6144d20bdd561488612c969b8",
+      "w": 6.5625,
+      "h": 3.75,
+      "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "weathered_wood",
+        "name": "Weathered Wood",
+        "hex": "#625c58",
+        "look": {
+          "type": "image",
+          "image": "asset:480d62c1ea88965736bd62ab2b3bc0dd3b809af6144d20bdd561488612c969b8",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "black_shadow",
+        "name": "Black Shadow",
+        "hex": "#3d3c3c",
+        "look": {
+          "type": "image",
+          "image": "asset:003c4810555a9974d661db1ce25cfaacc4bd70cf37ead74807b3c1766bdd6d39",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "pewter",
+        "name": "Pewter",
+        "hex": "#646365",
+        "look": {
+          "type": "image",
+          "image": "asset:8c40596ab764a74b501b6d1ab4e9b374d1b55ed589a1bec4d93554f85efd2765",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "hearthstone",
+        "name": "Hearthstone",
+        "hex": "#636665",
+        "look": {
+          "type": "image",
+          "image": "asset:70bdac1f332e21cdf7a22eba0580c360d11bdd01440edc819112eff5b154e7b1",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "coastal_granite",
+        "name": "Coastal Granite",
+        "hex": "#636662",
+        "look": {
+          "type": "image",
+          "image": "asset:3403424475c04ad7d662d7015ccdc004ff7f26165685437cb45aed68b605377c",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "weathered_shadow",
+        "name": "Weathered Shadow",
+        "hex": "#66605a",
+        "look": {
+          "type": "image",
+          "image": "asset:98bcb6be92e859533e8ae1798d475a9b55b1f32448f434ddd5d2280bbb235177",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "summer_storm",
+        "name": "Summer Storm",
+        "hex": "#726c6c",
+        "look": {
+          "type": "image",
+          "image": "asset:0f9f9ce8507800bb9c18b216a0adcf61c6317cbaf6e135086b3e035cfe75aeef",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "oyster_shell",
+        "name": "Oyster Shell",
+        "hex": "#979896",
+        "look": {
+          "type": "image",
+          "image": "asset:f37ff958fc4b149fb7361556a8475286fd886fc64838e0849955e6b673b8491d",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "majestic_shake",
+        "name": "Majestic Shake",
+        "hex": "#746759",
+        "look": {
+          "type": "image",
+          "image": "asset:8fa34629fdaf57cafdf09fbe238f3beb252164ce58051c2143d84521e2bb85f4",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "morning_harvest",
+        "name": "Morning Harvest",
+        "hex": "#83684c",
+        "look": {
+          "type": "image",
+          "image": "asset:a25d23ebb8dd6058bb25d3f50c0aadd61d96c972752e3c4f3f9bb6c6562c277c",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "tan_mist",
+        "name": "Tan Mist",
+        "hex": "#9d8a7f",
+        "look": {
+          "type": "image",
+          "image": "asset:55c0e6f2cb531bdb91f13a6122a5a2449ce03249bfa7f6188f43756285ce43f6",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "woodland_green",
+        "name": "Woodland Green",
+        "hex": "#4d5956",
+        "look": {
+          "type": "image",
+          "image": "asset:eda90bb8403e8c1184eeb2a220b5342fe43c71f2d3938248081e9525b9cab032",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "sunset",
+        "name": "Sunset",
+        "hex": "#6e4f49",
+        "look": {
+          "type": "image",
+          "image": "asset:588b0ef3f4f933171855dc5ca396dafe89248bb50bf627c58cd45e3f385949ac",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.25,
+    "matches": [
+      "atlas pristine",
+      "atlas roofing pinnacle pristine",
+      "pinnacle",
+      "pinnacle pristine"
+    ]
+  }
+}

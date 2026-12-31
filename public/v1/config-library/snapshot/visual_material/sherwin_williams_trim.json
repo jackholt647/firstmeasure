@@ -1,0 +1,171 @@
+{
+  "kind": "visual_material",
+  "id": "sherwin_williams_trim",
+  "revision": 1,
+  "sha256": "eb50b5c5365d4e00334fa8cbb1c6db752005688aec56142bd64cf47f3e39034a",
+  "title": "Sherwin-Williams trim",
+  "updated_at": "2026-12-31T07:10:15.681Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Sherwin-Williams trim",
+    "brand": "sherwin_williams",
+    "about": "Trim, shutters and doors",
+    "trades": [
+      "painting",
+      "siding",
+      "windows_doors"
+    ],
+    "tags": [],
+    "terms": [
+      "paint",
+      "trim color"
+    ],
+    "sort": "trim_paint",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "extra_white",
+        "name": "Extra White SW 7006",
+        "hex": "#eeefea"
+      },
+      {
+        "id": "pure_white",
+        "name": "Pure White SW 7005",
+        "hex": "#edece6"
+      },
+      {
+        "id": "alabaster",
+        "name": "Alabaster SW 7008",
+        "hex": "#edeae0"
+      },
+      {
+        "id": "snowbound",
+        "name": "Snowbound SW 7004",
+        "hex": "#edeae5"
+      },
+      {
+        "id": "greek_villa",
+        "name": "Greek Villa SW 7551",
+        "hex": "#f0ece2"
+      },
+      {
+        "id": "shoji_white",
+        "name": "Shoji White SW 7042",
+        "hex": "#e6dfd3"
+      },
+      {
+        "id": "accessible_beige",
+        "name": "Accessible Beige SW 7036",
+        "hex": "#d1c7b8"
+      },
+      {
+        "id": "agreeable_gray",
+        "name": "Agreeable Gray SW 7029",
+        "hex": "#d1cbc1"
+      },
+      {
+        "id": "repose_gray",
+        "name": "Repose Gray SW 7015",
+        "hex": "#ccc9c0"
+      },
+      {
+        "id": "mindful_gray",
+        "name": "Mindful Gray SW 7016",
+        "hex": "#bcb7ad"
+      },
+      {
+        "id": "dorian_gray",
+        "name": "Dorian Gray SW 7017",
+        "hex": "#aca79e"
+      },
+      {
+        "id": "gauntlet_gray",
+        "name": "Gauntlet Gray SW 7019",
+        "hex": "#78736e"
+      },
+      {
+        "id": "peppercorn",
+        "name": "Peppercorn SW 7674",
+        "hex": "#585858"
+      },
+      {
+        "id": "iron_ore",
+        "name": "Iron Ore SW 7069",
+        "hex": "#434341"
+      },
+      {
+        "id": "tricorn_black",
+        "name": "Tricorn Black SW 6258",
+        "hex": "#2f2f30"
+      },
+      {
+        "id": "urbane_bronze",
+        "name": "Urbane Bronze SW 7048",
+        "hex": "#54504a"
+      },
+      {
+        "id": "naval",
+        "name": "Naval SW 6244",
+        "hex": "#2f3d4c"
+      },
+      {
+        "id": "evergreen_fog",
+        "name": "Evergreen Fog SW 9130",
+        "hex": "#95978a"
+      },
+      {
+        "id": "rookwood_red",
+        "name": "Rookwood Red SW 2802",
+        "hex": "#622f2d"
+      },
+      {
+        "id": "roycroft_bronze_green",
+        "name": "Roycroft Bronze Green SW 2846",
+        "hex": "#575449"
+      },
+      {
+        "id": "retreat",
+        "name": "Retreat SW 6207",
+        "hex": "#7a8076"
+      },
+      {
+        "id": "pewter_green",
+        "name": "Pewter Green SW 6208",
+        "hex": "#5e6259"
+      },
+      {
+        "id": "balanced_beige",
+        "name": "Balanced Beige SW 7037",
+        "hex": "#c0b2a2"
+      },
+      {
+        "id": "kilim_beige",
+        "name": "Kilim Beige SW 6106",
+        "hex": "#d7c5ae"
+      },
+      {
+        "id": "rookwood_dark_green",
+        "name": "Rookwood Dark Green SW 2816",
+        "hex": "#565c4a"
+      },
+      {
+        "id": "cyberspace",
+        "name": "Cyberspace SW 7076",
+        "hex": "#44484d"
+      }
+    ],
+    "finish": {
+      "roughness": 0.35,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.02,
+    "matches": [
+      "sherwin-williams"
+    ]
+  }
+}

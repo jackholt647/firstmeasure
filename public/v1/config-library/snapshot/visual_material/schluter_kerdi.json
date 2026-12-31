@@ -1,0 +1,52 @@
+{
+  "kind": "visual_material",
+  "id": "schluter_kerdi",
+  "revision": 1,
+  "sha256": "c602ef90c02c81bc41d24c59354e2b7c4625b50a43de930930c53e0f70f648f1",
+  "title": "Schluter KERDI",
+  "updated_at": "2026-12-31T07:10:14.170Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Schluter KERDI",
+    "brand": "schluter",
+    "about": "Waterproof sheet under every tile",
+    "trades": [
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "membrane",
+      "waterproofing"
+    ],
+    "sort": "waterproofing",
+    "look": {
+      "type": "image",
+      "image": "asset:65d174ff8ddb9c8c01abb776630005c6d9b61616a5f68845941c6734ac0575cb",
+      "w": 3.28,
+      "h": 3.28,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "orange",
+        "name": "Orange",
+        "hex": "#e8722c"
+      }
+    ],
+    "finish": {
+      "roughness": 0.7,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0,
+    "matches": [
+      "kerdi"
+    ]
+  }
+}

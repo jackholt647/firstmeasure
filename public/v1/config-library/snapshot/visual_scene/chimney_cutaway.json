@@ -1,0 +1,1395 @@
+{
+  "kind": "visual_scene",
+  "id": "chimney_cutaway",
+  "revision": 1,
+  "sha256": "2366ac1d9dcdf68601d8415a7ae502b76596c65a59760eed0c4297ba2cb6ebfc",
+  "title": "Chimney on a slope",
+  "updated_at": "2026-12-31T07:54:36.768Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Chimney on a slope",
+    "about": "A brick chimney with the roof opened beside it",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "chimney",
+      "masonry"
+    ],
+    "shape": {
+      "type": "solids",
+      "solids": [
+        {
+          "part": "framing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.125,
+              0.46,
+              10.45
+            ]
+          },
+          "at": [
+            0,
+            4.9886,
+            -0.2057
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "framing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.125,
+              0.46,
+              10.45
+            ]
+          },
+          "at": [
+            2.17,
+            4.9886,
+            -0.2057
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "framing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.125,
+              0.46,
+              10.45
+            ]
+          },
+          "at": [
+            4.34,
+            4.9886,
+            -0.2057
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "framing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.125,
+              0.46,
+              10.45
+            ]
+          },
+          "at": [
+            6.51,
+            4.9886,
+            -0.2057
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "framing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.125,
+              0.46,
+              10.45
+            ]
+          },
+          "at": [
+            8.68,
+            4.9886,
+            -0.2057
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "framing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.125,
+              0.46,
+              10.45
+            ]
+          },
+          "at": [
+            10.85,
+            4.9886,
+            -0.2057
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "deck",
+          "shape": {
+            "type": "box",
+            "size": [
+              11,
+              0.045,
+              3.75
+            ]
+          },
+          "at": [
+            0,
+            5.4,
+            0
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "deck",
+          "shape": {
+            "type": "box",
+            "size": [
+              4.58,
+              0.045,
+              3.2812
+            ]
+          },
+          "at": [
+            0,
+            3.723,
+            3.3541
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "deck",
+          "shape": {
+            "type": "box",
+            "size": [
+              3.38,
+              0.045,
+              3.2812
+            ]
+          },
+          "at": [
+            7.62,
+            3.723,
+            3.3541
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "deck",
+          "shape": {
+            "type": "box",
+            "size": [
+              11,
+              0.045,
+              3.4688
+            ]
+          },
+          "at": [
+            0,
+            2.2555,
+            6.2889
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "ice_water",
+          "shape": {
+            "type": "box",
+            "size": [
+              6.2,
+              0.012,
+              1.68
+            ]
+          },
+          "at": [
+            3,
+            4.4161,
+            2.0795
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "ice_water",
+          "shape": {
+            "type": "box",
+            "size": [
+              1.6,
+              0.012,
+              2.7233
+            ]
+          },
+          "at": [
+            3,
+            3.6648,
+            3.5822
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "ice_water",
+          "shape": {
+            "type": "box",
+            "size": [
+              1.6,
+              0.012,
+              2.7233
+            ]
+          },
+          "at": [
+            7.6,
+            3.6648,
+            3.5822
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "ice_water",
+          "shape": {
+            "type": "box",
+            "size": [
+              6.2,
+              0.012,
+              1.58
+            ]
+          },
+          "at": [
+            3,
+            2.4469,
+            6.018
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "shingles",
+          "shape": {
+            "type": "box",
+            "size": [
+              8.9,
+              0.035,
+              3.75
+            ]
+          },
+          "at": [
+            2.1,
+            5.476,
+            0.038
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "shingles",
+          "shape": {
+            "type": "box",
+            "size": [
+              2.47,
+              0.035,
+              3.2812
+            ]
+          },
+          "at": [
+            2.1,
+            3.799,
+            3.3921
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "shingles",
+          "shape": {
+            "type": "box",
+            "size": [
+              3.37,
+              0.035,
+              3.2812
+            ]
+          },
+          "at": [
+            7.63,
+            3.799,
+            3.3921
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "shingles",
+          "shape": {
+            "type": "box",
+            "size": [
+              8.9,
+              0.035,
+              3.5288
+            ]
+          },
+          "at": [
+            2.1,
+            2.3316,
+            6.327
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "underlayment",
+          "shape": {
+            "type": "box",
+            "size": [
+              3.68,
+              0.012,
+              10.52
+            ]
+          },
+          "at": [
+            0.9,
+            5.4572,
+            0.0286
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "chimney",
+          "shape": {
+            "type": "box",
+            "size": [
+              3,
+              6.0089,
+              2.4
+            ]
+          },
+          "at": [
+            4.6,
+            1.2111,
+            3.5777
+          ]
+        },
+        {
+          "part": "crown",
+          "shape": {
+            "type": "box",
+            "size": [
+              3.36,
+              0.3,
+              2.76
+            ]
+          },
+          "at": [
+            4.42,
+            7.2,
+            3.3977
+          ],
+          "color": "#bdb9b0"
+        },
+        {
+          "part": "flue",
+          "shape": {
+            "type": "cylinder",
+            "r": 0.42,
+            "h": 0.85
+          },
+          "at": [
+            6.1,
+            7.5,
+            4.7777
+          ],
+          "color": "#a4553a"
+        },
+        {
+          "part": "flue",
+          "shape": {
+            "type": "cylinder",
+            "r": 0.36,
+            "h": 0.03
+          },
+          "at": [
+            6.1,
+            8.34,
+            4.7777
+          ],
+          "color": "#2a2422"
+        },
+        {
+          "part": "step_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.39,
+              0.01,
+              0.58
+            ]
+          },
+          "at": [
+            4.24,
+            3.756,
+            3.5607
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "step_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.36,
+              0.01,
+              0.58
+            ]
+          },
+          "at": [
+            7.6,
+            3.756,
+            3.5607
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "step_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.02,
+              0.36,
+              0.58
+            ]
+          },
+          "at": [
+            4.58,
+            3.7543,
+            3.5598
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "step_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.02,
+              0.36,
+              0.58
+            ]
+          },
+          "at": [
+            7.6,
+            3.7543,
+            3.5598
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "counter_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.03,
+              0.52,
+              0.5
+            ]
+          },
+          "at": [
+            4.555,
+            3.8046,
+            3.5309
+          ]
+        },
+        {
+          "part": "counter_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.03,
+              0.52,
+              0.5
+            ]
+          },
+          "at": [
+            7.618,
+            3.8046,
+            3.5309
+          ]
+        },
+        {
+          "part": "step_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.39,
+              0.01,
+              0.58
+            ]
+          },
+          "at": [
+            4.24,
+            3.55,
+            3.9818
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "step_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.36,
+              0.01,
+              0.58
+            ]
+          },
+          "at": [
+            7.6,
+            3.55,
+            3.9818
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "step_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.02,
+              0.36,
+              0.58
+            ]
+          },
+          "at": [
+            4.58,
+            3.5446,
+            3.9791
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "step_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.02,
+              0.36,
+              0.58
+            ]
+          },
+          "at": [
+            7.6,
+            3.5446,
+            3.9791
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "counter_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.03,
+              0.52,
+              0.5
+            ]
+          },
+          "at": [
+            4.555,
+            3.5949,
+            3.9501
+          ]
+        },
+        {
+          "part": "counter_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.03,
+              0.52,
+              0.5
+            ]
+          },
+          "at": [
+            7.618,
+            3.5949,
+            3.9501
+          ]
+        },
+        {
+          "part": "step_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.39,
+              0.01,
+              0.58
+            ]
+          },
+          "at": [
+            4.24,
+            3.3368,
+            4.3992
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "step_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.36,
+              0.01,
+              0.58
+            ]
+          },
+          "at": [
+            7.6,
+            3.3368,
+            4.3992
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "step_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.02,
+              0.36,
+              0.58
+            ]
+          },
+          "at": [
+            4.58,
+            3.335,
+            4.3983
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "step_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.02,
+              0.36,
+              0.58
+            ]
+          },
+          "at": [
+            7.6,
+            3.335,
+            4.3983
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "counter_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.03,
+              0.52,
+              0.5
+            ]
+          },
+          "at": [
+            4.555,
+            3.3853,
+            4.3694
+          ]
+        },
+        {
+          "part": "counter_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.03,
+              0.52,
+              0.5
+            ]
+          },
+          "at": [
+            7.618,
+            3.3853,
+            4.3694
+          ]
+        },
+        {
+          "part": "step_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.39,
+              0.01,
+              0.58
+            ]
+          },
+          "at": [
+            4.24,
+            3.1307,
+            4.8203
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "step_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.36,
+              0.01,
+              0.58
+            ]
+          },
+          "at": [
+            7.6,
+            3.1307,
+            4.8203
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "step_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.02,
+              0.36,
+              0.58
+            ]
+          },
+          "at": [
+            4.58,
+            3.1254,
+            4.8176
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "step_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.02,
+              0.36,
+              0.58
+            ]
+          },
+          "at": [
+            7.6,
+            3.1254,
+            4.8176
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "counter_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.03,
+              0.52,
+              0.5
+            ]
+          },
+          "at": [
+            4.555,
+            3.1757,
+            4.7887
+          ]
+        },
+        {
+          "part": "counter_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.03,
+              0.52,
+              0.5
+            ]
+          },
+          "at": [
+            7.618,
+            3.1757,
+            4.7887
+          ]
+        },
+        {
+          "part": "step_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.39,
+              0.01,
+              0.58
+            ]
+          },
+          "at": [
+            4.24,
+            2.9175,
+            5.2378
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "step_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.36,
+              0.01,
+              0.58
+            ]
+          },
+          "at": [
+            7.6,
+            2.9175,
+            5.2378
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "step_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.02,
+              0.36,
+              0.58
+            ]
+          },
+          "at": [
+            4.58,
+            2.9157,
+            5.2369
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "step_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.02,
+              0.36,
+              0.58
+            ]
+          },
+          "at": [
+            7.6,
+            2.9157,
+            5.2369
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "counter_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.03,
+              0.52,
+              0.5
+            ]
+          },
+          "at": [
+            4.555,
+            2.966,
+            5.2079
+          ]
+        },
+        {
+          "part": "counter_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.03,
+              0.52,
+              0.5
+            ]
+          },
+          "at": [
+            7.618,
+            2.966,
+            5.2079
+          ]
+        },
+        {
+          "part": "step_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.39,
+              0.01,
+              0.58
+            ]
+          },
+          "at": [
+            4.24,
+            2.7115,
+            5.6588
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "step_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.36,
+              0.01,
+              0.58
+            ]
+          },
+          "at": [
+            7.6,
+            2.7115,
+            5.6588
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "step_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.02,
+              0.36,
+              0.58
+            ]
+          },
+          "at": [
+            4.58,
+            2.7061,
+            5.6561
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "step_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.02,
+              0.36,
+              0.58
+            ]
+          },
+          "at": [
+            7.6,
+            2.7061,
+            5.6561
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "counter_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.03,
+              0.52,
+              0.5
+            ]
+          },
+          "at": [
+            4.555,
+            2.7564,
+            5.6272
+          ]
+        },
+        {
+          "part": "counter_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              0.03,
+              0.52,
+              0.5
+            ]
+          },
+          "at": [
+            7.618,
+            2.7564,
+            5.6272
+          ]
+        },
+        {
+          "part": "counter_flashing",
+          "shape": {
+            "type": "box",
+            "size": [
+              3.09,
+              0.42,
+              0.04
+            ]
+          },
+          "at": [
+            4.555,
+            2.6111,
+            5.9677
+          ]
+        },
+        {
+          "part": "apron",
+          "shape": {
+            "type": "box",
+            "size": [
+              3.6,
+              0.012,
+              0.55
+            ]
+          },
+          "at": [
+            4.3,
+            2.5274,
+            6.0358
+          ],
+          "turn": [
+            26.565,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "apron",
+          "shape": {
+            "type": "box",
+            "size": [
+              3.1,
+              0.42,
+              0.035
+            ]
+          },
+          "at": [
+            4.55,
+            2.4311,
+            5.9577
+          ]
+        },
+        {
+          "part": "cricket",
+          "shape": {
+            "type": "outline",
+            "points": [
+              [
+                0,
+                -0.1
+              ],
+              [
+                3,
+                -0.1
+              ],
+              [
+                3,
+                0.02
+              ],
+              [
+                1.5,
+                0.86
+              ],
+              [
+                0,
+                0.02
+              ]
+            ],
+            "depth": 1.72
+          },
+          "at": [
+            4.6,
+            3.7511,
+            1.8577
+          ]
+        },
+        {
+          "part": "counter_flashing",
+          "shape": {
+            "type": "outline",
+            "points": [
+              [
+                -0.02,
+                0.02
+              ],
+              [
+                1.5,
+                0.88
+              ],
+              [
+                3.02,
+                0.02
+              ],
+              [
+                3.02,
+                0.34
+              ],
+              [
+                1.5,
+                1.2
+              ],
+              [
+                -0.02,
+                0.34
+              ]
+            ],
+            "depth": 0.03
+          },
+          "at": [
+            4.6,
+            3.7511,
+            3.5427
+          ]
+        }
+      ]
+    },
+    "parts": [
+      {
+        "id": "deck",
+        "name": "Roof deck"
+      },
+      {
+        "id": "ice_water",
+        "name": "Ice and water"
+      },
+      {
+        "id": "underlayment",
+        "name": "Underlayment"
+      },
+      {
+        "id": "shingles",
+        "name": "Shingles"
+      },
+      {
+        "id": "step_flashing",
+        "name": "Step flashing"
+      },
+      {
+        "id": "counter_flashing",
+        "name": "Counter flashing"
+      },
+      {
+        "id": "apron",
+        "name": "Front flashing"
+      },
+      {
+        "id": "cricket",
+        "name": "Cricket"
+      },
+      {
+        "id": "chimney",
+        "name": "Chimney"
+      },
+      {
+        "id": "crown",
+        "name": "Crown"
+      },
+      {
+        "id": "flue",
+        "name": "Flue"
+      },
+      {
+        "id": "framing",
+        "name": "Rafters"
+      }
+    ],
+    "views": [
+      {
+        "id": "front",
+        "name": "Chimney",
+        "at": [
+          5.9,
+          4.2,
+          5
+        ],
+        "around": -34,
+        "above": 28,
+        "fill": 0.95
+      },
+      {
+        "id": "side",
+        "name": "Side flashing",
+        "at": [
+          5.2,
+          3.9,
+          4.9
+        ],
+        "around": -52,
+        "above": 24,
+        "fill": 1.4
+      },
+      {
+        "id": "behind",
+        "name": "Cricket",
+        "at": [
+          6.1,
+          4.4,
+          3
+        ],
+        "around": -150,
+        "above": 38,
+        "fill": 2
+      }
+    ]
+  }
+}

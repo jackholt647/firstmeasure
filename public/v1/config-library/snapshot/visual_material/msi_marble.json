@@ -1,0 +1,96 @@
+{
+  "kind": "visual_material",
+  "id": "msi_marble",
+  "revision": 1,
+  "sha256": "f0262f01a0badf52c0cb5a9e91cb649e2f3c96ad6d7a39874507cfdcf5cb62da",
+  "title": "MSI Marble",
+  "updated_at": "2026-12-31T07:09:58.325Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "MSI Marble",
+    "brand": "msi",
+    "about": "Natural stone with soft veining",
+    "trades": [
+      "kitchen",
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "marble",
+      "natural stone"
+    ],
+    "sort": "countertop",
+    "look": {
+      "type": "image",
+      "image": "asset:ddea533a546b330be11bde6964e2e4b6a77ecdd0206a3cd4b72c13b22e70c49d",
+      "w": 9,
+      "h": 5,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "carrara_white_marble",
+        "name": "Carrara White Marble",
+        "hex": "#dcd9d7",
+        "look": {
+          "type": "image",
+          "image": "asset:ddea533a546b330be11bde6964e2e4b6a77ecdd0206a3cd4b72c13b22e70c49d",
+          "w": 9,
+          "h": 5,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "calacatta_marble",
+        "name": "Calacatta Marble",
+        "hex": "#efeeea",
+        "look": {
+          "type": "image",
+          "image": "asset:ca4cb264f64d08a3402d42685253618b70c71db8c63e48b6989442addae25006",
+          "w": 9,
+          "h": 5,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "fantasy_brown",
+        "name": "Fantasy Brown",
+        "hex": "#a9a29d",
+        "look": {
+          "type": "image",
+          "image": "asset:a3f795015a74a4057389feae355745546f0a89ad518e28591e60b964867c7b74",
+          "w": 9,
+          "h": 5,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.25,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 1.25,
+    "matches": [
+      "msi marble"
+    ]
+  }
+}

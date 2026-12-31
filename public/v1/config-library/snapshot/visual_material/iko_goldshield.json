@@ -1,0 +1,55 @@
+{
+  "kind": "visual_material",
+  "id": "iko_goldshield",
+  "revision": 1,
+  "sha256": "d91644b9b7ca15a32bf6af6545ee1c13f1cbe1c061c00025e97ee851a3940fe1",
+  "title": "IKO GoldShield",
+  "updated_at": "2026-12-31T07:09:44.786Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "IKO GoldShield",
+    "brand": "iko",
+    "about": "Sticks down and seals round every nail",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "leak barrier",
+      "ice and water shield",
+      "membrane",
+      "peel and stick"
+    ],
+    "sort": "ice_water",
+    "look": {
+      "type": "image",
+      "image": "asset:5b35e59c889cee5219d3815466338c144b9189bdb73925d5555dddc733392ee9",
+      "w": 6,
+      "h": 6,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "sheet",
+        "name": "Sheet",
+        "hex": "#d5d9d4"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.06,
+    "matches": [
+      "gold shield",
+      "goldshield"
+    ]
+  }
+}

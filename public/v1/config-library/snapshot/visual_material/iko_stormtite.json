@@ -1,0 +1,54 @@
+{
+  "kind": "visual_material",
+  "id": "iko_stormtite",
+  "revision": 1,
+  "sha256": "d5a696d40a68104066132bb62f0c0374fc3eb666aabf9c68866c9cd6f7cb38b3",
+  "title": "IKO Stormtite",
+  "updated_at": "2026-12-31T07:09:45.773Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "IKO Stormtite",
+    "brand": "iko",
+    "about": "A stronger alternative to felt",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "synthetic",
+      "felt",
+      "underlayment"
+    ],
+    "sort": "underlayment",
+    "look": {
+      "type": "image",
+      "image": "asset:6b542df69cd81f8d62438b6eba518c39a6e92b527109c27086d1f3d1ea5f5649",
+      "w": 8,
+      "h": 8,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "sheet",
+        "name": "Sheet",
+        "hex": "#d8dcdc"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.05,
+    "matches": [
+      "iko stormtite synthetic",
+      "stormtite"
+    ]
+  }
+}

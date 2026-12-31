@@ -1,0 +1,23 @@
+{
+  "kind": "visual_brand",
+  "id": "fabuwood",
+  "revision": 1,
+  "sha256": "af68e4ae66c0fd648578c45a849facfff97515e7d7b993a8281a681b62b25a19",
+  "title": "Fabuwood",
+  "updated_at": "2026-12-31T07:09:07.172Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Fabuwood",
+    "url": "https://www.fabuwood.com",
+    "trades": [
+      "kitchen",
+      "bath"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "Fabuwood",
+      "url": "https://www.fabuwood.com",
+      "permission": "ask"
+    }
+  }
+}

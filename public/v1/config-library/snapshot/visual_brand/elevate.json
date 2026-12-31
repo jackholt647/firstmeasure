@@ -1,0 +1,22 @@
+{
+  "kind": "visual_brand",
+  "id": "elevate",
+  "revision": 1,
+  "sha256": "5bac4c249348656aace5703f9c9bcea203c322c8884b1944eab2eea3b866cfa2",
+  "title": "Elevate",
+  "updated_at": "2026-12-31T07:09:06.362Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Elevate",
+    "url": "https://www.elevatecommercialbp.com/",
+    "trades": [
+      "roofing"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "Elevate",
+      "url": "https://www.elevatecommercialbp.com/",
+      "permission": "ask"
+    }
+  }
+}

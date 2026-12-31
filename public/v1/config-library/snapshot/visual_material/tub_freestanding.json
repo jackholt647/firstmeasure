@@ -1,0 +1,45 @@
+{
+  "kind": "visual_material",
+  "id": "tub_freestanding",
+  "revision": 1,
+  "sha256": "d0dd47420230601ebb7c63f2ffa36781bbca605e64d6ba1cbb0fd91dc01df701",
+  "title": "Freestanding tub",
+  "updated_at": "2026-12-31T07:10:22.052Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Freestanding tub",
+    "about": "A tub on its own, under the window",
+    "trades": [
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "soaking tub"
+    ],
+    "sort": "bathing",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "white",
+        "name": "White",
+        "hex": "#fbfbf9"
+      },
+      {
+        "id": "matte_black",
+        "name": "Matte black",
+        "hex": "#2b2d2f"
+      }
+    ],
+    "finish": {
+      "roughness": 0.2,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0,
+    "matches": []
+  }
+}

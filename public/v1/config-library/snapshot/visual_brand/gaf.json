@@ -1,0 +1,22 @@
+{
+  "kind": "visual_brand",
+  "id": "gaf",
+  "revision": 2,
+  "sha256": "d6410942c226e6d4139f7e4fbe6de4e80cc635fd68468bdc4be3a8ea4e719402",
+  "title": "GAF",
+  "updated_at": "2026-12-31T07:09:07.742Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "GAF",
+    "url": "https://www.gaf.com/",
+    "trades": [
+      "roofing"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "GAF",
+      "url": "https://www.gaf.com/",
+      "permission": "ask"
+    }
+  }
+}

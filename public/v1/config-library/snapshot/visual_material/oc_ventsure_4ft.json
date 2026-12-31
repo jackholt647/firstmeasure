@@ -1,0 +1,54 @@
+{
+  "kind": "visual_material",
+  "id": "oc_ventsure_4ft",
+  "revision": 1,
+  "sha256": "bec2943248189ffb8740b30485bd94c9220bb9d650808221dd431031eb777d95",
+  "title": "Owens Corning VentSure 4 ft strip",
+  "updated_at": "2026-12-31T07:10:05.278Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Owens Corning VentSure 4 ft strip",
+    "brand": "owens_corning",
+    "about": "Lets hot, damp attic air out along the peak",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "ridge vent",
+      "attic",
+      "exhaust"
+    ],
+    "sort": "ridge_vent",
+    "look": {
+      "type": "image",
+      "image": "asset:900dd2fddc2ba3db8473beb7e885e022272c6cee30c8b0efd25c698d0d1b9f97",
+      "w": 2,
+      "h": 1,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "black",
+        "name": "Black",
+        "hex": "#2b2d2f"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.75,
+    "matches": [
+      "ventsure 4-foot strip heat & moisture ridge vent",
+      "ventsure ridge vent"
+    ]
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "kind": "visual_material",
+  "id": "malarkey_secure_start_plus",
+  "revision": 1,
+  "sha256": "ed9751b64698af9eba43cd9d2527b4629dd8915c510d5c02ecc9b65f956088b7",
+  "title": "Malarkey Secure Start Plus",
+  "updated_at": "2026-12-31T07:09:53.411Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Malarkey Secure Start Plus",
+    "brand": "malarkey",
+    "about": "Synthetic with a textured top",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "synthetic",
+      "felt",
+      "underlayment"
+    ],
+    "sort": "underlayment",
+    "look": {
+      "type": "image",
+      "image": "asset:ba66e780228e8f6ff9ff00a6cd6aeab6cde46dbfa42a9b73dcb85c877fe1bfd4",
+      "w": 8,
+      "h": 8,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "sheet",
+        "name": "Sheet",
+        "hex": "#a7abad"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.05,
+    "matches": [
+      "secure start plus"
+    ]
+  }
+}

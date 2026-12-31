@@ -39,10 +39,17 @@ test("finding, adding, linking, and a visualization of one's own from a photo th
     await search.fill("shingle color");
     await page.waitForFunction(() => document.querySelector<HTMLElement>(".fmpk-tile")?.dataset.fmpkItem === "shingle_colors");
     await shot("builder-found");
+    const before = await visuals(page).count();
     await page.locator('[data-fmpk-item="shingle_colors"]').first().click();
     await page.locator("[data-fmvs]").waitFor();
-    assert.equal(await visuals(page).count(), 1);
+    assert.equal(await visuals(page).count(), before + 1);
     await page.locator(".fmpeh .fmde-stage .fmv.ready").waitFor(); // It is on the slide at once, not after a save and a reload.
+
+    // Presenting shows it too: the player reads the set itself, from the company it is told.
+    await page.locator('.fmpeh button', { hasText: /^\s*Present\s*$/ }).first().click();
+    await page.locator(".fmdp .fmdp-slide[data-on] .fmv.ready").first().waitFor();
+    await page.keyboard.press("Escape");
+    await page.locator(".fmpe-present").waitFor({ state: "detached" });
 
     // What it follows in the estimate is chosen by itself, and corrected by hand.
     const link = page.locator('[data-fmvs-link="shingle"]');

@@ -1,0 +1,57 @@
+{
+  "kind": "visual_material",
+  "id": "msi_subway_3x6",
+  "revision": 1,
+  "sha256": "fd1d7b75ce632ac63aaa149a334109909aee5e04fad5a953028cedccc70e5e60",
+  "title": "MSI Subway 3 x 6",
+  "updated_at": "2026-12-31T07:09:59.321Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "MSI Subway 3 x 6",
+    "brand": "msi",
+    "about": "Glazed ceramic, laid like brick",
+    "trades": [
+      "kitchen",
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "subway tile",
+      "ceramic"
+    ],
+    "sort": "backsplash",
+    "look": {
+      "type": "image",
+      "image": "asset:85e56fa25091032ba2ca27fa4764d55311998e6cb8db5db18ccca83f077c5dca",
+      "w": 3,
+      "h": 2,
+      "normal": "asset:b24aec20c36dc850df989ee0ee6597f3d4378759f328b63817e68c06fb556ea1",
+      "tint": true,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "white_glossy",
+        "name": "White Glossy",
+        "hex": "#faf9f7"
+      },
+      {
+        "id": "antique_white",
+        "name": "Antique White",
+        "hex": "#dbd5c1"
+      }
+    ],
+    "finish": {
+      "roughness": 0.18,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.375,
+    "matches": []
+  }
+}

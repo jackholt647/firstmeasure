@@ -1,0 +1,55 @@
+{
+  "kind": "visual_material",
+  "id": "atlas_wm_hpflex",
+  "revision": 1,
+  "sha256": "103d2e792b44c6d0a48aaab3a5bd04d27803d18e7f0df0284b28e9514e9e8f5b",
+  "title": "Atlas Roofing WeatherMaster HP-Flex",
+  "updated_at": "2026-12-31T07:09:21.783Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Atlas Roofing WeatherMaster HP-Flex",
+    "brand": "atlas",
+    "about": "Sticks down and seals round every nail; takes the heat under metal and tile",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "leak barrier",
+      "ice and water shield",
+      "membrane",
+      "peel and stick",
+      "high temperature"
+    ],
+    "sort": "ice_water",
+    "look": {
+      "type": "image",
+      "image": "asset:dff897fa9cd05c65cbd4fdd469356803f43bbcddbb4dd8d96273fc24cfa053df",
+      "w": 6,
+      "h": 6,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "sheet",
+        "name": "Sheet",
+        "hex": "#c0bfc0"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.06,
+    "matches": [
+      "weathermaster hp-flex"
+    ]
+  }
+}

@@ -1,0 +1,148 @@
+{
+  "kind": "visual_set",
+  "id": "valley_detail",
+  "revision": 1,
+  "sha256": "192977c348ab958f4de5f1103be538f2554e4067fc6071371a0cd18c2fd6ef94",
+  "title": "Valley",
+  "updated_at": "2026-12-31T07:54:47.649Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Valley",
+    "about": "Where two slopes meet and the most water runs",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "detail",
+      "layers"
+    ],
+    "terms": [
+      "valley",
+      "open valley",
+      "closed valley",
+      "leak",
+      "flashing"
+    ],
+    "source": "property",
+    "scene": "house_gable",
+    "choices": [
+      {
+        "id": "metal",
+        "name": "Valley metal",
+        "options": [
+          "flashing"
+        ],
+        "sorts": [],
+        "start": "flashing#mill"
+      },
+      {
+        "id": "shingle",
+        "name": "Shingle",
+        "options": [
+          "gaf_timberline_ns",
+          "gaf_timberline_hdz",
+          "gaf_timberline_uhdz",
+          "gaf_timberline_as_ii",
+          "gaf_camelot_ii",
+          "oc_oakridge",
+          "oc_duration",
+          "oc_duration_flex",
+          "oc_duration_storm",
+          "oc_duration_designer",
+          "mal_highlander",
+          "mal_vista",
+          "mal_legacy",
+          "mal_windsor",
+          "ct_landmark",
+          "ct_landmark_pro",
+          "ct_presidential_shake",
+          "iko_cambridge",
+          "iko_dynasty",
+          "iko_nordic",
+          "tamko_heritage",
+          "tamko_titan_xt",
+          "tamko_stormfighter_flex",
+          "atlas_pinnacle_pristine",
+          "atlas_pinnacle_sun",
+          "atlas_pinnacle_impact",
+          "atlas_stormmaster_shake"
+        ],
+        "sorts": [],
+        "start": "gaf_timberline_hdz#charcoal"
+      }
+    ],
+    "layers": [
+      {
+        "id": "deck",
+        "name": "Solid deck",
+        "about": "",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "material": "plywood_new"
+      },
+      {
+        "id": "ice_water",
+        "name": "Ice and water",
+        "about": "Three feet each way, stuck to the wood",
+        "on": {
+          "surface": "roof",
+          "cover": "edges",
+          "edges": [
+            "valley"
+          ],
+          "width_in": 36
+        },
+        "material": "ice_water"
+      },
+      {
+        "id": "underlayment",
+        "name": "Underlayment",
+        "about": "",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "material": "synthetic_underlayment"
+      },
+      {
+        "id": "shingles",
+        "name": "Shingles",
+        "about": "",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "choice": "shingle"
+      },
+      {
+        "id": "metal",
+        "name": "Valley metal",
+        "about": "A smooth path for the water",
+        "on": {
+          "surface": "roof",
+          "cover": "edges",
+          "edges": [
+            "valley"
+          ],
+          "width_in": 4
+        },
+        "choice": "metal"
+      }
+    ],
+    "views": [
+      {
+        "id": "valley",
+        "name": "Valley",
+        "around": -38,
+        "above": 48,
+        "fill": 1.9
+      }
+    ],
+    "start": {
+      "show": "finished",
+      "view": "valley"
+    }
+  }
+}

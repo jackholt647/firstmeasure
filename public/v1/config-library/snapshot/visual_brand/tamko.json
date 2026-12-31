@@ -1,0 +1,23 @@
+{
+  "kind": "visual_brand",
+  "id": "tamko",
+  "revision": 2,
+  "sha256": "dc74637e0552eae13de0c575f7ea42ba7459a14eac84dbfbb7b0dfecab2e4bed",
+  "title": "TAMKO",
+  "updated_at": "2026-12-31T07:52:47.651Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "TAMKO",
+    "logo": "asset:f9fea4916b40a477e09f60d18b92e5094c38d6cfd8e225ca23b20c71f60530a6",
+    "url": "https://www.tamko.com/",
+    "trades": [
+      "roofing"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "TAMKO",
+      "url": "https://www.tamko.com/",
+      "permission": "ask"
+    }
+  }
+}

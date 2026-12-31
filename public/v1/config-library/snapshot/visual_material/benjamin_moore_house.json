@@ -1,0 +1,180 @@
+{
+  "kind": "visual_material",
+  "id": "benjamin_moore_house",
+  "revision": 1,
+  "sha256": "37eed5eaec4c0f674a698064fc02a7b3324accec8359a355fcf7922534f1efd4",
+  "title": "Benjamin Moore exterior",
+  "updated_at": "2026-12-31T07:09:22.797Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Benjamin Moore exterior",
+    "brand": "benjamin_moore",
+    "about": "Two coats on the body of the house",
+    "trades": [
+      "painting",
+      "siding"
+    ],
+    "tags": [],
+    "terms": [
+      "paint",
+      "exterior paint",
+      "house color"
+    ],
+    "sort": "house_paint",
+    "look": {
+      "type": "image",
+      "image": "asset:96a15ba3053949db1ebee47976f5379e150be51cb5161d69fa2df7eaea5039b7",
+      "w": 8,
+      "h": 3,
+      "normal": "asset:909df1380dfc46eebce032687e8109da10224197b7135d1ff774b3c0be0d9369",
+      "tint": true,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "white_dove",
+        "name": "White Dove OC-17",
+        "hex": "#efeee5"
+      },
+      {
+        "id": "chantilly_lace",
+        "name": "Chantilly Lace OC-65",
+        "hex": "#f4f6f1"
+      },
+      {
+        "id": "simply_white",
+        "name": "Simply White OC-117",
+        "hex": "#f6f6ed"
+      },
+      {
+        "id": "swiss_coffee",
+        "name": "Swiss Coffee OC-45",
+        "hex": "#eeece1"
+      },
+      {
+        "id": "natural_cream",
+        "name": "Natural Cream OC-14",
+        "hex": "#dad5c6"
+      },
+      {
+        "id": "classic_gray",
+        "name": "Classic Gray OC-23",
+        "hex": "#e3e0d7"
+      },
+      {
+        "id": "revere_pewter",
+        "name": "Revere Pewter HC-172",
+        "hex": "#cbc6b8"
+      },
+      {
+        "id": "edgecomb_gray",
+        "name": "Edgecomb Gray HC-173",
+        "hex": "#d9d3c4"
+      },
+      {
+        "id": "manchester_tan",
+        "name": "Manchester Tan HC-81",
+        "hex": "#dbd2bc"
+      },
+      {
+        "id": "bleeker_beige",
+        "name": "Bleeker Beige HC-80",
+        "hex": "#cdc0a8"
+      },
+      {
+        "id": "himalayan_trek",
+        "name": "Himalayan Trek 1542",
+        "hex": "#beb8ae"
+      },
+      {
+        "id": "chelsea_gray",
+        "name": "Chelsea Gray HC-168",
+        "hex": "#86847c"
+      },
+      {
+        "id": "kendall_charcoal",
+        "name": "Kendall Charcoal HC-166",
+        "hex": "#676662"
+      },
+      {
+        "id": "wrought_iron",
+        "name": "Wrought Iron 2124-10",
+        "hex": "#494a4b"
+      },
+      {
+        "id": "black",
+        "name": "Black 2132-10",
+        "hex": "#313132"
+      },
+      {
+        "id": "onyx",
+        "name": "Onyx 2133-10",
+        "hex": "#353434"
+      },
+      {
+        "id": "hale_navy",
+        "name": "Hale Navy HC-154",
+        "hex": "#434b56"
+      },
+      {
+        "id": "coventry_gray",
+        "name": "Coventry Gray HC-169",
+        "hex": "#b8bab6"
+      },
+      {
+        "id": "stonington_gray",
+        "name": "Stonington Gray HC-170",
+        "hex": "#cacbc5"
+      },
+      {
+        "id": "wickham_gray",
+        "name": "Wickham Gray HC-171",
+        "hex": "#d4d8d2"
+      },
+      {
+        "id": "rockport_gray",
+        "name": "Rockport Gray HC-105",
+        "hex": "#a8a295"
+      },
+      {
+        "id": "whitall_brown",
+        "name": "Whitall Brown HC-69",
+        "hex": "#7b6c5d"
+      },
+      {
+        "id": "heritage_red",
+        "name": "Heritage Red HC-181",
+        "hex": "#990a14"
+      },
+      {
+        "id": "essex_green",
+        "name": "Essex Green HC-188",
+        "hex": "#27362e"
+      },
+      {
+        "id": "sherwood_green",
+        "name": "Sherwood Green HC-118",
+        "hex": "#a9b595"
+      },
+      {
+        "id": "louisburg_green",
+        "name": "Louisburg Green HC-113",
+        "hex": "#9c9e87"
+      }
+    ],
+    "finish": {
+      "roughness": 0.55,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.02,
+    "matches": [
+      "benjamin moore"
+    ]
+  }
+}

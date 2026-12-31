@@ -1,0 +1,45 @@
+{
+  "kind": "visual_material",
+  "id": "sink_undermount",
+  "revision": 1,
+  "sha256": "139b51e137c4829dd34da217201088e12376ef0cb97caba9eb68ab0f9ff0fe25",
+  "title": "Undermount sink",
+  "updated_at": "2026-12-31T07:10:17.704Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Undermount sink",
+    "about": "Counter wipes straight in",
+    "trades": [
+      "kitchen"
+    ],
+    "tags": [],
+    "terms": [
+      "stainless"
+    ],
+    "sort": "sink",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "stainless",
+        "name": "Stainless steel",
+        "hex": "#b9bec3"
+      },
+      {
+        "id": "black",
+        "name": "Black",
+        "hex": "#2f3133"
+      }
+    ],
+    "finish": {
+      "roughness": 0.35,
+      "metalness": 0.5,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0,
+    "matches": []
+  }
+}

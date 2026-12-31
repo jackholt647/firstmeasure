@@ -1,0 +1,60 @@
+{
+  "kind": "visual_material",
+  "id": "delta_trinsic",
+  "revision": 1,
+  "sha256": "be7ebd82bf9cc8aafff53edd74e7aa4c9924d3845a8f35453160b195672f3a75",
+  "title": "Delta Trinsic",
+  "updated_at": "2026-12-31T07:09:32.847Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Delta Trinsic",
+    "brand": "delta",
+    "about": "Slim and modern, one handle",
+    "trades": [
+      "kitchen",
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "gooseneck",
+      "pulldown"
+    ],
+    "sort": "faucet",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "chrome",
+        "name": "Chrome",
+        "hex": "#c9ccce"
+      },
+      {
+        "id": "arctic_stainless",
+        "name": "Arctic Stainless",
+        "hex": "#b4b3ae"
+      },
+      {
+        "id": "champagne_bronze",
+        "name": "Champagne Bronze",
+        "hex": "#c3a979"
+      },
+      {
+        "id": "matte_black",
+        "name": "Matte Black",
+        "hex": "#1f1f20"
+      }
+    ],
+    "finish": {
+      "roughness": 0.28,
+      "metalness": 0.8,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0,
+    "matches": [
+      "trinsic"
+    ]
+  }
+}

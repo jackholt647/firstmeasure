@@ -1,0 +1,38 @@
+{
+  "kind": "visual_material",
+  "id": "air_out",
+  "revision": 1,
+  "sha256": "6c699ac14531cc6765ac626ec650f04f3c2d70bf2a0a7d3c1a17f2dd248c80d4",
+  "title": "Hot air out",
+  "updated_at": "2026-12-31T07:09:18.552Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Hot air out",
+    "about": "Leaves high, at the ridge",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [],
+    "sort": "air",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "red",
+        "name": "Hot",
+        "hex": "#d9572b"
+      }
+    ],
+    "finish": {
+      "roughness": 0.6,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0.35
+    },
+    "thickness_in": 0,
+    "matches": []
+  }
+}

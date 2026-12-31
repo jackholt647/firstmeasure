@@ -1,0 +1,166 @@
+{
+  "kind": "visual_set",
+  "id": "fortified_iko",
+  "revision": 1,
+  "sha256": "0fa4fa6bd9ef5c16531ff8ba94a24ea9294444315c5cbcd606561e21cf9e6888",
+  "title": "Fortified roof with IKO",
+  "updated_at": "2026-12-31T07:54:41.580Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Fortified roof with IKO",
+    "about": "The fortified layers, built with IKO products",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "fortified",
+      "layers",
+      "wind"
+    ],
+    "terms": [
+      "roof system",
+      "tear off",
+      "underlayment",
+      "ice and water",
+      "replacement",
+      "new roof",
+      "ibhs",
+      "sealed deck",
+      "insurance",
+      "iko"
+    ],
+    "source": "property",
+    "scene": "house_gable",
+    "choices": [
+      {
+        "id": "shingle",
+        "name": "Shingle",
+        "options": [
+          "iko_cambridge",
+          "iko_dynasty",
+          "iko_nordic"
+        ],
+        "sorts": [],
+        "start": "iko_cambridge#dual_black"
+      },
+      {
+        "id": "ice_water",
+        "name": "Ice and water",
+        "options": [
+          "iko_stormshield",
+          "iko_goldshield"
+        ],
+        "sorts": [],
+        "start": "iko_stormshield"
+      }
+    ],
+    "layers": [
+      {
+        "id": "deck",
+        "name": "Nailed deck",
+        "about": "Ring-shank nails every 4 inches hold the deck down",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "material": "deck_nailed"
+      },
+      {
+        "id": "tape",
+        "name": "Sealed seams",
+        "about": "If the shingles ever blow off, rain still stays out",
+        "on": {
+          "surface": "roof",
+          "cover": "joints",
+          "width_in": 4
+        },
+        "material": "seam_tape"
+      },
+      {
+        "id": "ice_water",
+        "name": "Ice and water",
+        "about": "At the eaves and valleys, where leaks start",
+        "on": {
+          "surface": "roof",
+          "cover": "edges",
+          "edges": [
+            "eave",
+            "valley"
+          ],
+          "width_in": 36
+        },
+        "choice": "ice_water"
+      },
+      {
+        "id": "underlayment",
+        "name": "Underlayment",
+        "about": "A second roof under the shingles",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "material": "iko_stormtite"
+      },
+      {
+        "id": "drip_edge",
+        "name": "Drip edge",
+        "about": "Sends water into the gutter",
+        "on": {
+          "surface": "trim",
+          "piece": "drip_edge"
+        },
+        "material": "drip_edge#white"
+      },
+      {
+        "id": "starter",
+        "name": "Starter strip",
+        "about": "Sticks the edges down against the wind",
+        "on": {
+          "surface": "roof",
+          "cover": "edges",
+          "edges": [
+            "eave",
+            "rake"
+          ],
+          "width_in": 8
+        },
+        "material": "iko_leading_edge_plus"
+      },
+      {
+        "id": "shingles",
+        "name": "Shingles",
+        "about": "The part you see",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "choice": "shingle"
+      },
+      {
+        "id": "ridge_vent",
+        "name": "Ridge vent",
+        "about": "Hot air leaves at the peak",
+        "on": {
+          "surface": "trim",
+          "piece": "ridge_vent"
+        },
+        "material": "ridge_vent"
+      },
+      {
+        "id": "ridge_caps",
+        "name": "Ridge caps",
+        "about": "Covers the peak in the same color",
+        "on": {
+          "surface": "trim",
+          "piece": "ridge_cap"
+        },
+        "choice": "shingle"
+      }
+    ],
+    "views": [],
+    "start": {
+      "show": "finished",
+      "view": "front"
+    }
+  }
+}

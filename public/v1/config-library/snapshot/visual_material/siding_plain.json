@@ -1,0 +1,91 @@
+{
+  "kind": "visual_material",
+  "id": "siding_plain",
+  "revision": 1,
+  "sha256": "310a2f1de1e48e591e114fd6b4673a94b0c9e86a942cadb726e4c22b3de89389",
+  "title": "Lap siding",
+  "updated_at": "2026-12-31T07:10:17.724Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Lap siding",
+    "about": "Overlapping boards",
+    "trades": [
+      "siding"
+    ],
+    "tags": [
+      "lap"
+    ],
+    "terms": [
+      "clapboard"
+    ],
+    "sort": "siding",
+    "look": {
+      "type": "image",
+      "image": "asset:d623e2763e500337bb031eaf117bf8314acc12244ebefa778933c7893b569ea8",
+      "w": 8,
+      "h": 3.5,
+      "normal": "asset:4630385c060ba04992841c7ffd76dab3e3cc95657db90f6d5e95ec80b5b8a5bb",
+      "tint": true,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "white",
+        "name": "White",
+        "hex": "#eeede8"
+      },
+      {
+        "id": "warm_white",
+        "name": "Warm white",
+        "hex": "#e6e0d2"
+      },
+      {
+        "id": "light_gray",
+        "name": "Light gray",
+        "hex": "#c4c7c8"
+      },
+      {
+        "id": "greige",
+        "name": "Greige",
+        "hex": "#bdb4a4"
+      },
+      {
+        "id": "sage",
+        "name": "Sage",
+        "hex": "#9aa391"
+      },
+      {
+        "id": "blue_gray",
+        "name": "Blue gray",
+        "hex": "#7f8f9b"
+      },
+      {
+        "id": "navy",
+        "name": "Navy",
+        "hex": "#35455a"
+      },
+      {
+        "id": "charcoal",
+        "name": "Charcoal",
+        "hex": "#4b4f53"
+      },
+      {
+        "id": "clay",
+        "name": "Clay",
+        "hex": "#b08a6b"
+      }
+    ],
+    "finish": {
+      "roughness": 0.85,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.4,
+    "matches": []
+  }
+}

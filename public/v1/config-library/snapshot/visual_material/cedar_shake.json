@@ -1,0 +1,79 @@
+{
+  "kind": "visual_material",
+  "id": "cedar_shake",
+  "revision": 1,
+  "sha256": "42b85be8d887efa6485bd489cc283bdaf5535b008cbf645c328c86357f640847",
+  "title": "Cedar shake",
+  "updated_at": "2026-12-31T07:09:25.317Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Cedar shake",
+    "about": "Split western red cedar; turns silver gray with age",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "wood shake",
+      "shingle"
+    ],
+    "sort": "shake_roof",
+    "look": {
+      "type": "image",
+      "image": "asset:12fcee43b64fff92b4be3366758d9b50f44b992d15a44e4b094c0ee1ede5a107",
+      "w": 6,
+      "h": 5,
+      "normal": "asset:952d5139727f7d109aa8c4ad15fa7e4d4dd73cd17a5276e7357eeec9784fcf1f",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "new",
+        "name": "New cedar",
+        "hex": "#ad7849",
+        "look": {
+          "type": "image",
+          "image": "asset:12fcee43b64fff92b4be3366758d9b50f44b992d15a44e4b094c0ee1ede5a107",
+          "w": 6,
+          "h": 5,
+          "normal": "asset:952d5139727f7d109aa8c4ad15fa7e4d4dd73cd17a5276e7357eeec9784fcf1f",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "weathered",
+        "name": "Weathered",
+        "hex": "#918b82",
+        "look": {
+          "type": "image",
+          "image": "asset:2c85f59b373983abc0a1d77cf9ca36f77313dd8b377445b0eca15a04229c631b",
+          "w": 6,
+          "h": 5,
+          "normal": "asset:952d5139727f7d109aa8c4ad15fa7e4d4dd73cd17a5276e7357eeec9784fcf1f",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.5,
+    "matches": []
+  }
+}

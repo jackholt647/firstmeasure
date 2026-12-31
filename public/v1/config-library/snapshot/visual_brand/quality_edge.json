@@ -1,0 +1,22 @@
+{
+  "kind": "visual_brand",
+  "id": "quality_edge",
+  "revision": 1,
+  "sha256": "e0f7807053589a82a417b1fe78f7d62bf75971f86c549838b1603b3c5f4b41d9",
+  "title": "Quality Edge",
+  "updated_at": "2026-12-31T07:09:14.737Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Quality Edge",
+    "url": "https://qualityedge.com",
+    "trades": [
+      "gutters"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "Quality Edge",
+      "url": "https://qualityedge.com",
+      "permission": "ask"
+    }
+  }
+}

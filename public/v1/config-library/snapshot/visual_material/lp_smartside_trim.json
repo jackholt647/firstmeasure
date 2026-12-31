@@ -1,0 +1,121 @@
+{
+  "kind": "visual_material",
+  "id": "lp_smartside_trim",
+  "revision": 1,
+  "sha256": "59fbcbf834bff609b6fcaa6b1bc59c63b2d1857ccbc553a77462bbec54b56fd2",
+  "title": "LP SmartSide trim",
+  "updated_at": "2026-12-31T07:09:51.044Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "LP SmartSide trim",
+    "brand": "lp",
+    "about": "Boards for corners, windows and roof edge",
+    "trades": [
+      "siding"
+    ],
+    "tags": [],
+    "terms": [
+      "trim",
+      "fascia",
+      "corner boards"
+    ],
+    "sort": "trim",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "snowscape_white",
+        "name": "Snowscape White",
+        "hex": "#d0cdc8"
+      },
+      {
+        "id": "sand_dunes",
+        "name": "Sand Dunes",
+        "hex": "#c3b9a9"
+      },
+      {
+        "id": "desert_stone",
+        "name": "Desert Stone",
+        "hex": "#bfb8ac"
+      },
+      {
+        "id": "quarry_gray",
+        "name": "Quarry Gray",
+        "hex": "#9c9c90"
+      },
+      {
+        "id": "prairie_clay",
+        "name": "Prairie Clay",
+        "hex": "#9e9680"
+      },
+      {
+        "id": "terra_brown",
+        "name": "Terra Brown",
+        "hex": "#998771"
+      },
+      {
+        "id": "harvest_honey",
+        "name": "Harvest Honey",
+        "hex": "#a98760"
+      },
+      {
+        "id": "timberland_suede",
+        "name": "Timberland Suede",
+        "hex": "#786b59"
+      },
+      {
+        "id": "garden_sage",
+        "name": "Garden Sage",
+        "hex": "#59604c"
+      },
+      {
+        "id": "redwood_red",
+        "name": "Redwood Red",
+        "hex": "#6d3834"
+      },
+      {
+        "id": "tundra_gray",
+        "name": "Tundra Gray",
+        "hex": "#756b64"
+      },
+      {
+        "id": "summit_blue",
+        "name": "Summit Blue",
+        "hex": "#687677"
+      },
+      {
+        "id": "rapids_blue",
+        "name": "Rapids Blue",
+        "hex": "#1f4f62"
+      },
+      {
+        "id": "cavern_steel",
+        "name": "Cavern Steel",
+        "hex": "#565758"
+      },
+      {
+        "id": "midnight_shadow",
+        "name": "Midnight Shadow",
+        "hex": "#3c4441"
+      },
+      {
+        "id": "abyss_black",
+        "name": "Abyss Black",
+        "hex": "#1b2322"
+      }
+    ],
+    "finish": {
+      "roughness": 0.85,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.75,
+    "matches": [
+      "lp trim",
+      "lp fascia"
+    ]
+  }
+}

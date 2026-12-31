@@ -1,0 +1,23 @@
+{
+  "kind": "visual_brand",
+  "id": "iko",
+  "revision": 2,
+  "sha256": "d379da1101a60a667b6ed59881b2b9ff33f01e692f5212db85000480847e3586",
+  "title": "IKO",
+  "updated_at": "2026-12-31T07:52:46.542Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "IKO",
+    "logo": "asset:94237f577224296bafa752bcc52ed6f25b5e470ef0a0a5cf3ea94531ff2ab4af",
+    "url": "https://www.iko.com/na/",
+    "trades": [
+      "roofing"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "IKO",
+      "url": "https://www.iko.com/na/",
+      "permission": "ask"
+    }
+  }
+}

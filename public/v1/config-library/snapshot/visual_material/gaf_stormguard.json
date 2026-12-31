@@ -1,0 +1,55 @@
+{
+  "kind": "visual_material",
+  "id": "gaf_stormguard",
+  "revision": 1,
+  "sha256": "474cac0a3e79452188171b08b42f4f12129657756ac4f568c25a12d0496d4413",
+  "title": "GAF StormGuard",
+  "updated_at": "2026-12-31T07:09:38.320Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "GAF StormGuard",
+    "brand": "gaf",
+    "about": "Sticks down and seals round every nail",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "leak barrier",
+      "ice and water shield",
+      "membrane",
+      "peel and stick"
+    ],
+    "sort": "ice_water",
+    "look": {
+      "type": "image",
+      "image": "asset:18b83117b030f46c092070b9b0972584cb3f89a1ea5a9eaa83da6c5322144858",
+      "w": 6,
+      "h": 6,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "sheet",
+        "name": "Sheet",
+        "hex": "#222326"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.06,
+    "matches": [
+      "storm guard leak barrier",
+      "stormguard"
+    ]
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "kind": "visual_material",
+  "id": "malarkey_arctic_seal",
+  "revision": 1,
+  "sha256": "47a932bc5d7811677f55328a18de5517ad7b21542a77ce3b2aae5255cee35ca1",
+  "title": "Malarkey Arctic Seal",
+  "updated_at": "2026-12-31T07:09:52.250Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Malarkey Arctic Seal",
+    "brand": "malarkey",
+    "about": "Sticks down and seals round every nail",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "leak barrier",
+      "ice and water shield",
+      "membrane",
+      "peel and stick"
+    ],
+    "sort": "ice_water",
+    "look": {
+      "type": "image",
+      "image": "asset:d058e2be50700f232a2df7e62e5c428133a9e49a4adf20b77401823ce4a20fae",
+      "w": 6,
+      "h": 6,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "sheet",
+        "name": "Sheet",
+        "hex": "#2f3134"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.06,
+    "matches": [
+      "arctic seal"
+    ]
+  }
+}

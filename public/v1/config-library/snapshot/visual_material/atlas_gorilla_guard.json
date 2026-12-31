@@ -1,0 +1,53 @@
+{
+  "kind": "visual_material",
+  "id": "atlas_gorilla_guard",
+  "revision": 1,
+  "sha256": "5d5fe8f142932a37d6203e218f74385016c970db20bb098b31c320c84a0327e3",
+  "title": "Atlas Roofing Gorilla Guard",
+  "updated_at": "2026-12-31T07:09:19.741Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Atlas Roofing Gorilla Guard",
+    "brand": "atlas",
+    "about": "Slip-resistant synthetic sheet",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "synthetic",
+      "felt",
+      "underlayment"
+    ],
+    "sort": "underlayment",
+    "look": {
+      "type": "image",
+      "image": "asset:3b9fefb325ac7cb3e2168cb8840d3bef0e73012ce9754e9f55158bca2f580922",
+      "w": 8,
+      "h": 8,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "sheet",
+        "name": "Sheet",
+        "hex": "#d66c2a"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.05,
+    "matches": [
+      "gorilla guard"
+    ]
+  }
+}

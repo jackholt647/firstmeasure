@@ -1,0 +1,293 @@
+{
+  "kind": "visual_material",
+  "id": "tamko_titan_xt",
+  "revision": 1,
+  "sha256": "bc6d34336488c6f1ed0259a4ee7f5b0cdd19d3a06b8624cdbff0bf7a7673014b",
+  "title": "TAMKO Titan XT",
+  "updated_at": "2026-12-31T07:10:20.409Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "TAMKO Titan XT",
+    "brand": "tamko",
+    "about": "Laminated asphalt shingle built for wind and hail, Class 3 impact rated",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "impact",
+      "architectural"
+    ],
+    "terms": [
+      "asphalt",
+      "architectural",
+      "laminate",
+      "composition"
+    ],
+    "sort": "shingle",
+    "look": {
+      "type": "image",
+      "image": "asset:1d7bf077f5c4566c941cf56ecfc3bece01125567ea7ef2b5a5c02e5dab1aaf1b",
+      "w": 6.5625,
+      "h": 3.75,
+      "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "rustic_black",
+        "name": "Rustic Black",
+        "hex": "#303438",
+        "look": {
+          "type": "image",
+          "image": "asset:1d7bf077f5c4566c941cf56ecfc3bece01125567ea7ef2b5a5c02e5dab1aaf1b",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "weathered_wood",
+        "name": "Weathered Wood",
+        "hex": "#6a6058",
+        "look": {
+          "type": "image",
+          "image": "asset:36d8236810b261c45b58a126eb7037e8354961e23bc0ac4587d3d21929e40d0f",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "thunderstorm_grey",
+        "name": "Thunderstorm Grey",
+        "hex": "#525654",
+        "look": {
+          "type": "image",
+          "image": "asset:84b372f70ba06e982dfc1e58f17e79fe1466187c8ac15a20ae43b0723ef51848",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "oxford_grey",
+        "name": "Oxford Grey",
+        "hex": "#5c5f5f",
+        "look": {
+          "type": "image",
+          "image": "asset:b3166c30e10b18a7ad839d66a85d5bfc011e2a8e9461646e9991a26ea613547c",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "olde_english_pewter",
+        "name": "Olde English Pewter",
+        "hex": "#8d9193",
+        "look": {
+          "type": "image",
+          "image": "asset:6d5591223e6310d6fa96d8fdc6df43094527a28d382e25277c45ea3b2099d938",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "black_walnut",
+        "name": "Black Walnut",
+        "hex": "#383b39",
+        "look": {
+          "type": "image",
+          "image": "asset:5f3b61e88d61e115b86595023405e8f7a16070abd407cf18d79e7c8b3a3fd373",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "rustic_hickory",
+        "name": "Rustic Hickory",
+        "hex": "#65453c",
+        "look": {
+          "type": "image",
+          "image": "asset:9952ebb0ead2311eccd346de61620d9234ed9a88eec5cfdc423f413fb964694b",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "rustic_cedar",
+        "name": "Rustic Cedar",
+        "hex": "#987a5d",
+        "look": {
+          "type": "image",
+          "image": "asset:a78a0b52d90f85085698661aa6f1ce0656f55a586958053529e202becf1e8314",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "shadow_grey",
+        "name": "Shadow Grey",
+        "hex": "#5c6264",
+        "look": {
+          "type": "image",
+          "image": "asset:a49dd5ed09d5db4309c4fb52ce2163b892ff76af05bf527063a0d9fdeae1de50",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "virginia_slate",
+        "name": "Virginia Slate",
+        "hex": "#5e6365",
+        "look": {
+          "type": "image",
+          "image": "asset:544a5c3fa6223572b19ce6dd721b5299d5e1532d922669672770de1fa10412fd",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "antique_slate",
+        "name": "Antique Slate",
+        "hex": "#5d6269",
+        "look": {
+          "type": "image",
+          "image": "asset:02777070dd923f19298a0dc8a7a39be6c7f0cc3b32fe2f15866f2a9fdb6d966e",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "mountain_slate",
+        "name": "Mountain Slate",
+        "hex": "#6a5d52",
+        "look": {
+          "type": "image",
+          "image": "asset:069069b1d89f3ad8c771cb021aa1e2c2d79d09fad3b791ac5025004b21ac0737",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "natural_timber",
+        "name": "Natural Timber",
+        "hex": "#655b52",
+        "look": {
+          "type": "image",
+          "image": "asset:9c7d7777a3c8c5ca7b84b3bcff3eac334d9b9759f47d7a4c08e98cd3f46f7897",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "autumn_brown",
+        "name": "Autumn Brown",
+        "hex": "#604237",
+        "look": {
+          "type": "image",
+          "image": "asset:82597db44e64c23fcc0f7730da2f6059509ed7a796cc8d6ea4d23592b9a08d57",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.25,
+    "matches": [
+      "heritage proline titan xt",
+      "tamko titan xt",
+      "titan xt"
+    ]
+  }
+}

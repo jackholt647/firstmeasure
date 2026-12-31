@@ -1,0 +1,192 @@
+{
+  "kind": "visual_material",
+  "id": "tamko_stormfighter_flex",
+  "revision": 1,
+  "sha256": "bbe6859e1b137b10961e00effb85eef9da502a5f1a001572fca4b97510f8ba6d",
+  "title": "TAMKO StormFighter FLEX",
+  "updated_at": "2026-12-31T07:10:19.994Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "TAMKO StormFighter FLEX",
+    "brand": "tamko",
+    "about": "Polymer-modified asphalt shingle with a Class 4 impact rating",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "impact",
+      "architectural"
+    ],
+    "terms": [
+      "asphalt",
+      "architectural",
+      "laminate",
+      "composition"
+    ],
+    "sort": "shingle",
+    "look": {
+      "type": "image",
+      "image": "asset:d08bb6b657428cf6803b27028cb51d186c9311b19d781d5cff3ad2f2fb85bdb2",
+      "w": 6.5625,
+      "h": 3.75,
+      "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "black_walnut",
+        "name": "Black Walnut",
+        "hex": "#303537",
+        "look": {
+          "type": "image",
+          "image": "asset:d08bb6b657428cf6803b27028cb51d186c9311b19d781d5cff3ad2f2fb85bdb2",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "olde_english_pewter",
+        "name": "Olde English Pewter",
+        "hex": "#8d9193",
+        "look": {
+          "type": "image",
+          "image": "asset:6d5591223e6310d6fa96d8fdc6df43094527a28d382e25277c45ea3b2099d938",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "oxford_grey",
+        "name": "Oxford Grey",
+        "hex": "#5c5f5f",
+        "look": {
+          "type": "image",
+          "image": "asset:b3166c30e10b18a7ad839d66a85d5bfc011e2a8e9461646e9991a26ea613547c",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "rustic_black",
+        "name": "Rustic Black",
+        "hex": "#303438",
+        "look": {
+          "type": "image",
+          "image": "asset:1d7bf077f5c4566c941cf56ecfc3bece01125567ea7ef2b5a5c02e5dab1aaf1b",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "rustic_cedar",
+        "name": "Rustic Cedar",
+        "hex": "#93755c",
+        "look": {
+          "type": "image",
+          "image": "asset:ac7b396b6b3fa30e9042f9141537f0aeb5d2798430d2d1885b5c5de95bf54f88",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "rustic_slate",
+        "name": "Rustic Slate",
+        "hex": "#54473d",
+        "look": {
+          "type": "image",
+          "image": "asset:c7275384bddc76d11d6c70baf4433fa7437e50e9d1042bef0f8d128e298655e8",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "thunderstorm_grey",
+        "name": "Thunderstorm Grey",
+        "hex": "#525654",
+        "look": {
+          "type": "image",
+          "image": "asset:84b372f70ba06e982dfc1e58f17e79fe1466187c8ac15a20ae43b0723ef51848",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "weathered_wood",
+        "name": "Weathered Wood",
+        "hex": "#6a6058",
+        "look": {
+          "type": "image",
+          "image": "asset:36d8236810b261c45b58a126eb7037e8354961e23bc0ac4587d3d21929e40d0f",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.25,
+    "matches": [
+      "stormfighter",
+      "stormfighter flex",
+      "stormfighter ir",
+      "tamko stormfighter flex"
+    ]
+  }
+}

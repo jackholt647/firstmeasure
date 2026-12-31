@@ -1,0 +1,112 @@
+{
+  "kind": "visual_set",
+  "id": "roof_colors",
+  "revision": 1,
+  "sha256": "568d780714845ed6b88d3392815ee1cbb26b79f814739439bb7464b64b0066dd",
+  "title": "Shingle colors",
+  "updated_at": "2026-12-31T07:54:45.704Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Shingle colors",
+    "about": "See each color on the house",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "colors",
+      "choices"
+    ],
+    "terms": [
+      "shingle color",
+      "color",
+      "visualizer",
+      "designer",
+      "pick a color"
+    ],
+    "source": "property",
+    "scene": "house_gable",
+    "choices": [
+      {
+        "id": "shingle",
+        "name": "Shingle",
+        "options": [
+          "gaf_timberline_ns",
+          "gaf_timberline_hdz",
+          "gaf_timberline_uhdz",
+          "gaf_timberline_as_ii",
+          "gaf_camelot_ii",
+          "oc_oakridge",
+          "oc_duration",
+          "oc_duration_flex",
+          "oc_duration_storm",
+          "oc_duration_designer",
+          "mal_highlander",
+          "mal_vista",
+          "mal_legacy",
+          "mal_windsor",
+          "ct_landmark",
+          "ct_landmark_pro",
+          "ct_presidential_shake",
+          "iko_cambridge",
+          "iko_dynasty",
+          "iko_nordic",
+          "tamko_heritage",
+          "tamko_titan_xt",
+          "tamko_stormfighter_flex",
+          "atlas_pinnacle_pristine",
+          "atlas_pinnacle_sun",
+          "atlas_pinnacle_impact",
+          "atlas_stormmaster_shake"
+        ],
+        "sorts": [],
+        "start": "gaf_timberline_hdz#charcoal"
+      },
+      {
+        "id": "siding",
+        "name": "House color",
+        "options": [
+          "siding_plain"
+        ],
+        "sorts": [],
+        "start": "siding_plain#warm_white"
+      }
+    ],
+    "layers": [
+      {
+        "id": "walls",
+        "name": "House",
+        "about": "",
+        "on": {
+          "surface": "walls",
+          "cover": "all"
+        },
+        "choice": "siding"
+      },
+      {
+        "id": "shingles",
+        "name": "Shingles",
+        "about": "",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "choice": "shingle"
+      },
+      {
+        "id": "ridge_caps",
+        "name": "Ridge caps",
+        "about": "",
+        "on": {
+          "surface": "trim",
+          "piece": "ridge_cap"
+        },
+        "choice": "shingle"
+      }
+    ],
+    "views": [],
+    "start": {
+      "show": "finished",
+      "view": "front"
+    }
+  }
+}

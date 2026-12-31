@@ -1,0 +1,55 @@
+{
+  "kind": "visual_material",
+  "id": "huber_zip_roof",
+  "revision": 1,
+  "sha256": "ac3a8d518eddcb20f5fa1b7f6319fca2209d3ee9d4c6cfb7a3d5e6161bb0fca4",
+  "title": "ZIP System roof panel",
+  "updated_at": "2026-12-31T07:09:43.203Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "ZIP System roof panel",
+    "brand": "huber",
+    "about": "The water layer is built into the panel; only the seams are taped",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "fortified"
+    ],
+    "terms": [
+      "sheathing",
+      "osb"
+    ],
+    "sort": "decking",
+    "look": {
+      "type": "image",
+      "image": "asset:661e588da924d8570d2226eeb503272a9323555ee43b8846cfc40485192c0164",
+      "w": 8,
+      "h": 8,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "panel",
+        "name": "Roof panel",
+        "hex": "#bc826e"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.5,
+    "matches": [
+      "zip roof sheathing",
+      "zip system roof sheathing"
+    ]
+  }
+}

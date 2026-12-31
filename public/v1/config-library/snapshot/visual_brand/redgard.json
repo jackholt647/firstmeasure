@@ -1,0 +1,22 @@
+{
+  "kind": "visual_brand",
+  "id": "redgard",
+  "revision": 1,
+  "sha256": "3df38ad6fdfc83f80b50b97dba1621859ea124e02be1d9de03f29aed8f575361",
+  "title": "RedGard by Custom Building Products",
+  "updated_at": "2026-12-31T07:09:15.170Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "RedGard by Custom Building Products",
+    "url": "https://www.custombuildingproducts.com",
+    "trades": [
+      "bath"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "RedGard by Custom Building Products",
+      "url": "https://www.custombuildingproducts.com",
+      "permission": "ask"
+    }
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "kind": "visual_material",
+  "id": "tyvek_homewrap",
+  "revision": 1,
+  "sha256": "1c6b3a09d8c7a213ab7ff6c16440a2c4e54e17454e1d5b69e1c671ba96337cb4",
+  "title": "Tyvek HomeWrap",
+  "updated_at": "2026-12-31T07:10:22.241Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Tyvek HomeWrap",
+    "brand": "dupont",
+    "about": "Stops rain and drafts, lets the wall dry",
+    "trades": [
+      "siding"
+    ],
+    "tags": [],
+    "terms": [
+      "house wrap",
+      "weather barrier"
+    ],
+    "sort": "house_wrap",
+    "look": {
+      "type": "image",
+      "image": "asset:d6444222e6a2597d151b7aa94ed054f2d0ddfc4bbe2ba49be4278f0fa056fe6f",
+      "w": 9,
+      "h": 9,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "white",
+        "name": "White",
+        "hex": "#e9ebea"
+      }
+    ],
+    "finish": {
+      "roughness": 0.85,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.02,
+    "matches": [
+      "tyvek"
+    ]
+  }
+}

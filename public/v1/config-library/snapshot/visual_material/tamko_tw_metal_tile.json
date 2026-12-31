@@ -1,0 +1,55 @@
+{
+  "kind": "visual_material",
+  "id": "tamko_tw_metal_tile",
+  "revision": 1,
+  "sha256": "f4483061861c8a3e30e4c2b96a0e15a5af290ca302dee8436937ff2e1e4db60a",
+  "title": "TAMKO TW Metal and Tile Underlayment",
+  "updated_at": "2026-12-31T07:10:21.192Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "TAMKO TW Metal and Tile Underlayment",
+    "brand": "tamko",
+    "about": "Sticks down and seals round every nail; takes the heat under metal and tile",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "leak barrier",
+      "ice and water shield",
+      "membrane",
+      "peel and stick",
+      "high temperature"
+    ],
+    "sort": "ice_water",
+    "look": {
+      "type": "image",
+      "image": "asset:9488c0485303b3962c186b68ecbd974d8ba6944b4593bd0ab1e07a53191d08a1",
+      "w": 6,
+      "h": 6,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "sheet",
+        "name": "Sheet",
+        "hex": "#3a3b3e"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.06,
+    "matches": [
+      "tw metal and tile underlayment"
+    ]
+  }
+}

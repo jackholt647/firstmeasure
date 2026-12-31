@@ -1,0 +1,193 @@
+{
+  "kind": "visual_material",
+  "id": "fabuwood_galaxy",
+  "revision": 1,
+  "sha256": "8632c2da0a2b1547fa40fa92447240c306c5c6aa88ae505192318280d5a27e4c",
+  "title": "Fabuwood Galaxy",
+  "updated_at": "2026-12-31T07:09:34.529Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Fabuwood Galaxy",
+    "brand": "fabuwood",
+    "about": "A classic shaker door",
+    "trades": [
+      "kitchen",
+      "bath"
+    ],
+    "tags": [
+      "shaker"
+    ],
+    "terms": [
+      "cabinet doors"
+    ],
+    "sort": "cabinet",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "dove",
+        "name": "Dove",
+        "hex": "#e7e5d9"
+      },
+      {
+        "id": "frost",
+        "name": "Frost",
+        "hex": "#eeefe9"
+      },
+      {
+        "id": "linen",
+        "name": "Linen",
+        "hex": "#efe8d6"
+      },
+      {
+        "id": "oyster",
+        "name": "Oyster",
+        "hex": "#b1a396"
+      },
+      {
+        "id": "stone",
+        "name": "Stone",
+        "hex": "#7d7874"
+      },
+      {
+        "id": "nickel",
+        "name": "Nickel",
+        "hex": "#aeadab"
+      },
+      {
+        "id": "pitch_black",
+        "name": "Pitch Black",
+        "hex": "#404445"
+      },
+      {
+        "id": "sage_green",
+        "name": "Sage Green",
+        "hex": "#b9c5b9"
+      },
+      {
+        "id": "natural_oak",
+        "name": "Natural Oak",
+        "hex": "#c9aa8b",
+        "look": {
+          "type": "image",
+          "image": "asset:7edbeddc8bcf334806702dddf11d93c4e7a83bb2576460d14cd127babe1bbfb4",
+          "w": 4,
+          "h": 8,
+          "tint": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "desert_oak",
+        "name": "Desert Oak",
+        "hex": "#b19b81",
+        "look": {
+          "type": "image",
+          "image": "asset:7edbeddc8bcf334806702dddf11d93c4e7a83bb2576460d14cd127babe1bbfb4",
+          "w": 4,
+          "h": 8,
+          "tint": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "timber",
+        "name": "Timber",
+        "hex": "#b08e5e",
+        "look": {
+          "type": "image",
+          "image": "asset:7edbeddc8bcf334806702dddf11d93c4e7a83bb2576460d14cd127babe1bbfb4",
+          "w": 4,
+          "h": 8,
+          "tint": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "truffle",
+        "name": "Truffle",
+        "hex": "#9d7d57",
+        "look": {
+          "type": "image",
+          "image": "asset:7edbeddc8bcf334806702dddf11d93c4e7a83bb2576460d14cd127babe1bbfb4",
+          "w": 4,
+          "h": 8,
+          "tint": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "mocha",
+        "name": "Mocha",
+        "hex": "#816b54",
+        "look": {
+          "type": "image",
+          "image": "asset:7edbeddc8bcf334806702dddf11d93c4e7a83bb2576460d14cd127babe1bbfb4",
+          "w": 4,
+          "h": 8,
+          "tint": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "walnut",
+        "name": "Walnut",
+        "hex": "#785745",
+        "look": {
+          "type": "image",
+          "image": "asset:7edbeddc8bcf334806702dddf11d93c4e7a83bb2576460d14cd127babe1bbfb4",
+          "w": 4,
+          "h": 8,
+          "tint": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "java",
+        "name": "Java",
+        "hex": "#55432f",
+        "look": {
+          "type": "image",
+          "image": "asset:7edbeddc8bcf334806702dddf11d93c4e7a83bb2576460d14cd127babe1bbfb4",
+          "w": 4,
+          "h": 8,
+          "tint": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.55,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.75,
+    "matches": [
+      "galaxy"
+    ]
+  }
+}

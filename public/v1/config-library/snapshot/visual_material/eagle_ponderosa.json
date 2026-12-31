@@ -1,0 +1,83 @@
+{
+  "kind": "visual_material",
+  "id": "eagle_ponderosa",
+  "revision": 1,
+  "sha256": "c69852cf2a07665fa05356d7cdf6f6a5a696a319745095c6558ab157604fd093",
+  "title": "Eagle Roofing Ponderosa",
+  "updated_at": "2026-12-31T07:09:33.664Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Eagle Roofing Ponderosa",
+    "brand": "eagle",
+    "about": "Concrete tile with the look of shake",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "flat tile",
+      "concrete tile",
+      "shake"
+    ],
+    "sort": "tile_roof",
+    "look": {
+      "type": "image",
+      "image": "asset:0fd18c2ae8c0f2f31142af74c81ee4fcf140d0ba6cf35247ea1b845da1d973a1",
+      "w": 6,
+      "h": 5.6667,
+      "normal": "asset:cebd4c4e7e7a591077a7cbbc1f227835853b290d2a982f3f46e16ce9f52f265c",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "brown_range",
+        "name": "Brown Range 5689",
+        "hex": "#80715f",
+        "look": {
+          "type": "image",
+          "image": "asset:0fd18c2ae8c0f2f31142af74c81ee4fcf140d0ba6cf35247ea1b845da1d973a1",
+          "w": 6,
+          "h": 5.6667,
+          "normal": "asset:cebd4c4e7e7a591077a7cbbc1f227835853b290d2a982f3f46e16ce9f52f265c",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "tehachapi_blend",
+        "name": "Tehachapi Blend 49621",
+        "hex": "#9e8560",
+        "look": {
+          "type": "image",
+          "image": "asset:bba466456c7857f25d9d52a6bad3d8dc3307d36bf5b444728a1fd6e0f8b3fbd5",
+          "w": 6,
+          "h": 5.6667,
+          "normal": "asset:cebd4c4e7e7a591077a7cbbc1f227835853b290d2a982f3f46e16ce9f52f265c",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 1,
+    "matches": [
+      "ponderosa"
+    ]
+  }
+}

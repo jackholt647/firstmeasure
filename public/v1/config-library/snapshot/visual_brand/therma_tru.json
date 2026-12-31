@@ -1,0 +1,22 @@
+{
+  "kind": "visual_brand",
+  "id": "therma_tru",
+  "revision": 1,
+  "sha256": "86726c4e1cd974cfbdde157076cf21f297d2def53c29e4507f2992b4f01e6122",
+  "title": "Therma-Tru",
+  "updated_at": "2026-12-31T07:09:16.611Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Therma-Tru",
+    "url": "https://www.thermatru.com/",
+    "trades": [
+      "windows_doors"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "Therma-Tru",
+      "url": "https://www.thermatru.com/",
+      "permission": "ask"
+    }
+  }
+}

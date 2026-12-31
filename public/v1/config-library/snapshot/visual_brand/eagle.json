@@ -1,0 +1,22 @@
+{
+  "kind": "visual_brand",
+  "id": "eagle",
+  "revision": 1,
+  "sha256": "2703297f19226ac5213807434522ca0e889e3f8b2f28f796d8bc9cadd91a38b0",
+  "title": "Eagle Roofing",
+  "updated_at": "2026-12-31T07:09:06.074Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Eagle Roofing",
+    "url": "https://eagleroofing.com/",
+    "trades": [
+      "roofing"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "Eagle Roofing",
+      "url": "https://eagleroofing.com/",
+      "permission": "ask"
+    }
+  }
+}

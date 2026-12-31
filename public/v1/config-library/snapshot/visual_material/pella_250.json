@@ -1,0 +1,65 @@
+{
+  "kind": "visual_material",
+  "id": "pella_250",
+  "revision": 1,
+  "sha256": "afad0e16f7811ae92ac5ba7a2b80b164ad7e8cb6bd54a1e6cc32885a2ae79f11",
+  "title": "Pella 250 Series",
+  "updated_at": "2026-12-31T07:10:07.715Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Pella 250 Series",
+    "brand": "pella",
+    "about": "Vinyl frames",
+    "trades": [
+      "windows_doors"
+    ],
+    "tags": [],
+    "terms": [
+      "windows",
+      "replacement windows"
+    ],
+    "sort": "window_frame",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "white",
+        "name": "White",
+        "hex": "#f1f3f4"
+      },
+      {
+        "id": "almond",
+        "name": "Almond",
+        "hex": "#dbcdbb"
+      },
+      {
+        "id": "fossil",
+        "name": "Fossil",
+        "hex": "#b0a597"
+      },
+      {
+        "id": "brown",
+        "name": "Brown",
+        "hex": "#514531"
+      },
+      {
+        "id": "black",
+        "name": "Black",
+        "hex": "#000000"
+      }
+    ],
+    "finish": {
+      "roughness": 0.55,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 1,
+    "matches": [
+      "pella 250",
+      "vinyl window"
+    ]
+  }
+}

@@ -1,0 +1,100 @@
+{
+  "kind": "visual_set",
+  "id": "flat_roof",
+  "revision": 1,
+  "sha256": "e1e7ed6acc94d2d2bc444b68eaac25c64774a1950eb9f593b520015e9ccc7427",
+  "title": "Flat roof",
+  "updated_at": "2026-12-31T09:12:47.367Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Flat roof",
+    "about": "Insulation, a hard board and one welded sheet",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "flat",
+      "layers",
+      "choices"
+    ],
+    "terms": [
+      "tpo",
+      "epdm",
+      "pvc",
+      "low slope",
+      "commercial",
+      "membrane",
+      "modified bitumen"
+    ],
+    "source": "property",
+    "scene": "house_flat",
+    "choices": [
+      {
+        "id": "membrane",
+        "name": "Roof sheet",
+        "options": [
+          "gaf_everguard_tpo",
+          "carlisle_sureweld_tpo",
+          "versico_versiweld_tpo",
+          "jm_tpo",
+          "elevate_ultraply_tpo",
+          "versico_versiflex_pvc",
+          "carlisle_sureseal_epdm",
+          "elevate_rubbergard_epdm",
+          "jm_epdm",
+          "ct_flintlastic_sa_cap"
+        ],
+        "sorts": [
+          "membrane"
+        ],
+        "start": "gaf_everguard_tpo#white"
+      }
+    ],
+    "layers": [
+      {
+        "id": "deck",
+        "name": "Deck",
+        "about": "The structure we build on",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "material": "plywood_new"
+      },
+      {
+        "id": "insulation",
+        "name": "Insulation",
+        "about": "Keeps heat in during winter and out in summer",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "material": "jm_enrgy3"
+      },
+      {
+        "id": "cover_board",
+        "name": "Cover board",
+        "about": "Hard surface against hail and foot traffic",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "material": "gp_densdeck_prime"
+      },
+      {
+        "id": "membrane",
+        "name": "Roof sheet",
+        "about": "Wide sheets, joined into one",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "choice": "membrane"
+      }
+    ],
+    "views": [],
+    "start": {
+      "show": "finished"
+    }
+  }
+}

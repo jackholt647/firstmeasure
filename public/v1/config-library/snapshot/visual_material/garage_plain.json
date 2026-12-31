@@ -1,0 +1,95 @@
+{
+  "kind": "visual_material",
+  "id": "garage_plain",
+  "revision": 1,
+  "sha256": "84eeade64896676097756c042548c61144ec3f96d9ce91916103797968a33347",
+  "title": "Garage door",
+  "updated_at": "2026-12-31T09:12:40.818Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Garage door",
+    "about": "Raised panel steel",
+    "trades": [
+      "windows_doors"
+    ],
+    "tags": [],
+    "terms": [
+      "overhead door"
+    ],
+    "sort": "garage_door",
+    "look": {
+      "type": "image",
+      "image": "asset:b08ca956403b11a38352c5962e58e459e81348c18df73b009046ac9ef578c230",
+      "w": 16,
+      "h": 7,
+      "tint": false,
+      "fit": true,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "white",
+        "name": "White",
+        "hex": "#eeeeea",
+        "look": {
+          "type": "image",
+          "image": "asset:b08ca956403b11a38352c5962e58e459e81348c18df73b009046ac9ef578c230",
+          "w": 16,
+          "h": 7,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "almond",
+        "name": "Almond",
+        "hex": "#ddd2bd",
+        "look": {
+          "type": "image",
+          "image": "asset:0a2b559a79080d706295f7e486f6a09930b3dd5010e9bf4ce9210f8aed85700f",
+          "w": 16,
+          "h": 7,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "black",
+        "name": "Black",
+        "hex": "#2f3134",
+        "look": {
+          "type": "image",
+          "image": "asset:40d80cb7af79b1249c789fcaee6442a1ddf996158eb5cd18f426210e04875724",
+          "w": 16,
+          "h": 7,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.55,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 2,
+    "matches": []
+  }
+}

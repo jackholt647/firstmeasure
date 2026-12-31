@@ -1,0 +1,70 @@
+{
+  "kind": "visual_material",
+  "id": "marvin_elevate",
+  "revision": 1,
+  "sha256": "652ca5301bd71c582162ea7b29184c531521f48a183d82f2a0bc7a297307829c",
+  "title": "Marvin Elevate",
+  "updated_at": "2026-12-31T07:09:53.613Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Marvin Elevate",
+    "brand": "marvin",
+    "about": "Fiberglass outside, wood inside",
+    "trades": [
+      "windows_doors"
+    ],
+    "tags": [],
+    "terms": [
+      "windows",
+      "replacement windows"
+    ],
+    "sort": "window_frame",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "stone_white",
+        "name": "Stone White",
+        "hex": "#f4f3e7"
+      },
+      {
+        "id": "cashmere",
+        "name": "Cashmere",
+        "hex": "#c7ba95"
+      },
+      {
+        "id": "pebble_gray",
+        "name": "Pebble Gray",
+        "hex": "#938b78"
+      },
+      {
+        "id": "bronze",
+        "name": "Bronze",
+        "hex": "#34302a"
+      },
+      {
+        "id": "gunmetal",
+        "name": "Gunmetal",
+        "hex": "#3e4448"
+      },
+      {
+        "id": "ebony",
+        "name": "Ebony",
+        "hex": "#0d0b0b"
+      }
+    ],
+    "finish": {
+      "roughness": 0.55,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 1,
+    "matches": [
+      "marvin elevate",
+      "fiberglass window"
+    ]
+  }
+}

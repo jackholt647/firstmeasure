@@ -1,0 +1,156 @@
+{
+  "kind": "visual_set",
+  "id": "fortified_tamko",
+  "revision": 1,
+  "sha256": "d5c977a5beac68bdd2a935b5c82b6f842857daf14fe03741d5a86e241a3a4efb",
+  "title": "Fortified roof with TAMKO",
+  "updated_at": "2026-12-31T07:54:42.486Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Fortified roof with TAMKO",
+    "about": "The fortified layers, built with TAMKO products",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "fortified",
+      "layers",
+      "wind"
+    ],
+    "terms": [
+      "roof system",
+      "tear off",
+      "underlayment",
+      "ice and water",
+      "replacement",
+      "new roof",
+      "ibhs",
+      "sealed deck",
+      "insurance",
+      "tamko"
+    ],
+    "source": "property",
+    "scene": "house_gable",
+    "choices": [
+      {
+        "id": "shingle",
+        "name": "Shingle",
+        "options": [
+          "tamko_heritage",
+          "tamko_titan_xt",
+          "tamko_stormfighter_flex"
+        ],
+        "sorts": [],
+        "start": "tamko_heritage#rustic_black"
+      }
+    ],
+    "layers": [
+      {
+        "id": "deck",
+        "name": "Nailed deck",
+        "about": "Ring-shank nails every 4 inches hold the deck down",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "material": "deck_nailed"
+      },
+      {
+        "id": "tape",
+        "name": "Sealed seams",
+        "about": "If the shingles ever blow off, rain still stays out",
+        "on": {
+          "surface": "roof",
+          "cover": "joints",
+          "width_in": 4
+        },
+        "material": "tamko_tw_seam_tape"
+      },
+      {
+        "id": "ice_water",
+        "name": "Ice and water",
+        "about": "At the eaves and valleys, where leaks start",
+        "on": {
+          "surface": "roof",
+          "cover": "edges",
+          "edges": [
+            "eave",
+            "valley"
+          ],
+          "width_in": 36
+        },
+        "material": "tamko_moisture_guard"
+      },
+      {
+        "id": "underlayment",
+        "name": "Underlayment",
+        "about": "A second roof under the shingles",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "material": "tamko_synthetic_guard_plus"
+      },
+      {
+        "id": "drip_edge",
+        "name": "Drip edge",
+        "about": "Sends water into the gutter",
+        "on": {
+          "surface": "trim",
+          "piece": "drip_edge"
+        },
+        "material": "drip_edge#white"
+      },
+      {
+        "id": "starter",
+        "name": "Starter strip",
+        "about": "Sticks the edges down against the wind",
+        "on": {
+          "surface": "roof",
+          "cover": "edges",
+          "edges": [
+            "eave",
+            "rake"
+          ],
+          "width_in": 8
+        },
+        "material": "tamko_shingle_starter"
+      },
+      {
+        "id": "shingles",
+        "name": "Shingles",
+        "about": "The part you see",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "choice": "shingle"
+      },
+      {
+        "id": "ridge_vent",
+        "name": "Ridge vent",
+        "about": "Hot air leaves at the peak",
+        "on": {
+          "surface": "trim",
+          "piece": "ridge_vent"
+        },
+        "material": "ridge_vent"
+      },
+      {
+        "id": "ridge_caps",
+        "name": "Ridge caps",
+        "about": "Covers the peak in the same color",
+        "on": {
+          "surface": "trim",
+          "piece": "ridge_cap"
+        },
+        "choice": "shingle"
+      }
+    ],
+    "views": [],
+    "start": {
+      "show": "finished",
+      "view": "front"
+    }
+  }
+}

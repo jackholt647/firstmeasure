@@ -1,0 +1,169 @@
+{
+  "kind": "visual_material",
+  "id": "cabinet_slab",
+  "revision": 1,
+  "sha256": "7076d157bcda0ae214b31f892d558c8afdead34bd9fad7accb4478d1e1332423",
+  "title": "Slab doors",
+  "updated_at": "2026-12-31T07:09:24.088Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Slab doors",
+    "about": "One flat, clean face",
+    "trades": [
+      "kitchen",
+      "bath"
+    ],
+    "tags": [
+      "slab"
+    ],
+    "terms": [
+      "cabinet doors",
+      "painted",
+      "stained",
+      "wood"
+    ],
+    "sort": "cabinet",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "white",
+        "name": "White",
+        "hex": "#f2f1ec"
+      },
+      {
+        "id": "warm_white",
+        "name": "Warm white",
+        "hex": "#ebe5d8"
+      },
+      {
+        "id": "greige",
+        "name": "Greige",
+        "hex": "#cdc6b8"
+      },
+      {
+        "id": "sage",
+        "name": "Sage",
+        "hex": "#9aa58f"
+      },
+      {
+        "id": "forest",
+        "name": "Forest green",
+        "hex": "#3f5246"
+      },
+      {
+        "id": "navy",
+        "name": "Navy",
+        "hex": "#2f4157"
+      },
+      {
+        "id": "slate_blue",
+        "name": "Slate blue",
+        "hex": "#6f8596"
+      },
+      {
+        "id": "charcoal",
+        "name": "Charcoal",
+        "hex": "#43474b"
+      },
+      {
+        "id": "black",
+        "name": "Black",
+        "hex": "#26282a"
+      },
+      {
+        "id": "white_oak",
+        "name": "White oak",
+        "hex": "#c8a982",
+        "look": {
+          "type": "image",
+          "image": "asset:7edbeddc8bcf334806702dddf11d93c4e7a83bb2576460d14cd127babe1bbfb4",
+          "w": 4,
+          "h": 8,
+          "tint": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "honey",
+        "name": "Honey",
+        "hex": "#b8864f",
+        "look": {
+          "type": "image",
+          "image": "asset:7edbeddc8bcf334806702dddf11d93c4e7a83bb2576460d14cd127babe1bbfb4",
+          "w": 4,
+          "h": 8,
+          "tint": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "walnut",
+        "name": "Walnut",
+        "hex": "#6d4c36",
+        "look": {
+          "type": "image",
+          "image": "asset:7edbeddc8bcf334806702dddf11d93c4e7a83bb2576460d14cd127babe1bbfb4",
+          "w": 4,
+          "h": 8,
+          "tint": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "espresso",
+        "name": "Espresso",
+        "hex": "#41302a",
+        "look": {
+          "type": "image",
+          "image": "asset:7edbeddc8bcf334806702dddf11d93c4e7a83bb2576460d14cd127babe1bbfb4",
+          "w": 4,
+          "h": 8,
+          "tint": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "driftwood",
+        "name": "Driftwood",
+        "hex": "#a39482",
+        "look": {
+          "type": "image",
+          "image": "asset:7edbeddc8bcf334806702dddf11d93c4e7a83bb2576460d14cd127babe1bbfb4",
+          "w": 4,
+          "h": 8,
+          "tint": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.55,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.75,
+    "matches": [
+      "slab cabinets",
+      "slab door"
+    ]
+  }
+}

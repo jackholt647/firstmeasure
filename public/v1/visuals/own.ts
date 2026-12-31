@@ -50,7 +50,9 @@ export async function startOwnSet(ctx: PlatformAuthContext, start: StartFrom, op
   }
   let sceneId = "", scene: VisualScene | null = null;
   if (start.from === "scene") {
-    sceneId = start.id || visuals.all("visual_scene").find((row) => row.data.shape.type === "house")?.id || "";
+    // The plainest house: the one the most trades use (a flat roof is only for roofers).
+    const houses = visuals.all("visual_scene").filter((row) => row.data.shape.type === "house").sort((a, b) => b.data.trades.length - a.data.trades.length);
+    sceneId = start.id || houses[0]?.id || "";
     scene = visuals.get("visual_scene", sceneId);
     if (!scene) throw notFound("visual_not_found", "It is no longer there.");
     if (start.property && scene.shape.type !== "house") throw badRequest("visual_property_house", "This customer's model needs a house for when there is none.");

@@ -1,0 +1,54 @@
+{
+  "kind": "visual_material",
+  "id": "ct_roofrunner",
+  "revision": 1,
+  "sha256": "5eb07e02d2c633926d6269941481eca785cdafa47433ffd8056042f7400d7e29",
+  "title": "CertainTeed RoofRunner",
+  "updated_at": "2026-12-31T07:09:30.006Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "CertainTeed RoofRunner",
+    "brand": "certainteed",
+    "about": "Light synthetic sheet",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "synthetic",
+      "felt",
+      "underlayment"
+    ],
+    "sort": "underlayment",
+    "look": {
+      "type": "image",
+      "image": "asset:9d4b1abbd40d82532c46a09c6eb98cc96b9e1056286e8f7effaf37dcc315ee54",
+      "w": 8,
+      "h": 8,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "sheet",
+        "name": "Sheet",
+        "hex": "#cac4bc"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.05,
+    "matches": [
+      "roof runner",
+      "roofrunner"
+    ]
+  }
+}

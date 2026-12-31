@@ -1,0 +1,156 @@
+{
+  "kind": "visual_material",
+  "id": "oc_oakridge",
+  "revision": 1,
+  "sha256": "29385948d2406678279b1e0d2a6d7322552de5d533bdfd7b556f47937da505df",
+  "title": "Owens Corning Oakridge",
+  "updated_at": "2026-12-31T07:10:02.788Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Owens Corning Oakridge",
+    "brand": "owens_corning",
+    "about": "Laminated architectural asphalt shingle with blended colors",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "architectural"
+    ],
+    "terms": [
+      "asphalt",
+      "architectural",
+      "laminate",
+      "composition"
+    ],
+    "sort": "shingle",
+    "look": {
+      "type": "image",
+      "image": "asset:bd98f33792d766d7eae609a0a4d859c51fb4054e418b44c1f2bfa78fb2c6dc9e",
+      "w": 6.5625,
+      "h": 3.75,
+      "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "brownwood",
+        "name": "Brownwood",
+        "hex": "#624c45",
+        "look": {
+          "type": "image",
+          "image": "asset:bd98f33792d766d7eae609a0a4d859c51fb4054e418b44c1f2bfa78fb2c6dc9e",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "desert_tan",
+        "name": "Desert Tan",
+        "hex": "#9a7c67",
+        "look": {
+          "type": "image",
+          "image": "asset:e134cbef68c6e5a10292c4cb17816f211daba16d01f622823af24026da759593",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "driftwood",
+        "name": "Driftwood",
+        "hex": "#787166",
+        "look": {
+          "type": "image",
+          "image": "asset:3dd269b7ae906ed64c077e719d19a50d48cdc051a11a38e68bd5ff38325845da",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "estate_gray",
+        "name": "Estate Gray",
+        "hex": "#707575",
+        "look": {
+          "type": "image",
+          "image": "asset:97b26540e0a557b935eb2016298c3f4bab8eaebacba3bb8c530853d7084ac4ff",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "onyx_black",
+        "name": "Onyx Black",
+        "hex": "#3e4245",
+        "look": {
+          "type": "image",
+          "image": "asset:33015a23d1deb8e455eaa3610621149e063e05b2c09b4b832671ea9ea805f496",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "teak",
+        "name": "Teak",
+        "hex": "#665a54",
+        "look": {
+          "type": "image",
+          "image": "asset:7b885d8a22d96f935e3ec7f45489bc5459df39428cadb1e3935494f85e8fea85",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.25,
+    "matches": [
+      "oakridge",
+      "oc oakridge",
+      "owens corning oakridge"
+    ]
+  }
+}

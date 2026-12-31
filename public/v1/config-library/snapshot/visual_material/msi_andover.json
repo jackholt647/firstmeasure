@@ -1,0 +1,133 @@
+{
+  "kind": "visual_material",
+  "id": "msi_andover",
+  "revision": 1,
+  "sha256": "9f59ebb42a8a7551e9a1fda652d3e40605d351fc6aeb428b3e4e9765bc9c1e13",
+  "title": "MSI Andover vinyl plank",
+  "updated_at": "2026-12-31T07:09:55.687Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "MSI Andover vinyl plank",
+    "brand": "msi",
+    "about": "7 x 48 in planks; fine with water",
+    "trades": [
+      "kitchen",
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "luxury vinyl plank",
+      "lvp",
+      "waterproof"
+    ],
+    "sort": "floor",
+    "look": {
+      "type": "image",
+      "image": "asset:c63d0f8e909777967f29a4cfcd4b75d930a7f0c29804e124d611af389f904c91",
+      "w": 12,
+      "h": 6.99996,
+      "normal": "asset:eb77b8162ef4e3d098f09dd7585feb6efa92dcdf170d15ac93bc27d390a7f488",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "whitby_white",
+        "name": "Whitby White",
+        "hex": "#ebe9e3",
+        "look": {
+          "type": "image",
+          "image": "asset:cbba915ce3f80eabd1f07001b89390ef2f45e0b970ddd144a530ad3c03bba4c2",
+          "w": 12,
+          "h": 6.99996,
+          "normal": "asset:04a3c27099dc3ee7f50a9dacdcf61299ed608df36f8f6d7c847419f5d41f1fe9",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "bayhill_blonde",
+        "name": "Bayhill Blonde",
+        "hex": "#b9a78c",
+        "look": {
+          "type": "image",
+          "image": "asset:c63d0f8e909777967f29a4cfcd4b75d930a7f0c29804e124d611af389f904c91",
+          "w": 12,
+          "h": 6.99996,
+          "normal": "asset:eb77b8162ef4e3d098f09dd7585feb6efa92dcdf170d15ac93bc27d390a7f488",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "highcliffe_greige",
+        "name": "Highcliffe Greige",
+        "hex": "#b2a291",
+        "look": {
+          "type": "image",
+          "image": "asset:0767d5ecc4f5da4bb3520462647b3452eeca81be659c9bb6e1ead0df8afe55d4",
+          "w": 12,
+          "h": 6.99996,
+          "normal": "asset:80283ea86adabb16c329bcd1b1ff330dc771a4a4ac9cc9e232c7bde951729f01",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "abingdale",
+        "name": "Abingdale",
+        "hex": "#8e7863",
+        "look": {
+          "type": "image",
+          "image": "asset:436a061df23f1fe86f0fa7b5400483041007e24d08e42a7c34ea14574881f2c4",
+          "w": 12,
+          "h": 6.99996,
+          "normal": "asset:f776ba4b59afd85cf70b80ab912a8901ba4752ecf41d9e454e1efcc470561d90",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "daria_umber",
+        "name": "Daria Umber",
+        "hex": "#af9e8d",
+        "look": {
+          "type": "image",
+          "image": "asset:220c5a3f35819c6bd7e993bf22183db1d4f8e04325d2850c93085ae72541f975",
+          "w": 12,
+          "h": 6.99996,
+          "normal": "asset:6b29472b6a29e76ea4fc6b2f1426c7b25a390b5f861183a75b39a76618fe4120",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.6,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.25,
+    "matches": []
+  }
+}

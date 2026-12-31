@@ -1,0 +1,217 @@
+{
+  "kind": "visual_set",
+  "id": "attic_ventilation",
+  "revision": 1,
+  "sha256": "70b5630254b6caef9441ba01245bc4c949d32c7f50c6783399476ddd411d37d0",
+  "title": "Attic ventilation",
+  "updated_at": "2026-12-31T07:54:39.756Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Attic ventilation",
+    "about": "Cool air in at the eaves, hot air out at the peak",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "attic",
+      "detail",
+      "layers"
+    ],
+    "terms": [
+      "ridge vent",
+      "soffit vent",
+      "intake",
+      "exhaust",
+      "heat",
+      "moisture",
+      "ice dams",
+      "airflow"
+    ],
+    "source": "scene",
+    "scene": "attic_cutaway",
+    "choices": [
+      {
+        "id": "shingle",
+        "name": "Shingle",
+        "options": [
+          "gaf_timberline_hdz",
+          "oc_duration"
+        ],
+        "sorts": [],
+        "start": "gaf_timberline_hdz#charcoal"
+      },
+      {
+        "id": "insulation",
+        "name": "Insulation",
+        "options": [
+          "insulation_blown"
+        ],
+        "sorts": [],
+        "start": "insulation_blown#pink"
+      }
+    ],
+    "layers": [
+      {
+        "id": "framing",
+        "name": "Rafters",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "framing"
+          ]
+        },
+        "material": "wood_framing"
+      },
+      {
+        "id": "insulation",
+        "name": "Insulation",
+        "about": "Keeps the heat in the rooms below",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "insulation"
+          ]
+        },
+        "choice": "insulation"
+      },
+      {
+        "id": "deck",
+        "name": "Roof deck",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "deck"
+          ]
+        },
+        "material": "plywood_new"
+      },
+      {
+        "id": "baffles",
+        "name": "Baffles",
+        "about": "Hold a clear path over the insulation",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "baffles"
+          ]
+        },
+        "material": "baffle"
+      },
+      {
+        "id": "soffit",
+        "name": "Vented soffit",
+        "about": "Where fresh air comes in",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "soffit"
+          ]
+        },
+        "material": "soffit_vented"
+      },
+      {
+        "id": "underlayment",
+        "name": "Underlayment",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "underlayment"
+          ]
+        },
+        "material": "synthetic_underlayment"
+      },
+      {
+        "id": "shingles",
+        "name": "Shingles",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "shingles"
+          ]
+        },
+        "choice": "shingle"
+      },
+      {
+        "id": "ridge_vent",
+        "name": "Ridge vent",
+        "about": "Where hot, damp air gets out",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "ridge_vent"
+          ]
+        },
+        "material": "ridge_vent"
+      },
+      {
+        "id": "ridge_caps",
+        "name": "Ridge caps",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "ridge_caps"
+          ]
+        },
+        "choice": "shingle"
+      },
+      {
+        "id": "siding",
+        "name": "Siding",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "siding"
+          ]
+        },
+        "material": "siding_plain#light_gray"
+      },
+      {
+        "id": "fascia",
+        "name": "Fascia",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "fascia"
+          ]
+        },
+        "material": "trim_plain#white"
+      },
+      {
+        "id": "air_in",
+        "name": "Cool air in",
+        "about": "Drawn in low, at the eaves",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "air_in"
+          ]
+        },
+        "material": "air_in"
+      },
+      {
+        "id": "air_out",
+        "name": "Hot air out",
+        "about": "Leaves high, at the ridge",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "air_out"
+          ]
+        },
+        "material": "air_out"
+      }
+    ],
+    "views": [],
+    "start": {
+      "show": "finished",
+      "view": "section"
+    }
+  }
+}

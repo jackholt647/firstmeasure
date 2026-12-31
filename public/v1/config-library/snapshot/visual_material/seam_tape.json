@@ -1,0 +1,52 @@
+{
+  "kind": "visual_material",
+  "id": "seam_tape",
+  "revision": 2,
+  "sha256": "3597d2c4d7b8c1b18c367bf17d22b3c786fa6c2b807ee445f3c36a7df7bd4eb3",
+  "title": "Deck seam tape",
+  "updated_at": "2026-12-31T07:10:15.342Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Deck seam tape",
+    "about": "Every joint sealed, so rain stays out even if shingles blow off",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "fortified"
+    ],
+    "terms": [
+      "fortified",
+      "sealed deck",
+      "flashing tape"
+    ],
+    "sort": "tape",
+    "look": {
+      "type": "image",
+      "image": "asset:0c4edb0258c974280a6c5b6c96a07e085b17aae0bbc57bf69735c119f6e9d85e",
+      "w": 4,
+      "h": 1,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "black",
+        "name": "Black",
+        "hex": "#23272d"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0,
+    "matches": []
+  }
+}

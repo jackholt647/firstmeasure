@@ -1,0 +1,22 @@
+{
+  "kind": "visual_brand",
+  "id": "georgia_pacific",
+  "revision": 1,
+  "sha256": "79de8b7ecb70a3701b875469a5eb5f58ec9f1f2fb3118a4c52a6610e782aec0b",
+  "title": "Georgia-Pacific",
+  "updated_at": "2026-12-31T07:09:07.817Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Georgia-Pacific",
+    "url": "https://www.buildgp.com/",
+    "trades": [
+      "roofing"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "Georgia-Pacific",
+      "url": "https://www.buildgp.com/",
+      "permission": "ask"
+    }
+  }
+}
