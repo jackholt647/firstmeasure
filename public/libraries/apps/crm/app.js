@@ -568,6 +568,7 @@
 
     // ---- Shell ---------------------------------------------------------------
     function renderShell(){
+      queueMicrotask(tellLists);
       if (!host.querySelector('.crm-rail')) {
         host.innerHTML = `
           <aside class="crm-rail" id="crm-views-menu" aria-label="${esc(L('crm_navigation', 'CRM views'))}"></aside>
@@ -2030,7 +2031,12 @@
       if (other) { state.segment = null; state.picks = {}; renderTaps(); }
       freshChat?.peek();
     }
+    // What the view on screen lists: the questions suggested beside it are for that (guided_tab_faqs `portal.crm`).
+    let toldLists = '';
+    const lists = () => state.panel === 'view' && !state.fresh?.picking ? text(state.draft?.collection) : '';
+    function tellLists(){ if (toldLists === lists()) return; toldLists = lists(); window.dispatchEvent(new CustomEvent('fm:assistant-context:updated')); }
     const stopAssistant = [
+      window.Portal?.assistantContext?.set?.('crm', () => ({ lists: lists() })),
       window.PlatformAssistant?.provideContext?.('crm', screenContext),
       window.PlatformAssistant?.watchTurns?.((phase, message) => { if (phase === 'sent') lastShown = ''; else if (phase === 'done') for (const render of arr(message?.data?.renders)) if (render?.type === 'crm_view') void showFromAssistant(render); }),
       window.PlatformRealtime?.subscribe?.(orgId, 'crm.view.shown', (event) => { const { page, render } = obj(event?.payload); if (page === PAGE_ID && render) void showFromAssistant(obj(render)); })

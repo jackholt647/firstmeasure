@@ -237,7 +237,7 @@ export async function peopleRows(ctx: PlatformAuthContext | null, orgId: string)
       type_ids: typeIds, department_ids: record.department_ids, branch_ids: record.branch_ids, tag_ids: record.tag_ids, account: person ? accountOf(data, record.status === "active") : record.status === "active" ? "active" : "inactive",
       phone: !person || may.contactDetails ? text(data.phone || data.contact_phone) : "", email: !person || may.contactDetails ? text(data.email || data.contact_email) : "",
       member_ids: record.members.map(member => member.user_id), member_count: record.traits.has_members ? record.members.length : null, group_ids: groupsOf.get(record.key) || [],
-      skill_ids: skillsOf.get(record.key) || [], profile_media_id: person ? photoOf(data) : "", ...(own.values.get(record.key) || {})
+      skill_ids: skillsOf.get(record.key) || [], profile_media_id: person ? photoOf(data) : "", ...(person ? {} : { avatar_icon: record.traits.has_members ? "fa-user-group" : "fa-building" }), ...(own.values.get(record.key) || {})
     };
     if (may.work) Object.assign(row, { open_todos: busy.open_todos, overdue_todos: busy.overdue_todos, open_leads: busy.leads.size, active_jobs: busy.jobs.size });
     if (may.schedule) {

@@ -1,0 +1,256 @@
+{
+  "kind": "guided_tab_faqs",
+  "id": "portal.crm",
+  "revision": 1,
+  "sha256": "f86e05080780bc19429cddb35a7d35bb51e4a62565bea7c9f0937dbe50cde5dd",
+  "title": "Questions on portal.crm",
+  "updated_at": "2026-12-31T05:51:25.519Z",
+  "updated_by": "gp-774",
+  "data": {
+    "tab": "portal.crm",
+    "questions": [
+      {
+        "id": "views.lead_today",
+        "text": {
+          "key": "gx_faq_vw_lead_today",
+          "text": "Which leads need me today?"
+        },
+        "action": "ask",
+        "when": {
+          "lists": "opportunities"
+        }
+      },
+      {
+        "id": "views.lead_source",
+        "text": {
+          "key": "gx_faq_vw_lead_source",
+          "text": "Which lead source wins the most?"
+        },
+        "action": "ask",
+        "when": {
+          "lists": "opportunities"
+        }
+      },
+      {
+        "id": "views.lead_quiet",
+        "text": {
+          "key": "gx_faq_vw_lead_quiet",
+          "text": "Show only the ones that went quiet"
+        },
+        "action": "ask",
+        "when": {
+          "lists": "opportunities"
+        }
+      },
+      {
+        "id": "views.job_behind",
+        "text": {
+          "key": "gx_faq_vw_job_behind",
+          "text": "Which jobs are behind?"
+        },
+        "action": "ask",
+        "when": {
+          "lists": "projects"
+        }
+      },
+      {
+        "id": "views.job_next",
+        "text": {
+          "key": "gx_faq_vw_job_next",
+          "text": "What starts next week?"
+        },
+        "action": "ask",
+        "when": {
+          "lists": "projects"
+        }
+      },
+      {
+        "id": "views.job_map",
+        "text": {
+          "key": "gx_faq_vw_job_map",
+          "text": "Show them on a map"
+        },
+        "action": "ask",
+        "when": {
+          "lists": "projects"
+        }
+      },
+      {
+        "id": "views.con_quiet",
+        "text": {
+          "key": "gx_faq_vw_con_quiet",
+          "text": "Who haven’t we talked to in 30 days?"
+        },
+        "action": "ask",
+        "when": {
+          "lists": "contacts"
+        }
+      },
+      {
+        "id": "views.con_refer",
+        "text": {
+          "key": "gx_faq_vw_con_refer",
+          "text": "Who sent us the most work?"
+        },
+        "action": "ask",
+        "when": {
+          "lists": "contacts"
+        }
+      },
+      {
+        "id": "views.todo_first",
+        "text": {
+          "key": "gx_faq_vw_todo_first",
+          "text": "What should I do first?"
+        },
+        "action": "ask",
+        "when": {
+          "lists": "follow_ups"
+        }
+      },
+      {
+        "id": "views.todo_late",
+        "text": {
+          "key": "gx_faq_vw_todo_late",
+          "text": "Show only what is overdue"
+        },
+        "action": "ask",
+        "when": {
+          "lists": "follow_ups"
+        }
+      },
+      {
+        "id": "views.app_tomorrow",
+        "text": {
+          "key": "gx_faq_vw_app_tomorrow",
+          "text": "What is on tomorrow?"
+        },
+        "action": "ask",
+        "when": {
+          "lists": "appointments"
+        }
+      },
+      {
+        "id": "views.app_confirm",
+        "text": {
+          "key": "gx_faq_vw_app_confirm",
+          "text": "Which visits are not confirmed?"
+        },
+        "action": "ask",
+        "when": {
+          "lists": "appointments"
+        }
+      },
+      {
+        "id": "views.ppl_free",
+        "text": {
+          "key": "gx_faq_vw_ppl_free",
+          "text": "Who is free next week?"
+        },
+        "action": "ask",
+        "when": {
+          "lists": "people"
+        }
+      },
+      {
+        "id": "views.ppl_busy",
+        "text": {
+          "key": "gx_faq_vw_ppl_busy",
+          "text": "Who has the most on this week?"
+        },
+        "action": "ask",
+        "when": {
+          "lists": "people"
+        }
+      },
+      {
+        "id": "views.mon_owes",
+        "text": {
+          "key": "gx_faq_vw_mon_owes",
+          "text": "Who owes us the most?"
+        },
+        "action": "ask",
+        "when": {
+          "lists": "money"
+        }
+      },
+      {
+        "id": "views.mon_week",
+        "text": {
+          "key": "gx_faq_vw_mon_week",
+          "text": "What is due this week?"
+        },
+        "action": "ask",
+        "when": {
+          "lists": "money"
+        }
+      },
+      {
+        "id": "views.doc_wait",
+        "text": {
+          "key": "gx_faq_vw_doc_wait",
+          "text": "Which proposals have waited the longest?"
+        },
+        "action": "ask",
+        "when": {
+          "lists": "documents"
+        }
+      },
+      {
+        "id": "views.doc_signed",
+        "text": {
+          "key": "gx_faq_vw_doc_signed",
+          "text": "What was signed this month?"
+        },
+        "action": "ask",
+        "when": {
+          "lists": "documents"
+        }
+      },
+      {
+        "id": "views.pho_today",
+        "text": {
+          "key": "gx_faq_vw_pho_today",
+          "text": "Show today’s photos"
+        },
+        "action": "ask",
+        "when": {
+          "lists": "photos"
+        }
+      },
+      {
+        "id": "views.pho_roof",
+        "text": {
+          "key": "gx_faq_vw_pho_roof",
+          "text": "Find photos of damage"
+        },
+        "action": "ask",
+        "when": {
+          "lists": "photos"
+        }
+      },
+      {
+        "id": "views.act_today",
+        "text": {
+          "key": "gx_faq_vw_act_today",
+          "text": "What happened today?"
+        },
+        "action": "ask",
+        "when": {
+          "lists": "activity"
+        }
+      },
+      {
+        "id": "views.act_mine",
+        "text": {
+          "key": "gx_faq_vw_act_mine",
+          "text": "Show only what I did"
+        },
+        "action": "ask",
+        "when": {
+          "lists": "activity"
+        }
+      }
+    ]
+  }
+}

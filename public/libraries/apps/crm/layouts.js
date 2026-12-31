@@ -279,7 +279,7 @@
       const classes = `crm-tile${contact ? ' is-contact' : ''}${avatar ? ' has-avatar' : ''}${ctx.openRow === row.id ? ' crm-row-open' : ''}`;
       const img = (url) => url ? `<img data-crm-tile-img src="${esc(url)}" alt="" loading="lazy" decoding="async">` : '';
       let band;
-      if (avatar) band = `<div class="crm-tile-band"><span class="crm-tile-avatar" aria-hidden="true">${esc(initials(name))}${person ? img(photoUrl(ctx.orgId, row.profile_media_id)) : ''}</span></div>`;
+      if (avatar) band = `<div class="crm-tile-band"><span class="crm-tile-avatar" aria-hidden="true">${/^fa-[a-z0-9-]+$/.test(text(row.avatar_icon)) ? `<i class="fas ${row.avatar_icon}"></i>` : esc(initials(name))}${person ? img(photoUrl(ctx.orgId, row.profile_media_id)) : ''}</span></div>`;
       else if (setting.image === 'cover') band = `<div class="crm-tile-band is-cover"><i class="fas fa-house" aria-hidden="true"></i>${img(photoUrl(ctx.orgId, row.cover_media_id))}</div>`;
       else band = `<div class="crm-tile-band"><i class="fas ${esc(own ? kind.icon : contact ? 'fa-user' : 'fa-house')}" aria-hidden="true"></i></div>`;
       const meta = [];
