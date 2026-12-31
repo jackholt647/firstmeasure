@@ -165,6 +165,8 @@
 .fmdp-stage .fmdoc-root{position:absolute;left:0;top:0}
 .fmdp[data-column] .fmdp-stage .fmdoc-root,.fmdp[data-column] .fmdp-stage .fmdoc-page,.fmdp-box[data-column] .fmdoc-root,.fmdp-box[data-column] .fmdoc-page{position:relative!important}
 .fmdp[data-column] .fmdoc-page [data-part-empty],.fmdp[data-column] .fmdoc-page [data-part-bare],.fmdp[data-column] .fmdoc-page [data-fmdp-off],.fmdp-box[data-column] [data-fmdp-hidden]{display:none!important}
+:is(.fmdp,.fmdp-box)[data-column] [data-bare-card]{height:calc(var(--bare-of) - var(--bare))!important}
+:is(.fmdp,.fmdp-box)[data-column] [data-bare-card]>*{margin-top:calc(-1*var(--bare))!important}
 .fmdp [data-fmdp-wait]{opacity:0}
 .fmdp-stage .fmdoc-scale{position:relative}
 .fmdp-stage .fmdoc-page{position:absolute!important;left:0;top:0;margin:0!important;box-shadow:none!important}
@@ -449,8 +451,21 @@
       slide.dressed = true;
       if (slide.parts) slide.parts.update({});
       else if (root.FMDocParts && opts.live) slide.parts = attachParts(slide.host, doc(), slide);
+      closeGaps(slide);
       slide.host.querySelectorAll('[data-fmdp-commands]').forEach((node) => node.dispatchEvent(new CustomEvent('fmdp:state', { detail: liveState })));
       tools?.laid(slide);
+    }
+    /** In a column, a choice without a photo has no room kept for one: its card is that much shorter. */
+    function closeGaps(slide) {
+      const px = (value) => parseFloat(value) * (/pt$/.test(value) ? 96 / 72 : 1) || 0;
+      slide.host.querySelectorAll('[data-bare-card]').forEach((card) => card.removeAttribute('data-bare-card'));
+      if (layout.column) slide.host.querySelectorAll('[data-part-bare]').forEach((photo) => {
+        const card = photo.parentElement, tall = px(photo.style.height), whole = px(card.style.height);
+        if (px(photo.style.top) > 2 || px(photo.style.width) < px(card.style.width) * 0.9 || whole <= tall) return; // beside the words, or not on top
+        card.style.setProperty('--bare', `${tall}px`);
+        card.style.setProperty('--bare-of', `${whole}px`);
+        card.setAttribute('data-bare-card', '');
+      });
     }
     function measure(slide) {
       const wasColumn = slide.column;
@@ -514,6 +529,13 @@
       const order = [neighbor(pageIndex, 1), neighbor(pageIndex, -1), ...list.keys()].filter((index, at, all) => index !== pageIndex && list[index] && all.indexOf(index) === at);
       firstUp = now.up.then(() => {
         if (mine !== round || destroyed) return;
+        // The player's own buttons are in the color the slides are drawn with.
+        const themed = now.host.querySelector('.fmdoc-root'), brand = themed && getComputedStyle(themed).getPropertyValue('--fm-primary').trim();
+        if (brand) {
+          el.style.setProperty('--fm-primary', brand);
+          const part = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(brand);
+          if (part) el.style.setProperty('--on-primary', [0.2126, 0.7152, 0.0722].reduce((sum, weight, at) => sum + weight * (parseInt(part[at + 1], 16) / 255) ** 2.2, 0) > 0.42 ? '#111827' : '#ffffff');
+        }
         fit();
         applyState(now, stepIndex);
         if (!shown || shown.gone || shown !== now) show(pageIndex);

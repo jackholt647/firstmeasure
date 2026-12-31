@@ -135,6 +135,8 @@ test("a customer on a phone reads down, chooses, and sees the price the server g
     }
     assert.ok(seen.length >= 4, `through all of it: ${seen}`);
     assert.ok(chosen, "a choice was made and reached the server");
+    const bare = await page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>("[data-bare-card]")).map((card) => [card.offsetHeight, parseFloat(card.style.getPropertyValue("--bare-of")) - parseFloat(card.style.getPropertyValue("--bare"))]));
+    assert.ok(bare.length && bare.every(([tall, wanted]) => Math.abs(tall! - wanted!) < 2), `a choice without a photo keeps no room for one: ${JSON.stringify(bare)}`);
   });
 });
 
