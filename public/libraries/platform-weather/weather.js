@@ -11,7 +11,7 @@
 (function(){
   const root = window;
   const NS = root.FirstMateWeather = root.FirstMateWeather || {};
-  const STYLE_REV = '20261231-1';
+  const STYLE_REV = '20261231-2';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const clean = (value) => String(value ?? '').trim();
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
