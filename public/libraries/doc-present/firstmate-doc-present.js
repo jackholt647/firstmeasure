@@ -158,7 +158,7 @@
 .fmdp-stage{position:absolute;left:0;top:0;overflow:hidden;transform-origin:0 0}
 .fmdp-slide{position:absolute;inset:0;overflow:hidden;contain:layout paint style}
 .fmdp-slide:not([data-on]){visibility:hidden;pointer-events:none}
-.fmdp-slide[data-far]{display:none}
+.fmdp-slide[data-far]{content-visibility:hidden}
 .fmdp[data-column] .fmdp-slide{overflow:hidden auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .fmdp[data-column] .fmdp-slide::-webkit-scrollbar{display:none}
 .fmdp-stage .fmdoc-root{position:absolute;left:0;top:0}
@@ -454,7 +454,24 @@
       slide.host.querySelectorAll('[data-fmdp-commands]').forEach((node) => node.dispatchEvent(new CustomEvent('fmdp:state', { detail: liveState })));
       tools?.laid(slide);
     }
-    /** The slide that is shown and the ones beside it are laid out and waiting; the rest cost nothing. */
+    const whenIdle = () => new Promise((resolve) => { if (root.requestIdleCallback) root.requestIdleCallback(resolve, { timeout: 400 }); else setTimeout(resolve, 16); });
+    /** Laid out while nothing else goes on and nothing moves, one slide at a time: a turn never waits for it. */
+    let laying = false;
+    async function layAhead() {
+      if (laying) return;
+      laying = true;
+      const next = () => { const list = pages(); return [pageIndex, neighbor(pageIndex, 1), neighbor(pageIndex, -1), ...list.keys()].map(slideOf).find((slide) => slide?.placed && !slide.gone && slide.laid !== layout.key); };
+      try {
+        while (!destroyed && layout.key && next()) {
+          await whenIdle();
+          if (running.length || leaving.size) { await new Promise((resolve) => setTimeout(resolve, 120)); continue; }
+          const slide = next();
+          if (destroyed || !slide) return;
+          lay(slide);
+        }
+      } finally { laying = false; }
+    }
+    /** The slide that is shown and the ones beside it are ready to be drawn; the rest cost nothing. */
     const leaving = new Set();
     function arrange() {
       const near = new Set([pageIndex, neighbor(pageIndex, 1), neighbor(pageIndex, -1)].map(slideOf).filter(Boolean));
@@ -462,10 +479,11 @@
       slides.forEach((slide) => {
         const far = !near.has(slide);
         if (slide.host.hasAttribute('data-far') !== far) slide.host.toggleAttribute('data-far', far);
-        if (!far) lay(slide);
         const on = slide === shown;
+        if (on || leaving.has(slide)) lay(slide);
         if (slide.host.inert === on) slide.host.inert = !on;
       });
+      void layAhead();
     }
     /** Draws the slide to show, then the ones beside it, then the others when nothing else is going on. */
     let round = 0;
@@ -477,7 +495,6 @@
       slides.forEach((slide) => { if (!wanted.has(slide.id)) drop(slide); });
       const now = draw(first);
       const order = [neighbor(pageIndex, 1), neighbor(pageIndex, -1), ...list.keys()].filter((index, at, all) => index !== pageIndex && list[index] && all.indexOf(index) === at);
-      const idle = () => new Promise((resolve) => { if (root.requestIdleCallback) root.requestIdleCallback(resolve, { timeout: 400 }); else setTimeout(resolve, 16); });
       firstUp = now.up.then(() => {
         if (mine !== round || destroyed) return;
         fit();
@@ -491,7 +508,7 @@
         for (const index of order) {
           if (mine !== round || destroyed) return;
           const page = list[index];
-          if (!slides.has(String(page.id)) || slides.get(String(page.id)).sig !== drawn + signature(page)) { await idle(); if (mine !== round || destroyed) return; }
+          if (!slides.has(String(page.id)) || slides.get(String(page.id)).sig !== drawn + signature(page)) { await whenIdle(); if (mine !== round || destroyed) return; }
           const slide = draw(page);
           rest.push(slide.done);
           await slide.up;
@@ -1247,6 +1264,7 @@
         const index = neighbor(pageIndex, forward ? 1 : -1), page = pages()[index], other = page ? slideOf(index) : null;
         swipe.turn = { forward, index: other?.placed ? index : -1, other: other?.placed ? other : null, from: slideOf(pageIndex) };
         if (swipe.turn.other) {
+          other.host.removeAttribute('data-far'); lay(other);
           applyState(other, forward ? 0 : pageSteps(page).length);
           if (forward) other.host.scrollTop = 0;
           other.host.setAttribute('data-on', ''); pageElOf(other)?.setAttribute('data-fmdp-on', '');

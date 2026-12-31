@@ -61,6 +61,7 @@
 .fmdp-card{position:relative;min-width:0}
 .fmdp-card>button:first-child{all:unset;display:block;width:100%;cursor:pointer}
 .fmdp-shot{display:block;position:relative;overflow:hidden;border-radius:9px;background:#2a303c;box-shadow:0 0 0 1px rgba(255,255,255,.12);contain:strict;pointer-events:none}
+.fmdp-shot [data-fmdp-hidden]{visibility:hidden!important}
 .fmdp-shot>*{position:absolute!important;left:0;top:0;transform-origin:0 0}
 .fmdp-card[data-now] .fmdp-shot{box-shadow:0 0 0 3px var(--fm-primary,var(--primary,#6ea8fe))}
 .fmdp-card>button:first-child:hover .fmdp-shot{box-shadow:0 0 0 2px rgba(255,255,255,.55)}
@@ -70,9 +71,10 @@
 .fmdp-name b{color:#8f98a8;font-weight:600;margin-right:5px;font-variant-numeric:tabular-nums}
 .fmdp-keep{position:absolute;right:5px;top:5px;width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:9px;background:rgba(13,16,23,.72);color:#fff;cursor:pointer;opacity:0;transition:opacity .12s}
 .fmdp-card:hover .fmdp-keep,.fmdp-keep:focus-visible,.fmdp-card[data-kept] .fmdp-keep{opacity:1}
-@media(hover:none){.fmdp-keep{opacity:1}}
 .fmdp-keep:disabled{cursor:default}
 .fmdp-keep svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* with a finger there is no pointing at a slide first: a small mark in its corner, a full-size target */
+@media(hover:none){.fmdp-keep{opacity:1;right:0;top:0;width:42px;height:42px;background:none}.fmdp-keep svg{box-sizing:border-box;width:25px;height:25px;padding:4.5px;border-radius:50%;background:rgba(13,16,23,.55)}}
 .fmdp-none{grid-column:1/-1;padding:26px 0;text-align:center;color:#8f98a8}
 .fmdp-list{padding:6px;overflow:auto;overscroll-behavior:contain}
 .fmdp-item{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:0 12px;border:0;border-radius:10px;background:transparent;color:inherit;font:inherit;font-size:14px;font-weight:550;text-align:left;cursor:pointer}
@@ -88,7 +90,8 @@
 .fmdp-dot{position:absolute;left:0;top:0;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:radial-gradient(circle,#ff3b30 0 34%,rgba(255,59,48,.35) 36% 100%);box-shadow:0 0 18px 5px rgba(255,59,48,.45);pointer-events:none;z-index:32;opacity:0;transition:opacity .16s}
 .fmdp-dot[data-on]{opacity:1}
 .fmdp-draw{position:absolute;left:50%;bottom:16px;translate:-50% 0;z-index:35;display:flex;align-items:center;gap:2px;padding:6px;border-radius:16px;background:rgba(17,20,28,.96);color:#fff;box-shadow:0 10px 40px rgba(0,0,0,.4);max-width:calc(100% - 12px)}
-.fmdp[data-column] .fmdp-draw{bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+/* held upright it takes the place of the bar under the thumb */
+.fmdp[data-column] .fmdp-draw{left:0;right:0;bottom:0;translate:none;max-width:none;justify-content:center;border-radius:0;background:#11141c;box-shadow:none;padding:11px 6px calc(11px + env(safe-area-inset-bottom,0px))}
 .fmdp-draw .fmdp-btn{min-width:42px;height:42px;padding:0}
 .fmdp-ink-color{width:34px;height:42px;display:grid;place-items:center;border:0;background:transparent;padding:0;cursor:pointer}
 .fmdp-ink-color i{width:20px;height:20px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 1px rgba(255,255,255,.35);transition:box-shadow .12s}
@@ -112,7 +115,8 @@
 .fmpsend-ways button{display:flex;align-items:center;justify-content:center;gap:7px;height:40px;border:0;border-radius:9px;background:transparent;color:var(--fm-text-2,#5b6472);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
 .fmpsend-ways button[aria-checked=true]{background:var(--fm-surface,#fff);color:var(--fm-text,#111827);box-shadow:0 1px 4px rgba(0,0,0,.14)}
 .fmpsend label.fmpsend-field{display:grid;gap:5px;font-size:12.5px;font-weight:600;color:var(--fm-text-2,#5b6472)}
-.fmpsend-field input,.fmpsend-field select,.fmpsend-field textarea{width:100%;min-height:44px;border:1px solid var(--fm-border,#d9dee6);border-radius:10px;padding:0 12px;background:var(--fm-surface,var(--fm-surface,#fff));color:var(--fm-text,#111827);font:inherit;font-size:16px;font-weight:400}
+.fmpsend-field input,.fmpsend-field select,.fmpsend-field textarea{width:100%;min-height:44px;border:1px solid var(--fm-border,#d9dee6);border-radius:10px;padding:0 12px;background:var(--fm-surface,#fff);color:var(--fm-text,#111827);font:inherit;font-size:16px;font-weight:400}
+.fmpsend-field select{padding-right:4px;font-size:15px}
 .fmpsend-field textarea{padding:10px 12px;min-height:84px;resize:vertical;line-height:1.4}
 .fmpsend-field :is(input,select,textarea):focus-visible,.fmpsend button:focus-visible{outline:2.5px solid var(--primary-readable,#1f6feb);outline-offset:1px}
 .fmpsend-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -267,7 +271,7 @@
         copy.querySelectorAll('iframe,video,audio,script').forEach((node) => { const poster = node.getAttribute('poster'); if (poster) { const image = document.createElement('img'); image.src = poster; image.style.cssText = 'width:100%;height:100%;object-fit:cover'; node.replaceWith(image); } else node.remove(); });
         [copy, ...copy.querySelectorAll('*')].forEach((node) => {
           const id = node.getAttribute('data-node-id');
-          if (id) { const at = end[id]; const hidden = waits.has(id) || (at && !at.visible); node.toggleAttribute('data-fmdp-hidden', hidden); node.toggleAttribute('data-fmdp-off', hidden); }
+          if (id) { const at = end[id]; const hidden = waits.has(id) || !!(at && !at.visible); node.toggleAttribute('data-fmdp-hidden', hidden); node.toggleAttribute('data-fmdp-off', hidden); }
           ['data-node-id', 'data-page-id', 'id', 'tabindex', 'role', 'data-part-action', 'data-fmdp-dim', 'data-fmdp-highlight', 'data-fmdp-wait', 'data-fmdp-commands', 'data-fmdp-on', 'aria-label', 'name'].forEach((name) => node.removeAttribute(name));
         });
         const scale = width / layout.w;

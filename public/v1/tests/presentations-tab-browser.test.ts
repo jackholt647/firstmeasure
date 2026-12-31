@@ -129,3 +129,51 @@ test("a phone has one card to a row and the editor whole; someone who may not ch
     assert.equal(await page.locator('[data-tab="presentations"]').count(), 0);
   }, { mayUse: false });
 });
+
+test("a slide's menu hides it, locks it, starts a section and says when it is shown; the showroom link plays what is published", async () => {
+  let url = "";
+  await openStudio(TAB, async ({ page, shot }) => {
+    await cards(page).first().waitFor();
+    await choose(page, "Good / Better / Best presentation", "Showroom screen");
+    await page.locator("[data-showroom-make]").click();
+    await page.locator(".fmdx-showroom-code svg").waitFor();
+    await shot("showroom");
+    url = await page.locator(".fmdx-showroom-url").innerText();
+    await page.locator(".fmdx-modal-close").click();
+    await page.locator(".fmdx-modal").waitFor({ state: "detached" });
+
+    await card(page, "Good / Better / Best presentation").locator("[data-card-picture]").click();
+    await editor(page).waitFor();
+    const slide = page.locator(".fmwe-ch-pagecard").nth(1), pick = async (label: string) => { await slide.hover(); await slide.locator(".fmwe-ch-page-more").click(); await page.locator(".fmwe-page-menu").waitFor(); if (label === "Hide slide") await shot("slide-menu"); await page.locator(".fmwe-page-menu button", { hasText: label }).click(); };
+    await pick("Hide slide");
+    await page.locator(".fmwe-ch-pagecard[data-fmpe-kept]").waitFor();
+    await pick("Lock slide");
+    await pick("Start a section");
+    await page.locator(".fmpe-ask input").fill("Why us");
+    await page.keyboard.press("Enter");
+    await pick("Shown only when");
+    await shot("slide-when");
+    await page.locator(".fmpe-ask input").fill("Gutters");
+    await page.keyboard.press("Enter");
+    await slide.locator(".fmpe-section", { hasText: "Why us" }).waitFor();
+    assert.equal(await slide.locator(".fmpe-marks span").count(), 3);
+    await shot("slide-marks");
+    await page.waitForFunction(() => document.querySelector(".fmpeh [data-editor-state]")?.getAttribute("data-state") === "saved");
+    const { modules } = await call("GET", "presentation-modules"), id = modules.find((row: Json) => row.name === "Good / Better / Best presentation").id;
+    const saved = (await call("GET", `presentation-modules/${id}/editing`)).presentation.layout.pages[1];
+    assert.deepEqual([saved.hidden, saved.locked, saved.section, saved.when.rules[0].value], [true, true, "Why us", "gutters"]);
+
+    await page.locator(".fmpeh").getByRole("button", { name: "Present" }).first().click();
+    await page.locator(".fmpe-present .fmdoc-page").first().waitFor();
+    await page.locator(".fmpe-present-phone").click();
+    await page.locator(".fmpe-present[data-phone] .fmdp[data-column]").waitFor();
+    await page.waitForTimeout(500);
+    await shot("present-phone");
+    await page.keyboard.press("Escape");
+    await page.locator(".fmpe-present").waitFor({ state: "detached" });
+  });
+  const token = decodeURIComponent(url.split("/l/")[1] || url.split("#")[1] || "");
+  const answer = await (await organization()).app.inject({ method: "GET", url: `/v1/document-modules/public/presentations/${encodeURIComponent(token)}` }), screen = (answer.json() as Json).presentation;
+  assert.ok(screen.kiosk.idle_s > 0);
+  assert.equal(screen.customer, null);
+});

@@ -83,7 +83,7 @@ export function presentationActions(host) {
 async function showroom(host, id) {
   const { orgId, api } = host;
   let links = [], url = '', busy = false;
-  const modal = host.modal('<div data-showroom></div>', {}), box = modal.el.querySelector('[data-showroom]');
+  const modal = host.modal('<div data-showroom></div>', { className: 'narrow' }), box = modal.el.querySelector('[data-showroom]');
   const draw = () => {
     box.innerHTML = `<h2><i class="fas fa-tv"></i> ${esc(lt('pres_showroom', 'Showroom screen'))}</h2>
       ${url ? `<div class="fmdx-showroom-code" role="img" aria-label="${esc(lt('pres_showroom_code', 'Code to scan with the screen'))}">${globalThis.FMDocWidgets?.qr?.svg(url, { color: '#111827' }) || ''}</div><p class="fmdx-showroom-url">${esc(url)}</p>`

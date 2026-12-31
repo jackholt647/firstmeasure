@@ -52,6 +52,8 @@
 .fmps-doc-head span{margin-left:auto;color:#aab2c0;font-weight:600;white-space:nowrap}
 .fmps-pages{flex:1;min-height:0;overflow:auto;padding:4px 18px 28px;display:flex;flex-direction:column;align-items:center;gap:14px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .fmps-pages canvas{display:block;background:#fff;box-shadow:0 6px 22px rgba(0,0,0,.35);border-radius:2px;max-width:100%}
+.fmps-pages[data-close]{align-items:flex-start}
+.fmps-pages[data-close] canvas{max-width:none}
 .fmps-pages iframe{flex:1;width:100%;min-height:70vh;border:0;background:#fff}
 .fmps-wait{margin:auto;display:grid;justify-items:center;gap:12px;color:#d0d5dd;font-size:14px;font-weight:600;text-align:center;max-width:420px}
 .fmps-spin{width:28px;height:28px;border-radius:50%;border:3px solid rgba(255,255,255,.25);border-top-color:#fff;animation:fmps-spin .8s linear infinite}
@@ -64,6 +66,8 @@
 .fmps-disclosure-text h4{margin:16px 0 2px;font-size:14px;color:var(--fm-text,#101828)}
 .fmps-disclosure-text p{margin:0}
 .fmps-side{min-height:0;overflow:auto;background:var(--fm-surface,#fff);display:flex;flex-direction:column;padding:26px 26px 20px;box-shadow:-12px 0 30px rgba(0,0,0,.25)}
+.fmps [hidden]{display:none!important}
+.fmps-side>*{flex:none}
 .fmps-side h2{margin:0 0 4px;font-size:22px;font-weight:800;letter-spacing:-.01em}
 .fmps-sub{margin:0 0 18px;font-size:13.5px;line-height:1.5;color:var(--fm-text-2,#475467)}
 .fmps-who{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--fm-border,#eaecf0);border-radius:12px;background:var(--fm-surface-2,#f9fafb);margin-bottom:16px}
@@ -115,8 +119,8 @@
   .fmps-doc-head{padding:calc(8px + env(safe-area-inset-top,0px)) 10px 8px 16px}
   .fmps-pages{padding:4px 10px 20px}
   .fmps-side{position:relative;box-shadow:0 -12px 30px rgba(0,0,0,.25);padding:20px 18px calc(18px + env(safe-area-inset-bottom,0px));overscroll-behavior:contain}
-  .fmps-side>*{width:100%;max-width:560px;margin-inline:auto;box-sizing:border-box}
-  .fmps-side>.fmps-back{width:auto;min-height:44px;margin-inline:0}
+  .fmps-side>*{width:100%;max-width:560px;margin-inline:auto!important;box-sizing:border-box}
+  .fmps-side>.fmps-back{min-height:44px;text-align:left;padding-inline:0}
   .fmps-pad{height:150px}
   .fmps-disclosure-head{padding:12px 16px}.fmps-disclosure-text{padding:14px 18px 24px}
 }
@@ -201,7 +205,7 @@
           const page = await pdf.getPage(number);
           const unscaled = page.getViewport({ scale: 1 });
           const scale = Math.min(2, width / unscaled.width);
-          const ratio = Math.min(2, root.devicePixelRatio || 1);
+          const ratio = width < 640 ? 2.5 : Math.min(2, root.devicePixelRatio || 1); // on a phone, enough to bring it close
           const viewport = page.getViewport({ scale: scale * ratio });
           const canvas = document.createElement('canvas');
           canvas.width = Math.floor(viewport.width); canvas.height = Math.floor(viewport.height);
@@ -216,6 +220,20 @@
         docEl.innerHTML = `<iframe title="${esc(t('sign_contract', 'The agreement'))}" src="${esc(url)}"></iframe>`;
       }
     }
+    // A page as wide as a phone is too small to read: a tap brings it close, where it was tapped, and another takes it back.
+    docEl.addEventListener('click', (event) => {
+      const canvas = event.target.closest('canvas');
+      if (!canvas) return;
+      const near = docEl.hasAttribute('data-close');
+      if (!near && canvas.clientWidth >= 640) return;
+      const was = canvas.getBoundingClientRect(), x = (event.clientX - was.left) / was.width, y = (event.clientY - was.top) / was.height, times = near ? 1 : Math.min(2.4, 640 / was.width);
+      docEl.toggleAttribute('data-close', !near);
+      docEl.querySelectorAll('canvas').forEach((page) => { page.__wide = page.__wide || page.style.width; page.style.width = near ? page.__wide : `${Math.round(parseFloat(page.__wide) * times)}px`; });
+      const now = canvas.getBoundingClientRect();
+      docEl.scrollLeft += now.left + x * now.width - event.clientX;
+      docEl.scrollTop += now.top + y * now.height - event.clientY;
+      if (!still()) canvas.animate?.([{ transformOrigin: `${x * 100}% ${y * 100}%`, transform: `scale(${was.width / now.width})` }, { transformOrigin: `${x * 100}% ${y * 100}%`, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.7,.2,1)' });
+    });
     async function loadPdf() {
       const response = await fetch(base + '/pdf', { credentials: 'include', cache: 'no-store' });
       if (!response.ok) throw new Error(t('sign_pdf_failed', 'The agreement could not be opened.'));
@@ -231,10 +249,10 @@
     };
 
     function form() {
-      const fingerprint = clean(review.content_hash);
+      const fingerprint = clean(review.content_hash), company = opts.total ? opts.company : clean(opts.company).replace(/\.$/, ''); // "Summit Roofing Co." ends the sentence itself
       side.innerHTML = `
         <h2>${esc(t('sign_title', 'Review and sign'))}</h2>
-        <p class="fmps-sub">${esc(opts.company ? t('sign_intro_company_read', `Your agreement with ${opts.company}${opts.total ? `, ${opts.total}` : ''}. Read all of it, then sign.`, { company: opts.company, total: opts.total || '' }) : t('sign_intro_read', 'Read all of it, then sign.'))}</p>
+        <p class="fmps-sub">${esc(opts.company ? t('sign_intro_company_read', `Your agreement with ${company}${opts.total ? `, ${opts.total}` : ''}. Read all of it, then sign.`, { company, total: opts.total || '' }) : t('sign_intro_read', 'Read all of it, then sign.'))}</p>
         <div class="fmps-who"><span class="fmps-avatar">${esc((signer.name || signer.email || '?').trim().charAt(0).toUpperCase())}</span><span><strong>${esc(signer.name || signer.email)}</strong><small>${esc(t('sign_copy_to', `Signing as the customer · a sealed copy goes to ${signer.email}`, { email: signer.email }))}</small></span></div>
         <label class="fmps-consent" data-consent-row><input type="checkbox" data-consent><span>${esc(t('sign_consent', 'I agree to sign and receive records electronically.'))} <button type="button" class="fmps-link" data-disclosure-open>${esc(t('sign_disclosure', 'Disclosure'))}</button></span></label>
         <label class="fmps-label" for="fmps-name">${esc(t('sign_full_name', 'Full name'))}</label>

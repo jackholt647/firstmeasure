@@ -268,7 +268,7 @@ test("with no signal a prepared presentation opens, takes choices at the last pr
   await presentations.hidePresentationSlides(ctx, started.id, { hidden: ["review"] });
   d.net.down = false;
   await d.FM.replay.run({ force: true });
-  assert.deepEqual(any(await d.FM.queue.list(d.identity)).map((entry: any) => `${entry.state} ${entry.write} ${JSON.stringify(entry.error || {})}`), []);
+  assert.deepEqual([...any(await d.FM.queue.list(d.identity))].map((entry: any) => `${entry.state} ${entry.write} ${JSON.stringify(entry.error || {})}`), []);
   const now = any(await presentations.readPresentation(ctx, started.id));
   assert.equal(now.offered.groups.find((entry: any) => entry.id === group.id).options.find((entry: any) => entry.selected).id, other.id);
   assert.equal(now.pricing.totals.total_cents - here.pricing.totals.total_cents, other.delta_cents, "the server's own price");

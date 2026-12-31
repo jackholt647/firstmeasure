@@ -108,7 +108,7 @@
 .fmpe-ask{position:fixed;z-index:2147483200;width:248px;padding:12px;border-radius:12px;border:1px solid var(--fm-border,#e4e7ec);background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:0 14px 40px rgba(16,24,40,.2);animation:fmpe-stage .16s ease both}
 .fmpe-ask.is-leaving{animation:fmpe-stage-out .14s ease both}
 .fmpe-ask label{display:grid;gap:6px;font-size:12px;font-weight:700}
-.fmpe-ask input{width:100%;height:36px;box-sizing:border-box;padding:0 10px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:9px;background:var(--fm-surface,var(--fm-surface,#fff));color:inherit;font:inherit;font-size:13px;font-weight:500}
+.fmpe-ask input{width:100%;height:36px;box-sizing:border-box;padding:0 10px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:9px;background:var(--fm-surface,#fff);color:inherit;font:inherit;font-size:13px;font-weight:500}
 .fmpe-ask input:focus{outline:2px solid var(--primary-readable,#2563eb);outline-offset:0}
 .fmpe-ask p{margin:8px 0 0;font-size:11.5px;color:var(--fm-text-3,#667085)}
 /* shared panel vocabulary (Animate, Interactive, Layers) */
