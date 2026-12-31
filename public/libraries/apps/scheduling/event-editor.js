@@ -18,7 +18,7 @@
     isEquipmentWindowEvent, isMaterialEvent, isMobileScheduleLayout, isProductionEvent, isProjectSection,
     isSalesEvent, isSalesFollowUpEvent, isVehicleBooking, loadData, materialEventIsOrdered, mergeEventChanges,
     mergeSavedCalendarEvent, norm, openDayModal, openPlacedCalendarEvent, openProjectFromEvent, orgId, outOfOrderNote,
-    parseRouteDate, persistFloatingEvent, projectAddress, projectScheduleItems, projectTitle,
+    parseRouteDate, persistFloatingEvent, projectAddress, projectAddressValue, projectJobName, projectScheduleItems, projectTitle,
     refreshActiveScheduleSurface, render, requirementWarningsForEvent, resolveRelatedReschedule, routeDate, sameDay,
     saveRelatedRescheduleChanges, scheduleReadOnlyMessage, scheduleSky, scheduleSaveErrorLines, scheduleSaveErrorMessage,
     scheduleTypeRouteValue, scheduleTypesFromRoute, shouldAutoTitle, showToast, standaloneScheduleSurface, startOfDay,
@@ -51,6 +51,11 @@
   function projectSearchText(project = {}){
     return [
       projectTitle(project),
+      project.project_title,
+      project.project_name,
+      project.title,
+      project.name,
+      ...(Array.isArray(project.contacts) ? project.contacts : []).map((contact) => contact?.name),
       project.address,
       project.project_address,
       project.customer_name,
@@ -1467,23 +1472,30 @@
       settleEditorAfterRouteChange.pending = false;
     }
   }
-  /* Outside click: same as Cancel for an event being edited; a rail
+  /* Outside click: same as Cancel for an event being edited, but what was typed is never thrown away unasked; a rail
    * placement only closes its popover and keeps the selection. */
   /* Header navigation (Prev/Today/Next, views, Show chips) moves the calendar
    * away from the item being edited: with typed edits it asks first, like
    * browser Back does. The click is held and replayed only on Discard. */
   const EDITOR_GUARDED_CONTROLS = ['data-dash-nav', 'data-dash-today', 'data-dash-view', 'data-schedule-type-toggle'];
+  /* Another item is opened while this one has unsaved edits: true when the person is asked first (the press is spent). */
+  function askBeforeLeaving(eventId = ''){
+    const id = String(app.eventEditorDraft?.id || '');
+    if (!id || id === String(eventId) || !document.querySelector('.dash-event-popover') || !Object.keys(app.eventEditorDraft.patch || {}).length || !editorHasUnsavedEdits()) return false;
+    dismissEventEditor(null);
+    return true;
+  }
   function dismissEventEditor(target){
     const control = target?.closest?.(EDITOR_GUARDED_CONTROLS.map((attr) => `[${attr}]`).join(','));
     const typedEdits = !!app.eventEditorDraft && Object.keys(app.eventEditorDraft.patch || {}).length > 0 && editorHasUnsavedEdits();
-    if (!control || !typedEdits || !window.PlatformUI?.confirm) {
+    if (!typedEdits || !window.PlatformUI?.confirm) {
       cancelEventEditor({ deferRender:true });
       return;
     }
-    const attr = EDITOR_GUARDED_CONTROLS.find((name) => control.hasAttribute(name));
-    const selector = `[${attr}="${String(control.getAttribute(attr) || "").replace(/"/g, "\\\"")}"]`;
+    const attr = control ? EDITOR_GUARDED_CONTROLS.find((name) => control.hasAttribute(name)) : '';
+    const selector = control && `[${attr}="${String(control.getAttribute(attr) || "").replace(/"/g, "\\\"")}"]`;
     const hold = (clickEvent) => {
-      if (!control.contains(clickEvent.target)) return;
+      if (control ? !control.contains(clickEvent.target) : clickEvent.target.closest?.('.dash-event-popover,.fm-dialog')) return;   // this press's own click may land on the question's backdrop
       clickEvent.preventDefault();
       clickEvent.stopImmediatePropagation();
     };
@@ -1498,7 +1510,7 @@
         return;
       }
       cancelEventEditor();
-      (control.isConnected ? control : app.rootEl?.querySelector(selector))?.click();
+      if (control) (control.isConnected ? control : app.rootEl?.querySelector(selector))?.click();
     });
   }
   /* Keyboard activation (Enter/Space, detail 0) of a header control never
@@ -1792,13 +1804,19 @@
       try {
         await window.PlatformAPI?.projects?.createRecurrenceSeries?.(orgId(), payload);
         closeEventDraftPopover();
-        app.floatingEvents = app.floatingEvents.filter((event) => String(event.id || '') !== String(ctx.event.id || ''));
+        const drawn = { ...ctx.event, status:'scheduled' };
+        const show = (on) => { app.floatingEvents = [...(on ? [drawn] : []), ...app.floatingEvents.filter((event) => String(event.id || '') !== String(ctx.event.id || ''))]; };
         discardEventEditorDraft();
         app.eventDraftPopoverId = '';
         app.eventEditorEventId = '';
         app.eventDraftProjectQuery = '';
+        // It stands where it was drawn until the series itself is read.
+        show(true);
         render();
+        showToast(T('sch_saved', 'Saved'), '', true);
         await loadData({ force: true });
+        show(false);
+        render();
       } catch (error) {
         setTimeout(() => renderEventDraftPopover(editorAnchorFor(ctx.event.id), { error }), 0);
       }
@@ -2343,7 +2361,7 @@
     // Equipment conflicts: bring the equipment list into view next to the
     // server's per-unit explanation.
     if (saveError && Array.isArray(saveError?.data?.details?.conflicts)) requestAnimationFrame(() => pop.querySelector('[data-event-equipment]')?.scrollIntoView?.({ block:'nearest' }));
-    if (!isMobileScheduleLayout()) setTimeout(() => {
+    if (!isMobileScheduleLayout() || app.rootEl?.querySelector('.prs-wrap.prs-touch-controls') == null) setTimeout(() => {
       if (!pop.isConnected || eventDraftDocHandler) return;
       eventDraftDocHandler = bindOutsidePointerDismiss(pop, dismissEventEditor, [anchor].filter(Boolean));
     }, 0);
@@ -2375,6 +2393,20 @@
     const box = pop.getBoundingClientRect();
     return { left:box.left, top:box.top, height:box.height, scroll:pop.scrollTop, tray:pop.classList.contains('prs-event-tray'), focus:attr ? `[${attr.name}${attr.value ? `="${CSS.escape(attr.value)}"` : ''}]` : '' };
   }
+  /* On a phone's Team and Timeline there is no calendar to hold the tray: the same tray by itself, closed by a tap above
+   * it or pulled down, with the bar it is about moved clear of it. */
+  function trayAlone(pop, anchor, previous){
+    pop.classList.add('prs-event-tray');
+    pop.__prsTrayClose = () => dismissEventEditor();
+    if (!previous) {
+      pop.classList.add('prs-event-tray-enter');
+      setTimeout(() => pop.classList.remove('prs-event-tray-enter'), 450);
+      const top = window.innerHeight - pop.offsetHeight, over = anchor ? anchor.getBoundingClientRect().bottom + 12 - top : 0;
+      let scroller = anchor?.parentElement;
+      while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement;
+      if (over > 0) scroller?.scrollBy({ top:over, behavior:window.matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+    }
+  }
   /* Beside the item it edits, as tall as what it says, inside the scheduling body; on a phone it is the calendar's
    * bottom tray, and the calendar scrolls so the event clears it (PlatformScheduleView). */
   function placeEventEditor(pop, draft, anchor, previous){
@@ -2386,6 +2418,7 @@
       void motion.run(pop, [{ height:`${previous.height}px` }, { height:`${height}px` }], { duration:200 }).then(() => { pop.style.overflow = ''; });
     };
     if (isMobileScheduleLayout() && window.PlatformScheduleView?.presentEventTray?.(pop, { anchor:anchor || editorAnchorFor(draft.id), eventId:draft.id, onClose:() => dismissEventEditor() }) === true) { resize(); return; }
+    if (isMobileScheduleLayout()) { trayAlone(pop, anchor || editorAnchorFor(draft.id), previous); resize(); return; }
     const around = (app.rootEl?.querySelector('.dash-body') || app.rootEl)?.getBoundingClientRect?.() || { left:0, right:window.innerWidth, top:0, bottom:window.innerHeight };
     const room = { left:Math.max(0, around.left) + 8, right:Math.min(window.innerWidth, around.right) - 8, top:Math.max(0, around.top) + 8, bottom:Math.min(window.innerHeight, around.bottom) - 8 };
     // The banner (bottom of the calendar) stays readable: the editor keeps above it.
@@ -2483,7 +2516,7 @@
   }
   function projectResultsHtml(){
     if (!clean(app.eventDraftProjectQuery)) return '';
-    return projectSearchResults(app.eventDraftProjectQuery).map((item) => `<button type="button" data-event-project-id="${escapeHtml(item.id || '')}"><strong>${escapeHtml(projectTitle(item))}</strong><small>${escapeHtml(clean(item.address) || clean(item.customer_phone || item.phone))}</small></button>`).join('') || `<p>${escapeHtml(T('sch_no_match', 'No match'))}</p>`;
+    return projectSearchResults(app.eventDraftProjectQuery).map((item) => `<button type="button" data-event-project-id="${escapeHtml(item.id || '')}"><strong>${escapeHtml(projectJobName(item))}</strong><small>${escapeHtml([projectAddressValue(item), clean(item.customer_phone || item.phone)].find((line) => line && line !== projectJobName(item)) || '')}</small></button>`).join('') || `<p>${escapeHtml(T('sch_no_match', 'No match'))}</p>`;
   }
   /* How it repeats: a series says it; a calendar event sets it, and what each visit is billed when it has a project. */
   function editorRepeatHtml(draft, recurrence, { inSeries, repeats, editable, readOnly, billed }){
@@ -2675,7 +2708,7 @@
   }
 
   return {
-    STALE_TOAST, appointmentTypeEventTypeId, assigneeSetPatch, changedElsewhereToast, checkStoredScheduleEvent, closeEventDraftPopover,
+    STALE_TOAST, appointmentTypeEventTypeId, askBeforeLeaving, assigneeSetPatch, changedElsewhereToast, checkStoredScheduleEvent, closeEventDraftPopover,
     confirmRouteLeavesEditor, deletedElsewhereToast, discardEventEditorDraft, editorAnchorFor,
     editorAssignmentUserList, eventEditorFlow, floatingEventIsDisposableDraft, formatEventDraftTime, groupMemberIds,
     isStaleSaveError, linkCreatedProject, normalizeScheduleRoute, openQueuedScheduleEvents, openScheduleEventEditor,

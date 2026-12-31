@@ -109,7 +109,9 @@ test('each event shows its people as faces with a count and one warning badge wh
     const monthRoof = page.locator('.prs-month-bar .prs-work-chip[data-prs-event-id="roof"]').first();
     await monthRoof.waitFor();
     assert.ok(await monthRoof.evaluate((chip) => chip.classList.contains('title-only')));
-    assert.equal(await monthRoof.locator('.prs-roster,.prs-assignee,.prs-days-pill,.prs-chip-bottom,.prs-requirement-warning,.prs-lock-badge').count(), 0, 'only the name on a month chip');
+    assert.equal(await monthRoof.locator('.prs-roster-face,.prs-assignee,.prs-days-pill,.prs-chip-bottom,.prs-requirement-warning,.prs-lock-badge').count(), 0, 'only the name on a month chip');
+    // Except a double booking, which has its mark beside the name (GP-775).
+    assert.equal(await monthRoof.locator('.prs-roster-warning:not(.block)').evaluateAll((marks) => marks.filter((mark) => mark.getClientRects().length).length), 0, 'other warnings are not on a month chip');
     assert.equal((await monthRoof.locator('.prs-title').innerText()).trim(), 'Roof replacement');
     assert.match(await monthRoof.getAttribute('title'), /Roof replacement/, 'the rest is in the tooltip');
     await page.screenshot({ path: shot('range-month.png') });

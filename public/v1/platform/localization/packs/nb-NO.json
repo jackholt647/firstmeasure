@@ -6505,7 +6505,12 @@
     "set_agent_write": "AI-agenter flytter besøk",
     "set_offered_every": "Tilby tider hver",
     "set_hold": "Hold valgt tid i",
-    "set_todo": "Lag en oppgave"
+    "set_todo": "Lag en oppgave",
+    "sch_out_of_order": {
+      "message": "{count, plural, one {# element starter nå for tidlig} other {# elementer starter nå for tidlig}}",
+      "format": "icu"
+    },
+    "sch_link_one_job": "Bare deler av én jobb kan kobles"
   },
   "settings": {
     "m_a54bc20fe42cea": " Laster inn tavlen din …",

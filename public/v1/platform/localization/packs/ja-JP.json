@@ -6509,7 +6509,12 @@
     "set_agent_write": "AIが訪問を移動",
     "set_offered_every": "提示間隔",
     "set_hold": "選択時間を保持",
-    "set_todo": "ToDoを作成"
+    "set_todo": "ToDoを作成",
+    "sch_out_of_order": {
+      "message": "{count, plural, one {# 件の開始が早すぎます} other {# 件の開始が早すぎます}}",
+      "format": "icu"
+    },
+    "sch_link_one_job": "1つの仕事の部品のみリンクできます"
   },
   "settings": {
     "m_a54bc20fe42cea": " ボードを読み込み中…",

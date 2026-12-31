@@ -11626,7 +11626,12 @@
     "set_agent_write": "AI agents move visits",
     "set_offered_every": "Offer times every",
     "set_hold": "Hold a chosen time for",
-    "set_todo": "Make a to-do"
+    "set_todo": "Make a to-do",
+    "sch_out_of_order": {
+      "message": "{count, plural, one {# item now starts too early} other {# items now start too early}}",
+      "format": "icu"
+    },
+    "sch_link_one_job": "Only parts of one job can be linked"
   },
   "settings": {
     "m_gp768_bank_none": "Not linked",

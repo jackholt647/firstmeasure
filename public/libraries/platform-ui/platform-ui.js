@@ -575,6 +575,9 @@
         if (event.key === 'Escape') finish(false);
       };
       const modalManager = root.Portal?.modals || null;
+      // A finger's tap opens it before the browser sends that same tap's mouse events, which would close it at once.
+      const openedAt = Date.now();
+      backdrop.addEventListener('mousedown', (event) => { if (Date.now() - openedAt < 400 && event.target === backdrop) event.stopImmediatePropagation(); }, true);
       backdrop.addEventListener('mousedown', (event) => {
         if (event.target === backdrop && (!modalManager || modalManager.isTop(backdrop))) finish(false);
       });

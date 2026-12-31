@@ -13,7 +13,7 @@
   'use strict';
   if (window.FirstMateScheduleViews) return;
   const BASE = '/libraries/schedule-views/';
-  const VERSION = '20261231-gp775d';
+  const VERSION = '20261231-gp775e';
   // Each view's own files. A view loads when it is first shown.
   const FILES = {
     team:['team.css', 'team.js'],
@@ -182,6 +182,7 @@
       if (options.ghost) {
         ghost = typeof options.ghost === 'function' ? options.ghost() : options.ghost;
         ghost.classList.add('fsv-ghost');
+        ghost.classList.toggle('is-touch', touch);
         ghost.setAttribute('aria-hidden', 'true');
         document.body.append(ghost);
       }

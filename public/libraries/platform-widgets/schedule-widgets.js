@@ -3,7 +3,7 @@
  * draw is in libraries/schedule-views and loads when the first one is shown; nothing here needs the Scheduling app. */
 (function(global){
   'use strict';
-  const BASE = '/libraries/', V = '20261231-gp775d';
+  const BASE = '/libraries/', V = '20261231-gp775e';
   const text = (value) => String(value ?? '').trim();
   const t = (key, english) => global.PlatformLanguage?.text?.('schedule-views', key, english) ?? english;
   const loads = new Map();

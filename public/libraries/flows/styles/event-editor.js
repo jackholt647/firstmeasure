@@ -36,7 +36,7 @@
       pop.className = 'dash-event-popover';
       pop.setAttribute('role', 'dialog');
       pop.setAttribute('aria-label', clean(ctx.label) || clean(ctx.flow?.name) || 'Event');
-      pop.innerHTML = '<div class="dash-event-pop-head"><button type="button" class="dash-event-close" data-event-cancel><i class="fas fa-xmark"></i></button></div><div class="dash-ev-more" data-flow-more hidden></div><div class="dash-event-pop-actions" data-flow-footer><span data-flow-actions></span></div>';
+      pop.innerHTML = '<div class="dash-event-pop-head"><button type="button" class="dash-event-close" data-event-cancel><i class="fas fa-xmark"></i></button></div><div class="dash-ev-more" data-flow-more hidden></div><div class="dash-event-pop-actions" data-fm-toast-above data-flow-footer><span data-flow-actions></span></div>';
       const head = pop.firstElementChild, close = head.querySelector('[data-event-cancel]');
       const footer = pop.querySelector('[data-flow-footer]'), actions = footer.querySelector('[data-flow-actions]'), more = pop.querySelector('[data-flow-more]');
       close.addEventListener('click', (event) => { event.preventDefault(); event.stopPropagation(); handlers.close?.(); });

@@ -6289,7 +6289,12 @@
     "set_agent_write": "AI agenti přesouvají návštěvy",
     "set_offered_every": "Nabízet časy každé",
     "set_hold": "Podržet zvolený čas na",
-    "set_todo": "Vytvořit úkol"
+    "set_todo": "Vytvořit úkol",
+    "sch_out_of_order": {
+      "message": "{count, plural, one {# položka nyní začíná příliš brzy} few {# položky nyní začínají příliš brzy} other {# položek nyní začíná příliš brzy}}",
+      "format": "icu"
+    },
+    "sch_link_one_job": "Propojit lze pouze části jedné zakázky"
   },
   "settings": {
     "m_a54bc20fe42cea": " Načítání nástěnky…",
