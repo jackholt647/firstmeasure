@@ -99,4 +99,5 @@ test("a part starts with what its name says it wears", async () => {
   const rows = visuals.all("visual_material").map((row) => ({ id: row.id, sort: row.data.sort, trades: row.data.trades })), words = tradeWords(visuals);
   const sortOf = (name: string, trades: string[] = ["roofing"]) => visualWears(name, rows, trades, words)?.sort;
   assert.deepEqual([sortOf("Roof"), sortOf("Left slope"), sortOf("Siding"), sortOf("Counter"), sortOf("Cabinets")], ["shingle", "shingle", "siding", "countertop", "cabinet"]);
+  assert.equal(visualWears("Left slope", [{ id: "a", sort: "air", trades: ["roofing"] }, { id: "b", sort: "shingle", trades: ["roofing"] }, { id: "c", sort: "shingle", trades: ["roofing"] }], [], {})?.sort, "shingle", "never a rare thing for a name that says nothing");
 });

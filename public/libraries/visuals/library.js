@@ -38,12 +38,16 @@
   }
   /** One picture is drawn at a time, the last asked for first: what a person scrolled to, not what they passed. */
   const waiting = [];
-  let drawing = false;
+  let drawing = false, touched = -Infinity, held = 0;
+  // A picture takes a slow phone a moment: none is begun while somebody is tapping, typing or scrolling.
+  ['pointerdown', 'pointerup', 'keydown', 'wheel', 'touchmove'].forEach((name) => root.addEventListener(name, () => { touched = performance.now(); }, { capture: true, passive: true }));
   function queue(work) {
     return new Promise((resolve, reject) => { waiting.push({ work, resolve, reject }); next(); });
   }
   async function next() {
-    if (drawing || !waiting.length) return;
+    if (drawing || held || !waiting.length) return;
+    const quiet = 500 - (performance.now() - touched);
+    if (quiet > 0) { held = setTimeout(() => { held = 0; next(); }, quiet); return; }
     drawing = true;
     const job = waiting.pop();
     try { job.resolve(await job.work()); } catch (error) { job.reject(error); }

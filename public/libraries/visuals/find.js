@@ -148,7 +148,7 @@
    * What a part called `name` most likely wears, so a counter starts as a countertop and a roof as shingles. `rows` are
    * materials ({ id, sort, trades }), `trades` the ones it is for, `vocabulary` each trade's own words ({ roofing: ['Roof', …] }).
    * A sort that is the word itself; then, of what the trade that uses the word lists and the sorts with the word in them,
-   * the one there is most of.
+   * the one there is most of. A name that says nothing gets what there is most of for those trades.
    */
   function wears(name, rows, trades, vocabulary) {
     const said = words(name).map(stem), all = arr(rows).filter((row) => row && row.sort), lexicon = vocabulary || {}, own = arr(trades);
@@ -159,9 +159,10 @@
     const many = (row) => all.filter((entry) => entry.sort === row.sort).length;
     const close = [...Object.keys(lexicon).filter((trade) => arr(lexicon[trade]).flatMap(words).map(stem).some((word) => said.includes(word))).map(listed),
       ...sorted.filter((row) => plain(row.sort).split(' ').map(stem).some((word) => word.length > 3 && said.includes(word)))].filter(Boolean);
-    if (close.length) return close.reduce((best, row) => (many(row) > many(best) ? row : best));
+    const most = (list) => list.reduce((best, row) => (!best || many(row) > many(best) ? row : best), null);
+    if (close.length) return most(close);
     for (const trade of own) { const row = listed(trade); if (row) return row; }
-    return sorted[0] || null;
+    return most(sorted.filter((row) => arr(row.trades).some((trade) => own.includes(trade)))) || most(sorted);
   }
 
   return { find, arrange, fit, score, things, offered, widgetThing, wears };
