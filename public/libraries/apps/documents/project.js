@@ -6326,8 +6326,10 @@
        * documents engine's presenter route; the sealed executed copy is emailed
        * to them by the engine.
        */
-      const first = objectValue(arrayValue(objectValue(objectValue(out).delivery).recipients).map(objectValue).find((entry) => cleanText(entry.role) === 'customer'));
-      let issued = out && current.frozen === true ? { documentId, title: firstText(out.title), signer: { name: firstText(first.name), email: firstText(first.email) } } : null;
+      // Sent from the customer's own link, a recipient is named by signer and not by role, or there is none: then it is the project's customer.
+      const customer = customerSignerRole(), known = objectValue(projectContacts().find((entry) => entry.primary) || projectContacts()[0]);
+      const first = objectValue(arrayValue(objectValue(objectValue(out).delivery).recipients).map(objectValue).find((entry) => ['customer', customer].includes(cleanText(entry.role || entry.signer_id))));
+      let issued = out && current.frozen === true ? { documentId, title: firstText(out.title), signer: { name: firstText(first.name, known.name), email: firstText(first.email) } } : null;
       const openSigning = () => {
         const signing = window.FMPresentSigning;
         if (!signing) { rest('Thank you.', `Your agreement is ready. ${company} will send it to you to sign.`); return; }
@@ -6344,7 +6346,7 @@
           company,
           presenterAttested: true,
           onBack: () => {},
-          onDone: () => rest('Thank you.', `Your signed agreement is on its way to ${issued.signer.email}.`)
+          onDone: () => rest('Thank you.', issued.signer.email ? `Your signed agreement is on its way to ${issued.signer.email}.` : 'Your signed agreement is ready.')
         });
       };
       const sign = () => {
