@@ -147,8 +147,6 @@ test("a slide's menu hides it, locks it, starts a section and says when it is sh
     const slide = page.locator(".fmwe-ch-pagecard").nth(1), pick = async (label: string) => { await slide.hover(); await slide.locator(".fmwe-ch-page-more").click(); await page.locator(".fmwe-page-menu").waitFor(); if (label === "Hide slide") await shot("slide-menu"); await page.locator(".fmwe-page-menu button", { hasText: label }).click(); };
     await pick("Hide slide");
     await page.locator(".fmwe-ch-pagecard[data-fmpe-kept]").waitFor();
-    await pick("Lock slide");
-    await slide.locator(".fmpe-marks span").nth(1).waitFor();
     await pick("Start a section");
     await page.locator(".fmpe-ask input").fill("Why us");
     await page.keyboard.press("Enter");
@@ -157,13 +155,20 @@ test("a slide's menu hides it, locks it, starts a section and says when it is sh
     await shot("slide-when");
     await page.locator(".fmpe-ask input").fill("Gutters");
     await page.keyboard.press("Enter");
+    await slide.locator(".fmpe-marks span").nth(1).waitFor();
+    await pick("Lock slide");
     await slide.locator(".fmpe-marks span").nth(2).waitFor(); // hidden, locked, only when
+    // Locked, it stays as it is: the menu offers no more than to unlock it, and a change never reaches the draft.
+    await slide.hover(); await slide.locator(".fmwe-ch-page-more").click();
+    assert.equal(await page.locator(".fmwe-page-menu button", { hasText: "Shown only when" }).isDisabled(), true);
+    assert.equal(await page.locator(".fmwe-page-menu button", { hasText: "Delete slide" }).isDisabled(), true);
+    await page.keyboard.press("Escape");
     assert.match(String(await slide.locator(".fmpe-marks span").nth(2).getAttribute("title")), /gutters/i);
     await shot("slide-marks");
-    await page.waitForFunction(() => document.querySelector(".fmpeh [data-editor-state]")?.getAttribute("data-state") === "saved");
     const { modules } = await call("GET", "presentation-modules"), id = modules.find((row: Json) => row.name === "Good / Better / Best presentation").id;
-    const saved = (await call("GET", `presentation-modules/${id}/editing`)).presentation.layout.pages[1];
-    assert.deepEqual([saved.hidden, saved.locked, saved.section, saved.when.rules[0].value], [true, true, "Why us", "gutters"]);
+    let saved: Json = {};
+    for (let tries = 0; tries < 60 && !saved.locked; tries++) { saved = (await call("GET", `presentation-modules/${id}/editing`)).presentation.layout.pages[1]; if (!saved.locked) await page.waitForTimeout(100); }
+    assert.deepEqual([saved.hidden, saved.locked, saved.section, saved.when.rules[0].value], [true, true, "Why us", "Gutters"]);
 
     await page.locator(".fmpeh").getByRole("button", { name: "Present" }).first().click();
     await page.locator(".fmpe-present .fmdoc-page").first().waitFor();

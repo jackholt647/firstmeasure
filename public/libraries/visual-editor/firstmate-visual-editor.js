@@ -2143,7 +2143,7 @@
    *   templates: { groups(helpers) -> [{id,label,description,entries}] },   // default: built-in section registry
    *   elements: { widgets(helpers) -> [items] },                            // host-specific items appended to the shared Widgets tab/group
    *   pages: 'document' | { list(), current(), select(id), add?(afterId, { anchor }), grid?(),
-   *            move?(id, targetId, after), decorate?(cardEl, page), items?(id) } | null,
+   *            move?(id, targetId, after), decorate?(cardEl, page), items?(id), canRemove?(id) } | null,
    *                                             // move enables drag-to-reorder in the strip; decorate lets a host add to a card
    *   collection: { singular, plural },         // what the pages are called (default Page/Pages, Section/Sections for web)
    *   device: true|false,                       // enables handle.setDevice/getDevice (mobile 390pt / desktop)
@@ -4917,7 +4917,7 @@
       const canAdd = typeof pagesApi?.add === 'function';
       const canDuplicate = typeof pagesApi?.duplicate === 'function';
       const canRemoveStyling = typeof pagesApi?.removeStyling === 'function' && cleanText(page.masterRef) !== 'none';
-      const canRemove = typeof pagesApi?.remove === 'function' && pages.length > 1;
+      const canRemove = typeof pagesApi?.remove === 'function' && pages.length > 1 && pagesApi.canRemove?.(pageId) !== false;
       // What the host's own pages can be told besides (a slide: hidden, locked, a section): [{ id, icon, label, run }].
       const more = typeof pagesApi?.items === 'function' ? arrayValue(pagesApi.items(pageId)) : [];
       const menu = doc.createElement('div');

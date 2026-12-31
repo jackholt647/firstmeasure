@@ -104,7 +104,7 @@
 .fmwe-ch-pagecard[data-fmpe-kept] .stage{opacity:.35}
 .fmpe-marks{position:absolute;left:5px;top:5px;z-index:3;display:flex;gap:3px;pointer-events:auto}
 .fmpe-marks span{display:grid;place-items:center;width:19px;height:19px;border-radius:6px;background:rgba(17,24,39,.78);color:#fff;font-size:9px}
-.fmpe-section{position:absolute;left:0;bottom:100%;max-width:100%;margin-bottom:1px;font-size:10px;font-weight:700;line-height:12px;color:var(--fm-text-3,#667085);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fmpe-section{position:absolute;left:5px;bottom:5px;z-index:3;max-width:calc(100% - 10px);box-sizing:border-box;padding:0 6px;border-radius:6px;background:rgba(17,24,39,.78);font-size:10px;font-weight:700;line-height:17px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fmpe-ask{position:fixed;z-index:2147483200;width:248px;padding:12px;border-radius:12px;border:1px solid var(--fm-border,#e4e7ec);background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:0 14px 40px rgba(16,24,40,.2);animation:fmpe-stage .16s ease both}
 .fmpe-ask.is-leaving{animation:fmpe-stage-out .14s ease both}
 .fmpe-ask label{display:grid;gap:6px;font-size:12px;font-weight:700}
@@ -369,7 +369,9 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
     const apply = (commands, label) => {
       const list = arr(commands).filter(Boolean);
       if (!list.length || !visual) return { ok: true };
-      return list.length === 1 ? visual.apply(list[0]) : visual.applyBatch(list, label || 'presentation');
+      const result = list.length === 1 ? visual.apply(list[0]) : visual.applyBatch(list, label || 'presentation');
+      if (obj(result).ok === false && /^locked:slide/.test(text(result.reason))) toast('That slide is locked. Unlock it first.', false);
+      return result;
     };
     const icon = (name) => `<i class="fas ${esc(name)}" aria-hidden="true"></i>`;
 
@@ -620,7 +622,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
     // ------------------------------------------------ what a slide is, beside what is on it (GP-808)
     // Kept back for everybody, kept as it is, where a section starts, and when it is shown. The fields are the page's own
     // (docs/architecture/presentation-visuals.md, "Slides kept back").
-    const setSlide = (id, prop, value) => { const result = apply([{ type: 'page.set', page_id: id, prop, value }]); if (result && result.ok === false) toast('That could not be changed.', false); };
+    const setSlide = (id, prop, value) => { const result = apply([{ type: 'page.set', page_id: id, prop, value }]); if (result && result.ok === false && !/^locked:slide/.test(text(result.reason))) toast('That could not be changed.', false); };
     const slideRule = (page) => { const when = obj(page.when), rule = obj(arr(when.rules)[0]); return !Object.keys(when).length ? null : arr(when.rules).length === 1 && rule.field === 'estimate.text' && rule.operator === 'contains' ? { words: text(rule.value) } : { words: '', own: true }; };
     let asking = null;
     /** One field in a small panel at the slide's card. Empty takes it away. */
@@ -652,15 +654,16 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
     function slideItems(id) {
       const page = obj(obj(M.findPage(getDoc(), id)).page), rule = slideRule(page), hidden = page.hidden === true, locked = page.locked === true;
       return [
-        { id: 'hidden', icon: hidden ? 'fa-eye' : 'fa-eye-slash', label: hidden ? 'Show slide' : 'Hide slide', run: () => setSlide(id, 'hidden', hidden ? undefined : true) },
+        { id: 'hidden', icon: hidden ? 'fa-eye' : 'fa-eye-slash', label: hidden ? 'Show slide' : 'Hide slide', disabled: locked, run: () => setSlide(id, 'hidden', hidden ? undefined : true) },
         { id: 'locked', icon: locked ? 'fa-lock-open' : 'fa-lock', label: locked ? 'Unlock slide' : 'Lock slide', run: () => setSlide(id, 'locked', locked ? undefined : true) },
         { id: 'section', icon: 'fa-bookmark', label: page.section ? 'Rename section' : 'Start a section', run: () => askFor(id, { label: 'Section', value: text(page.section), hint: 'Why us', save: (value) => setSlide(id, 'section', value || undefined) }) },
-        { id: 'when', icon: 'fa-filter', label: rule ? 'Shown only when\u2026 (on)' : 'Shown only when\u2026', run: () => askFor(id, { label: 'Only when the estimate has', value: obj(rule).words, hint: 'gutters', note: obj(rule).own ? 'This slide has a rule of its own. Words here replace it.' : '', save: (value) => setSlide(id, 'when', value ? { match: 'all', rules: [{ field: 'estimate.text', operator: 'contains', value }] } : undefined) }) }
+        { id: 'when', icon: 'fa-filter', label: rule ? 'Shown only when\u2026 (on)' : 'Shown only when\u2026', disabled: locked, run: () => askFor(id, { label: 'Only when the estimate has', value: obj(rule).words, hint: 'gutters', note: obj(rule).own ? 'This slide has a rule of its own. Words here replace it.' : '', save: (value) => setSlide(id, 'when', value ? { match: 'all', rules: [{ field: 'estimate.text', operator: 'contains', value }] } : undefined) }) }
       ];
     }
 
     const pages = {
       items: slideItems,
+      canRemove: (id) => obj(obj(M.findPage(getDoc(), id)).page).locked !== true,
       list() {
         const doc = getDoc();
         return pagesOf(doc).map((page, index) => ({ id: text(page.id) || String(index), title: text(page.name) || `Slide ${index + 1}`, definition: Object.assign({}, doc, { pages: [page] }) }));
@@ -707,7 +710,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
         card.toggleAttribute('data-fmpe-kept', page.hidden === true);
         const marks = [page.hidden === true && ['fa-eye-slash', 'Hidden'], page.locked === true && ['fa-lock', 'Locked'], slideRule(page) && ['fa-filter', slideRule(page).words ? `Only when the estimate has ${slideRule(page).words}` : 'Shown by a rule']].filter(Boolean);
         if (marks.length) { const row = document.createElement('span'); row.className = 'fmpe-marks'; row.innerHTML = marks.map(([name, title]) => `<span title="${esc(title)}">${icon(name)}</span>`).join(''); card.appendChild(row); }
-        if (text(page.section)) { const part = document.createElement('span'); part.className = 'fmpe-section'; part.textContent = page.section; part.title = page.section; card.appendChild(part); }
+        if (text(page.section)) { const part = document.createElement('span'); part.className = 'fmpe-section'; part.textContent = page.section; part.title = page.section; (card.querySelector('.thumb') || card).appendChild(part); }
         const transition = Present.pageTransition(page);
         if (transition.type !== 'none' && index > 0) {
           const mark = document.createElement('span');

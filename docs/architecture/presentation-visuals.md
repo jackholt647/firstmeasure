@@ -131,7 +131,7 @@ Optional fields of a page. Whoever walks pages leaves them as they are; a copy k
 | --- | --- |
 | `hidden: true` | Nobody is shown it |
 | `when` | Shown only when it holds: the one condition contract (`work/conditions.ts`) over `estimate` (`text`, `items`, `count`, `total_cents`, `payments`, `choices`), `customer`, `project`, `measurements` and `inputs` |
-| `locked: true` | Stays as it is: changing or unlocking it, and leaving it out for a customer, need `manage_company_settings` |
+| `locked: true` | Stays as it is until somebody unlocks it: the document editor refuses every change to it (`locked:slide`) except its lock, its place and its section's name, and the server refuses the same. Unlocking it, and leaving it out for a customer, need `manage_company_settings` |
 | `section: 'Why us'` | A section starts here, in the slide menu |
 
 A presentation's own `hidden_slides` are left out for its customer (`PATCH .../presentations/:id/slides`, action
