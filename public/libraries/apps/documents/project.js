@@ -6100,7 +6100,8 @@
     function presentationRequest(){
       const platform = window.PlatformAPI;
       const base = new URL(platform.baseUrl().replace(/\/platform\/?$/, '/document-modules'), location.href).href.replace(/\/$/, '');
-      return (path, method = 'GET', body) => platform.request(`${base}/organizations/${encodeURIComponent(orgId())}${path}`, { method, ...(body === undefined ? {} : { body }) });
+      const address = (path) => `${base}/organizations/${encodeURIComponent(orgId())}${path}`;
+      return Object.assign((path, method = 'GET', body) => platform.request(address(path), { method, ...(body === undefined ? {} : { body }) }), { address });
     }
     /** What this draft's last step offers: { offers, presentation, presentations }. Empty when it offers nothing. */
     async function presentationOptions(documentId){
@@ -6136,7 +6137,8 @@
       let player = null;
       // Writes go one at a time, each on the revision the one before returned.
       let writes = Promise.resolve();
-      const close = () => { try { player?.destroy(); } catch (e) {} overlay.remove(); };
+      let activity = null;
+      const close = () => { activity?.stop(); try { player?.destroy(); } catch (e) {} overlay.remove(); };
       // Everything from here happens in front of the customer, so it stays in
       // the presentation: nothing of the app shows until the device is handed back.
       const company = firstText(objectValue(window.__APP?.orgBranding || window.Portal?.cfg?.branding).name, window.__APP?.orgName, window.Portal?.cfg?.orgName, 'our team');
@@ -6299,6 +6301,9 @@
       const rereadPresentation = async (known) => {
         try { return read(await request(`/presentations/${encodeURIComponent(known.id)}`)); } catch (e) { return known; }
       };
+      // What was looked at, timed (firstmate-present-activity.js); the company can turn it off.
+      activity = window.FMPresentActivity?.start({ config: current.activity, how: 'in_person', key: current.id, root: overlay,
+        send: window.FMPresentActivity.throughPlatform(window.PlatformAPI, request.address(`/presentations/${encodeURIComponent(current.id)}/activity`)) });
       player = window.FMDocPresent.mount(overlay, {
         document: current.layout,
         widgetData: objectValue(current.widgetData),
@@ -6317,7 +6322,8 @@
           })),
           onError: (error) => showToast('Present', errorMessage(error, 'That choice could not be saved.'), false)
         },
-        onAction: (name) => { if (name === 'sign') sign(); else if (name === 'send') finish(); },
+        onActivity: (event) => activity?.note(event),
+        onAction: (name) => { if (name === 'sign' || name === 'send') activity?.hold(); if (name === 'sign') sign(); else if (name === 'send') finish(); },
         onExit: close
       });
       try { player.fullscreen(); } catch (e) { /* needs a user gesture; the top bar has the button */ }

@@ -910,6 +910,8 @@ export async function recordDocumentEvent(
     data,
     metadata: { kind: "document_event", document_id: documentId, type }
   }, { replace: true });
+  // What its presentation led to (modules/presentation-activity-service.ts); never in the way of the document.
+  void import("./modules/presentation-activity-service.js").then((activity) => activity.presentationOutcome(orgId, documentId, type)).catch(() => null);
   if (options.emit !== false) {
     // Emit with organization + project context when present; documents without
     // a project still emit (the work engine handles org-level events), but a

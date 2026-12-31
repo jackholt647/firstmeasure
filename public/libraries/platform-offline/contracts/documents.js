@@ -728,6 +728,20 @@
     ],
     writes: [
       {
+        // What was looked at while a presentation was shown (doc-present/firstmate-present-activity.js). Counted once by the
+        // server however often it arrives, and nothing a person did: never counted or listed for them.
+        id: 'presentation.activity',
+        match: 'POST /v1/document-modules/organizations/:org/presentations/:presentation/activity',
+        when: (ctx) => isObject(ctx.body) && Array.isArray(ctx.body.events),
+        kind: 'action',
+        quiet: true,
+        scope: (ctx) => 'presentation-activity:' + ctx.params.presentation,
+        records: () => [],
+        label: () => FMOffline.label('sync_presentation_activity', 'Presentation activity', ''),
+        respond: () => ({ recorded: true }),
+        effects: () => []
+      },
+      {
         // DocumentsAPI.documents.createForProject / createStandalone with the id the page made.
         id: 'document.create',
         match: ['POST ' + DOCUMENTS + '/projects/:project/documents', 'POST ' + DOCUMENTS + '/documents'],
