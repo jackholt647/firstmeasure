@@ -588,7 +588,11 @@
       "format": "icu"
     },
     "app_title": "Komunikacja",
-    "set_follow_ups": "Dalsze kontakty"
+    "set_follow_ups": "Dalsze kontakty",
+    "set_call_next": "Następna rozmowa",
+    "set_next_call_time": "Godzina",
+    "set_next_call_time_tip": "Zostaw puste, jeśli godzina jest dowolna.",
+    "set_next_call_name": "Nazwa na liście zadań"
   },
   "contacts": {
     "m_bdd2018a2c9640": {

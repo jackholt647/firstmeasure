@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { badRequest, notFound } from "../platform/errors.js";
 import { readDocument, upsertDocument, type JsonObject } from "../platform/storage.js";
+import { systemTimezone, resolveOrganizationTimezone, zonedInstant, zonedParts } from "../platform/timezone.js";
 import { readWorkConfiguration } from "./config.js";
 import { createWorkPlan, patchWorkNode, transitionWorkNode } from "./service.js";
 import { readNodeRecord, readPlanRecord, updateNodeRecord } from "./storage.js";
@@ -59,15 +60,12 @@ const BOOKED_TRIGGER = { event: "project.event_scheduled", transition: "complete
 function addPolicyInterval(date: Date, amountValue: unknown, unitValue: unknown) {
   const amount = Math.max(1, Math.round(Number(amountValue) || 1));
   const unit = cleanText(unitValue) || "days";
-  if (unit === "months") date.setMonth(date.getMonth() + amount);
-  else date.setDate(date.getDate() + (unit === "weeks" ? amount * 7 : amount));
+  if (unit === "months") date.setUTCMonth(date.getUTCMonth() + amount);
+  else date.setUTCDate(date.getUTCDate() + (unit === "weeks" ? amount * 7 : amount));
 }
 
-function localDateValue(date: Date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
-
-export function nextFollowUpPolicySchedule(configurationValue: unknown, node: JsonObject | null, triggerValue: unknown, nowValue: Date = new Date()) {
+/** When the next try is due: a date, or the company's own time of day on it. `timezone` is where the company is. */
+export function nextFollowUpPolicySchedule(configurationValue: unknown, node: JsonObject | null, triggerValue: unknown, nowValue: Date = new Date(), timezone = systemTimezone()) {
   const configuration = asObject(configurationValue);
   const policy = asObject(configuration.retry_policy);
   const trigger = cleanText(triggerValue);
@@ -82,15 +80,13 @@ export function nextFollowUpPolicySchedule(configurationValue: unknown, node: Js
     policyStepIndex = steps.length - 1;
   }
   const step = steps[policyStepIndex] || steps[steps.length - 1] || {};
-  const due = new Date(nowValue);
+  const today = zonedParts(new Date(nowValue), timezone);
+  const due = new Date(Date.UTC(today.year, today.month - 1, today.day, 12));
   addPolicyInterval(due, step.amount, step.unit);
   const defaultTime = cleanText(configuration.default_time);
-  if (defaultTime) {
-    const timeParts = defaultTime.split(":").map(Number);
-    due.setHours(Number(timeParts[0]), Number(timeParts[1]), 0, 0);
-  }
+  const [hour, minute] = defaultTime.split(":").map(Number);
   return {
-    due_at: defaultTime ? due.toISOString() : localDateValue(due),
+    due_at: defaultTime ? zonedInstant(due.getUTCFullYear(), due.getUTCMonth() + 1, due.getUTCDate(), hour || 0, minute || 0, timezone).toISOString() : due.toISOString().slice(0, 10),
     policy_step_index: policyStepIndex,
     policy_step_id: cleanText(step.id),
     policy_step_label: cleanText(step.label),
@@ -223,7 +219,7 @@ export async function resolveFollowUpOutcome(orgIdValue: unknown, nodeIdValue: u
   };
 
   if (action === "reschedule") {
-    const policySchedule = nextFollowUpPolicySchedule(followUps, node, cleanText(input.policy_trigger || "manual_follow_up"));
+    const policySchedule = nextFollowUpPolicySchedule(followUps, node, cleanText(input.policy_trigger || "manual_follow_up"), new Date(), await resolveOrganizationTimezone(orgId, cleanText(node.branch_id)));
     const dueAt = cleanText(input.due_at || input.dueAt || (input.use_policy === true ? policySchedule?.due_at : ""));
     if (!dueAt || !Number.isFinite(Date.parse(dueAt))) throw badRequest("follow_up_due_at_required", "Choose when to try again.");
     const metadata = asObject(node.metadata), call = todoCall(node);
