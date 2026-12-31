@@ -702,7 +702,7 @@
         versionedBundle('canvassing/knock-sheet.js', '20261230-storms'),
         versionedBundle('canvassing/territories.js', '20261230-storms'),
         versionedBundle('canvassing/appointment.js', '20261215-ui3'),
-        versionedBundle('canvassing/storms.js', '20261230-1'),
+        versionedBundle('canvassing/storms.js', '20261231-1'),
         versionedBundle('canvassing/app.js', '20261231-gp750')
       ]
     },
