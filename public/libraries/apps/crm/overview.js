@@ -750,7 +750,7 @@
 .crm-ov-summary{container-type:inline-size;container-name:crm-ov-sum}
 /* Given more height than they need, the tiles grow (to 120 px each) and the rest is shared above and below them, never
    left empty under them. */
-.crm-ov-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));grid-auto-rows:minmax(auto,120px);gap:8px;align-content:safe center;height:100%}
+.crm-ov-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));grid-auto-rows:minmax(auto,120px);gap:8px;align-content:safe center;height:100%}
 .crm-ov-stat{display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid var(--crm-line,#eaecf0);border-radius:12px;min-width:0}
 .crm-ov-stat-icon{width:32px;height:32px;flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:9px;background:var(--fm-surface-muted,#f2f4f7);color:var(--crm-muted,#667085)}
 .crm-ov-stat.is-won .crm-ov-stat-icon{background:var(--fm-success-soft,#ecfdf3);color:var(--fm-success,#067647)}
@@ -766,6 +766,11 @@
 .crm-ov-stats.is-compact .crm-ov-stat-text small{font-size:11px;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.4em;hyphens:auto;overflow-wrap:break-word}
 .crm-ov-stat-text .is-short,.crm-ov-stats.is-compact .crm-ov-stat-text .is-full{display:none}
 .crm-ov-stats.is-compact .crm-ov-stat-text .is-short{display:inline}
+.fmd-tile:not(.is-grow) .crm-ov-stats,.fmd:not(.is-fill) .crm-ov-stats{height:auto;grid-auto-rows:auto}
+/* Up to five numbers across the page stay on one line. */
+@container crm-ov-sum (min-width:480px){.fmd-tile:not(.is-grow) .crm-ov-stats:not(:has(>:nth-child(6))){grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}}
+@container crm-ov-sum (max-width:719px){.fmd-tile:not(.is-grow) .crm-ov-stats .crm-ov-stat-icon{display:none}}
+@container crm-ov-sum (max-width:420px){.crm-ov-stats:not(.is-compact)>.crm-ov-stat:last-child:nth-child(odd){grid-column:1/-1}}
 /* A narrow summary: smaller tiles, no icon, so a label stays on its line. */
 @container crm-ov-sum (max-width:420px){
   .crm-ov-stats{grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px}
@@ -3472,7 +3477,9 @@
     const sizer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => arrange()) : null;
     sizer?.observe(host);
     render();
-    return { minHeight: () => minWanted, update(next){ ctx = next; render(); arrange(); }, destroy(){ sizer?.disconnect(); host.innerHTML = ''; } };
+    // Across the page its numbers are one line: as tall as they are, and the height goes to what is under it.
+    const height = () => host.clientWidth >= 480 ? { grow: 0 } : {};
+    return { minHeight: () => minWanted, height, update(next){ ctx = next; render(); arrange(); }, destroy(){ sizer?.disconnect(); host.innerHTML = ''; } };
   }
 
   // ---- List widget ---------------------------------------------------------------------------------------------------
@@ -3633,7 +3640,7 @@
     if (cached) { map = cached.map; mapOf = text(view().collection); }
     if (!window.FirstMateDashboard?.mount) { host.innerHTML = `<div class="crm-ov-empty"><p>${escHtml(L('ov_widget_failed', 'This widget could not be shown.'))}</p></div>`; return { update(){}, invalidate(){}, edit(){}, destroy(){ host.innerHTML = ''; } }; }
     const dash = window.FirstMateDashboard.mount(host, {
-      widgets, L, className: only ? 'crm-ov crm-ov-full' : 'crm-ov', max: MAX_WIDGETS, single: only,
+      widgets, L, className: only ? 'crm-ov crm-ov-full' : 'crm-ov', max: MAX_WIDGETS, single: only, sharedLayout: !only,
       // The overview provides its organization and its view: the picker offers what takes a CRM view.
       host: 'crm', scope: () => ({ organization: options.orgId, crm_view: text(view().id) || 'draft' }),
       frame: () => host.closest('.crm-content'),

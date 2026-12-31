@@ -7,7 +7,7 @@ import { leadEnds } from "./ends.js";
 import type { CrmCollection } from "./records.js";
 import { CrmTiming, collectionFor } from "./collections.js";
 import { describeKind, kindInReach, offeredKinds, VIEW_APPS, viewKind } from "./kinds/index.js";
-import { canManageSharedViews, collectionOffered, deleteView, listViews, matchingRows, readsFor, readView, runKindPage, runPage, runQuery, saveView, segmentCounts, setViewPreference, viewDefinitionSchema, type CrmReads, type ViewDefinition, viewWith } from "./views.js";
+import { canManageSharedViews, collectionOffered, deleteView, listViews, matchingRows, readsFor, readView, runKindPage, runPage, runQuery, saveView, segmentCounts, setViewPreference, valueCounts, viewDefinitionSchema, type CrmReads, type ViewDefinition, viewWith } from "./views.js";
 import { mergeSources, readSourceCatalog, removeSource, saveSource, sourcesWithLeads, listSpend, saveSpend, deleteSpend, withPaths } from "./sources.js";
 import { readFunnel, saveFunnel } from "./funnel.js";
 import { recordResult, resultOutcomes, projectResults } from "./results.js";
@@ -217,7 +217,8 @@ export async function registerCrmAppApi(app: FastifyInstance) {
       per_group: z.number().int().min(1).max(200).optional(), group_limits: z.record(z.number().int().min(0).max(1000)).optional(),
       group: z.string().max(400).optional(), cursor: z.string().max(2000).optional(),
       range: z.object({ from: z.string().max(40), to: z.string().max(40) }).strict().optional(),
-      scope: z.object({ project_id: z.string().trim().max(200).optional(), contact_id: z.string().trim().max(200).optional() }).strict().optional(), ends: z.boolean().optional(), fields_key: z.string().max(40).optional()
+      scope: z.object({ project_id: z.string().trim().max(200).optional(), contact_id: z.string().trim().max(200).optional() }).strict().optional(), ends: z.boolean().optional(), fields_key: z.string().max(40).optional(),
+      count_by: z.array(z.object({ field: z.string().trim().min(1).max(200), filter: z.object({}).passthrough().optional() }).strict()).max(8).optional()
     }).strict().parse(request.body ?? {});
     const ctx = await requirePlatformAuth(request, { app: VIEW_APPS, orgId });
     const view = body.view_id ? await readView(ctx, body.view_id) : null;
@@ -237,7 +238,8 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     const ends = body.ends && collection === "opportunities" && (body.per_group || body.group !== undefined);
     const page = paged ? await timing.time("page", runPage(result, { ...input, per_group: body.per_group, group_limits: body.group_limits, group: body.group, row_fields: body.row_fields, fields_key: body.fields_key }, ctx,
       ends ? { ends: (matched, parsed) => leadEnds(orgId, result, matched, parsed, ctx) } : {})) : await timing.time("page", async () => { const rows = runQuery(result, input, ctx), segments = body.offset ? undefined : segmentCounts(result, rows.definition, ctx); return { ...rows, ...(segments ? { segments } : {}) }; });
-    const answer = { ok: true, collection, view_id: view?.id || "", ...page };
+    const counts = body.count_by?.length && !body.offset && body.group === undefined ? valueCounts(result, page.definition, body.count_by, ctx) : undefined;
+    const answer = { ok: true, collection, view_id: view?.id || "", ...page, ...(counts ? { counts } : {}) };
     reply.header("Server-Timing", timing.header());
     return answer;
   });

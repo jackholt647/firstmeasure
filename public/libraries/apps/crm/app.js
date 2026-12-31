@@ -239,6 +239,17 @@
     }
     const finishedDefinition = (def) => ({ ...def, filter: finished(def.filter), ...(arr(def.segments).length ? { segments: def.segments.map((segment) => ({ ...segment, filter: finished(segment.filter) })) } : {}) });
     /** What /query is sent: an overview reads its rows as a board does (grouped, up to 500); `overview` is the view's alone. */
+    /** How many each choice in the filter menu holds: every quick field, with the view's filter less what is picked of that field. */
+    function countBy(definition, collection){
+      const kind = collectionInfo(collection), fields = state.resultCollection === collection ? state.result?.fields : [];
+      if (kind.paged || kind.rowless || state.plainQueries || !kinds()) return [];
+      const picks = state.picks || {}, filter = finishedDefinition(definition).filter;
+      return arr(definition.quick ?? kind.quick).slice(0, 8).map((field) => {
+        if (!arr(picks[field]).length) return { field };
+        const { [field]: _own, ...others } = picks, rules = kinds().pickRules(others, fields);
+        return { field, filter: rules.length ? { match:'all', rules:[filter, ...rules] } : filter };
+      });
+    }
     function queryDefinition(definition, collection){
       const { overview, pipeline, quick, ...rest } = finishedDefinition(definition);
       if (arr(rest.segments).length) rest.segment = segmentNow();
@@ -424,6 +435,7 @@
       const definition = normalizedDefinition(draft.definition);
       const body = viewRequest(), key = requestKey(body), shape = requestShape(body);
       const held = state.result && state.resultCollection === draft.collection ? state.result : null;
+      const counted = countBy(definition, draft.collection); if (counted.length) body.count_by = counted;
       if (held?.fields_key && !state.plainQueries) body.fields_key = held.fields_key;
       // Asked again, a view keeps the depth it was scrolled to; a folded group sends nothing until it is opened.
       const again = held && state.resultKey === key;
@@ -582,7 +594,6 @@
           <section class="crm-main">
             <header class="crm-head" data-app-header></header>
             <div class="crm-stage">
-              <div class="crm-taps" hidden></div>
               <div class="crm-savebar" hidden></div>
               <div class="crm-content" tabindex="-1"></div>
               <div class="crm-bulkbar" hidden></div>
@@ -643,7 +654,7 @@
     function renderHeader(){
       const head = host.querySelector('.crm-head'); if (!head) return;
       if (!head.querySelector(':scope > .crm-head-title')) {
-        head.innerHTML = `<div class="crm-head-title"></div><label class="crm-search" hidden><i class="fas fa-magnifying-glass" aria-hidden="true"></i><input type="search" data-search aria-label="${esc(L('search_view', 'Search this view'))}" enterkeyhint="search"></label><div class="crm-head-actions"></div>`;
+        head.innerHTML = `<div class="crm-head-title"></div><span class="crm-head-filter"></span><label class="crm-search" hidden><i class="fas fa-magnifying-glass" aria-hidden="true"></i><input type="search" data-search aria-label="${esc(L('search_view', 'Search this view'))}" enterkeyhint="search"></label><div class="crm-head-actions"></div>`;
       }
       const titleSlot = head.querySelector(':scope > .crm-head-title'), search = head.querySelector(':scope > .crm-search'), actions = head.querySelector(':scope > .crm-head-actions');
       // The assistant's view has the things it shows between its name and its buttons, kept across redraws (it draws them).
@@ -684,7 +695,7 @@
       // The size slider and a kind's own buttons keep their node: a slider being dragged is not drawn again under the finger.
       const tools = actions.querySelector('[data-kind-tools]');
       actions.innerHTML = `
-          ${layouts.length < 2 ? '' : `<div class="crm-seg" role="group" aria-label="${esc(L('layout', 'Layout'))}">${layouts.map(([id, icon, label]) => `<button type="button" data-layout="${id}" aria-pressed="${def.layout === id}" title="${esc(label)}" aria-label="${esc(label)}"><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(label)}</span></button>`).join('')}</div>`}
+          ${layouts.length < 2 ? '' : `<div class="crm-seg" role="group" aria-label="${esc(L('layout', 'Layout'))}">${layouts.map(([id, icon, label]) => `<button type="button" data-layout="${id}" aria-pressed="${def.layout === id}" title="${esc(label)}" aria-label="${esc(label)}"><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(label)}</span></button>`).join('')}</div>${layoutButton(layouts.find(([id]) => id === def.layout) || layouts[0])}`}
           ${sizes(def) || ownLayout(def.layout) ? '<span class="crm-kind-tools" data-kind-tools></span>' : ''}
           <span class="crm-head-duplicates" data-crm-duplicates></span>
           <span class="crm-head-listactions" data-crm-actions></span>
@@ -761,36 +772,38 @@
       };
       return window.FirstMateViewKinds.sizeControl(kinds().tileSize(id, def), { live }).node;
     }
-    /** The chips over a view: its one-tap filters with how many each holds, then the fields to pick from. Only what changed is written. */
-    function renderTaps(){
-      const row = host.querySelector('.crm-taps'); if (!row) return;
+    /** What the filter button in the header shows (crm/kinds.js); null where a view has nothing to filter. */
+    function filterSpec(){
       const def = state.panel === 'view' && state.draft && !state.fresh?.picking ? normalizedDefinition(state.draft.definition) : null, kind = def && collectionInfo(state.draft.collection);
-      const current = def && state.resultCollection === state.draft.collection ? state.result : null;
-      const html = !def || kind.rowless || !kinds() ? '' : kinds().tapsHtml({ definition: def, segment: segmentNow(), counts: current?.segments, fields: current?.fields, kind, picks: state.picks, L, term });
-      if (row.hidden !== !html) row.hidden = !html;
-      if (row.dataset.html === html) return;
-      row.dataset.html = html;
-      if (row.childElementCount && window.PlatformUI?.patchChildren) window.PlatformUI.patchChildren(row, html); else row.innerHTML = html;
+      if (!def || kind.rowless || !kinds() || isAssistant()) return null;
+      const current = state.resultCollection === state.draft.collection ? state.result : null;
+      return { definition: def, segment: segmentNow(), segments: current?.segments, counts: current?.counts, total: state.search || Object.keys(state.picks).length || segmentNow() ? undefined : current?.total, fields: current?.fields, kind, picks: state.picks, L, term };
+    }
+    /** The view's filters in one button beside its name: there is no second row (GP-774). Only what changed is written. */
+    function renderTaps(){
+      const place = host.querySelector('.crm-head-filter'); if (!place) return;
+      const spec = filterSpec(), html = spec ? kinds().filterButtonHtml(spec, !!state.pop?.filter) : '';
+      if (place.dataset.html !== html) {
+        place.dataset.html = html;
+        if (place.childElementCount && html && window.PlatformUI?.patchChildren) window.PlatformUI.patchChildren(place, html); else place.innerHTML = html;
+      }
+      state.pop?.filter?.draw();
     }
     function tapSegment(id){
       const next = id === segmentNow() ? '' : id;
       if (next === segmentNow()) return;
       state.segment = next; state.selected.clear(); renderTaps(); query();
     }
-    function openQuick(anchor, key){
-      if (state.pop?.quick === key) { closePop(); return; }
-      const field = fieldByKey(key); if (!field) return;
-      const el = openPop(anchor, kinds().pickHtml(field, state.picks, { L, term }), { width: 240, role: 'menu' });
-      state.pop.quick = key;
-      el.addEventListener('input', (e) => { if (!e.target.matches('[data-tap-search]')) return; const q = text(e.target.value).toLowerCase(); el.querySelectorAll('[data-tap-value]').forEach((b) => { b.hidden = !!q && !b.textContent.toLowerCase().includes(q); }); });
-      el.addEventListener('click', (e) => {
-        const b = e.target.closest('[data-tap-value]'); if (!b) return;
-        state.picks = kinds().togglePick(state.picks, field, b.dataset.tapValue);
-        const on = new Set(arr(state.picks[key]));
-        el.querySelectorAll('[data-tap-value]').forEach((o) => o.setAttribute('aria-checked', String(on.has(o.dataset.tapValue))));
-        state.selected.clear(); renderTaps(); query();
-        if (['date', 'bool'].includes(field.type)) closePop();
+    function openFilter(anchor){
+      if (state.pop?.filter) { closePop(); return; }
+      const el = openPop(anchor, '', { width: 270, role: 'menu' });
+      const picked = (next) => { state.picks = next; state.selected.clear(); renderTaps(); query(); };
+      state.pop.filter = kinds().filterMenu(el, {
+        spec: filterSpec, close: closePop, segment: tapSegment, picks: picked,
+        clear: () => { state.segment = ''; picked({}); }
       });
+      state.pop.place(); anchor.setAttribute('aria-expanded', 'true');
+      if (!phone()) el.querySelector('[aria-checked="true"], button')?.focus({ preventScroll:true });
     }
 
     // ---- Filters -------------------------------------------------------------
@@ -816,6 +829,15 @@
       return String(value);
     }
     const closeNewHtml = () => `<button type="button" class="crm-btn icon ghost" data-leave-new aria-label="${esc(L('close', 'Close'))}" title="${esc(L('close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>`;
+    /** The layout switch where there is no room for it (a phone, a narrow panel): the one on screen, and the rest in its menu. */
+    const layoutButton = ([, icon, name]) => `<button type="button" class="crm-btn icon crm-layout-btn" data-layout-menu aria-haspopup="menu" aria-expanded="false" aria-label="${esc(`${L('layout', 'Layout')}: ${name}`)}"><i class="fas ${icon}" aria-hidden="true"></i></button>`;
+    function openLayouts(anchor){
+      if (state.pop?.layouts) { closePop(); return; }
+      const def = normalizedDefinition(state.draft.definition), look = LAYOUT_LOOK();
+      const el = openPop(anchor, offeredLayouts(def, state.draft.collection).map((id) => `<button type="button" class="crm-pop-item crm-tap-option" role="menuitemradio" aria-checked="${id === def.layout}" data-layout="${id}"><i class="fas ${look[id]?.[0] || 'fa-table-cells'}" aria-hidden="true"></i><span class="crm-vp-label">${esc(look[id]?.[1] || id)}</span><i class="fas fa-check" aria-hidden="true"></i></button>`).join(''), { width: 200, role: 'menu', alignRight: true });
+      state.pop.layouts = true; anchor.setAttribute('aria-expanded', 'true');
+      el.addEventListener('click', (event) => { if (event.target.closest('[data-layout]')) closePop(); });
+    }
     /** Edit view: the one button for everything this view is (apps/crm/edit-view.js). */
     function editButtonHtml(small = false){
       const label = L('edit_view', 'Edit view'), on = !!editPanel();
@@ -1885,6 +1907,7 @@
       if (d.nvIdea) { const idea = arr(renderStarters.ideas).find((x) => x.id === d.nvIdea); if (idea) startFrom({ collection: idea.collection, name: idea.name, definition: idea.definition }); return; }
       if (d.nvKind) return startFrom({ collection: d.nvKind });
       if (d.leaveNew !== undefined) return leaveFresh();
+      if (d.layoutMenu !== undefined) return openLayouts(t);
       if (d.layout) return switchLayout(d.layout);
       if (d.editView !== undefined) return openEdit('', { toggle: true });
       if (d.agentPage !== undefined) return agentPageAction(d.agentPage);
@@ -1906,7 +1929,7 @@
       if (d.drawerAction) return drawerAction(d.drawerAction, t);
       if (d.drawerTab) return showDrawerTab(d.drawerTab);
       if (d.segment !== undefined) return tapSegment(d.segment);
-      if (d.quick !== undefined) return openQuick(t, d.quick);
+      if (d.filter !== undefined) return openFilter(t);
       if (d.row && !event.target.closest('input, .crm-check')) return openRow(d.row);
     }
 
@@ -1933,12 +1956,20 @@
       place();
       const resize = typeof ResizeObserver === 'function' && !phone() ? new ResizeObserver(place) : null;
       resize?.observe(el);
-      state.pop = { el, anchor, resize };
+      state.pop = { el, anchor, resize, place };
       if (phone()) { el.tabIndex = -1; setTimeout(() => el.focus({ preventScroll:true }), 0); }
       else setTimeout(() => el.querySelector('[autofocus], input, select, button')?.focus(), 0);
       return el;
     }
-    function closePop(){ const savePop = state.pop?.savePop; state.pop?.resize?.disconnect(); state.pop?.el.remove(); state.pop = null; if (savePop) host.querySelector('.crm-savebar [data-save-menu]')?.setAttribute('aria-expanded', 'false'); }
+    function closePop(){
+      const pop = state.pop; state.pop = null; if (!pop) return;
+      pop.resize?.disconnect();
+      if (pop.savePop) host.querySelector('.crm-savebar [data-save-menu]')?.setAttribute('aria-expanded', 'false');
+      if (pop.filter || pop.layouts) host.querySelector(pop.filter ? '[data-filter]' : '[data-layout-menu]')?.setAttribute('aria-expanded', 'false');
+      // It leaves the way it came; from here on it is only a picture of itself.
+      if (matchMedia('(prefers-reduced-motion:reduce)').matches) { pop.el.remove(); return; }
+      pop.el.inert = true; pop.el.className = 'crm-pop-out'; pop.el.removeAttribute('role'); setTimeout(() => pop.el.remove(), phone() ? 200 : 130);
+    }
 
 
     function defaultRule(field){

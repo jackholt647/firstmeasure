@@ -129,8 +129,8 @@
       const kind = state.view.collection;
       return {
         orgId, kind, surface:'app', scope:{}, canChange:true, term, tools,
-        // The view's own chips stand in the row of filters.
-        chips: { get node(){ return host.querySelector('[data-view-chips]'); }, changed: renderTaps },
+        // The view's own chip (photos on no project) stands beside the filter button.
+        chips: { get node(){ return host.querySelector('[data-view-chips]'); }, changed(){} },
         definition: definitionNow, search: () => state.search,
         change(mutate){
           const next = definitionNow(), before = clone(next); mutate(next);
@@ -172,11 +172,10 @@
         <aside class="crm-rail" id="photos-views-menu" aria-label="${esc(appName())}"></aside>
         <section class="crm-main">
           <header class="crm-head" data-app-header>
-            <div class="crm-head-title"></div>
+            <div class="crm-head-title"></div><span class="crm-head-filter"></span><span class="crm-head-chips" data-view-chips></span>
             <label class="crm-search"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><input type="search" data-search enterkeyhint="search"></label>
             <div class="crm-head-actions"><span class="crm-kind-tools" data-kind-tools></span><span class="crm-kind-tools" data-layouts></span></div>
           </header>
-          <div class="crm-taps" hidden><div data-taps style="display:contents"></div><div data-view-chips style="display:contents"></div></div>
           <div class="crm-content crm-fill" tabindex="-1"></div>
         </section>`;
     }
@@ -200,14 +199,16 @@
       const seg = list.length < 2 ? '' : `<div class="crm-seg" role="group" aria-label="${esc(chipWords('layout', 'Layout'))}">${list.map((l) => `<button type="button" data-layout="${esc(l.id)}" aria-pressed="${l.id === at}" title="${esc(l.label)}" aria-label="${esc(l.label)}"><i class="fas ${esc(l.icon)}" aria-hidden="true"></i><span>${esc(l.label)}</span></button>`).join('')}</div>`;
       if (spot.dataset.html !== seg) { spot.dataset.html = seg; if (window.PlatformUI?.patchChildren && spot.childElementCount) window.PlatformUI.patchChildren(spot, seg); else spot.innerHTML = seg; }
     }
+    const filterSpec = () => ({ definition: state.definition, segment: state.segment, segments: state.counts, fields: state.fields, kind: kindOf(), picks: state.picks, L: chipWords, term });
+    /** The view's filters, in the one button the Views app has (crm/kinds.js). */
     function renderTaps(){
-      const line = host.querySelector('.crm-taps'), row = line?.querySelector('[data-taps]'); if (!row || !state.view) return;
-      const html = chips()?.tapsHtml({ definition: state.definition, segment: state.segment, counts: state.counts, fields: state.fields, kind: kindOf(), picks: state.picks, L: chipWords, term }) || '';
-      const none = !html && !line.querySelector('[data-view-chips]').childElementCount;
-      if (line.hidden !== none) line.hidden = none;
-      if (row.dataset.html === html) return;
-      row.dataset.html = html;
-      if (row.childElementCount && window.PlatformUI?.patchChildren) window.PlatformUI.patchChildren(row, html); else row.innerHTML = html;
+      const place = host.querySelector('.crm-head-filter'); if (!place || !state.view) return;
+      const html = chips()?.filterButtonHtml(filterSpec(), !!state.pop) || '';
+      if (place.dataset.html !== html) {
+        place.dataset.html = html;
+        if (place.childElementCount && html && window.PlatformUI?.patchChildren) window.PlatformUI.patchChildren(place, html); else place.innerHTML = html;
+      }
+      state.pop?.menu?.draw();
     }
     /** The menu of views: each with its pin; what is tapped or searched for now can be kept as a view of one's own. */
     function renderRail(){
@@ -330,27 +331,27 @@
       window.Portal?.mobileHeader?.set?.(APP_ID, { expanded: open });
       if (open && !phone()) (host.querySelector('.crm-rail-item[aria-current="true"]') || host.querySelector('.crm-rail-item'))?.focus({ preventScroll:true });
     }
-    function closePop(){ const pop = state.pop; state.pop = null; pop?.el.remove(); pop?.anchor.setAttribute?.('aria-expanded', 'false'); }
-    function openPick(anchor, key){
-      if (state.pop?.key === key) return closePop();
-      closePop();
-      const field = state.fields.find((f) => f.key === key); if (!field) return;
+    function closePop(){
+      const pop = state.pop; state.pop = null; if (!pop) return;
+      host.querySelector('[data-filter]')?.setAttribute('aria-expanded', 'false');
+      if (matchMedia('(prefers-reduced-motion:reduce)').matches) { pop.el.remove(); return; }
+      pop.el.inert = true; pop.el.className = 'crm-pop-out'; pop.el.removeAttribute('role'); setTimeout(() => pop.el.remove(), phone() ? 200 : 130);
+    }
+    function openFilter(anchor){
+      if (state.pop) return closePop();
       const el = document.createElement('div');
-      el.className = 'crm-pop'; el.setAttribute('role', 'menu'); el.innerHTML = chips().pickHtml(field, state.picks, { L: chipWords, term });
-      host.prepend(el); state.pop = { el, anchor, key };
-      const a = anchor.getBoundingClientRect(), h = host.getBoundingClientRect(), width = Math.min(240, h.width - 24);
+      el.className = 'crm-pop'; el.setAttribute('role', 'menu');
+      host.prepend(el); state.pop = { el, anchor };
+      state.pop.menu = chips().filterMenu(el, {
+        spec: filterSpec, close: closePop,
+        segment: (id) => { state.segment = id; forgetLink(); requery(); },
+        picks: (next) => { state.picks = next; forgetLink(); requery(); },
+        clear: () => { state.segment = ''; state.picks = {}; forgetLink(); requery(); }
+      });
+      const a = anchor.getBoundingClientRect(), h = host.getBoundingClientRect(), width = Math.min(270, h.width - 24);
       el.style.width = `${width}px`; el.style.left = `${Math.max(12, Math.min(a.left - h.left, h.width - width - 12))}px`; el.style.top = `${a.bottom - h.top + 6}px`;
       anchor.setAttribute('aria-expanded', 'true');
-      if (!phone()) el.querySelector('input, button')?.focus({ preventScroll:true });
-      el.addEventListener('input', (event) => { if (!event.target.matches('[data-tap-search]')) return; const q = text(event.target.value).toLowerCase(); el.querySelectorAll('[data-tap-value]').forEach((b) => { b.hidden = !!q && !b.textContent.toLowerCase().includes(q); }); });
-      el.addEventListener('click', (event) => {
-        const b = event.target.closest('[data-tap-value]'); if (!b) return;
-        state.picks = chips().togglePick(state.picks, field, b.dataset.tapValue);
-        const on = new Set(arr(state.picks[key]));
-        el.querySelectorAll('[data-tap-value]').forEach((o) => o.setAttribute('aria-checked', String(on.has(o.dataset.tapValue))));
-        forgetLink(); requery();
-        if (['date', 'bool'].includes(field.type)) closePop();
-      });
+      if (!phone()) el.querySelector('[aria-checked="true"], button')?.focus({ preventScroll:true });
     }
     async function pinView(id){
       const key = `${APP_ID}:${id.toLowerCase()}`, on = !!pins()?.isPinned?.(key);
@@ -387,8 +388,7 @@
       if (d.keepView !== undefined) { setRail(false); return void keepView(); }
       if (d.retry !== undefined) return state.meta ? void draw() : void boot();
       if (d.layout) { state.definition = { ...state.definition, layout: d.layout }; renderHeader(); own?.handle.update(); return; }
-      if (d.segment !== undefined) { state.segment = d.segment === state.segment ? '' : d.segment; requery(); return; }
-      if (d.quick !== undefined) return openPick(t, d.quick);
+      if (d.filter !== undefined) return openFilter(t);
     });
     host.addEventListener('input', (event) => {
       if (!event.target.matches('[data-search]')) return;

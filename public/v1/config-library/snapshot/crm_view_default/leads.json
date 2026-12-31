@@ -1,21 +1,20 @@
 {
   "kind": "crm_view_default",
   "id": "leads",
-  "revision": 2,
-  "sha256": "70ab984bf107e343108203b40966797cdd2d519faa99dc90374c2da021b94c20",
+  "revision": 1,
+  "sha256": "436fdd1b587a5df378d65513f0baf71cfde0620134a7ff407fa80f116357d101",
   "title": "Leads",
-  "updated_at": "2026-12-30T05:29:26.546Z",
+  "updated_at": "2026-12-31T19:59:31.259Z",
   "updated_by": "gp-774",
   "data": {
     "name": "Leads",
     "collection": "opportunities",
-    "order": 0,
+    "order": 5,
     "pinned": true,
     "definition": {
       "icon": "fa-bullseye",
-      "layout": "overview",
+      "layout": "pipeline",
       "layouts": [
-        "overview",
         "pipeline",
         "board",
         "list"
@@ -32,7 +31,6 @@
         "source_id"
       ],
       "segment": "open",
-      "assistant_open": true,
       "segments": [
         {
           "id": "open",
@@ -49,7 +47,8 @@
                 ]
               }
             ]
-          }
+          },
+          "color": "#f59e0b"
         },
         {
           "id": "new",
@@ -65,7 +64,8 @@
                 ]
               }
             ]
-          }
+          },
+          "color": "#2563eb"
         },
         {
           "id": "quiet",
@@ -95,7 +95,8 @@
                 ]
               }
             ]
-          }
+          },
+          "color": "#98a2b3"
         },
         {
           "id": "claims",
@@ -121,7 +122,8 @@
                 ]
               }
             ]
-          }
+          },
+          "color": "#7c3aed"
         },
         {
           "id": "window",
@@ -136,7 +138,8 @@
                 "value": "now"
               }
             ]
-          }
+          },
+          "color": "#0891b2"
         },
         {
           "id": "won",
@@ -157,7 +160,8 @@
                 "value": "now-30d"
               }
             ]
-          }
+          },
+          "color": "#16a34a"
         },
         {
           "id": "lost",
@@ -178,31 +182,10 @@
                 "value": "now-30d"
               }
             ]
-          }
+          },
+          "color": "#dc2626"
         }
-      ],
-      "overview": {
-        "widgets": [
-          {
-            "id": "w1",
-            "kind": "pipeline",
-            "style": "board",
-            "span": 12
-          },
-          {
-            "id": "w3",
-            "kind": "attention",
-            "style": "reasons",
-            "span": 12
-          },
-          {
-            "id": "w2",
-            "kind": "schedule",
-            "style": "timeline",
-            "span": 12
-          }
-        ]
-      }
+      ]
     }
   }
 }

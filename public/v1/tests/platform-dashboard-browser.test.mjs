@@ -694,3 +694,25 @@ test('a kind about the whole company is offered where it lists the host, unless 
   assert.deepEqual(page.errors, []);
   await page.close();
 });
+
+test('a shared arrangement: a widget with nothing for this person leaves no tile and no gap, and stays in what is saved (GP-774)', async () => {
+  const page = await open();
+  await page.evaluate(() => {
+    window.sees = false; simple('money', { available: () => window.sees });
+    window.widgets = [{ id: 'm0', kind: 'money', span: 4 }, { id: 'w1', kind: 'line', span: 12 }, { id: 'm1', kind: 'money', span: 6 }, { id: 'w2', kind: 'kpi', span: 6 }];
+    window.dash.destroy();
+    window.dash = D.mount(document.getElementById('dash'), { kinds, sharedLayout: true, widgets: () => window.widgets, frame: () => document.getElementById('frame'), onChange(next, info){ window.changes.push(info.action); window.widgets = next; window.dash.update(); } });
+  });
+  const tiles = () => page.$$eval('.fmd-tile', (els) => els.map((el) => el.dataset.fmdWidget));
+  await page.waitForFunction(() => document.querySelectorAll('.fmd-tile').length === 2);
+  assert.deepEqual(await tiles(), ['w1', 'w2']);
+  // Minimizing one keeps the two not shown where they were.
+  await page.click('.fmd-tile[data-fmd-widget="w2"] [data-fmd-menu]');
+  await page.click('.fmd-menu [data-fmd-minimize="1"]');
+  await page.waitForFunction(() => window.widgets.some((w) => w.minimized));
+  assert.deepEqual(await page.evaluate(() => window.widgets.map((w) => [w.id, !!w.minimized])), [['m0', false], ['w1', false], ['m1', false], ['w2', true]]);
+  await page.evaluate(() => { window.sees = true; window.dash.update(); });
+  await page.waitForFunction(() => document.querySelectorAll('.fmd-tile').length === 4);
+  assert.deepEqual(await tiles(), ['m0', 'w1', 'm1', 'w2']);
+  assert.deepEqual(page.errors, []); await page.close();
+});

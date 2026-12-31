@@ -1,0 +1,96 @@
+{
+  "kind": "crm_view_default",
+  "id": "company_dashboard",
+  "revision": 1,
+  "sha256": "8e4014e101efb191d21b195956479e14aeab8b8bf736cbc4db3bd3859c904252",
+  "title": "Dashboard",
+  "updated_at": "2026-12-31T19:59:31.243Z",
+  "updated_by": "gp-774",
+  "data": {
+    "name": "Dashboard",
+    "collection": "opportunities",
+    "order": -10,
+    "pinned": true,
+    "definition": {
+      "icon": "fa-gauge-high",
+      "layout": "overview",
+      "layouts": [
+        "overview"
+      ],
+      "group_by": "stage_id",
+      "sort": [
+        {
+          "key": "created_at",
+          "dir": "desc"
+        }
+      ],
+      "quick": [
+        "scope_template_id",
+        "source_id"
+      ],
+      "assistant_open": true,
+      "filter": {
+        "match": "all",
+        "rules": [
+          {
+            "field": "state",
+            "operator": "in",
+            "value": [
+              "new_lead",
+              "open"
+            ]
+          }
+        ]
+      },
+      "overview": {
+        "widgets": [
+          {
+            "id": "w1",
+            "kind": "summary",
+            "style": "stats",
+            "span": 12,
+            "options": {
+              "stats": [
+                "rows",
+                "value",
+                "new",
+                "won",
+                "lost"
+              ]
+            }
+          },
+          {
+            "id": "w2",
+            "kind": "pipeline",
+            "style": "board",
+            "span": 12
+          },
+          {
+            "id": "w3",
+            "kind": "attention",
+            "style": "reasons",
+            "span": 4
+          },
+          {
+            "id": "w4",
+            "kind": "schedule",
+            "style": "timeline",
+            "span": 8
+          },
+          {
+            "id": "w5",
+            "kind": "finance_owed",
+            "style": "",
+            "span": 4
+          },
+          {
+            "id": "w6",
+            "kind": "finance_cash",
+            "style": "",
+            "span": 8
+          }
+        ]
+      }
+    }
+  }
+}

@@ -24,7 +24,7 @@ export const CORE_KINDS: ViewKind[] = [
     id: "projects", order: 20, many: { label: "Projects", term: "projects.projects" }, one: { label: "Project", term: "projects.project" }, icon: "fa-helmet-safety",
     offered: sees("view_projects"),
     layouts: ["overview", "list", "board", "pipeline", "tiles", "map"], usual_layouts: ["list", "board", "map"], group_by: "stage_id",
-    quick: ["phase", "scope_template_id"],
+    quick: ["scope_template_id", "phase"],
     card: { title: ["contact_name", "title"], sub: ["title", "address"], images: ["cover", "icon", "initials"], pills: ["stage_id", "phase"], text: "" },
     row_keys: ["project_id", "contact_id", "contact_name", "contact_phone", "contact_email", "title", "address", "phase", "lead_state", "scope_template_id", "scope_name", "stage_id", "stage_title", "plan_id", "stage_entered_at", "days_in_stage", "age_days", "value_cents", "next_appointment_at", "next_follow_up_at", "created_at", "updated_at", "won_at", "cover_media_id", "lat", "lng"],
     movable: "always", opens: "record", subject: "project",

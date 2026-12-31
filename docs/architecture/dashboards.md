@@ -59,7 +59,8 @@ it only by adding to it):
   A kind about the whole company (Payroll's next pay run, Financials' Owed to us) lists the hosts it belongs on; they
   offer it whether or not they give what else it can take (a branch), as long as they give what it `needs`.
 - **Not for this person.** A registered kind's `available()` returning false leaves it out of the picker (its app is off
-  or not theirs). A tile already placed still draws, and says so itself.
+  or not theirs). A tile already placed still draws, and says so itself; a host whose layouts many people open (a CRM
+  view) passes `sharedLayout: true`, and then the tile is left out for that person and kept in what is saved.
 - **Placement**: any kind is legal on any dashboard. The library draws, moves, resizes and removes a kind the picker
   would not have offered exactly like any other; the hosts' saves keep it (a CRM view keeps a stats chart's fields, a
   Stats view keeps a pipeline's options).

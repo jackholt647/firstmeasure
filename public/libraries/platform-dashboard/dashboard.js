@@ -505,16 +505,26 @@
     root.innerHTML = `<div class="fmd-editbar" role="toolbar" aria-label="${esc(L('dash_editing', 'Editing the layout'))}"><i class="fas fa-pen-ruler" aria-hidden="true"></i><b>${esc(L('dash_editing_hint', 'Drag to move, drag an edge to resize, or add widgets between them.'))}</b><button type="button" class="fmd-btn is-small" data-fmd-add><i class="fas fa-plus" aria-hidden="true"></i>${esc(L('dash_add_widget', 'Add widget'))}</button><button type="button" class="fmd-btn is-small is-primary" data-fmd-done>${esc(L('dash_done', 'Done'))}</button></div><div class="fmd-grid"></div><div class="fmd-gaps"></div>`;
     element.replaceChildren(root);
     const grid = root.querySelector('.fmd-grid'), gapsLayer = root.querySelector('.fmd-gaps');
-    const current = () => arr(typeof options.widgets === 'function' ? options.widgets() : options.widgets).map((w) => ({ ...w }));
+    const saved = () => arr(typeof options.widgets === 'function' ? options.widgets() : options.widgets).map((w) => ({ ...w }));
+    // options.sharedLayout: one arrangement many people open. A kind with nothing for this person (`available()` is false:
+    // money they may not see) draws no tile there. It stays in what is saved, in its place, so arranging the rest never
+    // takes it from the others.
+    const theirs = (w) => { const def = kinds.get(w.kind); return options.sharedLayout !== true || typeof def?.available !== 'function' || def.available() !== false; };
+    const current = () => saved().filter(theirs);
+    const withKept = (next) => {
+      const list = [...next]; let before = '';
+      for (const w of saved()) { if (!theirs(w)) list.splice(before ? list.findIndex((x) => x.id === before) + 1 : 0, 0, w); if (list.some((x) => x.id === w.id)) before = w.id; }
+      return list;
+    };
     const listNow = () => preview || current();
     const defOf = (kind) => kinds.get(kind);
     /** A widget's height spec: its kind's, with what its handle gives for this widget (handle.height() → { grow, min }). */
     const heightOf = (w) => { const own = instances.get(w.id)?.ctl?.handle?.height?.(); return own && typeof own === 'object' ? { ...obj(defOf(w.kind)?.height), ...own } : obj(defOf(w.kind)?.height); };
     const titleOf = (w) => text(w.title) || labelText(defOf(w.kind)?.title, kindL(defOf(w.kind), L), w) || w.kind;
-    const change = (next, action) => { if (!menu?.settings) closeMenu(); if (/^(add|remove|minimize|restore)$/.test(action)) flipNext = true; options.onChange?.(next.map((w) => ({ ...w })), { action }); };
+    const change = (next, action) => { if (!menu?.settings) closeMenu(); if (/^(add|remove|minimize|restore)$/.test(action)) flipNext = true; options.onChange?.(withKept(next).map((w) => ({ ...w })), { action }); };
     const newId = (list) => {
       if (typeof options.newId === 'function') return options.newId(list);
-      const ids = new Set(list.map((w) => w.id)); let n = list.length + 1; while (ids.has(`w${n}`)) n++; return `w${n}`;
+      const ids = new Set([...saved(), ...list].map((w) => w.id)); let n = list.length + 1; while (ids.has(`w${n}`)) n++; return `w${n}`;
     };
 
     function ctxFor(w, inst){
@@ -568,8 +578,6 @@
         if (t.dataset.style !== style) t.dataset.style = style;
         const s = String(span(w.span)); if (t.dataset.span !== s) t.dataset.span = s;
         if (t.classList.contains('is-min') !== !!w.minimized) t.classList.toggle('is-min', !!w.minimized);
-        const grows = Number(heightOf(w).grow) > 0;
-        if (t.classList.contains('is-grow') !== grows) t.classList.toggle('is-grow', grows);
         if (expanding.delete(w.id)) { t.classList.add('is-expanding'); setTimeout(() => t.classList.remove('is-expanding'), 220); }
         if (grid.children[i] !== t) grid.insertBefore(t, grid.children[i] || null);
         // A tile drawn before its kind registered, or retitled, gets its chrome once (the body is kept).
@@ -618,6 +626,9 @@
           const shared = row.items.length > 1, part = span(it.widget.span) < COLS;
           if (t.classList.contains('is-shared') !== shared) t.classList.toggle('is-shared', shared);
           if (t.classList.contains('is-part') !== part) t.classList.toggle('is-part', part);
+          // Read here, after the widgets have drawn: a handle's own height() can say it takes none of the rest.
+          const grows = Number(heightOf(it.widget).grow) > 0;
+          if (t.classList.contains('is-grow') !== grows) t.classList.toggle('is-grow', grows);
           const h = `${Math.max(176, Number(heightOf(it.widget).min) || 0)}px`;
           if (t.style.getPropertyValue('--fmd-h') !== h) t.style.setProperty('--fmd-h', h);
         }

@@ -3,7 +3,7 @@ import { libraryEntries } from "../config-library/library.js";
 import { CRM_VIEW_DEFAULT, type CrmViewDefault } from "../config-library/kinds/crm_view_default.js";
 import type { JsonObject } from "../platform/storage.js";
 import { viewKind } from "./kinds/index.js";
-import { RETIRED_VIEWS } from "./retired-views.js";
+import { RETIRED_VIEWS, TAKES_PLACE_OF } from "./retired-views.js";
 import { crmViewStore, settleLayout, viewDefinitionSchema, type ViewDefinition } from "./views.js";
 
 // The views a company starts with (docs/architecture/crm.md, "Default views"): config library entries of kind
@@ -60,6 +60,8 @@ export async function syncDefaultViews(orgId: string, options: { pack?: string }
     const own = new Map(rows.map(row => [text(row.preset_key), row]));
     for (const view of wanted) {
       if (own.has(view.key)) continue;
+      const before = own.get(TAKES_PLACE_OF[view.key] || "");
+      if (before && !text(before.deleted_at) && (text(before.library_sha) || !isRetired(text(before.preset_key), text(before.name), parse(before.definition_json)))) continue;
       const definition = settleLayout(viewDefinitionSchema.parse(view.definition));
       await db.prepare(`INSERT INTO crm_views(organization_id,id,collection,name,definition_json,owner_user_id,visibility,role_ids_json,default_role_ids_json,preset_key,library_sha,position,created_at,updated_at) VALUES(?,?,?,?,?,'','everyone','[]',?,?,?,?,?,?)`)
         .run(orgId, `view_${view.key}`, view.collection, view.name, JSON.stringify(definition), view.pinned ? '["*"]' : "[]", view.key, view.sha256, view.order, now, now);
