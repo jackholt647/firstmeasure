@@ -4,6 +4,7 @@ import { requirePlatformAuth } from "../platform/auth.js";
 import { notFound } from "../platform/errors.js";
 import { DOCUMENT_CAPABILITIES } from "../documents/capability_policy.js";
 import { companyTrades, deleteOwnVisual, findVisuals, readVisuals, saveOwnVisual, tradeNames, visualBundle, visualRows } from "./library.js";
+import { embedAnswer } from "./embed.js";
 import { organizationMediaUrl } from "./pictures.js";
 import { VISUAL_KINDS, visualId } from "./schemas.js";
 
@@ -13,7 +14,7 @@ const params = (request: FastifyRequest) => request.params as Record<string, str
 /** `/v1/visuals`: the visualization library as a signed-in person of the organization uses it. */
 export async function registerVisualRoutes(app: FastifyInstance) {
   const reader = (request: FastifyRequest) => requirePlatformAuth(request, { orgId: params(request).orgId!, permission: "view_projects", allowScopedPermission: true, csrf: false, capability: DOCUMENT_CAPABILITIES.app });
-  const editor = (request: FastifyRequest) => requirePlatformAuth(request, { orgId: params(request).orgId!, permission: "manage_company_settings", csrf: true, capability: DOCUMENT_CAPABILITIES.studio });
+  const editor = (request: FastifyRequest) => requirePlatformAuth(request, { orgId: params(request).orgId!, permission: "manage_company_settings", csrf: request.method !== "GET", capability: DOCUMENT_CAPABILITIES.studio });
 
   /** What can be shown, the company's trades first. `others` is for "Other trades". */
   app.get("/organizations/:orgId/library", async (request) => {
@@ -34,6 +35,11 @@ export async function registerVisualRoutes(app: FastifyInstance) {
     const visuals = await readVisuals(orgId), data = visuals.get(kind, id);
     if (!data) throw notFound("visual_not_found", "It is no longer there.");
     return { ok: true, id, kind, own: id.startsWith("org."), revision: visuals.own.find((row) => row.id === id)?.revision, data };
+  });
+  /** Whether a web page lets itself be shown inside a slide. */
+  app.get("/organizations/:orgId/embed", async (request) => {
+    await editor(request);
+    return { ok: true, ...await embedAnswer(z.object({ url: z.string().trim().min(1).max(2000) }).parse(request.query).url) };
   });
   app.post("/organizations/:orgId/entries/:kind", async (request, reply) => {
     const auth = await editor(request), body = z.object({ data: z.unknown() }).strict().parse(request.body);

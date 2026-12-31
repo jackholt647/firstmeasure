@@ -56,7 +56,7 @@
   const iconChoices = () => [{ value: '', label: T('sw_none', 'None') }, ...CHOICES.map((id) => ({ value: id, label: T(`sw_icon_${id}`, id[0].toUpperCase() + id.slice(1)) }))];
 
   // ------------------------------------------------------------------ style
-  const CSS = `
+  const STYLES = `
 .fmsw{--sw-accent:var(--fm-primary,#1f6feb);--sw-line:color-mix(in srgb,currentColor 14%,transparent);--sw-soft:color-mix(in srgb,currentColor 5%,transparent);--sw-quiet:color-mix(in srgb,currentColor 64%,transparent);position:relative;box-sizing:border-box;width:100%;height:100%;min-width:0;min-height:0;font-size:var(--sw-size,12pt);line-height:1.35;color:var(--sw-ink,var(--fm-text,#101828));font-family:inherit;-webkit-tap-highlight-color:transparent}
 .fmsw *{box-sizing:border-box}.fmsw p,.fmsw h4{margin:0;font:inherit}.fmsw img,.fmsw video{display:block}
 .fmsw button,.fmswv button{appearance:none;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:inherit;cursor:pointer;touch-action:manipulation}
@@ -188,14 +188,14 @@
 .fmsw-score{position:absolute;inset:0;display:flex;align-items:center;gap:1em}.fmsw-score>b{font-size:3.1em;font-weight:800;letter-spacing:-.03em;line-height:1}.fmsw-score .fmsw-stars{font-size:1.35em}
 .fmsw-number{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:.35em}.fmsw-number b{font-size:var(--big,44pt);font-weight:800;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums;white-space:nowrap}.fmsw-number span{font-weight:600;color:var(--sw-quiet)}.fmsw-number.mid{align-items:center;text-align:center}.fmsw-number.end{align-items:flex-end;text-align:right}
 .fmsw-number .track{width:100%;height:.7em;border-radius:9px;background:var(--sw-line);overflow:hidden}.fmsw-number .track i{display:block;height:100%;width:0;border-radius:9px;background:var(--sw-accent)}
-.fmsw-ring{position:relative;flex:1;min-height:0;align-self:stretch;display:grid;place-items:center}.fmsw-ring svg{position:absolute;inset:0;width:100%;height:100%}.fmsw-ring circle{fill:none;stroke-width:9;stroke:var(--sw-line)}.fmsw-ring circle+circle{stroke:var(--sw-accent);stroke-linecap:round;transform:rotate(-90deg);transform-origin:50% 50%}
+.fmsw-ring{container-type:size;position:relative;flex:1;min-height:0;align-self:stretch;display:grid;place-items:center}.fmsw-ring b{font-size:min(var(--big),30cqmin)!important}.fmsw-ring svg{position:absolute;inset:0;width:100%;height:100%}.fmsw-ring circle{fill:none;stroke-width:9;stroke:var(--sw-line)}.fmsw-ring circle+circle{stroke:var(--sw-accent);stroke-linecap:round;transform:rotate(-90deg);transform-origin:50% 50%}
 .fmsw-clock{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:.8em}.fmsw-clock div{display:flex;flex-direction:column;align-items:center;gap:.4em;min-width:0}.fmsw-clock b{font-size:var(--big,34pt);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}.fmsw-clock span{font-size:.86em;font-weight:600;color:var(--sw-quiet)}.fmsw[data-look=tiles] .fmsw-clock div{flex:1;height:100%;justify-content:center;border-radius:14px;background:var(--sw-soft)}
 .fmsw-pages{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:4px;overflow:hidden;border-radius:var(--sw-round,10px);background:var(--sw-soft)}.fmsw-pages canvas{display:block;max-width:100%;max-height:100%;background:#fff;box-shadow:0 3px 18px rgba(16,24,40,.18)}.fmsw[data-look=scroll] .fmsw-pages{flex-direction:column;justify-content:flex-start;gap:10px;padding:10px;overflow-y:auto;touch-action:pan-y}.fmsw[data-look=scroll] .fmsw-pages canvas{max-height:none;flex:none}
 .fmsw-count{position:absolute;z-index:3;left:50%;bottom:.7em;transform:translateX(-50%);padding:.3em .9em;border-radius:99px;background:rgba(16,24,40,.7);color:#fff;font-size:.86em;font-weight:700;font-variant-numeric:tabular-nums}
 .fmsw-web{position:absolute;inset:0;overflow:hidden;border-radius:var(--sw-round,10px);background:#fff;box-shadow:inset 0 0 0 1px var(--sw-line)}.fmsw-web iframe{position:absolute;left:0;top:0;border:0;transform-origin:0 0;background:#fff}
 .fmsw-linkcard{position:absolute;inset:0;display:flex;align-items:center;gap:1em;width:100%;padding:0 1.3em!important;border-radius:14px;background:var(--sw-soft)!important;font-weight:700}.fmsw-linkcard svg{width:1.7em;height:1.7em;color:var(--sw-accent)}.fmsw-linkcard span{min-width:0}.fmsw-linkcard small{display:block;font-weight:500;color:var(--sw-quiet);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fmsw-map{position:absolute;inset:0;overflow:hidden;border-radius:var(--sw-round,10px);background:color-mix(in srgb,var(--sw-accent) 7%,#fff)}.fmsw-map svg.ground{position:absolute;inset:0;width:100%;height:100%}.fmsw-map .pin{position:absolute;transform:translate(-50%,-100%);color:var(--sw-accent);font-size:2.1em}.fmsw-map .pin svg{fill:#fff}.fmsw-map .pin img{width:1.55em;height:1.55em;border-radius:50%;object-fit:cover;border:3px solid #fff;box-shadow:0 3px 12px rgba(16,24,40,.35)}.fmsw-map .here{position:absolute;transform:translate(-50%,-50%);display:grid;place-items:center;width:2.6em;height:2.6em;border-radius:50%;background:#101828;color:#fff;box-shadow:0 0 0 4px #fff,0 4px 16px rgba(16,24,40,.35)}
-.fmsw-jobs{position:absolute;inset:0;display:grid;gap:10pt;overflow:hidden}.fmsw-jobs>div{position:relative;overflow:hidden;border-radius:12px;background:var(--sw-soft)}
+.fmsw-map{position:absolute;inset:0;overflow:hidden;border-radius:var(--sw-round,10px);background:color-mix(in srgb,var(--sw-accent) 7%,#fff)}.fmsw-map svg.ground{position:absolute;inset:0;width:100%;height:100%}.fmsw-map .pin{position:absolute;transform:translate(-50%,-100%);color:var(--sw-accent);font-size:2.1em}.fmsw-map .pin svg{fill:#fff}.fmsw-map .pin img{width:1.55em;height:1.55em;border-radius:50%;object-fit:cover;border:3px solid #fff;box-shadow:0 3px 12px rgba(16,24,40,.35)}.fmsw-map .mark{display:grid;place-items:center;width:1.55em;height:1.55em;border-radius:50%;background:var(--sw-accent);color:#fff;border:3px solid #fff;box-shadow:0 3px 12px rgba(16,24,40,.35)}.fmsw-map .mark svg{fill:none;font-size:.55em}.fmsw-map .here{position:absolute;transform:translate(-50%,-50%);display:grid;place-items:center;width:2.6em;height:2.6em;border-radius:50%;background:#101828;color:#fff;box-shadow:0 0 0 4px #fff,0 4px 16px rgba(16,24,40,.35)}
+.fmsw-jobs{position:absolute;inset:0;display:grid;gap:10pt;overflow:hidden}.fmsw-jobs .fmsw-nopic{position:absolute;left:1em;right:1em;bottom:.8em;font-weight:700}.fmsw-jobs>div>svg{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font-size:2em;color:var(--sw-accent)}.fmsw-jobs>div{position:relative;overflow:hidden;border-radius:12px;background:var(--sw-soft)}
 @media(prefers-reduced-motion:reduce){.fmsw *,.fmsw *::after{animation:none!important;transition:none!important}}
 `;
   const h = (tag, cls, words) => { const node = document.createElement(tag); if (cls) node.className = cls; if (words !== undefined && words !== null) node.textContent = words; return node; };
@@ -204,7 +204,7 @@
   function style(doc) {
     if (!doc || doc.getElementById('fmsw-styles')) return;
     const node = doc.createElement('style');
-    node.id = 'fmsw-styles'; node.textContent = CSS;
+    node.id = 'fmsw-styles'; node.textContent = STYLES;
     (doc.head || doc.documentElement).appendChild(node);
   }
 
@@ -290,7 +290,7 @@
   const defs = [];
   /** draw(box, config, on): `on` is { ctx, still, live, edit, tidy(fn), words(el, setting, value), picture(el, setting) }. */
   function define(spec) {
-    const { draw, name, about, ...rest } = spec;
+    const { draw: _draw, name, about, ...rest } = spec;
     const paint = (el, ctx, still) => {
       while (el.firstChild) el.removeChild(el.firstChild);
       style(el.ownerDocument);
@@ -310,7 +310,7 @@
         picture(node, setting) { if (edit) node.setAttribute('data-fmsw-media', setting); return node; },
         empty(icon, words) { box.appendChild(h('div', 'fmsw-empty')).innerHTML = `<span>${ICONS[icon] || ''}</span>`; if (edit) box.lastChild.firstChild.append(words); }
       };
-      const wait = draw(box, config, on);
+      const wait = spec.draw(box, config, on);
       return { destroy: () => undo.splice(0).forEach((fn) => { try { fn(); } catch (e) { /* gone with the page */ } }), wait };
     };
     const def = { category: 'interactive', trades: [], tags: [], terms: [], version: 1, title: name, about, configPanel: [], ...rest,
@@ -588,7 +588,7 @@
       const video = text(obj(config.video).url) || text(config.video) || text(config.video_url) || text(obj(obj(on.ctx.data).video).url), src = media(on.ctx, config.media || obj(on.ctx.data).media), source = video ? videoSource({ url: video }, on.ctx) : null, small = src || text(source?.poster);
       if (!small && !video) { root.appendChild(h('div', 'fmsw-clip')); on.empty('camera', T('sw_add_picture', 'Add a picture')); return null; }
       const tap = h(on.live ? 'button' : 'div', on.look === 'button' ? 'fmsw-btn' : 'fmsw-clip');
-      if (on.look === 'button') { tap.append(svg(video ? 'play' : 'expand'), on.words(h('span'), 'caption', config.caption, T('sw_see_it', 'See it'))); tap.style.cssText += 'position:absolute;inset:0;width:100%;height:100%'; }
+      if (on.look === 'button') { tap.append(svg(video ? 'play' : 'expand'), on.words(h('span'), 'caption', config.caption, T('sw_see_it', 'See it'))); tap.style.cssText += 'position:absolute;inset:0;width:100%;height:100%;border-radius:min(var(--sw-round,2em),50%)'; }
       else { if (small) tap.appendChild(img(small, text(config.caption), 'fmsw-fill')); const glyph = h('span', 'fmsw-round'); glyph.innerHTML = ICONS[video ? 'play' : 'expand']; glyph.style.cssText = 'position:absolute;right:.4em;bottom:.4em;font-size:.8em'; tap.appendChild(glyph); }
       root.appendChild(tap); on.picture(tap, 'media');
       if (on.live) { tap.type = 'button'; tap.setAttribute('aria-label', text(config.caption) || T('sw_full', 'Full screen')); tap.addEventListener('click', () => { say(root, 'open', { what: video ? 'video' : 'picture' }); openViewer([{ src: src || small, video, caption: text(config.caption) }], 0, tap, on.ctx); }); }
@@ -769,7 +769,7 @@
     const file = media(ctx, obj(config).media || obj(obj(ctx).data).media), url = file || text(obj(config).url || obj(obj(ctx).data).url);
     if (!url) return { where: '', src: '' };
     const on = file ? null : WHERE.find((entry) => entry.find.test(url));
-    if (!on) return { where: 'file', id: text(obj(obj(config).media).media_id) || 'file', src: /^(https?:|blob:|data:video\/|\/)/i.test(url) ? url : '' };
+    if (!on) return { where: 'file', id: text(obj(obj(config).media).media_id) || 'file', src: /^(https?:|blob:|data:video\/|\/)/i.test(url) ? url : '', poster: obj(config.media).still ? media(ctx, config.media, 'thumb_640') : '' };
     const found = on.find.exec(url), id = found[1], flag = (value) => (value ? '1' : '0'), here = typeof location === 'undefined' ? '' : location.origin;
     const embed = (options) => {
       const o = obj(options), start = Math.floor(num(o.start, 0)), end = num(o.end, 0);
@@ -1038,7 +1038,7 @@
       { key: 'points', label: T('sw_points', 'Points'), kind: 'list', itemLabel: T('sw_point', 'Point'), itemFields: [{ key: 'title', label: T('sw_title', 'Title'), kind: 'text' }, { key: 'yaw', label: T('sw_where_side', 'Around (°)'), kind: 'number', min: -180, max: 180 }, { key: 'pitch', label: T('sw_up', 'Up or down (°)'), kind: 'number', min: -80, max: 80 }, ACTION] }, ROUND, ...COLOURS],
     draw(root, config, on) {
       const src = media(on.ctx, config.media), clip = root.appendChild(h('div', 'fmsw-clip')), canvas = h('canvas', 'fmsw-fill');
-      if (on.look === 'round') clip.style.borderRadius = '50%';
+      if (on.look === 'round') { const w = on.frame.w || 1, hgt = on.frame.h || 1, side = Math.min(w, hgt); clip.style.cssText += `;inset:0;margin:auto;width:${side / w * 100}%;height:${side / hgt * 100}%;border-radius:50%`; }
       on.picture(clip, 'media');
       if (!src) { on.empty('camera', T('sw_add_360', 'Add a 360° photo')); return null; }
       const rad = Math.PI / 180, view = { yaw: num(config.yaw, 0) * rad, pitch: num(config.pitch, 0) * rad, zoom: clamp(num(config.zoom, 75), 30, 110) };
@@ -1251,6 +1251,17 @@
   });
 
   // ================================================================== the company's own
+  // Until a presentation is somebody's, the editor asks what the company has (the server fills it in from then on).
+  const asked = new Map();
+  function companyData(on, id, config, root, redraw) {
+    const orgId = text(obj(on.ctx.api).orgId);
+    if (on.still || on.ctx.data || !orgId) return;
+    const query = new URLSearchParams(); ['limit', 'radius_miles'].forEach((key) => { if (num(config[key], 0) > 0) query.set(key, String(config[key])); });
+    const path = `/v1/document-modules/organizations/${encodeURIComponent(orgId)}/presentation-widgets/${id}?${query}`;
+    if (!asked.has(path)) asked.set(path, (globalThis.PlatformAPI?.fetch || fetch)(path, { credentials: 'same-origin' }).then((answer) => (answer.ok ? answer.json() : {})).then((answer) => obj(answer.data), () => { asked.delete(path); return {}; }));
+    let gone = false; on.tidy(() => { gone = true; });
+    void asked.get(path).then((data) => { if (!gone && Object.keys(data).length) { on.ctx.data = data; root.replaceChildren(); redraw(); } });
+  }
   const stars = (value) => { const row = h('div', 'fmsw-stars'); for (let i = 1; i <= 5; i += 1) { const star = svg('star'); if (i > Math.round(value)) star.setAttribute('class', 'off'); row.appendChild(star); } row.setAttribute('role', 'img'); row.setAttribute('aria-label', `${value} / 5`); return row; };
   define({
     id: 'doc.reviews', name: T('sw_reviews', 'Reviews'), icon: 'fa-star', about: 'What your customers said: from the ratings you collected, or ones you type in as they were written.', tags: ['proof', 'company'], terms: ['testimonial', 'testimonials', 'rating', 'google reviews', 'stars', 'feedback', 'quotes'],
@@ -1258,6 +1269,7 @@
     configPanel: [{ key: 'source', label: T('sw_from_where', 'From'), kind: 'select', options: [{ value: 'collected', label: T('sw_collected', 'Your collected ratings') }, { value: 'typed', label: T('sw_typed_in', 'Typed in') }] }, { key: 'items', label: T('sw_reviews', 'Reviews'), kind: 'list', itemLabel: T('sw_review', 'Review'), when: { key: 'source', equals: 'typed' }, itemNew: { rating: 5 }, itemFields: [{ key: 'text', label: T('sw_words_said', 'What they wrote'), kind: 'textarea' }, { key: 'author', label: T('sw_who', 'Who'), kind: 'text' }, { key: 'rating', label: T('sw_star_count', 'Stars'), kind: 'number', min: 1, max: 5 }, { key: 'where', label: T('sw_written_on', 'Written on'), kind: 'text', placeholder: 'Google' }] },
       { key: 'limit', label: T('sw_how_many', 'How many'), kind: 'number', min: 1, max: 12, group: 'Display' }, LOOKS([{ value: 'wall', label: T('sw_side_by_side', 'Next to each other') }, { value: 'one', label: T('sw_slides', 'One at a time') }, { value: 'score', label: T('sw_score', 'Only the score') }]), ...COLOURS],
     draw(root, config, on) {
+      if (config.source !== 'typed') companyData(on, 'doc.reviews', config, root, () => this.draw(root, config, on));
       const typed = config.source === 'typed', data = obj(on.ctx.data), list = (typed ? arr(config.items).map((item, i) => ({ words: text(item.text), who: text(item.author), stars: num(item.rating, 0), where: text(item.where), at: i })) : arr(data.reviews).map((item) => ({ words: text(item.comment), who: text(item.author), stars: num(item.rating, 0), where: '' }))).filter((item) => item.words || on.edit), limit = clamp(Math.round(num(config.limit, 3)), 1, 12);
       const rated = list.filter((item) => item.stars), average = typed ? rated.reduce((sum, item) => sum + item.stars, 0) / (rated.length || 1) : num(data.average_rating, 0), count = typed ? rated.length : num(data.rating_count, 0);
       if (on.look === 'score' ? !count : !list.length) { if (on.edit) on.empty('star', typed ? T('sw_add_review', 'Add a review') : T('sw_no_reviews', 'Your ratings show here once you have some')); return null; }
@@ -1276,9 +1288,10 @@
     defaults: { config: { look: 'map', radius_miles: 10, limit: 8 }, frame: { w: 520, h: 320 } },
     configPanel: [{ key: 'radius_miles', label: T('sw_radius', 'Within (miles)'), kind: 'number', min: .5, max: 100, step: .5 }, { key: 'limit', label: T('sw_how_many', 'How many'), kind: 'number', min: 1, max: 30 }, LOOKS([{ value: 'map', label: T('sw_map', 'Map') }, { value: 'cards', label: T('sw_cards', 'Cards') }]), ROUND, ...COLOURS],
     draw(root, config, on) {
+      companyData(on, 'doc.nearby_jobs', config, root, () => this.draw(root, config, on));
       const data = obj(on.ctx.data), jobs = arr(data.jobs).map(obj);
       if (!jobs.length) { if (on.edit) on.empty('pin', T('sw_no_jobs', 'Finished jobs near the customer show here')); return null; }
-      if (on.look === 'cards') { const grid = root.appendChild(h('div', 'fmsw-jobs')), shape = on.frame.w / on.frame.h || 1.6, columns = clamp(Math.round(Math.sqrt(jobs.length * shape)), 1, jobs.length); grid.style.gridTemplateColumns = `repeat(${columns},minmax(0,1fr))`; grid.style.gridAutoRows = 'minmax(0,1fr)'; jobs.forEach((job) => { const cell = grid.appendChild(h('div')); if (text(job.thumbnail_url)) cell.appendChild(img(job.thumbnail_url, text(job.label), 'fmsw-fill')); cell.appendChild(h('div', 'fmsw-cap', [text(job.label), text(job.neighborhood)].filter(Boolean).join(' \u00b7 '))); }); return null; }
+      if (on.look === 'cards') { const grid = root.appendChild(h('div', 'fmsw-jobs')), shape = on.frame.w / on.frame.h || 1.6, columns = clamp(Math.round(Math.sqrt(jobs.length * shape)), 1, jobs.length); grid.style.gridTemplateColumns = `repeat(${columns},minmax(0,1fr))`; grid.style.gridAutoRows = 'minmax(0,1fr)'; jobs.forEach((job) => { const cell = grid.appendChild(h('div')); const cap = text(job.thumbnail_url) ? 'fmsw-cap' : 'fmsw-nopic'; if (cap === 'fmsw-cap') cell.appendChild(img(job.thumbnail_url, text(job.label), 'fmsw-fill')); else cell.appendChild(svg('home')); cell.appendChild(h('div', cap, [text(job.label), text(job.neighborhood)].filter(Boolean).join(' \u00b7 '))); }); return null; }
       const map = root.appendChild(h('div', 'fmsw-map')), radius = Math.max(.5, ...jobs.map((job) => num(job.distance_miles, 0))) * 1.12, shape = on.frame.w / on.frame.h || 1.6;
       // Rings of distance around the customer; the pins are only roughly placed, as the data is.
       const ground = document.createElement('template'); ground.innerHTML = `<svg class="ground" viewBox="${-100 * shape} -100 ${200 * shape} 200" fill="none" stroke="currentColor" stroke-opacity=".16" aria-hidden="true">${[1, 2, 3].map((ring) => `<circle r="${ring * 30}" stroke-dasharray="${ring === 3 ? '0' : '3 5'}"/>`).join('')}</svg>`;
@@ -1287,7 +1300,7 @@
       jobs.forEach((job) => {
         const east = (num(job.lng, 0) - num(middle.lng, 0)) * 69.17 * Math.cos(num(middle.lat, 0) * Math.PI / 180), north = (num(job.lat, 0) - num(middle.lat, 0)) * 69, pin = h(on.live ? 'button' : 'div', 'pin');
         pin.style.left = `${clamp(50 + east / radius * 45 / shape, 4, 96)}%`; pin.style.top = `${clamp(50 - north / radius * 45, 10, 98)}%`;
-        if (text(job.thumbnail_url)) pin.appendChild(img(job.thumbnail_url, text(job.label))); else pin.appendChild(svg('pin'));
+        if (text(job.thumbnail_url)) pin.appendChild(img(job.thumbnail_url, text(job.label))); else { const mark = pin.appendChild(h('span', 'mark')); mark.appendChild(svg('home')); }
         if (on.live) { pin.type = 'button'; pin.setAttribute('aria-label', text(job.label)); pin.addEventListener('click', () => { say(root, 'action', { what: 'nearby_job' }); cards.splice(0).forEach((old) => old.remove()); const card = h('div', 'fmsw-card'), words = h('div'); card.style.cssText = 'left:.8em;bottom:.8em'; if (text(job.thumbnail_url)) card.appendChild(img(job.thumbnail_url, '')); words.append(h('strong', '', text(job.label)), h('p', '', [text(job.neighborhood), `${num(job.distance_miles, 0)} mi`].filter(Boolean).join(' \u00b7 '))); const x = button('', T('sw_close', 'Close'), 'close'); x.addEventListener('click', () => { cards.length = 0; leave(card, [{ opacity: 1 }, { opacity: 0, transform: 'translateY(8px)' }], 150, () => card.remove()); }); card.append(words, x); map.appendChild(card); cards.push(card); motion(card, [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], 200); }); }
         map.appendChild(pin);
       });
@@ -1395,7 +1408,7 @@
       if (!url) { root.appendChild(h('div', 'fmsw-clip')); on.empty('link', T('sw_add_address', 'Add an address (https://)')); return null; }
       // A site that says no to being shown inside another page stays a link; the editor asks the site once.
       const own = typeof location !== 'undefined' && new URL(url).origin === location.origin;
-      if (on.look === 'link' || on.still || config.embed === 'no' || own) { const card = h(on.live ? 'button' : 'div', 'fmsw-linkcard'), about = h('span'); about.append(on.words(h('span'), 'title', config.title, site) , h('small', '', site)); if (!text(config.title)) about.firstChild.textContent = site, about.lastChild.remove(); card.append(svg('link'), about); if (on.live) { card.type = 'button'; card.addEventListener('click', () => act(root, { type: 'link', url })); } root.appendChild(card); return null; }
+      if (on.look === 'link' || on.still || (config.embed === 'no' && config.embed_url === url) || own) { const card = h(on.live ? 'button' : 'div', 'fmsw-linkcard'), about = h('span'); about.append(on.words(h('span'), 'title', config.title, site) , h('small', '', site)); if (!text(config.title)) about.firstChild.textContent = site, about.lastChild.remove(); card.append(svg('link'), about); if (on.live) { card.type = 'button'; card.addEventListener('click', () => act(root, { type: 'link', url })); } root.appendChild(card); return null; }
       const view = root.appendChild(h('div', 'fmsw-web')), wide = clamp(num(config.width, 1100), 320, 1920), w = (on.frame.w || 560) * 4 / 3, height = (on.frame.h || 340) * 4 / 3, scale = Math.min(1, w / wide);
       view.setAttribute('data-fmdp-no-swipe', '');
       let frame = null;

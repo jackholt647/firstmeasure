@@ -53,7 +53,7 @@
       else { const next = look ? FMSlideWidgets.setPanes(M, node, FMSlideWidgets.panes(node).items, look) : node; items.push({ node: next, name: `${entry.name} · ${look}`, size: entry.size }); }
     });
   });
-  const page = (children, more) => M.createPage({ children, ...more });
+  const page = (children, more) => M.createPage('custom', { children, ...more });
   const doc = (list) => { const value = M.createDocument({ title: 'Slide widgets', kind: 'paged' }); value.settings = { ...value.settings, paper: { size: { w_pt: W, h_pt: H }, margins: { top: 0, right: 0, bottom: 0, left: 0 } } }; value.pages = list; return value; };
   window.items = items; window.sent = [];
   ['fmdp:action', 'fmdp:activity'].forEach((name) => document.addEventListener(name, (event) => window.sent.push({ name, ...event.detail })));

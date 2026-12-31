@@ -11,6 +11,7 @@ import { publishRealtimeEvent } from "../../platform/realtime.js";
 import { contentHash, jsonClone } from "../../platform/publication/validation.js";
 import { DOCUMENT_CAPABILITIES } from "../capability_policy.js";
 import { FMDocModel } from "../schemas.js";
+import { dropLostTaps, slidesOf } from "./presentation-pages.js";
 import { validateModuleDefinition } from "./schemas.js";
 import { storeModuleVersion } from "./service.js";
 import { getRecord, MODULES, saveRecord, VERSIONS } from "./storage.js";
@@ -39,7 +40,7 @@ export async function loadPresentation(orgId: string, moduleId: string) {
   if (!module || module.kind !== "presentation") throw notFound("presentation_not_found", "That presentation was not found.");
   const published = asObject((await getRecord(orgId, VERSIONS, `${moduleId}_${cleanText(module.version)}`)).definition);
   // Before the draft: the module's slides must be pages. A fluid view is a page of a website, not a deck.
-  if (!asArray(asObject(published.renderer).pages).length) throw badRequest("presentation_not_slides", "This presentation is not made of slides.");
+  if (!slidesOf(published.renderer).length) throw badRequest("presentation_not_slides", "This presentation is not made of slides.");
   return { module, published, draft: asObject(module.draft) };
 }
 
@@ -63,8 +64,9 @@ export function announcePresentation(ctx: PlatformAuthContext, moduleId: string,
   void publishRealtimeEvent({ organization_id: ctx.orgId, topic: presentationTopic(moduleId), payload: { presentation_id: moduleId, change, revision, by_user_id: ctx.userId } }).catch(() => null);
 }
 
-/** Steps that animate an element no longer on their slide are dropped with it, and widgets nobody holds a piece of. */
+/** Steps that animate an element no longer on their slide are dropped with it, taps to a page that is gone, and widgets nobody holds a piece of. */
 export function tidySlides(layout: JsonObject) {
+  dropLostTaps(layout);
   for (const page of asArray(layout.pages).map(asObject)) {
     if (!asArray(page.steps).length) continue;
     const here = new Set<string>();
@@ -89,7 +91,7 @@ export async function savePresentationDraft(ctx: PlatformAuthContext, moduleId: 
   const started = asArray(asObject(draft.layout).pages).length > 0;
   const layout = change.layout ? jsonClone(change.layout) : started ? asObject(draft.layout) : asObject(published.renderer);
   const name = cleanText(change.name).slice(0, 200) || (started && cleanText(draft.name)) || cleanText(published.name);
-  if (!asArray(layout.pages).length) throw badRequest("presentation_needs_slide", "A presentation needs at least one slide.");
+  if (!slidesOf(layout).length) throw badRequest("presentation_needs_slide", "A presentation needs at least one slide.");
   definitionWith(published, layout, name);
   const { id: _id, revision: _revision, ...record } = module;
   const saved = await saveRecord(ctx.orgId, MODULES, moduleId, { ...record, draft: { layout, name, base_version: started ? cleanText(draft.base_version) : cleanText(module.version), saved_at: new Date().toISOString(), saved_by_user_id: ctx.userId } }, revision || undefined);

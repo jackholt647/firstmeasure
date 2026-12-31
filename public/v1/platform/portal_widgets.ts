@@ -88,7 +88,7 @@ function finiteNumber(...values: unknown[]) {
   return null;
 }
 
-function projectPoint(project: JsonObject) {
+export function projectPoint(project: JsonObject) {
   const measurement = asObject(project.measurement_project || project.measurement);
   const raw = asObject(measurement.raw);
   const lat = finiteNumber(project.lat, project.latitude, measurement.lat, measurement.latitude, raw.lat, raw.latitude);
@@ -230,6 +230,67 @@ registerDocumentWidgetResolver("portal.activity_feed", async (ctx, config) => {
 // portal.reviews
 // ---------------------------------------------------------------------------
 
+/**
+ * What an organization's customers said and may be shown to others: its own ratings, the words only where it does not
+ * keep feedback private, only from its review threshold up, first name and initial. Also `doc.reviews` on a slide or a
+ * document (documents/modules/slide-data.ts).
+ */
+export async function publicReviews(orgId: string, branchId: string, limitValue: unknown) {
+  const { listFeedbackRequestRecords, readFeedbackSettings } = await import("../feedback/storage.js");
+  const read = await readFeedbackSettings(orgId, branchId).catch(() => null);
+  const settings = asObject(asObject(read).settings);
+  const review = asObject(settings.review);
+  const surveyScale = Number(asObject(settings.survey).scale) || 5;
+
+  const records = await listFeedbackRequestRecords(orgId).catch(() => []);
+  const rated = records
+    .map((record) => asObject(asObject(record).data))
+    .filter((record) => Number(record.rating) > 0);
+
+  const scale = rated.reduce((max, record) => Math.max(max, Number(record.rating_scale) || 5), 5);
+  const total = rated.reduce((sum, record) => sum + Number(record.rating || 0), 0);
+  // Normalize to a 5-point display scale so a 10-point survey does not render
+  // as "9.2 out of 5".
+  const average = rated.length ? (total / rated.length) * (5 / scale) : 0;
+
+  // `review.mode === "never"` means this org keeps feedback private. Honor it
+  // here too, not just on the rating page — otherwise the widget would publish
+  // comments the org explicitly chose not to surface.
+  const commentsAllowed = cleanText(review.mode).toLowerCase() !== "never";
+  const limit = clampLimit(limitValue, 3, 20);
+  const reviews = commentsAllowed
+    ? rated
+      .filter((record) => cleanText(record.comment))
+      // Only positive feedback is shown publicly, using the org's own
+      // review-routing threshold. Ratings and threshold are each normalized to
+      // a 5-point scale first, because a record's survey scale can differ from
+      // the org's current one (older records survive a settings change).
+      .filter((record) => fivePoint(record.rating, record.rating_scale) >= fivePoint(review.threshold || 4, surveyScale))
+      .sort((left, right) => cleanText(right.rated_at).localeCompare(cleanText(left.rated_at)))
+      .slice(0, limit)
+      .map((record) => ({
+        // First name + last initial only: a review widget is a public surface
+        // and full customer names do not belong on one.
+        author: publicReviewAuthor(asObject(record.contact)),
+        rating: Math.round((Number(record.rating) || 0) * (5 / (Number(record.rating_scale) || 5))),
+        comment: cleanText(record.comment).slice(0, 600),
+        at: cleanText(record.rated_at)
+      }))
+    : [];
+
+  const destinations = asArray(review.destinations)
+    .map((entry) => asObject(entry))
+    .filter((entry) => entry.enabled !== false && cleanText(entry.url))
+    .map((entry) => ({ label: cleanText(entry.label), url: cleanText(entry.url), icon: cleanText(entry.icon) || "fa-star" }));
+
+  return {
+    average_rating: Number(average.toFixed(2)),
+    rating_count: rated.length,
+    reviews,
+    destinations
+  };
+}
+
 registerDocumentWidgetResolver("portal.reviews", async (ctx, config) => {
   const scope = portalProject(ctx);
   if (!scope) return null;
@@ -241,60 +302,7 @@ registerDocumentWidgetResolver("portal.reviews", async (ctx, config) => {
     if (!(await isCapabilityEnabled(scope.orgId, "feedback.portal_reviews"))) {
       return { disabled: true };
     }
-    const { listFeedbackRequestRecords, readFeedbackSettings } = await import("../feedback/storage.js");
-    const branchId = cleanText(asObject(scope.project).branch_id) || "default";
-    const read = await readFeedbackSettings(scope.orgId, branchId).catch(() => null);
-    const settings = asObject(asObject(read).settings);
-    const review = asObject(settings.review);
-    const surveyScale = Number(asObject(settings.survey).scale) || 5;
-
-    const records = await listFeedbackRequestRecords(scope.orgId).catch(() => []);
-    const rated = records
-      .map((record) => asObject(asObject(record).data))
-      .filter((record) => Number(record.rating) > 0);
-
-    const scale = rated.reduce((max, record) => Math.max(max, Number(record.rating_scale) || 5), 5);
-    const total = rated.reduce((sum, record) => sum + Number(record.rating || 0), 0);
-    // Normalize to a 5-point display scale so a 10-point survey does not render
-    // as "9.2 out of 5".
-    const average = rated.length ? (total / rated.length) * (5 / scale) : 0;
-
-    // `review.mode === "never"` means this org keeps feedback private. Honor it
-    // here too, not just on the rating page — otherwise the widget would publish
-    // comments the org explicitly chose not to surface.
-    const commentsAllowed = cleanText(review.mode).toLowerCase() !== "never";
-    const limit = clampLimit(config.limit, 3, 20);
-    const reviews = commentsAllowed
-      ? rated
-        .filter((record) => cleanText(record.comment))
-        // Only positive feedback is shown publicly, using the org's own
-        // review-routing threshold. Ratings and threshold are each normalized to
-        // a 5-point scale first, because a record's survey scale can differ from
-        // the org's current one (older records survive a settings change).
-        .filter((record) => fivePoint(record.rating, record.rating_scale) >= fivePoint(review.threshold || 4, surveyScale))
-        .sort((left, right) => cleanText(right.rated_at).localeCompare(cleanText(left.rated_at)))
-        .slice(0, limit)
-        .map((record) => ({
-          // First name + last initial only: a review widget is a public surface
-          // and full customer names do not belong on one.
-          author: publicReviewAuthor(asObject(record.contact)),
-          rating: Math.round((Number(record.rating) || 0) * (5 / (Number(record.rating_scale) || 5))),
-          comment: cleanText(record.comment).slice(0, 600),
-          at: cleanText(record.rated_at)
-        }))
-      : [];
-
-    const destinations = asArray(review.destinations)
-      .map((entry) => asObject(entry))
-      .filter((entry) => entry.enabled !== false && cleanText(entry.url))
-      .map((entry) => ({ label: cleanText(entry.label), url: cleanText(entry.url), icon: cleanText(entry.icon) || "fa-star" }));
-
-    return {
-      average_rating: Number(average.toFixed(2)),
-      rating_count: rated.length,
-      reviews,
-      destinations
-    };
+    return await publicReviews(scope.orgId, cleanText(asObject(scope.project).branch_id) || "default", config.limit);
   } catch {
     return { average_rating: 0, rating_count: 0, reviews: [], destinations: [] };
   }
@@ -540,77 +548,90 @@ registerDocumentWidgetResolver("portal.welcome_video", async (ctx, config) => {
 // portal.nearby_jobs
 // ---------------------------------------------------------------------------
 
+/**
+ * Finished jobs an organization marked to show, around one house, roughly placed, each with one picture it already shares.
+ * `anywhere`: with no house, around the middle of the jobs. Also `doc.nearby_jobs` (documents/modules/slide-data.ts).
+ */
+export async function showcaseJobsNear(orgId: string, near: { projectId?: string; center: { lat: number; lng: number } | null; anywhere?: boolean }, config: JsonObject, services: Pick<WidgetResolveContext["services"], "media" | "platform">) {
+  if (!near.center && !near.anywhere) return { center: null, jobs: [], map_image_url: "" };
+  const radius = Math.max(0.5, Math.min(100, Number(config.radius_miles) || 10));
+  const limit = clampLimit(config.limit, 8, 30);
+  const selectionMode = cleanText(config.selection_mode || "automatic").toLowerCase();
+  const selectedProjectIds = new Set(asArray(config.selected_project_ids).map((value) => cleanText(asObject(value).project_id || value)).filter(Boolean));
+  const allowedTypes = new Set(asArray(config.project_types).map((value) => cleanText(value).toLowerCase()).filter(Boolean));
+  const allowedStatuses = new Set(asArray(config.statuses).map((value) => cleanText(value).toLowerCase()).filter(Boolean));
+  const portalRecords = await services.platform.listDocuments(orgId, "customer_portals").catch(() => []);
+  const sharedByProject = new Map<string, string[]>();
+  for (const documentValue of portalRecords) {
+    const data = asObject(asObject(documentValue).data);
+    if (cleanText(data.status || "active").toLowerCase() !== "active") continue;
+    const id = cleanText(data.project_id);
+    if (id) sharedByProject.set(id, sharedMediaIds(data));
+  }
+  const projects = await services.platform.listDocuments(orgId, "projects").catch(() => []);
+  const found: Array<{ project: JsonObject; id: string; type: string; status: string; thumbnailId: string; point: { lat: number; lng: number } }> = [], jobs: JsonObject[] = [];
+  for (const documentValue of projects) {
+    const project: JsonObject = { id: cleanText(asObject(documentValue).id), ...asObject(asObject(documentValue).data) };
+    const id = cleanText(project.id);
+    const automaticallyEligible = selectionMode !== "selected" && project.showcase_opt_in === true;
+    const explicitlySelected = selectionMode !== "automatic" && selectedProjectIds.has(id);
+    if (!id || id === near.projectId || (!automaticallyEligible && !explicitlySelected)) continue;
+    const type = projectType(project);
+    const status = projectStatus(project);
+    if (allowedTypes.size && !allowedTypes.has(type)) continue;
+    if (allowedStatuses.size && !allowedStatuses.has(status)) continue;
+    const mediaIds = sharedByProject.get(id) || [];
+    if (!mediaIds.length) continue;
+    const coverId = cleanText(asObject(asObject(project.custom_field_values || project.custom_fields).cover_photo).media_id);
+    const thumbnailId = mediaIds.includes(coverId) ? coverId : mediaIds[0]!;
+    const point = projectPoint(project);
+    if (!point) continue;
+    found.push({ project, id, type, status, thumbnailId, point });
+  }
+  // Nobody's house yet (a presentation being made): around the middle of the jobs themselves.
+  const center = near.center || (near.anywhere && found.length ? { lat: found.reduce((sum, job) => sum + job.point.lat, 0) / found.length, lng: found.reduce((sum, job) => sum + job.point.lng, 0) / found.length } : null);
+  if (!center) return { center: null, jobs: [], map_image_url: "" };
+  for (const { project, id, type, status, thumbnailId, point } of found) {
+    const distance = haversineMiles(center, point);
+    if (distance > radius) continue;
+    const coarse = coarsePoint(point);
+    jobs.push({
+      id,
+      label: cleanText(project.showcase_title).slice(0, 100) || "Completed project",
+      neighborhood: neighborhoodLabel(project),
+      project_type: type,
+      status,
+      distance_miles: Number(distance.toFixed(1)),
+      lat: coarse.lat,
+      lng: coarse.lng,
+      thumbnail_media_id: config.show_thumbnails === false ? "" : thumbnailId
+    });
+  }
+  jobs.sort((a, b) => Number(a.distance_miles) - Number(b.distance_miles));
+  const selected = jobs.slice(0, limit);
+  await Promise.all(selected.map(async (job) => {
+    const mediaId = cleanText(job.thumbnail_media_id);
+    job.thumbnail_url = "";
+    delete job.thumbnail_media_id;
+    if (!mediaId) return;
+    const file = await services.media.readMediaFile(orgId, mediaId, "thumb_320").catch(() => null);
+    if (!file || !cleanText(file.contentType).startsWith("image/") || !file.bytes.length || file.bytes.length > 196_608) return;
+    job.thumbnail_url = `data:${cleanText(file.contentType)};base64,${file.bytes.toString("base64")}`;
+  }));
+  const safeCenter = coarsePoint(center);
+  return {
+    center: safeCenter,
+    radius_miles: radius,
+    jobs: selected,
+    map_image_url: googleStaticMapUrl(safeCenter, selected.map((job) => ({ lat: Number(job.lat), lng: Number(job.lng) })))
+  };
+}
+
 registerDocumentWidgetResolver("portal.nearby_jobs", async (ctx, config) => {
   const scope = portalProject(ctx);
   if (!scope) return null;
   try {
-    const center = projectPoint(scope.project);
-    if (!center) return { center: null, jobs: [], map_image_url: "" };
-    const radius = Math.max(0.5, Math.min(100, Number(config.radius_miles) || 10));
-    const limit = clampLimit(config.limit, 8, 30);
-    const selectionMode = cleanText(config.selection_mode || "automatic").toLowerCase();
-    const selectedProjectIds = new Set(asArray(config.selected_project_ids).map((value) => cleanText(asObject(value).project_id || value)).filter(Boolean));
-    const allowedTypes = new Set(asArray(config.project_types).map((value) => cleanText(value).toLowerCase()).filter(Boolean));
-    const allowedStatuses = new Set(asArray(config.statuses).map((value) => cleanText(value).toLowerCase()).filter(Boolean));
-    const portalRecords = await ctx.services.platform.listDocuments(scope.orgId, "customer_portals").catch(() => []);
-    const sharedByProject = new Map<string, string[]>();
-    for (const documentValue of portalRecords) {
-      const data = asObject(asObject(documentValue).data);
-      if (cleanText(data.status || "active").toLowerCase() !== "active") continue;
-      const id = cleanText(data.project_id);
-      if (id) sharedByProject.set(id, sharedMediaIds(data));
-    }
-    const projects = await ctx.services.platform.listDocuments(scope.orgId, "projects").catch(() => []);
-    const jobs: JsonObject[] = [];
-    for (const documentValue of projects) {
-      const project: JsonObject = { id: cleanText(asObject(documentValue).id), ...asObject(asObject(documentValue).data) };
-      const id = cleanText(project.id);
-      const automaticallyEligible = selectionMode !== "selected" && project.showcase_opt_in === true;
-      const explicitlySelected = selectionMode !== "automatic" && selectedProjectIds.has(id);
-      if (!id || id === scope.projectId || (!automaticallyEligible && !explicitlySelected)) continue;
-      const type = projectType(project);
-      const status = projectStatus(project);
-      if (allowedTypes.size && !allowedTypes.has(type)) continue;
-      if (allowedStatuses.size && !allowedStatuses.has(status)) continue;
-      const mediaIds = sharedByProject.get(id) || [];
-      if (!mediaIds.length) continue;
-      const coverId = cleanText(asObject(asObject(project.custom_field_values || project.custom_fields).cover_photo).media_id);
-      const thumbnailId = mediaIds.includes(coverId) ? coverId : mediaIds[0]!;
-      const point = projectPoint(project);
-      if (!point) continue;
-      const distance = haversineMiles(center, point);
-      if (distance > radius) continue;
-      const coarse = coarsePoint(point);
-      jobs.push({
-        id,
-        label: cleanText(project.showcase_title).slice(0, 100) || "Completed project",
-        neighborhood: neighborhoodLabel(project),
-        project_type: type,
-        status,
-        distance_miles: Number(distance.toFixed(1)),
-        lat: coarse.lat,
-        lng: coarse.lng,
-        thumbnail_media_id: config.show_thumbnails === false ? "" : thumbnailId
-      });
-    }
-    jobs.sort((a, b) => Number(a.distance_miles) - Number(b.distance_miles));
-    const selected = jobs.slice(0, limit);
-    await Promise.all(selected.map(async (job) => {
-      const mediaId = cleanText(job.thumbnail_media_id);
-      job.thumbnail_url = "";
-      delete job.thumbnail_media_id;
-      if (!mediaId) return;
-      const file = await ctx.services.media.readMediaFile(scope.orgId, mediaId, "thumb_320").catch(() => null);
-      if (!file || !cleanText(file.contentType).startsWith("image/") || !file.bytes.length || file.bytes.length > 196_608) return;
-      job.thumbnail_url = `data:${cleanText(file.contentType)};base64,${file.bytes.toString("base64")}`;
-    }));
-    const safeCenter = coarsePoint(center);
-    return {
-      center: safeCenter,
-      radius_miles: radius,
-      jobs: selected,
-      map_image_url: googleStaticMapUrl(safeCenter, selected.map((job) => ({ lat: Number(job.lat), lng: Number(job.lng) })))
-    };
+    return await showcaseJobsNear(scope.orgId, { projectId: scope.projectId, center: projectPoint(scope.project) }, config, ctx.services);
   } catch {
     return { center: null, jobs: [], map_image_url: "" };
   }

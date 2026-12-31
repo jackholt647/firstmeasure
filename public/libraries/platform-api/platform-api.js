@@ -407,6 +407,23 @@
     stats(){ return { ...readStats, unused: readStats.unused.slice() }; }
   };
 
+  /** The same request with how much of it has left (`onProgress(share)`), which fetch does not say. For uploads. */
+  function sentWithProgress(address, init, options){
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open(init.method || 'POST', address);
+      xhr.withCredentials = init.credentials === 'include';
+      new Headers(init.headers || {}).forEach((value, name) => xhr.setRequestHeader(name, value));
+      xhr.upload.addEventListener('progress', (event) => { if (event.lengthComputable && event.total) options.onProgress(event.loaded / event.total); });
+      xhr.addEventListener('load', () => resolve({ status: xhr.status, headers: { get: (name) => xhr.getResponseHeader(name) }, text: async () => xhr.responseText }));
+      xhr.addEventListener('error', () => reject(new TypeError('Failed to fetch')));
+      xhr.addEventListener('abort', () => reject(new DOMException('Stopped', 'AbortError')));
+      if (options.signal?.aborted) { reject(new DOMException('Stopped', 'AbortError')); return; }
+      options.signal?.addEventListener('abort', () => xhr.abort(), { once: true });
+      xhr.send(init.body);
+    });
+  }
+
   async function request(path, options = {}){
     const requestUrl = url(path);
     if (!requestUrl) {
@@ -434,7 +451,7 @@
       const write = isWrite(options.method);
       if (write) noteWrite();
       let res;
-      try { res = await fetch(requestUrl, init); } finally { if (write) noteWrite(); }
+      try { res = typeof options.onProgress === 'function' ? await sentWithProgress(requestUrl, init, options) : await fetch(requestUrl, init); } finally { if (write) noteWrite(); }
       if (typeof options.onResponse === 'function') { try { options.onResponse(res); } catch (_) {} }
       answer = { status: res.status, text: await res.text() };
     }
@@ -2016,7 +2033,7 @@
       // Without a connection the offline worker keeps a photo and answers as the server would; `queued` then
       // names the waiting change (PlatformOffline.pending, retry, discard).
       let queued = '';
-      return request(orgPath(orgId, '/media'), { method: 'POST', body: fd, onResponse: (response) => { queued = cleanText(response.headers.get('X-FM-Offline-Queued')); } })
+      return request(orgPath(orgId, '/media'), { method: 'POST', body: fd, ...(options.signal ? { signal: options.signal } : {}), ...(typeof options.onProgress === 'function' ? { onProgress: options.onProgress } : {}), onResponse: (response) => { queued = cleanText(response.headers.get('X-FM-Offline-Queued')); } })
         .then((result) => {
           if (queued && result && typeof result === 'object') {
             result.queued = queued;

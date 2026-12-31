@@ -14,6 +14,7 @@ import { drawnProblems, resized } from "../text-look.js";
 import { applyLayoutChanges, drawDocumentPages, LAYOUT_OPS, layoutChanges, outline, stylesInUse } from "../editing-assistant.js";
 import { editText } from "../marketing/assistant.js";
 import { FMDocModel } from "../schemas.js";
+import { hungUnder, letGo, pagesInOrder, popupsOf, PresentActions, rewriteTaps, slideOf } from "./presentation-pages.js";
 import { presentationPagesInput } from "./presentation-picture.js";
 import { discardPresentationDraft, publishPresentationDraft, requirePresentationEditing, savePresentationDraft, tidySlides, type PresentationForEditing } from "./presentation-editing.js";
 
@@ -21,19 +22,23 @@ export const PRESENTATION_EDIT_FLOW_ID = "presentation_edit";
 /** The workspace's conversation: `agentic-flow:presentation_edit:<module id>`. */
 export const PRESENTATION_EDIT_SUBJECT = `agentic-flow:${PRESENTATION_EDIT_FLOW_ID}:`;
 
-const pagesOf = (layout: JsonObject) => asArray(layout.pages).map(asObject);
+/** The slides. A pop-up is a page too, never one of them: `popupsOf`. */
+const pagesOf = (layout: JsonObject) => PresentActions.slides(layout);
+const everyPage = (layout: JsonObject) => asArray(layout.pages).map(asObject);
+const popupName = (page: JsonObject) => cleanText(page.name) || "Pop-up";
 const slideName = (page: JsonObject, index: number) => cleanText(page.name) || `Slide ${index + 1}`;
 
 export async function presentationRecord(ctx: PlatformAuthContext, id: string): Promise<EditorRecord | null> {
   const open = id ? await requirePresentationEditing(ctx, id).catch(() => null) : null;
   if (!open) return null;
   const context = `The open presentation: "${open.name}", ${pagesOf(open.layout).length} slide(s)${open.has_draft ? ", with changes not published yet" : ""}.
-Its slides: ${pagesOf(open.layout).map((page, index) => `${index + 1}. ${slideName(page, index)} (${cleanText(page.id)})`).join("; ")}
+Its slides: ${pagesOf(open.layout).map((page, index) => `${index + 1}. ${slideName(page, index)} (${cleanText(page.id)})`).join("; ")}${popupsOf(open.layout).length ? `
+Its pop-ups, opened by a tap and not counted as slides: ${popupsOf(open.layout).map((page) => `${popupName(page)} (${cleanText(page.id)}, on ${slideOf(open.layout, cleanText(page.id))})`).join("; ")}` : ""}
 
 You are beside this presentation in its editor. A rep shows it to a homeowner to go through an estimate. Read it with presentation_read before changing it (the person may have changed it by hand), change words and layout with presentation_edit and the slides themselves with presentation_slides. Every change is saved as its draft and shows in the open editor at once, where the person can undo it. New proposals use it after Publish, which the person presses, or you do with presentation_publish when they ask for it.
 Prices, options and add-ons on a slide come from each estimate: never type an amount or an option's name over one. Never write a claim the company has not made (years, ratings, licenses, warranties, discounts); ask for it.`;
   const pages = pagesOf(open.layout);
-  return { name: open.name || "this presentation", context, facts: { ...pageFacts(open.layout), kind: "presentation", slides: pages.length, has_draft: open.has_draft, moving: pages.filter((page) => cleanText(asObject(page.transition).type) || asArray(page.steps).length).length, notes: pages.filter((page) => cleanText(page.notes)).length } };
+  return { name: open.name || "this presentation", context, facts: { ...pageFacts(open.layout), kind: "presentation", slides: pages.length, popups: popupsOf(open.layout).length, has_draft: open.has_draft, moving: pages.filter((page) => cleanText(asObject(page.transition).type) || asArray(page.steps).length).length, notes: pages.filter((page) => cleanText(page.notes)).length } };
 }
 registerEditorFlow(PRESENTATION_EDIT_FLOW_ID, "presentation_id", presentationRecord);
 
@@ -74,7 +79,7 @@ function copyOfSlide(layout: JsonObject, source: JsonObject) {
 
 /** Applies one change to the slides; answers what is wrong, in words, or null. */
 function changeSlides(layout: JsonObject, change: JsonObject, created: string[]): string | null {
-  const pages = pagesOf(layout), what = cleanText(change.do), at = pages.findIndex((page) => cleanText(page.id) === cleanText(change.slide)), page = pages[at];
+  const hung = hungUnder(layout), pages = pagesOf(layout), what = cleanText(change.do), at = pages.findIndex((page) => cleanText(page.id) === cleanText(change.slide)), page = pages[at];
   if (what !== "add" && !page) return `There is no slide ${cleanText(change.slide) || "given"}. Slides: ${pages.map((entry, index) => `${cleanText(entry.id)} (${slideName(entry, index)})`).join(", ")}.`;
   const after = cleanText(change.after), place = after ? pages.findIndex((entry) => cleanText(entry.id) === after) : pages.length - 1;
   if (after && place < 0) return `There is no slide ${after} to put it after.`;
@@ -82,12 +87,17 @@ function changeSlides(layout: JsonObject, change: JsonObject, created: string[])
     const made = model.createPage("custom", { name: cleanText(change.name).slice(0, 80) || `Slide ${pages.length + 1}`, children: [background(layout, cleanText(change.background) || "#ffffff")] });
     pages.splice(place + 1, 0, made); created.push(cleanText(made.id));
   } else if (what === "copy") {
-    const made = copyOfSlide(layout, page!);
+    const made = copyOfSlide(layout, page!), under = hung.get(cleanText(page!.id)) || [], twins = under.map((popup) => copyOfSlide(layout, popup));
+    // Its pop-ups come with it, and what opened them opens the copies.
+    const twinOf = new Map(under.map((popup, index) => [cleanText(popup.id), cleanText(twins[index]!.id)]));
+    rewriteTaps([made, ...twins], (action) => action.type === "open" && twinOf.has(cleanText(action.page)) ? { ...action, page: twinOf.get(cleanText(action.page)) } : action);
+    hung.set(cleanText(made.id), twins);
     made.name = cleanText(change.name).slice(0, 80) || `${slideName(page!, at)} copy`;
     pages.splice((after ? place : at) + 1, 0, made); created.push(cleanText(made.id));
   } else if (what === "remove") {
     if (pages.length < 2) return "A presentation needs at least one slide.";
     pages.splice(at, 1);
+    letGo(cleanText(page!.id), pages, hung);
   } else if (what === "move") {
     const [moved] = pages.splice(at, 1), to = change.first === true ? 0 : pages.findIndex((entry) => cleanText(entry.id) === after) + 1;
     if (change.first !== true && !to) return "Say where it goes: after another slide, or first true.";
@@ -120,15 +130,23 @@ function changeSlides(layout: JsonObject, change: JsonObject, created: string[])
       page!.steps = steps;
     }
   } else return `Say what each change does: add, copy, remove, move or set (not "${what}").`;
-  layout.pages = pages;
+  layout.pages = pagesInOrder(pages, hung);
   return null;
 }
 
 async function draw(run: AgentRun, open: Pick<PresentationForEditing, "layout" | "name">, wanted: string[] = []) {
-  const pages = pagesOf(open.layout), chosen = pages.map((page, index) => ({ id: cleanText(page.id), number: index + 1 })).filter((page) => !wanted.length || wanted.includes(page.id)).slice(0, 4);
-  const { input, paper } = await presentationPagesInput(run.orgId, open.layout), drawn = await drawDocumentPages(input, paper, open.name, { pages: chosen.map((page) => page.number) });
-  return { shown: chosen.map((page) => page.id), ...drawnProblems(run, drawn), model_images: drawn.images.map((entry) => entry.image) };
+  const slides = pagesOf(open.layout), chosen = (wanted.length ? everyPage(open.layout).filter((page) => wanted.includes(cleanText(page.id))) : slides).slice(0, 4), paper = FMDocModel.paperDimensions(open.layout);
+  const all = chosen.filter((page) => !PresentActions.popupOf(page)), popups = chosen.filter((page) => PresentActions.popupOf(page)), images: unknown[] = [], problems: JsonObject = {};
+  // Slides are one drawing; a pop-up has its own size, so it is one of its own.
+  for (const [pages, size] of [[all, null], ...popups.map((page) => [[page], popupPaper(page, paper)] as const)] as Array<[JsonObject[], JsonObject | null]>) {
+    if (!pages.length) continue;
+    const layout = { ...open.layout, pages, ...(size ? { settings: { ...asObject(open.layout.settings), paper: { ...asObject(asObject(open.layout.settings).paper), size } } } : {}) };
+    const { input, paper: drawnPaper } = await presentationPagesInput(run.orgId, layout), drawn = await drawDocumentPages(input, drawnPaper, open.name, { pages: pages.map((_, index) => index + 1) });
+    Object.assign(problems, drawnProblems(run, drawn)); images.push(...drawn.images.map((entry) => entry.image));
+  }
+  return { shown: [...all, ...popups].map((page) => page.id), ...problems, model_images: images };
 }
+const popupPaper = (page: JsonObject, paper: { w_pt: number; h_pt: number }): JsonObject => { const { w, h } = PresentActions.popupSize(page, paper); return { w_pt: w, h_pt: h }; };
 
 // ── The agent's tools, in the workspace only ─────────────────────────────────
 
@@ -156,24 +174,26 @@ registerEditorRestore(UNDO_KIND, async (run, id, layout) => {
   await saved(run, run.ctx, open, layout, [], "");
   return { revision: open.revision };
 });
-const slideIds: JsonObject = { type: "array", items: { type: "string" }, description: "Slide ids. Up to 4 are drawn; leave out for the first ones." };
+const slideIds: JsonObject = { type: "array", items: { type: "string" }, description: "Slide or pop-up ids. Up to 4 are drawn; leave out for the first slides." };
 
 async function saved(run: AgentRun, ctx: PlatformAuthContext, open: PresentationForEditing, layout: JsonObject, slides: string[], note: string, more: JsonObject = {}) {
   const offer = undoing(run, UNDO_KIND, open.id, open.revision), next = await savePresentationDraft(ctx, open.id, { layout: tidySlides(layout), expected_revision: open.revision || undefined });
   await rememberEdit(run, UNDO_KIND, open.id, open.layout, next.revision, offer);
   noteChange(run, note);
-  const left = new Set(pagesOf(next.layout).map((page) => cleanText(page.id)));
+  const left = new Set(everyPage(next.layout).map((page) => cleanText(page.id)));
   return { ok: true, published: false, ...more, ...await draw(run, next, slides.filter((id) => left.has(id))).catch(() => ({})) };
 }
-const pageOf = (layout: JsonObject, nodeId: string) => cleanText(pagesOf(layout).find((page) => { let found = false; FMDocModel.walkNodes({ ...layout, pages: [page] }, (node: JsonObject) => { if (cleanText(node.id) === nodeId) found = true; }); return found; })?.id);
+const pageOf = (layout: JsonObject, nodeId: string) => cleanText(everyPage(layout).find((page) => { let found = false; FMDocModel.walkNodes({ ...layout, pages: [page] }, (node: JsonObject) => { if (cleanText(node.id) === nodeId) found = true; }); return found; })?.id);
 
 export const presentationEditTools: AgentTool[] = [
-  tool("presentation_read", "Read the open presentation: its slides in order with their elements by id (words, photos, widgets), how each arrives and its steps. slides: only these.", { slides: slideIds }, [], false, async (_run, args, _ctx, open) => {
+  tool("presentation_read", "Read the open presentation: its slides in order with their elements by id (words, photos, widgets), how each arrives and its steps, and its pop-ups (what a tap opens; not slides). slides: only these.", { slides: slideIds }, [], false, async (_run, args, _ctx, open) => {
     const wanted = asArray(args.slides).map(cleanText).filter(Boolean), pages = pagesOf(open.layout), order = pages.map((page, index) => ({ slide: cleanText(page.id), number: index + 1, name: slideName(page, index) }));
     const shown = pages.filter((page) => !wanted.length || wanted.includes(cleanText(page.id)));
     const parts = outline({ ...open.layout, pages: shown }, { ...open.layout, pages: shown }, 600);
+    const popups = popupsOf(open.layout).filter((page) => !wanted.length || wanted.includes(cleanText(page.id)) || wanted.includes(slideOf(open.layout, cleanText(page.id)))), inside = outline({ ...open.layout, pages: popups }, { ...open.layout, pages: popups }, 300);
     return { name: open.name, unpublished_changes: open.has_draft, size_pt: FMDocModel.paperDimensions(open.layout), order,
-      slides: parts.map((part, index) => ({ slide: part.page_id, name: slideName(shown[index]!, index), nodes: part.nodes, transition: cleanText(asObject(shown[index]!.transition).type) || "none", steps: asArray(shown[index]!.steps), ...(cleanText(shown[index]!.notes) ? { notes: shown[index]!.notes } : {}) })), ...stylesInUse(open.layout) };
+      slides: parts.map((part, index) => ({ slide: part.page_id, name: slideName(shown[index]!, index), nodes: part.nodes, transition: cleanText(asObject(shown[index]!.transition).type) || "none", steps: asArray(shown[index]!.steps), ...(cleanText(shown[index]!.notes) ? { notes: shown[index]!.notes } : {}) })),
+      ...(popups.length ? { popups: popups.map((page, index) => ({ popup: cleanText(page.id), name: popupName(page), on_slide: slideOf(open.layout, cleanText(page.id)), ...asObject(page.popup), size_pt: popupPaper(page, FMDocModel.paperDimensions(open.layout)), nodes: inside[index]!.nodes })) } : {}), ...stylesInUse(open.layout) };
   }),
   tool("presentation_view", "Look at slides of the open presentation as pictures. Options and prices are filled in for each estimate, so here they show the words the slide was made with.", { slides: slideIds }, [], false, async (run, args, _ctx, open) => draw(run, open, asArray(args.slides).map(cleanText).filter(Boolean))),
   tool("presentation_edit", `Change the words and layout on slides (ids from presentation_read), all in one call; it answers with the pictures. text: edits that find and replace, or give a node's whole new text. layout: changes applied in order:
@@ -187,7 +207,7 @@ A slide has a fixed size and its elements are placed on it: put new text with in
     const wrong = editText(layout, edits);
     if (wrong) return toolError(wrong);
     const touched = [...edits.map((edit) => cleanText(edit.node_id)), ...changes.flatMap((change) => [change.node_id, change.before, change.after, change.inside, ...asArray(change.node_ids)].map(cleanText))].filter(Boolean);
-    const slides = [...new Set(touched.map((id) => pagesOf(open.layout).some((page) => cleanText(page.id) === id) ? id : pageOf(open.layout, id)).filter(Boolean))];
+    const slides = [...new Set(touched.map((id) => everyPage(open.layout).some((page) => cleanText(page.id) === id) ? id : pageOf(open.layout, id)).filter(Boolean))];
     const { created, sizes } = changes.length ? await applyLayoutChanges(run.orgId, layout, changes) : { created: [], sizes: [] };
     return saved(run, ctx, open, layout, slides, "Edited a presentation.", { ...(created.length ? { new_ids: created } : {}), ...resized(run, sizes) });
   }),

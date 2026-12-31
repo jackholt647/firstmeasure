@@ -1017,6 +1017,28 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
       visual.select([built.node.id]);
       return built.id;
     }
+    // A web page on a slide: the site is asked once whether it may be shown there; one that says no stays a link.
+    const sites = new Map();
+    let siteTimer = 0;
+    function askSites(doc) {
+      const orgId = text(obj(opts.chrome).orgId);
+      if (!orgId && !opts.embed) return;
+      clearTimeout(siteTimer);
+      siteTimer = setTimeout(() => {
+        if (destroyed) return;
+        const found = [];
+        M.walkNodes(doc, (node) => { const config = obj(obj(node.props).config), url = text(config.url); if (text(obj(node.props).widget).startsWith('doc.web_page') && /[^.\s]\.[^.\s]/.test(url) && url !== config.embed_url) found.push({ id: node.id, url }); });
+        found.forEach(({ id, url }) => {
+          if (!sites.has(url)) sites.set(url, opts.embed ? Promise.resolve(opts.embed(url)) : (global.PlatformAPI?.fetch || global.fetch)(`/v1/visuals/organizations/${encodeURIComponent(orgId)}/embed?url=${encodeURIComponent(url)}`, { credentials: 'same-origin' }).then((answer) => (answer.ok ? answer.json() : null)));
+          sites.get(url).then((answer) => {
+            const node = !destroyed && answer ? findNode(getDoc(), id) : null, config = obj(obj(obj(node).props).config);
+            if (!node || text(config.url) !== url) return;
+            const address = /^https:\/\//i.test(url) ? url : answer.url;
+            apply([{ type: 'node.set', node_id: id, prop: 'props.config', value: { ...config, url: address, embed: answer.embed, embed_url: address } }]);
+          }, () => sites.delete(url));
+        });
+      }, 700);
+    }
     /** Something from FMSlideWidgets.starters (a gallery, tabs, a calculator), in the middle of the slide. */
     function insertStarter(id) {
       const starter = arr(obj(global.FMSlideWidgets).starters).find((entry) => entry.id === id), doc = getDoc(), page = currentPage(doc);
@@ -1145,7 +1167,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
       shell: opts.shell({ panel: 'closed' }),
       agentEnabled: !!opts.agent,
       ...(opts.agent ? { documentActions: { agent: ({ task } = {}) => opts.agent.ask(text(task)) } } : {}),
-      onChange(doc, meta) { if (typeof opts.onChange === 'function') opts.onChange(doc, meta); },
+      onChange(doc, meta) { if (typeof opts.onChange === 'function') opts.onChange(doc, meta); askSites(doc); },
       chrome: Object.assign({}, obj(opts.chrome), {
         contentKind: 'document', palette: opts.palette,
         tabs: ['elements', 'interactive', 'widgets', 'media', 'text', 'brand', 'layers'],
@@ -1206,6 +1228,12 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
       /** A new pop-up under this slide and the canvas on it: { style, template, name }; `opener`: the element that opens it. */
       newPopup: (options) => { const opener = text(obj(options).opener); return taps.newPopup(options, opener ? (action) => [{ type: 'node.set', node_id: opener, prop: 'props.action', value: action }] : null); },
       setPopup: taps.setPopup, renamePopup: taps.renamePopup, copyPopup: taps.copyPopup, removePopup: taps.removePopup, fillPopup: taps.fillPopup,
+      /** A file that never arrived: whatever shows it is empty again. */
+      dropMedia(id) {
+        const commands = [], doc = getDoc(), without = (value) => (Array.isArray(value) ? value.map(without).filter((entry) => entry !== null) : value && typeof value === 'object' ? (value.media_id === id ? null : Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, without(entry)]))) : value);
+        M.walkNodes(doc, (node) => { ['props', 'style'].forEach((key) => { if (JSON.stringify(obj(node[key])).includes(`"${id}"`)) commands.push({ type: 'node.set', node_id: node.id, prop: key, value: without(node[key]) }); }); });
+        return apply(commands, 'media');
+      },
       /** Bring one of several (a tab, the back of a card) onto the canvas. */
       openPart: taps.openPart,
       present,
@@ -1216,6 +1244,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
         if (destroyed) return;
         if (player) player.close();
         destroyed = true;
+        clearTimeout(siteTimer);
         stopPlaying();
         taps.destroy();
         cancelAnimationFrame(hoverFrame);
