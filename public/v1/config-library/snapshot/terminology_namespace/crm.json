@@ -2,10 +2,10 @@
   "kind": "terminology_namespace",
   "id": "crm",
   "revision": 1,
-  "sha256": "f22327dd2ce7a7df2564b9b744f3359d04449b50d36b07edf86bc6c9c7a662de",
+  "sha256": "ad3f94a76f47b837570085468109d05d480bfa3af1bd85089432f7df14473b51",
   "title": "CRM",
-  "updated_at": "2026-10-28T00:40:02.983Z",
-  "updated_by": "generator",
+  "updated_at": "2026-12-31T06:42:19.785Z",
+  "updated_by": "gp-774",
   "data": {
     "title": "CRM",
     "note": "CRM navigation, views, lead records and the funnel.",
@@ -13,12 +13,12 @@
     "terms": [
       {
         "key": "settings_tab",
-        "label": "CRM",
+        "label": "Views",
         "kind": "navigation"
       },
       {
         "key": "portal_tab",
-        "label": "CRM",
+        "label": "Views",
         "kind": "navigation"
       },
       {
@@ -113,7 +113,7 @@
       },
       {
         "key": "follow_ups",
-        "label": "Follow-ups",
+        "label": "To-dos",
         "kind": "entity"
       },
       {
