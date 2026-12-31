@@ -41,9 +41,11 @@ S.define({ id, title, icon, allowed(ctx), load(ctx), draw(ctx, sub) });
 
 - `draw` returns markup, or `{ html, title, tools, wide, ready(view) }`; `ready` may return what to do when it is left.
   `sub` is the thing opened in the page, and gives Back.
+  A thing opened inside that one (Project Scopes: a scope, then its to-dos) names the one above it with `up(sub)`, and Back
+  goes there. `ctx.at(sub)` says what is open on the page without drawing it again, so a link leads to it.
 - **Everything saves itself.** A record is `ctx.doc(name, { load, save })`; a control names its place in it (`toggle`, `seg`,
   `input`, `words`, `part`). One save goes out at a time, typing is never written over, and when someone else saved first
-  theirs is read and only what was changed here is put on top. A page that saves by itself says so with
+  theirs is read and only what was changed here is put on top. `write` may return only what the server changed. A page that saves by itself says so with
   `ctx.told({ error, flush }, 'saving' | 'saved' | 'failed', words)`: the header shows it, on another page too, with Try again.
 - Controls: `group`, `row`, `toggle`, `seg`, `input`, `words`, `fold`, `button`, `chip`, `menu`, `empty`. A page is groups of
   rows: a label, its control, and a tooltip only where the label cannot say it. No paragraphs, no boxes in boxes.
@@ -57,5 +59,5 @@ What a page saves is a published action the assistant has as well; settings neve
 `public/v1/scripts/settings-search-index.mjs`.
 
 Run `tests/settings-layout-contract.test.mjs`, `tests/comms-settings-browser.test.mjs`,
-`tests/finance-settings-browser.test.mjs` and `tests/settings-search-engine-browser.test.mjs` in `public/v1`, and
+`tests/finance-settings-browser.test.mjs`, `tests/scopes-settings-browser.test.mjs`, `tests/scopes-publication.test.ts` and `tests/settings-search-engine-browser.test.mjs` in `public/v1`, and
 `tests/app-settings-window.test.mjs`, for changes here.

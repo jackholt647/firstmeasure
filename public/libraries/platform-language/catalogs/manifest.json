@@ -112,7 +112,8 @@
     "editor-frame",
     "message-editor",
     "app-screens",
-    "settings-kit"
+    "settings-kit",
+    "settings-scopes"
   ],
   "namespaces": {
     "assignee-tracking": "assignee-tracking.e1c75af7b7d2bf21.json",
@@ -252,6 +253,7 @@
     "message-editor": "message-editor.1358197b23a0c60e.json",
     "finance": "finance.5b2bcbf4ac49938a.json",
     "app-screens": "app-screens.e19ec5810ee97fce.json",
-    "settings-kit": "settings-kit.68791be74635504a.json"
+    "settings-kit": "settings-kit.68791be74635504a.json",
+    "settings-scopes": "settings-scopes.9235e5ad30a3cb82.json"
   }
 }

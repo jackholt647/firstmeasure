@@ -32,7 +32,7 @@ All currently reachable broad categories use the shared title/subtitle, sidebar 
 - [x] Documents
 - [x] Configuration — Custom Fields, Terminology, Projects, Celebrations, Insights, Apps
 - [x] Scheduling
-- [x] Project Scopes — data-driven scope groups (Sales and Production by default), starred new-project fallback, conditional lead-field routing, a two-step catalog-to-scope creation workflow that can reuse already-installed templates, and per-scope Details and Boards & Automations views (scope commission views were removed; pay comes from [pay rules](architecture/pay-rules.md))
+- [x] Project Scopes — a kit app ([settings](architecture/settings.md), `apps/settings/scopes.js`): scopes as rows by category with a switch, one scope as rows that open its parts (stages, to-dos, documents, events, automations and the rest), and New projects: where leads start, missed calls, the limit on open sales and the categories (pay comes from [pay rules](architecture/pay-rules.md))
 - [x] Storage
 - [x] SMS — carrier registration, for an organization without Communications
 - [x] Domains & Hosting
