@@ -233,8 +233,6 @@
     app.eventDraftPopoverId = '';
     app.eventEditorEventId = '';
     app.eventDraftProjectQuery = '';
-    app.eventCustomerDetailsOpen = false;
-    app.eventEquipmentDetailsOpen = false;
     if (picked) { render(); return false; }
     if (delivery) {
       app.materialScheduleProjectId = String(delivery.project_id || '');

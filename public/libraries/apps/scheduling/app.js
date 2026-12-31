@@ -150,8 +150,6 @@
   let eventEditorEventId = '';
   let eventDraftProjectQuery = '';
   let eventDraftProjectUndo = null;
-  let eventCustomerDetailsOpen = false;
-  let eventEquipmentDetailsOpen = false;
   let workforceResources = [];
   let equipmentUnits = [];
   let equipmentTypes = [];
@@ -191,26 +189,26 @@
     renderEventDraftPopover, scheduleItemExists, settleEditorAfterRouteChange, shownScheduleDate, staleScheduleError,
     updateLocalCalendarEvent
   } = window.FirstMateSchedulingEventEditor({
-    addDays, applyRelatedEvents, appointmentTypeTitle, appointmentTypes, assigneeConflictNote,
-    assignmentResourcesForEvent, bindOutsidePointerDismiss, blockedChildrenNote, branchId, canEditSchedule, clean,
-    closeAssignmentMenu, combinedSaveReport, crewMode, decorateFloatingEvent, defaultEventTitle, equipmentIconClass,
-    equipmentSchedulingOn, equipmentTypeLabel, escapeHtml, eventCalendarItems, eventChangeGroups, eventCrewRefs,
-    eventEnd, eventEquipRefs, eventIsLocked, eventIsScheduled, eventKind, eventProject, eventStart, eventTypeId,
-    eventTypeMeta, fmtTime, isEquipmentWindowEvent, isMaterialEvent, isMobileScheduleLayout, isProductionEvent,
-    isProjectSection, isSalesEvent, isSalesFollowUpEvent, isVehicleBooking, loadData, materialEventIsOrdered,
-    mergeEventChanges, norm, openDayModal, openPlacedCalendarEvent, openProjectFromEvent, orgId, outOfOrderNote,
+    T, addDays, applyRelatedEvents, appointmentTypeTitle, appointmentTypes, assigneeConflictNote,
+    assignmentHasConflict, assignmentResourcesForEvent, beginEventRangeSave, bindOutsidePointerDismiss,
+    blockedChildrenNote, branchId, canEditSchedule, clean, closeAssignmentMenu, combinedSaveReport, crewMode,
+    decorateFloatingEvent, defaultEventTitle, equipmentIconClass, equipmentSchedulingOn, equipmentTypeLabel,
+    escapeHtml, eventAssigneeIds, eventCalendarItems, eventChangeGroups, eventCrewRefs, eventEnd, eventEquipRefs,
+    eventIsLocked, eventIsScheduled, eventKind, eventProject, eventStart, eventTypeId, eventTypeMeta, fmtTime,
+    isEquipmentWindowEvent, isMaterialEvent, isMobileScheduleLayout, isProductionEvent, isProjectSection,
+    isSalesEvent, isSalesFollowUpEvent, isVehicleBooking, loadData, materialEventIsOrdered, mergeEventChanges,
+    mergeSavedCalendarEvent, norm, openDayModal, openPlacedCalendarEvent, openProjectFromEvent, orgId, outOfOrderNote,
     parseRouteDate, persistFloatingEvent, projectAddress, projectScheduleItems, projectTitle,
     refreshActiveScheduleSurface, render, requirementWarningsForEvent, resolveRelatedReschedule, routeDate, sameDay,
     saveRelatedRescheduleChanges, scheduleReadOnlyMessage, scheduleSaveErrorLines, scheduleSaveErrorMessage,
     scheduleTypeRouteValue, scheduleTypesFromRoute, shouldAutoTitle, showToast, standaloneScheduleSurface, startOfDay,
     syncScheduleRoute, toggleScheduleEventLock, updateFloatingEvent, userDisplayName, validDate, visibleEvents,
-    visibleProjects, withTimeout,
+    visibleProjects, withScheduleUndo, withTimeout,
     get CALENDAR_VIEWS(){ return CALENDAR_VIEWS; },
     get SALES_TEAM_SETUP_GUIDE(){ return SALES_TEAM_SETUP_GUIDE; },
     get VIEW_ONLY_TOAST(){ return VIEW_ONLY_TOAST; },
     get allEvents(){ return allEvents; }, set allEvents(value){ allEvents = value; },
     get anchorDate(){ return anchorDate; }, set anchorDate(value){ anchorDate = value; },
-    get appointmentScheduleDraft(){ return appointmentScheduleDraft; },
     get appointmentScheduleEventId(){ return appointmentScheduleEventId; },
     get clearPlacementSelection(){ return clearPlacementSelection; },
     get dataLoaded(){ return dataLoaded; },
@@ -218,17 +216,14 @@
     get equipmentConflictMode(){ return equipmentConflictMode; },
     get equipmentTypes(){ return equipmentTypes; },
     get equipmentUnits(){ return equipmentUnits; },
-    get eventCustomerDetailsOpen(){ return eventCustomerDetailsOpen; }, set eventCustomerDetailsOpen(value){ eventCustomerDetailsOpen = value; },
     get eventDraftPopoverId(){ return eventDraftPopoverId; }, set eventDraftPopoverId(value){ eventDraftPopoverId = value; },
     get eventDraftProjectQuery(){ return eventDraftProjectQuery; }, set eventDraftProjectQuery(value){ eventDraftProjectQuery = value; },
     get eventDraftProjectUndo(){ return eventDraftProjectUndo; }, set eventDraftProjectUndo(value){ eventDraftProjectUndo = value; },
     get eventEditorDraft(){ return eventEditorDraft; }, set eventEditorDraft(value){ eventEditorDraft = value; },
     get eventEditorEventId(){ return eventEditorEventId; }, set eventEditorEventId(value){ eventEditorEventId = value; },
-    get eventEquipmentDetailsOpen(){ return eventEquipmentDetailsOpen; }, set eventEquipmentDetailsOpen(value){ eventEquipmentDetailsOpen = value; },
     get events(){ return events; }, set events(value){ events = value; },
     get floatingEvents(){ return floatingEvents; }, set floatingEvents(value){ floatingEvents = value; },
     get materialScheduleEventId(){ return materialScheduleEventId; },
-    get productionScheduleDraft(){ return productionScheduleDraft; },
     get productionScheduleEventId(){ return productionScheduleEventId; },
     get projects(){ return projects; }, set projects(value){ projects = value; },
     get rootEl(){ return rootEl; },
@@ -270,11 +265,9 @@
     get appointmentScheduleProjectId(){ return appointmentScheduleProjectId; }, set appointmentScheduleProjectId(value){ appointmentScheduleProjectId = value; },
     get bundleChildIsSelected(){ return bundleChildIsSelected; },
     get dataLoaded(){ return dataLoaded; },
-    get eventCustomerDetailsOpen(){ return eventCustomerDetailsOpen; }, set eventCustomerDetailsOpen(value){ eventCustomerDetailsOpen = value; },
     get eventDraftPopoverId(){ return eventDraftPopoverId; }, set eventDraftPopoverId(value){ eventDraftPopoverId = value; },
     get eventDraftProjectQuery(){ return eventDraftProjectQuery; }, set eventDraftProjectQuery(value){ eventDraftProjectQuery = value; },
     get eventEditorEventId(){ return eventEditorEventId; }, set eventEditorEventId(value){ eventEditorEventId = value; },
-    get eventEquipmentDetailsOpen(){ return eventEquipmentDetailsOpen; }, set eventEquipmentDetailsOpen(value){ eventEquipmentDetailsOpen = value; },
     get events(){ return events; }, set events(value){ events = value; },
     get floatingEvents(){ return floatingEvents; },
     get focusedScheduleEventId(){ return focusedScheduleEventId; }, set focusedScheduleEventId(value){ focusedScheduleEventId = value; },
@@ -3106,8 +3099,6 @@
       eventDraftPopoverId = String(event.id || '');
       eventEditorEventId = '';
       eventDraftProjectQuery = '';
-      eventCustomerDetailsOpen = false;
-      eventEquipmentDetailsOpen = requirementWarningsForEvent(event).length > 0;
       renderEventDraftPopover(meta.element || editorAnchorFor(eventDraftPopoverId));
       return;
     }
@@ -3116,8 +3107,6 @@
     eventDraftPopoverId = '';
     eventEditorEventId = String(event.id || '');
     eventDraftProjectQuery = '';
-    eventCustomerDetailsOpen = false;
-    eventEquipmentDetailsOpen = requirementWarningsForEvent(event).length > 0;
     if (pendingPlacement) {
       // Placing stopped: drop its banner and rail highlight in place (a full
       // render would detach the chip the editor is anchored to).
@@ -3246,8 +3235,6 @@
         eventDraftPopoverId = draft.id;
         eventEditorEventId = '';
         eventDraftProjectQuery = '';
-        eventCustomerDetailsOpen = false;
-        eventEquipmentDetailsOpen = false;
         render();
         setTimeout(() => renderEventDraftPopover(rootEl?.querySelector(`[data-prs-event-id="${window.CSS?.escape ? window.CSS.escape(draft.id) : draft.id}"]`) || meta.element), 0);
       },
@@ -3256,8 +3243,6 @@
         eventDraftPopoverId = String(draft.id);
         eventEditorEventId = '';
         eventDraftProjectQuery = '';
-        eventCustomerDetailsOpen = false;
-        eventEquipmentDetailsOpen = false;
         renderEventDraftPopover(meta.element || editorAnchorFor(draft.id));
       },
       onEventRangeChange(event, range){
@@ -3789,8 +3774,6 @@
         eventDraftPopoverId = draft.id;
         eventEditorEventId = '';
         eventDraftProjectQuery = '';
-        eventCustomerDetailsOpen = false;
-        eventEquipmentDetailsOpen = false;
         render();
         renderEventDraftPopover(editorAnchorFor(draft.id) || element);
       },

@@ -9,20 +9,21 @@
   window.FirstMateSchedulingEventEditor = function FirstMateSchedulingEventEditor(app){
   // The calendar's own functions; its state is read and written as app.<name>.
   const {
-    addDays, applyRelatedEvents, appointmentTypeTitle, appointmentTypes, assigneeConflictNote,
-    assignmentResourcesForEvent, bindOutsidePointerDismiss, blockedChildrenNote, branchId, canEditSchedule, clean,
-    closeAssignmentMenu, combinedSaveReport, crewMode, decorateFloatingEvent, defaultEventTitle, equipmentIconClass,
-    equipmentSchedulingOn, equipmentTypeLabel, escapeHtml, eventCalendarItems, eventChangeGroups, eventCrewRefs,
-    eventEnd, eventEquipRefs, eventIsLocked, eventIsScheduled, eventKind, eventProject, eventStart, eventTypeId,
-    eventTypeMeta, fmtTime, isEquipmentWindowEvent, isMaterialEvent, isMobileScheduleLayout, isProductionEvent,
-    isProjectSection, isSalesEvent, isSalesFollowUpEvent, isVehicleBooking, loadData, materialEventIsOrdered,
-    mergeEventChanges, norm, openDayModal, openPlacedCalendarEvent, openProjectFromEvent, orgId, outOfOrderNote,
+    T, addDays, applyRelatedEvents, appointmentTypeTitle, appointmentTypes, assigneeConflictNote,
+    assignmentHasConflict, assignmentResourcesForEvent, beginEventRangeSave, bindOutsidePointerDismiss,
+    blockedChildrenNote, branchId, canEditSchedule, clean, closeAssignmentMenu, combinedSaveReport, crewMode,
+    decorateFloatingEvent, defaultEventTitle, equipmentIconClass, equipmentSchedulingOn, equipmentTypeLabel,
+    escapeHtml, eventAssigneeIds, eventCalendarItems, eventChangeGroups, eventCrewRefs, eventEnd, eventEquipRefs,
+    eventIsLocked, eventIsScheduled, eventKind, eventProject, eventStart, eventTypeId, eventTypeMeta, fmtTime,
+    isEquipmentWindowEvent, isMaterialEvent, isMobileScheduleLayout, isProductionEvent, isProjectSection,
+    isSalesEvent, isSalesFollowUpEvent, isVehicleBooking, loadData, materialEventIsOrdered, mergeEventChanges,
+    mergeSavedCalendarEvent, norm, openDayModal, openPlacedCalendarEvent, openProjectFromEvent, orgId, outOfOrderNote,
     parseRouteDate, persistFloatingEvent, projectAddress, projectScheduleItems, projectTitle,
     refreshActiveScheduleSurface, render, requirementWarningsForEvent, resolveRelatedReschedule, routeDate, sameDay,
     saveRelatedRescheduleChanges, scheduleReadOnlyMessage, scheduleSaveErrorLines, scheduleSaveErrorMessage,
     scheduleTypeRouteValue, scheduleTypesFromRoute, shouldAutoTitle, showToast, standaloneScheduleSurface, startOfDay,
     syncScheduleRoute, toggleScheduleEventLock, updateFloatingEvent, userDisplayName, validDate, visibleEvents,
-    visibleProjects, withTimeout
+    visibleProjects, withScheduleUndo, withTimeout
   } = app;
 
   let eventDraftDocHandler = null;
@@ -68,6 +69,36 @@
       .sort((a, b) => projectTitle(a).localeCompare(projectTitle(b)))
       .slice(0, 8);
   }
+  /* ---- What the open editor shows ----
+   * The parts that say nothing yet (notes, repeating, equipment, the customer) wait as chips under the form; `parts` are
+   * the ones asked for, `folds` the options opened inside a part. Kept while one item is open, dropped with it. */
+  let editorOpen = { id:'', parts:new Set(), folds:new Set() };
+  function editorOpenFor(event = {}){
+    const id = String(event.id || '');
+    if (editorOpen.id !== id) editorOpen = { id, parts:new Set(), folds:new Set(requirementWarningsForEvent(event).some((warning) => /equipment/.test(clean(warning?.code))) ? ['equipment'] : []) };
+    return editorOpen;
+  }
+  const editorMotion = () => window.FirstMateScheduleViews?.motion || null;
+  /** Opens or closes a block of the editor by its height. */
+  function foldEditorBlock(node, shown){
+    if (!node || node.hidden === !shown) return Promise.resolve();
+    const motion = editorMotion();
+    if (motion) return motion.height(node, shown);
+    node.hidden = !shown;
+    return Promise.resolve();
+  }
+  const editorRowHtml = (icon, body, { side = '', cls = '', attrs = '' } = {}) => `<div class="dash-ev-row ${cls}" ${attrs}><i class="fas ${icon} dash-ev-icon" aria-hidden="true"></i><div class="dash-ev-body">${body}</div>${side ? `<div class="dash-ev-side">${side}</div>` : ''}</div>`;
+  const editorIconButton = (icon, label, attrs = '') => `<button type="button" class="dash-ev-icon-btn" ${attrs} aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"><i class="fas ${icon}" aria-hidden="true"></i></button>`;
+  const editorFoldButton = (name, open, label) => `<button type="button" class="dash-ev-icon-btn dash-ev-fold" data-ev-fold="${name}" aria-expanded="${open ? 'true' : 'false'}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"><i class="fas fa-chevron-down" aria-hidden="true"></i></button>`;
+  /** A line with a switch, and what it is set to behind a fold once it is on. */
+  function editorSwitchHtml({ name, attr, on, label, options = '' }){
+    const open = on && editorOpen.folds.has(name);
+    return `<div class="dash-ev-set" data-ev-set="${name}"><div class="dash-ev-set-line"><label class="dash-ev-switch"><span>${escapeHtml(label)}</span><input type="checkbox" ${attr} ${on ? 'checked' : ''}><i aria-hidden="true"></i></label>${options ? editorFoldButton(name, open, T('sch_options', 'Options')).replace('<button', `<button${on ? '' : ' hidden'}`) : ''}</div>
+      ${options ? `<div class="dash-ev-options" data-ev-options="${name}" ${open ? '' : 'hidden'}>${options}</div>` : ''}</div>`;
+  }
+  const editorCheckHtml = (attr, on, label) => `<label class="dash-ev-check"><input type="checkbox" ${attr} ${on ? 'checked' : ''}><span>${escapeHtml(label)}</span></label>`;
+  const editorSelectHtml = (attr, value, choices) => `<select ${attr}>${choices.map(([id, label]) => `<option value="${escapeHtml(id)}" ${id === value ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select>`;
+  const editorFieldHtml = (label, control, attrs = '') => `<label class="dash-ev-field" ${attrs}><span>${escapeHtml(label)}</span>${control}</label>`;
   // Sharing an event with the customer only means something with a customer
   // portal; fails closed until the organization's capabilities say it is on.
   function customerPortalOn(){
@@ -91,11 +122,8 @@
     const warnings = requirementWarningsForEvent(event).filter((warning) => !(folded && warning?.code === folded.code && !warning.setup));
     if (!warnings.length) return '';
     // A warning names the setup that fixes it (`setup`): crews and subcontractors, or salespeople (GP-144).
-    const setupButton = (warning) => warning?.setup === app.SALES_TEAM_SETUP_GUIDE
-      ? ` <button type="button" class="dash-event-teams-setup" data-event-sales-setup>${escapeHtml('Set up')}</button>`
-      : warning?.setup ? ` <button type="button" class="dash-event-teams-setup" data-event-teams-setup>${escapeHtml('Set up')}</button>` : '';
-    // The triangle marks it: one line each, no bullets (GP-144).
-    return `<div class="dash-event-requirement-alert" role="alert"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><div class="dash-event-requirement-lines">${warnings.map((warning) => `<p>${escapeHtml(warning.label || warning)}${setupButton(warning)}</p>`).join('')}</div></div>`;
+    const setupButton = (warning) => (warning?.setup ? `<button type="button" class="dash-ev-link" ${warning.setup === app.SALES_TEAM_SETUP_GUIDE ? 'data-event-sales-setup' : 'data-event-teams-setup'}>${escapeHtml(T('sch_set_up', 'Set up'))}</button>` : '');
+    return warnings.map((warning) => editorRowHtml('fa-triangle-exclamation', `<span>${escapeHtml(warning.label || warning)}</span>${setupButton(warning)}`, { cls:'is-warning', attrs:'role="alert" data-event-requirement' })).join('');
   }
   /* Equipment held for part of an item: the items under it that carry
    * equipment, each with its own start and end. */
@@ -288,9 +316,6 @@
   // event (GP-524). Its own dropdown opens the equipment details (type
   // requirements, holding a unit for part of the item): there is no editor-
   // wide "advanced" button (GP-546).
-  function eventEquipmentHeadHtml(chips, detailsToggleHtml = ''){
-    return `<div class="dash-event-equipment-head"><strong class="dash-event-section-label">${clean(globalThis.PlatformLanguage?.htmlText("scheduling","m_00ec8ace19ba71"," Equipment") ?? " Equipment")}</strong>${chips ? `<div class="dash-event-equipment-chips">${chips}</div>` : `<span class="dash-event-equipment-empty">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_e97309f102e999","No equipment on this event.") ?? "No equipment on this event.")}</span>`}${detailsToggleHtml}</div>`;
-  }
   function eventEquipmentSectionHtml(ctx, draft, project){
     if (!equipmentSchedulingOn()) return '';
     const refs = eventEquipRefs(draft);
@@ -306,36 +331,24 @@
       const conflicted = ref.kind === 'equipment_unit' && equipmentUnitConflict(draft, ref.id);
       const downDetail = equipmentDownDetail(unit, draft);
       const type = unit ? app.equipmentTypes.find((item) => clean(item.id) === clean(unit.type_id)) : null;
-      return `<span class="dash-event-equipment-chip ${String(downDetail ? 'down' : conflicted ? 'warn' : '')}" ${downDetail ? `title="${escapeHtml(downDetail.reason)}"` : ''}>
-        <i class="fas ${String(escapeHtml(equipmentIconClass(unit, type)))}"></i>
-        <span class="dash-equipment-name">${String(escapeHtml(ref.name || unit?.name || ref.id))}</span>${downDetail ? `<small>${escapeHtml(downDetail.label)}</small>` : ''}
-        ${String(conflicted ? `<i class="fas fa-triangle-exclamation" title="${escapeHtml(equipmentUnitBookingNote(draft, ref.id))}"></i>` : '')}
-        ${ownUnitWindow ? '' : `<button type="button" data-event-equipment-remove="${String(escapeHtml(ref.id))}" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_e6c8bec001e544","Remove equipment") ?? "Remove equipment")}"><i class="fas fa-xmark"></i></button>`}
-      </span>`;
+      const title = downDetail ? downDetail.reason : conflicted ? equipmentUnitBookingNote(draft, ref.id) : '';
+      return `<span class="dash-ev-chip ${downDetail ? 'is-down' : conflicted ? 'is-warn' : ''}" ${title ? `title="${escapeHtml(title)}"` : ''}><i class="fas ${escapeHtml(equipmentIconClass(unit, type))}" aria-hidden="true"></i><span class="dash-equipment-name">${escapeHtml(ref.name || unit?.name || ref.id)}</span>${downDetail ? `<small>${escapeHtml(downDetail.label)}</small>` : ''}${conflicted ? '<i class="fas fa-triangle-exclamation" aria-hidden="true"></i>' : ''}${ownUnitWindow ? '' : `<button type="button" data-event-equipment-remove="${escapeHtml(ref.id)}" aria-label="${escapeHtml(T('m_e6c8bec001e544', 'Remove equipment'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>`}</span>`;
     }).join('');
-    if (ownUnitWindow) {
-      const note = isVehicleBooking(draft)
-        ? 'This booking is for this vehicle. To use a different vehicle, delete this booking and book the other one from the Vehicles bank in Routing.'
-        : 'This window is for this unit. To cover another unit, create a separate window for it.';
-      return `<div class="dash-event-equipment" data-event-equipment>
-      ${eventEquipmentHeadHtml(chips)}
-      <div class="dash-event-advanced-note" data-event-equipment-locked>${escapeHtml(note)}</div>
-    </div>`;
-    }
+    if (ownUnitWindow) return editorRowHtml('fa-truck-pickup', `<div class="dash-ev-chips">${chips}</div>`, { attrs:'data-event-equipment data-event-equipment-locked' });
     // Equipment on an item is held for the whole item. To hold a unit for
     // part of the time it gets an item of its own under this one. Only an
     // item already stored on a project can have items under it.
     const partParent = ctx?.kind !== 'floating' && ctx?.editorOnly === true && project?.id
       ? app.allEvents.find((item) => String(item.id || '') === String(draft.id || '')) || null
       : null;
-    const allocationsHtml = app.eventEquipmentDetailsOpen ? refs.filter((ref) => ref.kind === 'equipment_unit').map((ref) => `<div class="dash-event-equipment-allocation" data-event-equipment-allocation="${escapeHtml(ref.id)}"><strong>${escapeHtml(equipmentRefLabel(ref))}</strong><span class="dash-event-advanced-note">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_4270355cef79db","Held for the whole item.") ?? "Held for the whole item.")}</span>${partParent ? `<button type="button" class="dash-event-equipment-add" data-event-equipment-part="${escapeHtml(ref.id)}"><i class="fas fa-plus" aria-hidden="true"></i>Add for part of this item</button>` : ''}</div>`).join('') : '';
-    const partItemsHtml = (partParent ? equipmentPartItems(partParent) : []).map((child) => {
+    const units = refs.filter((ref) => ref.kind === 'equipment_unit');
+    const partsHtml = (partParent ? equipmentPartItems(partParent) : []).map((child) => {
       const names = eventEquipRefs(child).map(equipmentRefLabel).filter(Boolean).join(', ');
-      const when = eventIsScheduled(child) ? formatEventDraftTime(child) : (globalThis.PlatformLanguage?.text("scheduling","m_2b7432531aba4c","Unscheduled") ?? "Unscheduled");
-      return `<div class="dash-event-equipment-allocation" data-event-equipment-part-item="${escapeHtml(child.id)}"><strong>${escapeHtml(names)}</strong><button type="button" class="dash-event-equipment-add" data-event-equipment-part-open="${escapeHtml(child.id)}" aria-label="${escapeHtml(`${names}: ${when}. Open this item.`)}"><i class="fas fa-clock" aria-hidden="true"></i>${escapeHtml(when)}</button></div>`;
+      const when = eventIsScheduled(child) ? formatEventDraftTime(child) : T('m_2b7432531aba4c', 'Unscheduled');
+      return `<button type="button" class="dash-ev-sub" data-event-equipment-part-open="${escapeHtml(child.id)}"><strong>${escapeHtml(names)}</strong><span>${escapeHtml(when)}</span></button>`;
     }).join('');
     const requirements = Array.isArray(draft.resource_requirements) ? draft.resource_requirements : [];
-    const requirementsHtml = app.eventEquipmentDetailsOpen ? requirements.map((requirement) => {
+    const requirementsHtml = requirements.map((requirement) => {
       const typeId = clean(requirement?.equipment_type_id);
       const needed = Math.max(1, Number(requirement?.quantity || 1));
       const fulfilledCount = refs.reduce((count, ref) => {
@@ -344,43 +357,31 @@
         return clean(unit?.type_id) === typeId ? count + 1 : count;
       }, 0);
       const fulfilled = !!typeId && fulfilledCount >= needed;
-      return `<span class="dash-event-equipment-chip ${String(fulfilled ? '' : 'warn')}" title="${String(fulfilled ? 'Requirement fulfilled' : `${fulfilledCount} of ${needed} assigned`)}">
-        <i class="fas ${String(fulfilled ? 'fa-circle-check' : 'fa-circle-exclamation')}"></i>
-        <span>${String(escapeHtml(clean(requirement?.label) || 'Equipment'))}${String(needed > 1 ? ` ×${needed}` : '')}</span>
-        <button type="button" data-event-equipment-require-remove="${String(escapeHtml(typeId))}" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_05c9df91246110","Remove equipment requirement") ?? "Remove equipment requirement")}"><i class="fas fa-xmark"></i></button>
-      </span>`;
-    }).join('') : '';
+      return `<span class="dash-ev-chip ${fulfilled ? 'is-good' : 'is-warn'}" title="${escapeHtml(T('sch_equipment_filled', '{count} of {needed} assigned', { count:fulfilledCount, needed }))}"><i class="fas ${fulfilled ? 'fa-circle-check' : 'fa-circle-exclamation'}" aria-hidden="true"></i><span>${escapeHtml(clean(requirement?.label) || T('m_00ec8ace19ba71', 'Equipment').trim())}${needed > 1 ? ` ×${needed}` : ''}</span><button type="button" data-event-equipment-require-remove="${escapeHtml(typeId)}" aria-label="${escapeHtml(T('m_05c9df91246110', 'Remove equipment requirement'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></span>`;
+    }).join('');
     const requirementOptions = app.equipmentTypes.filter((type) => !requirements.some((requirement) => clean(requirement?.equipment_type_id) === clean(type.id)));
-    // The dropdown is offered only when it has something to show.
-    const hasDetails = app.equipmentTypes.length > 0 || requirements.length > 0 || refs.some((ref) => ref.kind === 'equipment_unit') || !!partItemsHtml;
-    const detailsLabel = (globalThis.PlatformLanguage?.htmlText("scheduling","m_equipment_details","Equipment details") ?? "Equipment details");
-    const detailsToggleHtml = hasDetails ? `<button type="button" class="dash-event-customer-details-toggle dash-event-equipment-details-toggle" data-event-equipment-details aria-expanded="${app.eventEquipmentDetailsOpen ? 'true' : 'false'}" aria-label="${detailsLabel}" title="${detailsLabel}"><i class="fas fa-chevron-${app.eventEquipmentDetailsOpen ? 'up' : 'down'}" aria-hidden="true"></i></button>` : '';
-    return `<div class="dash-event-equipment" data-event-equipment>
-      ${eventEquipmentHeadHtml(chips, detailsToggleHtml)}
-      ${String(requirementsHtml ? `<div class="dash-event-equipment-chips dash-event-equipment-requirements">${requirementsHtml}</div>` : '')}
-      ${String(allocationsHtml)}
-      ${String(partItemsHtml ? `<div class="dash-event-advanced-note" data-event-equipment-parts>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_40bd76c4ba8e58","For part of this item") ?? "For part of this item")}</div>${partItemsHtml}` : '')}
-      ${String(options.length ? `<details class="dash-equipment-picker" data-equipment-picker>
-        <summary class="dash-event-assign-add" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_c637d35dfeb2ed","Add equipment…") ?? "Add equipment…")}" title="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_c637d35dfeb2ed","Add equipment…") ?? "Add equipment…")}"><i class="fas fa-plus" aria-hidden="true"></i></summary>
-        <div class="dash-equipment-options" role="group" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_542b8612dae1ec","Equipment to assign") ?? "Equipment to assign")}">${options.map((unit) => {
+    const open = editorOpen.folds.has('equipment');
+    const details = [
+      partParent ? units.map((ref) => `<button type="button" class="dash-ev-sub" data-event-equipment-part="${escapeHtml(ref.id)}"><strong>${escapeHtml(equipmentRefLabel(ref))}</strong><span>${escapeHtml(T('sch_part_of_time', 'Only part of the time'))}</span></button>`).join('') : '',
+      requirementOptions.length ? `<div class="dash-ev-require"><select data-event-equipment-require-type aria-label="${escapeHtml(T('sch_needs', 'Needs'))}"><option value="">${escapeHtml(T('sch_needs_type', 'Needs a…'))}</option>${requirementOptions.map((type) => `<option value="${escapeHtml(type.id)}">${escapeHtml(type.name || type.id)}</option>`).join('')}</select><input type="number" min="1" max="99" value="1" data-event-equipment-require-quantity aria-label="${escapeHtml(T('m_00ee416bc52e89', 'Required quantity'))}">${editorIconButton('fa-plus', T('m_1c69c58f6eed2f', 'Add requirement'), 'data-event-equipment-require-add')}</div>` : ''
+    ].join('');
+    const addLabel = T('sch_add_equipment', 'Add equipment');
+    const picker = options.length ? `<details class="dash-equipment-picker" data-equipment-picker>
+        <summary class="dash-ev-add" aria-label="${escapeHtml(addLabel)}" title="${escapeHtml(addLabel)}"><i class="fas fa-plus" aria-hidden="true"></i>${chips ? '' : `<span>${escapeHtml(addLabel)}</span>`}</summary>
+        <div class="dash-ev-menu dash-equipment-options" role="group" aria-label="${escapeHtml(T('m_542b8612dae1ec', 'Equipment to assign'))}">${options.map((unit) => {
           const type = app.equipmentTypes.find((item) => clean(item.id) === clean(unit.type_id));
           const downDetail = equipmentDownDetail(unit, draft);
-          const down = !!downDetail;
-          const conflicted = !down && equipmentUnitConflict(draft, unit.id);
+          const conflicted = !downDetail && equipmentUnitConflict(draft, unit.id);
           // In "block" mode the server rejects these bookings outright, so
           // they are listed (with the reason) but can't be picked.
-          const blocked = (down && downDetail.blocked) || (conflicted && app.equipmentConflictMode === 'block' && type?.allow_double_booking !== true);
-          const note = down ? downDetail.label : (conflicted ? equipmentUnitBookingNote(draft, unit.id) : '');
-          return `<button type="button" class="dash-equipment-option ${down ? 'down' : ''}" data-event-equipment-add="${escapeHtml(unit.id)}" ${blocked ? `disabled aria-disabled="true" title="${escapeHtml(down ? downDetail.reason : `${note}. This unit can't be booked during this window.`)}"` : ''}><i class="fas ${escapeHtml(equipmentIconClass(unit, type))}" aria-hidden="true"></i><span><strong>${escapeHtml(unit.name || unit.id)}</strong><small>${escapeHtml(equipmentTypeLabel(unit, type))}${note ? ` · ${escapeHtml(note)}` : ''}${blocked ? ' · Unavailable' : ''}</small></span></button>`;
+          const blocked = downDetail?.blocked || (conflicted && app.equipmentConflictMode === 'block' && type?.allow_double_booking !== true);
+          const note = downDetail ? downDetail.label : (conflicted ? equipmentUnitBookingNote(draft, unit.id) : '');
+          return `<button type="button" class="dash-equipment-option ${downDetail ? 'down' : conflicted ? 'warn' : ''}" data-event-equipment-add="${escapeHtml(unit.id)}" ${blocked ? `disabled aria-disabled="true" title="${escapeHtml(downDetail ? downDetail.reason : note)}"` : ''}><i class="fas ${escapeHtml(equipmentIconClass(unit, type))}" aria-hidden="true"></i><strong>${escapeHtml(unit.name || unit.id)}</strong><small>${escapeHtml(note || equipmentTypeLabel(unit, type))}</small></button>`;
         }).join('')}</div>
-        <div class="dash-equipment-confirm" data-equipment-warning hidden role="alert"><p data-equipment-warning-text></p><button type="button" data-equipment-cancel>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button><button type="button" data-equipment-confirm>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_df409d3af8ced4","Assign anyway") ?? "Assign anyway")}</button></div>
-      </details>` : '')}
-      ${String(app.eventEquipmentDetailsOpen && requirementOptions.length ? `<div class="dash-event-equipment-require">
-          <select class="dash-event-equipment-add" data-event-equipment-require-type><option value="">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_9f3d23d05302f4","Required equipment type…") ?? "Required equipment type…")}</option>${requirementOptions.map((type) => `<option value="${escapeHtml(type.id)}">${escapeHtml(type.name || type.id)}</option>`).join('')}</select>
-          <input type="number" min="1" max="99" value="1" data-event-equipment-require-quantity aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_00ee416bc52e89","Required quantity") ?? "Required quantity")}">
-          <button type="button" data-event-equipment-require-add aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_1794d866e6d945","Add equipment requirement") ?? "Add equipment requirement")}" title="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_1c69c58f6eed2f","Add requirement") ?? "Add requirement")}"><i class="fas fa-plus"></i></button>
-        </div>` : '')}
-    </div>`;
+        <div class="dash-equipment-confirm" data-equipment-warning hidden role="alert"><p data-equipment-warning-text></p><button type="button" class="dash-ev-btn" data-equipment-cancel>${escapeHtml(T('m_cbef679b21abb4', 'Cancel'))}</button><button type="button" class="dash-ev-btn is-danger" data-equipment-confirm>${escapeHtml(T('m_df409d3af8ced4', 'Assign anyway'))}</button></div>
+      </details>` : '';
+    return editorRowHtml('fa-truck-pickup', `<div class="dash-ev-chips">${chips}${requirementsHtml}${picker}</div>${partsHtml ? `<div data-event-equipment-parts>${partsHtml}</div>` : ''}${details ? `<div class="dash-ev-options" data-ev-options="equipment" ${open ? '' : 'hidden'}>${details}</div>` : ''}`,
+      { side:details ? editorFoldButton('equipment', open, T('m_equipment_details', 'Equipment details')) : '', attrs:'data-event-equipment' });
   }
   function bindEventEquipmentSection(pop, draft){
     const section = pop.querySelector('[data-event-equipment]');
@@ -492,12 +493,21 @@
     });
   }
 
-  function closeEventDraftPopover(){
-    document.querySelector('.dash-event-popover')?.remove();
+  /** Takes the editor off the page. It leaves the way it came, unless another one takes its place (`replace`). */
+  function closeEventDraftPopover({ replace = false } = {}){
+    const pop = document.querySelector('.dash-event-popover');
     if (eventDraftDocHandler) eventDraftDocHandler();
     eventDraftDocHandler = null;
     if (eventDraftKeyHandler) document.removeEventListener('keydown', eventDraftKeyHandler, true);
     eventDraftKeyHandler = null;
+    if (!pop) return;
+    const motion = editorMotion();
+    if (replace || !motion || motion.still()) { pop.remove(); return; }
+    // No longer the editor for anyone who asks; only its last frames are left.
+    pop.classList.replace('dash-event-popover', 'dash-event-leaving');
+    pop.inert = true;
+    if (pop.classList.contains('prs-event-tray')) motion.run(pop, [{ translate:'0 0' }, { translate:'0 100%' }], { duration:200, fill:'forwards' }).then(() => pop.remove());
+    else motion.leave(pop, 'pop');
   }
   function floatingProjectSnapshot(event = {}){
     return {
@@ -765,20 +775,67 @@
       next.querySelectorAll('[data-equipment-picker]').forEach((picker) => { picker.hidden = true; });
     }
   }
-  /* Keep the editor's time fields and summary line in step with the draft
-   * after an edit (the stored end can move when Start moves past it). */
-  function syncEditorTimeFields(pop){
+  /* The time of day `value` (HH:MM) on `day`. */
+  function atTimeOf(day, value = ''){
+    const [hours, minutes] = String(value).split(':').map(Number);
+    const at = startOfDay(day);
+    if (!at || !Number.isFinite(hours)) return null;
+    at.setHours(hours, minutes || 0, 0, 0);
+    return at;
+  }
+  /* One field of the When row: a new day keeps the time and the length, a new start keeps the length, and an end at or
+   * before the start is the next day's (work that runs past midnight). */
+  function updateEditorWhen(field = 'date', value = ''){
     const current = eventEditorContext()?.event;
-    if (!pop || !current) return;
-    const allDay = current.all_day === true || clean(current.schedule_granularity).toLowerCase() === 'date';
-    const format = allDay ? dateInputValue : dateTimeLocalValue;
-    const startInput = pop.querySelector('[data-event-start]');
-    const endInput = pop.querySelector('[data-event-end]');
-    if (startInput) startInput.value = format(eventStart(current));
-    if (endInput) endInput.value = format(editorDisplayEnd(current));
-    const line = pop.querySelector('.dash-event-pop-time');
-    if (line) line.textContent = formatEventDraftTime(current);
+    if (!current || !value) return false;
+    if (editorIsAllDay(current)) return updateEditorRange(field === 'end-date' ? 'end' : 'start', value);
+    const start = eventStart(current), end = eventEnd(current);
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(value) ? validDate(`${value}T00:00:00`) : null;
+    if (field === 'date') return updateEditorRange('start', dateTimeLocalValue(atTimeOf(day, start ? timeInputValue(start) : '09:00')));
+    if (field === 'start') return updateEditorRange('start', dateTimeLocalValue(atTimeOf(start || new Date(), value)));
+    if (field === 'end-date') return updateEditorRange('end', dateTimeLocalValue(atTimeOf(day, timeInputValue(end || start))));
+    let next = atTimeOf(end && start && !sameDay(start, end) ? end : start || new Date(), value);
+    if (next && start && next <= start) next = atTimeOf(addDays(start, 1), value);
+    return updateEditorRange('end', dateTimeLocalValue(next));
+  }
+  const editorIsAllDay = (event = {}) => event.all_day === true || clean(event.schedule_granularity).toLowerCase() === 'date';
+  const timeInputValue = (value) => dateTimeLocalValue(value).slice(11);
+  const editorDayText = (date) => (date ? date.toLocaleDateString([], { weekday:'short', month:'short', day:'numeric', ...(date.getFullYear() === new Date().getFullYear() ? {} : { year:'numeric' }) }) : T('sch_pick_a_day', 'Pick a day'));
+  /** The When row: what it says is the field. The shared date and time picker opens from it; typing works too. */
+  function editorWhenHtml(draft = {}, { locked = false, canLock = false, lockReason = '', allDayChoice = true } = {}){
+    const allDay = editorIsAllDay(draft), start = eventStart(draft), end = editorDisplayEnd(draft);
+    const field = (attr, type, value, text, label) => `<label class="dash-ev-when"><span aria-hidden="true">${escapeHtml(text)}</span><input type="${type}" ${attr} value="${escapeHtml(value)}" aria-label="${escapeHtml(label)}" ${locked ? 'disabled' : ''}></label>`;
+    const dayField = (attr, date, label) => field(attr, 'date', dateInputValue(date), editorDayText(date), label);
+    const startLabel = T('m_5a35275926b722', 'Start'), endLabel = T('m_80cfdb09a78f4b', 'End'), dash = '<span class="dash-ev-dash" aria-hidden="true">–</span>';
+    const line = !start ? dayField('data-event-date', null, startLabel)
+      : allDay ? `${dayField('data-event-date', start, startLabel)}${dash}${dayField('data-event-end-date', end, endLabel)}`
+        : `${dayField('data-event-date', start, startLabel)}<span class="dash-ev-times">${field('data-event-start', 'time', timeInputValue(start), fmtTime(start), startLabel)}${dash}${field('data-event-end', 'time', timeInputValue(end), fmtTime(end), endLabel)}</span>${end && !sameDay(start, end) ? dayField('data-event-end-date', end, endLabel) : ''}`;
+    const lockLabel = locked ? T('sch_unlock_time', 'Unlock') : T('sch_lock_time', 'Lock');
+    const side = canLock ? `<button type="button" class="dash-ev-icon-btn" data-event-lock-toggle aria-pressed="${locked ? 'true' : 'false'}" aria-label="${escapeHtml(lockLabel)}" title="${escapeHtml([lockLabel, locked ? lockReason : ''].filter(Boolean).join('. '))}"><i class="fas fa-${locked ? 'lock' : 'lock-open'}" aria-hidden="true"></i></button>` : '';
+    return editorRowHtml('fa-clock', `<div class="dash-ev-when-line">${line}</div>${start && allDayChoice ? `<label class="dash-ev-switch is-inline"><input type="checkbox" data-event-allday ${allDay ? 'checked' : ''} ${locked ? 'disabled' : ''}><i aria-hidden="true"></i><span>${escapeHtml(T('m_42b02bf1587e27', 'All day'))}</span></label>` : ''}`, { side, attrs:'data-event-when' });
+  }
+  /* Keep the When row and the equipment in step with the draft after an edit (the end can move with the start). */
+  function syncEditorTimeFields(pop, focus = ''){
+    const current = eventEditorContext()?.event;
+    const line = pop?.querySelector('.dash-ev-when-line');
+    if (!line || !current) return;
+    const holder = document.createElement('div');
+    holder.innerHTML = editorWhenHtml(current);
+    line.replaceChildren(...holder.querySelector('.dash-ev-when-line').childNodes);
+    bindEditorWhen(pop);
+    if (focus) line.querySelector(`[${focus}]`)?.focus({ preventScroll:true });
     refreshEditorEquipmentSection(pop);
+  }
+  function bindEditorWhen(pop){
+    ['date', 'start', 'end', 'end-date'].forEach((field) => {
+      const input = pop.querySelector(`[data-event-${field}]`);
+      if (!input) return;
+      // A cleared or impossible value snaps back to the stored time instead of drifting.
+      input.addEventListener('change', () => { updateEditorWhen(field, input.value || ''); syncEditorTimeFields(pop, `data-event-${field}`); });
+      // Typed with the keyboard, the field shows its own digits until it is left.
+      input.addEventListener('keydown', (event) => { if (/^\d$/.test(event.key) || ['Backspace', 'ArrowUp', 'ArrowDown'].includes(event.key)) input.parentElement.classList.add('is-typing'); });
+      input.addEventListener('blur', () => input.parentElement.classList.remove('is-typing'));
+    });
   }
   /* All-day items store an exclusive end (midnight after the last day); the
    * editor shows the last included day. */
@@ -938,56 +995,24 @@
     const confirmation = editorConfirmation(draft);
     const schedule = confirmation.schedule || {};
     const mode = clean(schedule.mode) || 'morning_of';
-    const open = confirmation.required === true;
-    const modeOption = (value, label) => `<option value="${escapeHtml(value)}" ${mode === value ? 'selected' : ''}>${escapeHtml(label)}</option>`;
-    const state = Scheduling?.confirmationState?.(draft);
-    const statusLine = state && state.required && state.status !== 'pending'
-      ? `<div class="dash-event-confirm-status ${escapeHtml(state.tone)}"><i class="fas ${escapeHtml(state.icon)}"></i> ${escapeHtml(state.label)}</div>`
-      : '';
     // Manual outcome controls for a saved appointment that asks for a reply
     // (same actions as the project Schedule tab).
     const storedEvent = ctx.editorOnly ? app.allEvents.find((item) => String(item.id || '') === String(draft.id || '')) : null;
-    const storedState = storedEvent ? Scheduling?.confirmationState?.(storedEvent) : null;
-    const confirmActions = storedState?.required && window.PlatformAPI?.appointments?.setConfirmation && canEditSchedule()
-      ? `<div class="dash-event-confirm-actions" data-event-confirm-actions>${storedState.confirmed || storedState.declined
-          ? `<button type="button" data-event-confirm-set="reset">${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_80ae2923b672d0","Mark unconfirmed") ?? "Mark unconfirmed")}</button>`
-          : `<button type="button" class="primary" data-event-confirm-set="confirmed">${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_617e25cc0ca1b3","Mark confirmed") ?? "Mark confirmed")}</button><button type="button" data-event-confirm-set="declined">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_mark_declined","Mark declined") ?? "Mark declined")}</button>`}${window.PlatformAPI?.appointments?.sendConfirmation && !storedState.confirmed ? `<button type="button" data-event-confirm-send>${storedState.sent_at ? (globalThis.PlatformLanguage?.htmlText("scheduling","m_resend_confirmation","Resend request") ?? "Resend request") : (globalThis.PlatformLanguage?.htmlText("project-schedule","m_b495e5473c85e0","Send now") ?? "Send now")}</button>` : ''}</div>`
+    const state = storedEvent ? Scheduling?.confirmationState?.(storedEvent) : null;
+    const act = (attrs, label) => `<button type="button" class="dash-ev-btn" ${attrs}>${escapeHtml(label)}</button>`;
+    const settled = state?.confirmed || state?.declined;
+    const actions = state?.required && window.PlatformAPI?.appointments?.setConfirmation && canEditSchedule()
+      ? `<div class="dash-ev-actions" data-event-confirm-actions>${settled ? act('data-event-confirm-set="reset"', T('sch_confirm_reset', 'Mark unconfirmed'))
+        : act('data-event-confirm-set="confirmed"', T('sch_confirm_yes', 'Confirmed')) + act('data-event-confirm-set="declined"', T('sch_confirm_no', 'Declined'))}${window.PlatformAPI.appointments.sendConfirmation && !state.confirmed ? act('data-event-confirm-send', state.sent_at ? T('sch_confirm_again', 'Ask again') : T('sch_confirm_ask', 'Ask now')) : ''}</div>`
       : '';
-    return `
-      <div class="dash-event-confirm-panel">
-        ${storedState?.required ? `<div class="dash-event-confirm-status ${escapeHtml(storedState.tone)}"><i class="fas ${escapeHtml(storedState.icon)}"></i> ${escapeHtml(confirmationStatusLabel(storedState) || 'Awaiting confirmation')}</div>${confirmActions}` : ''}
-        <label class="dash-event-customer-share">
-          <input type="checkbox" data-event-confirm-required ${String(open ? 'checked' : '')}>
-          <span class="dash-event-share-switch" aria-hidden="true"></span>
-          <span><strong>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_ae86d3ed019015","Ask the customer to confirm") ?? "Ask the customer to confirm")}</strong><small>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_956b2b7eb54d56","The appointment shows as unconfirmed until they reply.") ?? "The appointment shows as unconfirmed until they reply.")}</small></span>
-        </label>
-        ${String(storedState?.required ? '' : statusLine)}
-        <div class="dash-event-confirm-options ${String(open ? 'open' : '')}" data-event-confirm-options>
-          <div class="dash-event-confirm-channels">
-            <label class="dash-event-customer-option"><input type="checkbox" data-event-confirm-email ${String(confirmation.channels.email ? 'checked' : '')}><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_5d2b9327181e33","Email") ?? "Email")}</span></label>
-            <label class="dash-event-customer-option"><input type="checkbox" data-event-confirm-sms ${String(confirmation.channels.sms ? 'checked' : '')}><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_def279b4381c15","Text message") ?? "Text message")}</span></label>
-            <label class="dash-event-customer-option"><input type="checkbox" data-event-confirm-portal ${String(confirmation.include_portal_link ? 'checked' : '')}><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_0849e172757834","Include a portal link") ?? "Include a portal link")}</span></label>
-          </div>
-          <label class="dash-event-confirm-field">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_7a5263d78130e9","Send\n            ") ?? "Send\n            ")}<select data-event-confirm-mode>
-              ${String(modeOption('morning_of', 'The morning of'))}
-              ${String(modeOption('time_of_day', 'At a set time on the day'))}
-              ${String(modeOption('before_offset', 'A set time before the appointment'))}
-              ${String(modeOption('days_before', 'A set number of days before'))}
-            </select>
-          </label>
-          <div class="dash-event-confirm-detail" data-event-confirm-detail>
-            ${String(mode === 'before_offset'
-              ? `<label class="dash-event-confirm-field">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_e9f168b05e36e6","Hours before") ?? "Hours before")}<input type="number" min="0.25" step="0.25" data-event-confirm-hours value="${escapeHtml(String((Number(schedule.offset_minutes) || 120) / 60))}"></label>`
-              : `${mode === 'days_before' ? `<label class="dash-event-confirm-field">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_3955ac79d2d28d","Days before") ?? "Days before")}<input type="number" min="0" max="30" data-event-confirm-days value="${escapeHtml(String(Number(schedule.days_before) || 1))}"></label>` : ''}
-                 <label class="dash-event-confirm-field">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_3b546ab0f78697","At") ?? "At")}<input type="time" data-event-confirm-time value="${escapeHtml(clean(schedule.time_of_day) || '09:00')}"></label>`)}
-          </div>
-          <div class="dash-event-confirm-detail">
-            <label class="dash-event-confirm-field">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_ea811bc50a6ba0","Deadline (minutes before)") ?? "Deadline (minutes before)")}<input type="number" min="0" step="15" data-event-confirm-deadline value="${String(escapeHtml(String(confirmation.confirmation_deadline_minutes_before || 0)))}"></label>
-            <label class="dash-event-confirm-field">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_1abad8244b5357","No reply") ?? "No reply")}<select data-event-confirm-no-response><option value="keep_reserved" ${String(confirmation.no_response_action === 'keep_reserved' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_1a20e8e3d1b803","Keep reserved") ?? "Keep reserved")}</option><option value="notify_staff" ${String(confirmation.no_response_action === 'notify_staff' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_6e2a45391b23f8","Notify staff") ?? "Notify staff")}</option><option value="release_to_unscheduled" ${String(confirmation.no_response_action === 'release_to_unscheduled' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_a35abb5a7521a1","Release slot") ?? "Release slot")}</option><option value="cancel" ${String(confirmation.no_response_action === 'cancel' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_cbef679b21abb4","Cancel") ?? "Cancel")}</option></select></label>
-          </div>
-        </div>
-      </div>
-    `;
+    const status = state?.required ? `<div class="dash-ev-status is-${escapeHtml(state.tone)}"><i class="fas ${escapeHtml(state.icon)}" aria-hidden="true"></i><span>${escapeHtml(confirmationStatusLabel(state) || T('sch_confirm_waiting', 'Waiting for an answer'))}</span></div>${actions}` : '';
+    const options = `<div class="dash-ev-checks">${editorCheckHtml('data-event-confirm-email', confirmation.channels.email, T('m_5d2b9327181e33', 'Email'))}${editorCheckHtml('data-event-confirm-sms', confirmation.channels.sms, T('sch_text', 'Text'))}${editorCheckHtml('data-event-confirm-portal', confirmation.include_portal_link, T('sch_portal_link', 'Portal link'))}</div>
+      <div class="dash-ev-fields">${editorFieldHtml(T('sch_send', 'Send'), editorSelectHtml('data-event-confirm-mode', mode, [['morning_of', T('sch_send_morning', 'That morning')], ['time_of_day', T('sch_send_time', 'That day, at a time')], ['before_offset', T('sch_send_before', 'Hours before')], ['days_before', T('sch_send_days', 'Days before')]]))}
+        ${mode === 'before_offset' ? editorFieldHtml(T('sch_hours', 'Hours'), `<input type="number" min="0.25" step="0.25" data-event-confirm-hours value="${escapeHtml(String((Number(schedule.offset_minutes) || 120) / 60))}">`)
+          : `${mode === 'days_before' ? editorFieldHtml(T('sch_days', 'Days'), `<input type="number" min="0" max="30" data-event-confirm-days value="${escapeHtml(String(Number(schedule.days_before) || 1))}">`) : ''}${editorFieldHtml(T('m_3b546ab0f78697', 'At'), `<input type="time" data-event-confirm-time value="${escapeHtml(clean(schedule.time_of_day) || '09:00')}">`)}`}
+        ${editorFieldHtml(T('sch_answer_by', 'Answer by, minutes before'), `<input type="number" min="0" step="15" data-event-confirm-deadline value="${escapeHtml(String(confirmation.confirmation_deadline_minutes_before || 0))}">`)}
+        ${editorFieldHtml(T('m_1abad8244b5357', 'No reply'), editorSelectHtml('data-event-confirm-no-response', confirmation.no_response_action, [['keep_reserved', T('sch_no_reply_keep', 'Keep it')], ['notify_staff', T('sch_no_reply_tell', 'Tell us')], ['release_to_unscheduled', T('sch_no_reply_release', 'Take it off the schedule')], ['cancel', T('sch_no_reply_cancel', 'Cancel it')]]))}</div>`;
+    return `${editorSwitchHtml({ name:'confirm', attr:'data-event-confirm-required', on:confirmation.required === true, label:T('sch_ask_confirm', 'Ask to confirm'), options })}${status}`;
   }
 
   function bindConfirmationEditor(pop, draft = {}){
@@ -1003,22 +1028,17 @@
         if (outcome === 'send') await client.sendConfirmation(orgId(), projectId, eventId);
         else await client.setConfirmation(orgId(), projectId, eventId, outcome);
         await loadData({ force:true });
-        showToast(
-          outcome === 'send' ? 'Confirmation request sent' : outcome === 'confirmed' ? 'Marked confirmed' : outcome === 'declined' ? 'Marked declined' : 'Marked unconfirmed',
-          outcome === 'send' ? 'The customer was asked to confirm this appointment.' : 'The appointment confirmation was updated.',
-          true
-        );
+        showToast(outcome === 'send' ? T('sch_asked', 'Asked') : outcome === 'confirmed' ? T('sch_confirm_yes', 'Confirmed') : outcome === 'declined' ? T('sch_confirm_no', 'Declined') : T('sch_unconfirmed', 'Unconfirmed'), '', true);
         rerender();
       } catch (error) {
         pop.querySelectorAll('[data-event-confirm-actions] button').forEach((entry) => { entry.disabled = false; });
-        showToast((globalThis.PlatformLanguage?.text("project-schedule","m_cac0219c86a9cb","Confirmation update failed") ?? "Confirmation update failed"), scheduleSaveErrorMessage(error, 'Could not update the confirmation.'), false);
+        showToast(T('sch_not_saved', 'Not saved'), scheduleSaveErrorMessage(error, ''), false);
       }
     };
     pop.querySelectorAll('[data-event-confirm-set]').forEach((button) => button.addEventListener('click', () => runConfirmationAction(button.dataset.eventConfirmSet || 'confirmed', button)));
     pop.querySelector('[data-event-confirm-send]')?.addEventListener('click', (event) => runConfirmationAction('send', event.currentTarget));
     pop.querySelector('[data-event-confirm-required]')?.addEventListener('change', (event) => {
       updateEditorConfirmation({ required: event.target.checked === true });
-      pop.querySelector('[data-event-confirm-options]')?.classList.toggle('open', event.target.checked === true);
     });
     pop.querySelector('[data-event-confirm-email]')?.addEventListener('change', (event) => {
       updateEditorConfirmation({ channels: { email: event.target.checked === true } });
@@ -1083,37 +1103,38 @@
     if (window.Portal?.can?.('scheduling.customer_rescheduling') !== true || !customerPortalOn()) return '';
     if (!project?.id || isMaterialEvent(draft) || isProductionEvent(draft) || isEquipmentWindowEvent(draft) || window.PlatformScheduling?.eventIsSpan?.(draft) === true) return '';
     const policy = editorCustomerScheduling(draft);
-    const open = policy.enabled === true;
+    const number = (label, attr, value, limits) => editorFieldHtml(label, `<input type="number" ${attr} ${limits} value="${escapeHtml(value)}">`);
+    const choice = (label, attr, value, choices) => editorFieldHtml(label, editorSelectHtml(attr, value, choices));
+    const options = `<div class="dash-ev-fields">
+      ${number(T('sch_notice', 'Notice, minutes'), 'data-event-self-notice', policy.min_notice_minutes, 'min="0" max="43200" step="15"')}
+      ${number(T('sch_ahead', 'Days ahead'), 'data-event-self-horizon', policy.booking_horizon_days, 'min="1" max="365"')}
+      ${number(T('sch_max_changes', 'Times'), 'data-event-self-max', policy.max_reschedules, 'min="0" max="20"')}
+      ${choice(T('sch_goes', 'Who goes'), 'data-event-self-assignment', policy.assignment_mode, [['best_available', T('m_daeed1c0def75c', 'Best available')], ['preserve', T('sch_goes_same', 'Same person')], ['customer_choice', T('sch_goes_choice', 'Customer picks')]])}
+      ${choice(T('m_b0bb1e74e2a6d3', 'Review'), 'data-event-self-approval', policy.reschedule_approval === 'required' ? 'required' : 'automatic', [['automatic', T('sch_review_no', 'Not needed')], ['required', T('sch_review_yes', 'By us')]])}
+      ${choice(T('sch_tell_customer', 'Tell them by'), 'data-event-self-customer-notification', policy.reschedule_customer_notification, [['none', T('m_c397a240c1f8c1', 'Portal only')], ['sms', T('sch_text', 'Text')], ['email', T('m_5d2b9327181e33', 'Email')], ['both', T('sch_text_email', 'Text and email')]])}
+    </div><div class="dash-ev-checks">${editorCheckHtml('data-event-self-staff-notification', policy.reschedule_staff_notification, T('sch_tell_staff', 'Tell staff'))}${editorCheckHtml('data-event-self-review-todo', policy.reschedule_review_todo, T('sch_review_todo', 'Add a to-do'))}</div>`;
+    return editorSwitchHtml({ name:'reschedule', attr:'data-event-self-schedule', on:policy.enabled === true, label:T('m_3917e5ee30f080', 'Customer can reschedule'), options });
+  }
+  /** A time the customer asked for, to answer. It is said at the top, not among the customer's options. */
+  function rescheduleRequestHtml(draft = {}, project = {}){
     const request = draft.reschedule_request && typeof draft.reschedule_request === 'object' ? draft.reschedule_request : {};
-    const pending = clean(request.status) === 'pending';
-    const requestedAt = new Date(request.requested_start_at || '');
-    const requestedLabel = Number.isFinite(requestedAt.getTime()) ? requestedAt.toLocaleString(undefined, { weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit' }) : clean(request.requested_start_at);
-    return `<div class="dash-event-confirm-panel customer-scheduling">
-      ${String(pending ? `<div class="dash-reschedule-review"><div><strong>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_8af1d7ae3a4dbf","Customer requested a change") ?? "Customer requested a change")}</strong><small>${((v0) => globalThis.PlatformLanguage?.htmlText("scheduling","m_ca28a4d7fe5428",`Requested ${v0}. The current appointment remains reserved until this is reviewed.`,{v0}) ?? `Requested ${v0}. The current appointment remains reserved until this is reviewed.`)(escapeHtml(requestedLabel))}</small></div><div><button type="button" data-event-reschedule-review="declined">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_0bba16c1fd1444","Decline") ?? "Decline")}</button><button type="button" class="approve" data-event-reschedule-review="approved">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_b7af2068fe4024","Approve change") ?? "Approve change")}</button></div></div>` : '')}
-      <label class="dash-event-customer-share">
-        <input type="checkbox" data-event-self-schedule ${String(open ? 'checked' : '')}>
-        <span class="dash-event-share-switch" aria-hidden="true"></span>
-        <span><strong>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_3917e5ee30f080","Customer can reschedule") ?? "Customer can reschedule")}</strong><small>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_cd1d07a489e034","Uses live crew, group, buffer, travel, and capacity rules.") ?? "Uses live crew, group, buffer, travel, and capacity rules.")}</small></span>
-      </label>
-      <div class="dash-event-confirm-options ${String(open ? 'open' : '')}" data-event-self-schedule-options>
-        ${String(draft.customer_visible === true || !customerPortalOn() ? '' : `<div class="dash-event-confirm-status warning"><i class="fas fa-eye-slash"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_746250c5372a9a"," Share this appointment with the customer to show the portal action.") ?? " Share this appointment with the customer to show the portal action.")}</div>`)}
-        <div class="dash-event-confirm-detail">
-          <label class="dash-event-confirm-field">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_3eb3bf7ffda86b","Minimum notice") ?? "Minimum notice")}<input data-event-self-notice type="number" min="0" max="43200" step="15" value="${String(escapeHtml(policy.min_notice_minutes))}"></label>
-          <label class="dash-event-confirm-field">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_5cd440b771cd4f","Book ahead (days)") ?? "Book ahead (days)")}<input data-event-self-horizon type="number" min="1" max="365" value="${String(escapeHtml(policy.booking_horizon_days))}"></label>
-          <label class="dash-event-confirm-field">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_78590ee40f42cc","Maximum changes") ?? "Maximum changes")}<input data-event-self-max type="number" min="0" max="20" value="${String(escapeHtml(policy.max_reschedules))}"></label>
-          <label class="dash-event-confirm-field">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_a4873ee268e55f","Assignment") ?? "Assignment")}<select data-event-self-assignment><option value="best_available" ${String(policy.assignment_mode === 'best_available' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_daeed1c0def75c","Best available") ?? "Best available")}</option><option value="preserve" ${String(policy.assignment_mode === 'preserve' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_8b680b11521f7c","Keep current") ?? "Keep current")}</option><option value="customer_choice" ${String(policy.assignment_mode === 'customer_choice' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_3f1f47526e44ae","Customer chooses") ?? "Customer chooses")}</option></select></label>
-          <label class="dash-event-confirm-field">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_b0bb1e74e2a6d3","Review") ?? "Review")}<select data-event-self-approval><option value="automatic" ${String(policy.reschedule_approval !== 'required' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_18cf443d1817db","Apply immediately") ?? "Apply immediately")}</option><option value="required" ${String(policy.reschedule_approval === 'required' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_f9c174308ab0b5","Require approval") ?? "Require approval")}</option></select></label>
-          <label class="dash-event-confirm-field">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_0a9031a3a78e3f","Customer update") ?? "Customer update")}<select data-event-self-customer-notification><option value="none" ${String(policy.reschedule_customer_notification === 'none' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_c397a240c1f8c1","Portal only") ?? "Portal only")}</option><option value="sms" ${String(policy.reschedule_customer_notification === 'sms' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_124287f184b88b","Text") ?? "Text")}</option><option value="email" ${String(policy.reschedule_customer_notification === 'email' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_5d2b9327181e33","Email") ?? "Email")}</option><option value="both" ${String(policy.reschedule_customer_notification === 'both' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_bf964384bc8207","Text + email") ?? "Text + email")}</option></select></label>
-        </div>
-        <div class="dash-event-confirm-channels"><label class="dash-event-customer-option"><input type="checkbox" data-event-self-staff-notification ${String(policy.reschedule_staff_notification ? 'checked' : '')}><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_dbc0e821db2902","Notify staff on changes") ?? "Notify staff on changes")}</span></label><label class="dash-event-customer-option"><input type="checkbox" data-event-self-review-todo ${String(policy.reschedule_review_todo ? 'checked' : '')}><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_85e59d6a0fccc3","Create approval to-do") ?? "Create approval to-do")}</span></label></div>
-      </div>
-    </div>`;
+    if (!project?.id || clean(request.status) !== 'pending' || !canEditSchedule()) return '';
+    const at = validDate(request.requested_start_at);
+    const when = at ? `${editorDayText(at)}, ${fmtTime(at)}` : clean(request.requested_start_at);
+    return editorRowHtml('fa-calendar-day', `<span>${escapeHtml(T('sch_asked_for', 'Customer asked for {when}', { when }))}</span><div class="dash-ev-actions"><button type="button" class="dash-ev-btn is-primary" data-event-reschedule-review="approved">${escapeHtml(T('sch_accept', 'Accept'))}</button><button type="button" class="dash-ev-btn" data-event-reschedule-review="declined">${escapeHtml(T('sch_decline', 'Decline'))}</button></div>`, { cls:'is-warning', attrs:'data-event-reschedule-request' });
+  }
+  /** What the customer sees and may do. '' when nothing about a customer applies to the item. */
+  function customerPartHtml(ctx, draft = {}, project = {}, typeLabel = ''){
+    const share = project?.id && customerPortalOn() ? editorSwitchHtml({ name:'share', attr:'data-event-customer-visible', on:draft.customer_visible === true, label:T('m_a043dc814fd7c4', 'Share with customer'),
+      options:`<div class="dash-ev-checks">${editorCheckHtml('data-event-customer-show-title', draft.customer_show_title !== false, T('sch_show_title', 'Title'))}${editorCheckHtml('data-event-customer-show-crew', draft.customer_show_crew === true, T('sch_show_who', 'Who comes'))}</div>
+        <textarea class="dash-ev-text" rows="2" data-event-customer-description placeholder="${escapeHtml(T('sch_customer_note', 'Note for the customer'))}">${escapeHtml(draft.customer_description || '')}</textarea>` }) : '';
+    const body = `${share}${confirmationEditorHtml(ctx, draft, project)}${customerSchedulingEditorHtml(ctx, draft, project)}`;
+    return body ? editorRowHtml('fa-user-check', body, { attrs:'data-event-customer' }) : '';
   }
 
   function bindCustomerSchedulingEditor(pop){
     pop.querySelector('[data-event-self-schedule]')?.addEventListener('change', (event) => {
       updateEditorCustomerScheduling({ enabled:event.target.checked === true, actions:['reschedule'] });
-      pop.querySelector('[data-event-self-schedule-options]')?.classList.toggle('open', event.target.checked === true);
     });
     pop.querySelector('[data-event-self-notice]')?.addEventListener('change', (event) => updateEditorCustomerScheduling({ min_notice_minutes:Math.max(0, Number(event.target.value) || 0) }));
     pop.querySelector('[data-event-self-horizon]')?.addEventListener('change', (event) => updateEditorCustomerScheduling({ booking_horizon_days:Math.max(1, Number(event.target.value) || 45) }));
@@ -1132,9 +1153,9 @@
         await window.PlatformAPI?.appointments?.reviewReschedule?.(orgId(), ctx.project.id, ctx.event.id, decision);
         closeEventDraftPopover();
         await loadData({ force:true });
-        showToast(decision === 'approved' ? 'Appointment change approved' : 'Appointment change declined', decision === 'approved' ? 'The new time is now on the project schedule.' : 'The original appointment remains scheduled.', true);
+        showToast(decision === 'approved' ? T('sch_accepted', 'Accepted') : T('sch_declined', 'Declined'), '', true);
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("scheduling","m_3330f4f8d5af70","Could not review change") ?? "Could not review change"), scheduleSaveErrorMessage(error, 'Try again.'), false);
+        showToast(T('sch_not_saved', 'Not saved'), scheduleSaveErrorMessage(error, ''), false);
         pop.querySelectorAll('[data-event-reschedule-review]').forEach((entry) => { entry.disabled = false; });
       }
     }));
@@ -1202,7 +1223,7 @@
   function deletedElsewhereToast(){
     showToast(
       (globalThis.PlatformLanguage?.text("scheduling","m_deleted_elsewhere","Deleted by someone else") ?? "Deleted by someone else"),
-      (globalThis.PlatformLanguage?.text("scheduling","m_deleted_elsewhere_body","This item was deleted in another window, so your changes were not saved.") ?? "This item was deleted in another window, so your changes were not saved."),
+      '',
       STALE_TOAST
     );
   }
@@ -1212,7 +1233,7 @@
     if (error?.deleted === true) { deletedElsewhereToast(); return; }
     showToast(
       (globalThis.PlatformLanguage?.text("scheduling","m_changed_elsewhere","Changed by someone else") ?? "Changed by someone else"),
-      (globalThis.PlatformLanguage?.text("scheduling","m_changed_elsewhere_body","This item was changed in another window. The calendar now shows the latest version; review it and apply your change again.") ?? "This item was changed in another window. The calendar now shows the latest version; review it and apply your change again."),
+      T('sch_try_that_again', 'This is the latest. Try again.'),
       STALE_TOAST
     );
   }
@@ -1238,7 +1259,7 @@
     render();
     showToast(
       (globalThis.PlatformLanguage?.text("scheduling","m_deleted_elsewhere","Deleted by someone else") ?? "Deleted by someone else"),
-      (globalThis.PlatformLanguage?.text("scheduling","m_deleted_elsewhere_body","This item was deleted in another window, so your changes were not saved.") ?? "This item was deleted in another window, so your changes were not saved."),
+      '',
       STALE_TOAST
     );
   }
@@ -1274,7 +1295,7 @@
       error?.deleted === true
         ? (globalThis.PlatformLanguage?.text("scheduling","m_deleted_elsewhere","Deleted by someone else") ?? "Deleted by someone else")
         : (globalThis.PlatformLanguage?.text("scheduling","m_changed_elsewhere","Changed by someone else") ?? "Changed by someone else"),
-      (globalThis.PlatformLanguage?.text("scheduling","m_loading_latest","Loading the latest version…") ?? "Loading the latest version…"),
+      '',
       STALE_TOAST
     );
     await loadData({ force:true });
@@ -1317,8 +1338,6 @@
     app.eventDraftPopoverId = '';
     app.eventEditorEventId = '';
     app.eventDraftProjectQuery = '';
-    app.eventCustomerDetailsOpen = false;
-    app.eventEquipmentDetailsOpen = false;
     closeEventDraftPopover();
     // An outside click can land on another calendar item; redraw after that
     // click is delivered so it still opens.
@@ -1368,7 +1387,7 @@
     let discard = true;
     try {
       discard = window.PlatformUI?.confirm
-        ? await window.PlatformUI.confirm(((v0) => globalThis.PlatformLanguage?.text("scheduling","m_4d82f3aea25496",`You have unsaved changes to “${v0}”. Discard them?`,{v0}) ?? `You have unsaved changes to “${v0}”. Discard them?`)(label), { title:(globalThis.PlatformLanguage?.text("scheduling","m_b3ebdfc21e717e","Unsaved changes") ?? "Unsaved changes"), okLabel:'Discard', cancelLabel:'Keep editing', danger:true, defaultFocus:'cancel' })
+        ? await window.PlatformUI.confirm(T('sch_discard', 'Discard your changes?'), { okLabel:T('sch_discard_ok', 'Discard'), cancelLabel:T('sch_keep_editing', 'Keep editing'), danger:true, defaultFocus:'cancel' })
         : true;
     } finally {
       settleEditorAfterRouteChange.pending = false;
@@ -1421,7 +1440,7 @@
     try {
       const label = clean(ctx.event?.title) || 'this event';
       const discard = window.PlatformUI?.confirm
-        ? await window.PlatformUI.confirm(((v0) => globalThis.PlatformLanguage?.text("scheduling","m_4d82f3aea25496",`You have unsaved changes to “${v0}”. Discard them?`,{v0}) ?? `You have unsaved changes to “${v0}”. Discard them?`)(label), { title:(globalThis.PlatformLanguage?.text("scheduling","m_b3ebdfc21e717e","Unsaved changes") ?? "Unsaved changes"), okLabel:'Discard', cancelLabel:'Keep editing', danger:true, defaultFocus:'cancel' })
+        ? await window.PlatformUI.confirm(T('sch_discard', 'Discard your changes?'), { okLabel:T('sch_discard_ok', 'Discard'), cancelLabel:T('sch_keep_editing', 'Keep editing'), danger:true, defaultFocus:'cancel' })
         : true;
       if (!editorStillShows(id)) return;
       if (discard) cancelEventEditor();
@@ -1454,9 +1473,7 @@
     setTimeout(() => document.removeEventListener("click", hold, true), 600);
     const ctx = eventEditorContext();
     const id = String(ctx?.event?.id || "");
-    // Name the item as saved, not with the title being typed.
-    const label = clean(baseEventEditorContext()?.event?.title) || clean(ctx?.event?.title) || "this event";
-    window.PlatformUI.confirm(((v0) => globalThis.PlatformLanguage?.text("scheduling","m_4d82f3aea25496",`You have unsaved changes to “${v0}”. Discard them?`,{v0}) ?? `You have unsaved changes to “${v0}”. Discard them?`)(label), { title:(globalThis.PlatformLanguage?.text("scheduling","m_b3ebdfc21e717e","Unsaved changes") ?? "Unsaved changes"), okLabel:"Discard", cancelLabel:"Keep editing", danger:true, defaultFocus:"cancel" }).then((discard) => {
+    window.PlatformUI.confirm(T('sch_discard', 'Discard your changes?'), { okLabel:T('sch_discard_ok', 'Discard'), cancelLabel:T('sch_keep_editing', 'Keep editing'), danger:true, defaultFocus:'cancel' }).then((discard) => {
       if (!editorStillShows(id)) return;
       if (!discard) {
         document.querySelector(".dash-event-popover [data-event-title]")?.focus();
@@ -1489,15 +1506,16 @@
     if (document.querySelector('.dash-assignee-popover')) { closeAssignmentMenu(); return consume(); }
     const assignMenu = pop.querySelector('[data-event-assign-menu]:not([hidden])');
     if (assignMenu) {
-      assignMenu.hidden = true;
+      void foldEditorBlock(assignMenu, false);
       pop.querySelector('[data-event-assign-add]')?.setAttribute('aria-expanded', 'false');
       pop.querySelector('[data-event-assign-add]')?.focus();
       return consume();
     }
     const results = pop.querySelector('[data-event-project-results]:not([hidden])');
     if (results) {
-      results.hidden = true;
+      void foldEditorBlock(results, false);
       app.eventDraftProjectQuery = '';
+      pop.querySelector('[data-event-project-search]').value = '';
       return consume();
     }
     const equipmentPicker = pop.querySelector('[data-equipment-picker][open]');
@@ -1624,34 +1642,26 @@
     pop.querySelector('[data-event-recurrence-scope]')?.remove();
     const toggle = pop.querySelector('[data-event-recurring]');
     const stopping = !!toggle && !toggle.checked;
-    const text = (key, fallback) => globalThis.PlatformLanguage?.text("scheduling", key, fallback) ?? fallback;
     const choices = stopping
-      ? [['this', text('m_scope_this_only', 'Keep repeating, save this event')], ['stop', text('m_scope_stop', 'End the series after this event')]]
-      : [['this', text('m_scope_this', 'This event')], ['following', text('m_scope_following', 'This and following')], ['all', text('m_scope_all', 'All events')]];
+      ? [['this', T('sch_scope_keep', 'Keep repeating')], ['stop', T('sch_scope_end', 'End the series here')]]
+      : [['this', T('sch_scope_this', 'This one')], ['following', T('sch_scope_following', 'This and later')], ['all', T('sch_scope_all', 'All')]];
     const box = document.createElement('div');
-    box.className = 'dash-event-notice';
+    box.className = 'dash-ev-scope';
+    box.hidden = true;
     box.setAttribute('data-event-recurrence-scope', '');
     box.setAttribute('role', 'group');
-    box.setAttribute('aria-label', text('m_scope_label', 'Apply changes to'));
-    box.style.cssText = 'order:-1;flex:1 1 100%;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 2px';
-    box.innerHTML = `<span style="flex:1 1 0;min-width:0">${escapeHtml(stopping ? text('m_scope_stop_label', 'Recurring is off for this event. What should happen to the series?') : text('m_scope_prompt', 'This event repeats. Apply your changes to:'))}</span><button type="button" class="dash-event-view-btn" data-event-scope-back style="height:28px">${escapeHtml(text('m_scope_back', 'Back'))}</button><span style="flex-basis:100%;height:0" aria-hidden="true"></span>${choices.map(([scope, label], index) => `<button type="button" class="${index === 0 ? 'dash-event-save' : 'dash-event-view-btn'}" data-event-scope="${scope}">${escapeHtml(label)}</button>`).join('')}`;
-    actions.style.flexWrap = 'wrap';
-    actions.insertBefore(box, actions.firstChild);
-    // The choice sits in the sticky footer; keep the title and time (what is
-    // being saved) in view above it. A phone tray's footer is not sticky: the
-    // choice is scrolled into view instead.
-    if (getComputedStyle(actions).position === 'sticky') pop.scrollTop = 0;
-    else box.scrollIntoView({ block:'nearest' });
+    box.setAttribute('aria-label', T('sch_scope', 'Save for'));
+    box.innerHTML = `<div>${stopping ? '' : `<span>${escapeHtml(T('sch_scope', 'Save for'))}</span>`}${choices.map(([id, label]) => `<button type="button" class="dash-ev-btn" data-event-scope="${id}">${escapeHtml(label)}</button>`).join('')}${editorIconButton('fa-xmark', T('sch_back', 'Back'), 'data-event-scope-back')}</div>`;
+    actions.before(box);
+    const leave = () => foldEditorBlock(box, false).then(() => box.remove());
     box.querySelectorAll('[data-event-scope]').forEach((button) => button.addEventListener('click', () => {
       const scope = button.getAttribute('data-event-scope');
       box.remove();
       saveEventEditor({ ...options, scope: scope === 'stop' ? 'all' : scope, stopRepeating: scope === 'stop' });
     }));
-    box.querySelector('[data-event-scope-back]')?.addEventListener('click', () => {
-      box.remove();
-      pop.querySelector('[data-event-save]')?.focus();
-    });
-    box.querySelector('[data-event-scope]')?.focus();
+    box.querySelector('[data-event-scope-back]').addEventListener('click', () => { leave(); pop.querySelector('[data-event-save]')?.focus(); });
+    void foldEditorBlock(box, true).then(() => box.scrollIntoView({ block:'nearest' }));
+    box.querySelector('[data-event-scope]')?.focus({ preventScroll:true });
   }
   async function saveRecurrenceSeriesEdit(ctx, seriesId, options = {}){
     const event = ctx.event || {};
@@ -1661,9 +1671,10 @@
       return;
     }
     const payload = recurrencePayloadForEvent(event, options);
-    closeEventDraftPopover();
+    setEventEditorSaving(true);
     try {
       await api.updateRecurrenceSeries(orgId(), seriesId, payload);
+      closeEventDraftPopover();
       discardEventEditorDraft();
       if (ctx.editorOnly) app.clearPlacementSelection();
       app.eventDraftPopoverId = '';
@@ -1672,11 +1683,8 @@
       render();
       await loadData({ force: true });
       window.dispatchEvent(new CustomEvent('fm:calendar:refresh'));
-      const title = options.stopRepeating ? 'Series ended' : payload.scope === 'following' ? 'This and following events updated' : 'All events updated';
-      const body = options.stopRepeating ? 'Occurrences after this event were removed.' : 'Occurrences you changed on their own keep their own changes.';
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_series_saved_title",title) ?? title), (globalThis.PlatformLanguage?.text("scheduling","m_series_saved_body",body) ?? body), true);
+      showToast(options.stopRepeating ? T('sch_series_ended', 'Series ended') : payload.scope === 'following' ? T('sch_following_saved', 'This and later saved') : T('sch_all_saved', 'All saved'), '', true);
     } catch (error) {
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_0c17d9fba77f09","Could not save recurring item") ?? "Could not save recurring item"), scheduleSaveErrorMessage(error, 'Try again.'), false);
       setTimeout(() => renderEventDraftPopover(editorAnchorFor(event.id), { error }), 0);
     }
   }
@@ -1691,9 +1699,7 @@
     const api = window.PlatformAPI?.projects;
     if (!api?.updateRecurrenceOccurrence) return;
     const label = clean(draft.title || draft.project_title) || 'this occurrence';
-    const approved = window.PlatformUI?.confirm
-      ? await window.PlatformUI.confirm(((v0,v1) => globalThis.PlatformLanguage?.text("scheduling","m_e41dbeb6f22070",`Skip “${v0}” on ${v1}? The rest of the series stays as it is.`,{v0,v1}) ?? `Skip “${v0}” on ${v1}? The rest of the series stays as it is.`)(label,formatEventDraftTime(draft)), { title: (globalThis.PlatformLanguage?.text("scheduling","m_5077e1ccd2528c","Skip this occurrence") ?? "Skip this occurrence"), okLabel: 'Skip', cancelLabel: 'Keep it', danger:true, defaultFocus:'cancel' })
-      : true;
+    const approved = await (window.PlatformUI?.confirm?.(T('sch_skip_ask', 'Skip “{name}” on {day}?', { name:label, day:editorDayText(eventStart(draft)) }), { okLabel:T('sch_skip_ok', 'Skip'), cancelLabel:T('sch_keep', 'Keep') }) ?? true);
     if (!approved) return;
     if (button) button.disabled = true;
     try {
@@ -1710,13 +1716,19 @@
       app.eventDraftProjectQuery = '';
       render();
       await loadData({ force: true });
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_47d3ac4604e4e7","Occurrence skipped") ?? "Occurrence skipped"), (globalThis.PlatformLanguage?.text("scheduling","m_a6239fa7d881e6","The rest of the series is unchanged.") ?? "The rest of the series is unchanged."), true);
+      showToast(T('sch_skipped', 'Skipped'), '', true);
     } catch (error) {
       if (button) button.disabled = false;
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_03e6d946504c88","Could not skip occurrence") ?? "Could not skip occurrence"), scheduleSaveErrorMessage(error, 'Try again.'), false);
+      showToast(T('sch_not_saved', 'Not saved'), scheduleSaveErrorMessage(error, ''), false);
     }
   }
-  async function saveEventEditor(recurrenceOptions = {}){
+  /** Saves the editor's item as one change that can be undone; a whole series has no single step back. */
+  function saveEventEditor(options = {}){
+    const event = eventEditorContext()?.event;
+    if (!event?.id || options.scope === 'following' || options.scope === 'all' || (options.enabled && !clean(event.recurrence_series_id))) return saveEventEditorNow(options);
+    return withScheduleUndo(T('sch_undo_edit', 'Edit'), [event.id], () => saveEventEditorNow(options), clean(event.project_id));
+  }
+  async function saveEventEditorNow(recurrenceOptions = {}){
     const ctx = eventEditorContext();
     if (!ctx) return;
     if (!canEditSchedule()) {
@@ -1735,7 +1747,7 @@
       titleInput?.classList.add('invalid');
       titleInput?.setAttribute('aria-invalid', 'true');
       titleInput?.focus();
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_title_required","Add a title") ?? "Add a title"), (globalThis.PlatformLanguage?.text("scheduling","m_title_required_body","Give this event a title before saving.") ?? "Give this event a title before saving."), false);
+      showToast(T('m_title_required', 'Add a title'), '', false);
       return;
     }
     const recurrenceSeriesId = clean(ctx.event?.recurrence_series_id);
@@ -1755,12 +1767,13 @@
     if (ctx.kind === 'floating' && recurrenceOptions.enabled && !recurrenceSeriesId) {
       const payload = recurrencePayloadForEvent(ctx.event, recurrenceOptions);
       if (!payload.start_at) {
-        showToast((globalThis.PlatformLanguage?.text("scheduling","m_1de685e881b782","Choose a time first") ?? "Choose a time first"), (globalThis.PlatformLanguage?.text("scheduling","m_52ca64c3f28350","Recurring items need a first calendar date and time.") ?? "Recurring items need a first calendar date and time."), false);
+        showToast(T('sch_pick_first_day', 'Pick the first day'), '', false);
         return;
       }
-      closeEventDraftPopover();
+      setEventEditorSaving(true);
       try {
         await window.PlatformAPI?.projects?.createRecurrenceSeries?.(orgId(), payload);
+        closeEventDraftPopover();
         app.floatingEvents = app.floatingEvents.filter((event) => String(event.id || '') !== String(ctx.event.id || ''));
         discardEventEditorDraft();
         app.eventDraftPopoverId = '';
@@ -1769,16 +1782,15 @@
         render();
         await loadData({ force: true });
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("scheduling","m_0c17d9fba77f09","Could not save recurring item") ?? "Could not save recurring item"), scheduleSaveErrorMessage(error, 'Try again.'), false);
-        setTimeout(() => renderEventDraftPopover(editorAnchorFor(ctx.event.id)), 0);
+        setTimeout(() => renderEventDraftPopover(editorAnchorFor(ctx.event.id), { error }), 0);
       }
       return;
     }
     if (ctx.kind === 'floating') {
       const disposable = floatingEventIsDisposableDraft(baseEventEditorContext()?.event || {});
       const original = app.floatingEvents.find((event) => String(event.id || '') === String(ctx.event?.id || '')) || null;
-      const saveButton = document.querySelector('.dash-event-popover [data-event-save]');
-      if (saveButton) saveButton.disabled = true;
+      // The editor stays, saving, until the server answered: a refused save keeps everything typed.
+      setEventEditorSaving(true);
       // Write only this editor's changes on top of the latest stored copy; a
       // change elsewhere to the same fields refuses the save and reopens the
       // editor on the latest version with the pending edits kept.
@@ -1791,8 +1803,6 @@
       }
       // Another item opened while the check ran keeps its editor.
       const savedId = String(ctx.event?.id || '');
-      const stillShown = editorStillShows(savedId);
-      if (stillShown) closeEventDraftPopover();
       // An event saved without picking a type is stored as "Other" (custom),
       // never with an undefined type.
       const typeFields = eventTypeId(editedFloating) ? {} : { type_id:'custom', event_type_id:'custom', event_type_default_id:'custom' };
@@ -1803,14 +1813,15 @@
         __activeDraft: false,
         status: 'scheduled'
       });
-      if (stillShown) {
-        app.eventDraftPopoverId = '';
-        app.eventEditorEventId = '';
-        app.eventDraftProjectQuery = '';
-      }
-      render();
+      refreshActiveScheduleSurface();
       try {
         const saved = await persistFloatingEvent(next);
+        if (editorStillShows(savedId)) {
+          closeEventDraftPopover();
+          app.eventDraftPopoverId = '';
+          app.eventEditorEventId = '';
+          app.eventDraftProjectQuery = '';
+        }
         discardEventEditorDraft(savedId);
         updateFloatingEvent({
           ...next,
@@ -1847,7 +1858,7 @@
           app.eventDraftPopoverId = draft.id;
           app.eventEditorEventId = '';
         }
-        showToast((globalThis.PlatformLanguage?.text("scheduling","m_90522d8e2312ca","Event not saved") ?? "Event not saved"), scheduleSaveErrorMessage(error, 'Could not save the event.'), false);
+        if (!reopen) showToast(T('sch_not_saved', 'Not saved'), scheduleSaveErrorMessage(error, ''), false);
         render();
         if (reopen) setTimeout(() => renderEventDraftPopover(editorAnchorFor(draft.id), { error }), 0);
       }
@@ -1858,8 +1869,6 @@
       let savePayload = next;
       const Scheduling = window.PlatformScheduling;
       if (!Scheduling || !ctx.project?.id || !next?.id) return;
-      const saveButton = document.querySelector('.dash-event-popover [data-event-save]');
-      if (saveButton) saveButton.disabled = true;
       // The editor stays open ("Saving…") until the server answers; a refused
       // save reopens it on the latest version with the edits kept.
       setEventEditorSaving(true);
@@ -1893,7 +1902,9 @@
         return;
       }
       try {
+        const version = beginEventRangeSave(next.id);
         const saved = await Scheduling.saveProjectEvent(orgId(), ctx.project, savePayload, app.schedulingConfig);
+        mergeSavedCalendarEvent(saved, savePayload, version);
         // The items under it sit where the save put them.
         applyRelatedEvents(saved);
         // Another item opened while the save ran keeps its editor.
@@ -1910,19 +1921,14 @@
           app.eventEditorEventId = '';
           app.eventDraftProjectQuery = '';
         }
-        await loadData({ force: true });
-        const movedNote = related.changes?.length ? ` ${related.changes.length} linked item${related.changes.length === 1 ? ' was' : 's were'} moved too.` : '';
-        // Mention customer sharing only when it actually changed.
-        const sharingChanged = !!stored && (stored.customer_visible === true) !== (next.customer_visible === true);
-        const savedNote = sharingChanged
-          ? (next.customer_visible === true ? 'This event is now shared with the customer.' : 'This event is no longer shared with the customer.')
-          : 'Your changes are saved.';
+        // Shown as the server saved it; the full read follows on its own.
+        render();
+        void loadData({ force:true, background:true });
         // A plain save shows nothing (GP-146); a toast is only for what the
-        // calendar does not show: linked moves, sharing, order and conflicts.
-        const outOfOrder = outOfOrderNote(related.leftOutOfOrder);
-        if (sharingChanged || movedNote || outOfOrder || reportNote) {
-          showToast((globalThis.PlatformLanguage?.text("scheduling","m_13c761fb4b644a","Event updated") ?? "Event updated"), `${savedNote}${movedNote}${outOfOrder}${reportNote}`, !reportNote);
-        }
+        // calendar does not show: linked moves, order and conflicts.
+        const moved = related.changes?.length ? T('sch_linked_moved', '{count, plural, one {# linked item moved too} other {# linked items moved too}}', { count:related.changes.length }) : '';
+        const notes = [moved, outOfOrderNote(related.leftOutOfOrder), reportNote].map(clean).filter(Boolean).join(' ');
+        if (notes) showToast(T('sch_saved', 'Saved'), notes, !reportNote);
       } catch (error) {
         if (isStaleSaveError(error)) { await handleStaleEditorSave(next.id, error); return; }
         if (error?.relatedFailures) {
@@ -1930,13 +1936,12 @@
           if (editorStillShows(next.id)) closeEventDraftPopover();
           discardEventEditorDraft(next.id);
           if (editorStillShows(next.id)) app.eventEditorEventId = '';
-          showToast((globalThis.PlatformLanguage?.text("scheduling","m_55fc0d3f9b2c46","Some linked items were not moved") ?? "Some linked items were not moved"), error.message, false);
+          showToast(T('sch_linked_not_moved', 'Some linked items did not move'), error.message, false);
           await loadData({ force:true });
           return;
         }
         // Nothing was applied to the live calendar; reopen the editor on the
         // same draft with the server's reason next to the fields.
-        showToast((globalThis.PlatformLanguage?.text("scheduling","m_90522d8e2312ca","Event not saved") ?? "Event not saved"), scheduleSaveErrorMessage(error, 'Could not update the event.'), false);
         setTimeout(() => renderEventDraftPopover(editorAnchorFor(next.id), { error }), 0);
       }
       return;
@@ -1950,13 +1955,6 @@
     const Scheduling = window.PlatformScheduling;
     const id = String(sectionId || '');
     return id ? app.allEvents.filter((item) => String(Scheduling?.eventParentId?.(item) || item.parent_event_id || '') === id) : [];
-  }
-  function sectionDeleteMessage(section = {}){
-    const count = sectionItems(section.id).length;
-    const label = clean(section.title) || 'this section';
-    return count
-      ? `Delete the section “${label}”? Its ${count} item${count === 1 ? '' : 's'} stay${count === 1 ? 's' : ''} on the schedule and ${count === 1 ? 'is' : 'are'} no longer grouped. This cannot be undone.`
-      : `Delete the section “${label}”? It has no items. This cannot be undone.`;
   }
   // -> number of items ungrouped; throws when one of them could not be saved.
   async function ungroupSectionItems(project, sectionId = ''){
@@ -1972,145 +1970,96 @@
     app.events = visibleEvents();
     return done;
   }
-  /* Delete a section after confirmation; its items stay and are ungrouped.
-   * -> true when deleted. */
-  async function deleteScheduleSection(section = {}, project = null, options = {}){
+  /* Takes a section off the schedule; its items stay and are ungrouped. -> true when deleted. */
+  async function deleteScheduleSection(section = {}, project = null){
     const Scheduling = window.PlatformScheduling;
     const sectionProject = project?.id ? project : eventProject(section);
     if (!section?.id || !sectionProject?.id || !Scheduling?.removeProjectEvent) return false;
     if (!canEditSchedule()) {
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_view_only","View only") ?? "View only"), scheduleReadOnlyMessage(), { tone:'info' });
+      showToast(T('m_view_only', 'View only'), scheduleReadOnlyMessage(), { tone:'info' });
       return false;
     }
-    // options.confirmed: the caller already asked (e.g. over the Timeline's
-    // Edit section dialog).
-    const approved = options.confirmed === true || (window.PlatformUI?.confirm
-      ? await window.PlatformUI.confirm(sectionDeleteMessage(section), { title:(globalThis.PlatformLanguage?.text("scheduling","m_7b78fd90e05b38","Delete section") ?? "Delete section"), okLabel:'Delete section', cancelLabel:'Keep section', danger:true, defaultFocus:'cancel' })
-      : false);
-    if (!approved) return false;
-    try {
-      const count = await ungroupSectionItems(sectionProject, section.id);
-      await Scheduling.removeProjectEvent(orgId(), sectionProject, section.id, app.schedulingConfig);
-      app.allEvents = app.allEvents.filter((event) => String(event.id || '') !== String(section.id));
-      app.events = visibleEvents();
-      await loadData({ force:true });
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_63ed89896ca1fd","Section deleted") ?? "Section deleted"), count ? `${count} item${count === 1 ? ' is' : 's are'} no longer grouped.` : `${clean(section.title) || 'The section'} was removed.`, true);
-      return true;
-    } catch (error) {
-      await loadData({ force:true });
-      if (isStaleSaveError(error)) { changedElsewhereToast(error); return false; }
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_2b971ca1f6d266","Section not deleted") ?? "Section not deleted"), scheduleSaveErrorMessage(error, 'Could not delete the section.'), false);
-      return false;
-    }
+    return withScheduleUndo(T('sch_undo_delete', 'Delete'), [section.id], async () => {
+      try {
+        await ungroupSectionItems(sectionProject, section.id);
+        await Scheduling.removeProjectEvent(orgId(), sectionProject, section.id, app.schedulingConfig);
+        app.allEvents = app.allEvents.filter((event) => String(event.id || '') !== String(section.id));
+        app.events = visibleEvents();
+        void loadData({ force:true, background:true });
+        showToast(T('sch_deleted', 'Deleted'), '', true);
+        return true;
+      } catch (error) {
+        await loadData({ force:true });
+        if (isStaleSaveError(error)) { changedElsewhereToast(error); return false; }
+        showToast(T('sch_not_deleted', 'Not deleted'), scheduleSaveErrorMessage(error, ''), false);
+        return false;
+      }
+    });
   }
+  /* Deletes what the editor shows, at once, with Undo in its message. Only one occurrence of a series asks first: it can
+   * not be put back. */
   async function deleteEventEditor(ctx, draft, button = null){
     const eventId = clean(draft?.id);
     if (!eventId || eventId.startsWith('__')) return;
-    if (ctx.kind !== 'floating' && window.PlatformScheduling?.eventIsSpan?.(draft) === true) {
-      // A section: its items stay and are ungrouped (shared with Timeline).
-      if (button) button.disabled = true;
-      const deleted = await deleteScheduleSection(app.allEvents.find((event) => String(event.id || '') === eventId) || draft, ctx.project);
-      if (button) button.disabled = false;
-      if (deleted && editorStillShows(eventId)) {
-        discardEventEditorDraft(eventId);
-        app.eventDraftPopoverId = '';
-        app.eventEditorEventId = '';
-        app.eventDraftProjectQuery = '';
-        app.clearPlacementSelection();
-        closeEventDraftPopover();
-        render();
-      }
-      return;
-    }
-    const disposableFloatingDraft = ctx.kind === 'floating'
-      && (draft.__draft === true || clean(draft.status).toLowerCase() === 'draft');
-    const confirmDelete = window.PlatformUI?.confirm;
-    if (!confirmDelete) {
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_fe99e3347c6980","Delete unavailable") ?? "Delete unavailable"), (globalThis.PlatformLanguage?.text("scheduling","m_f60adc85aab1a2","The styled confirmation system is not available.") ?? "The styled confirmation system is not available."), false);
-      return;
-    }
-    const label = clean(draft.title || draft.project_title) || 'this event';
-    // An occurrence of a series: only this one goes; the rest stay.
+    const section = ctx.kind !== 'floating' && window.PlatformScheduling?.eventIsSpan?.(draft) === true;
+    const label = clean(draft.title || draft.project_title) || T('sch_this_event', 'this event');
     const occurrence = !!clean(draft.recurrence_series_id);
-    const approved = await confirmDelete(occurrence
-      ? `Delete only this occurrence of “${label}” (${formatEventDraftTime(draft)})? The other events in the series stay. This cannot be undone.`
-      : `Delete “${label}”? This cannot be undone.`, {
-      title: (globalThis.PlatformLanguage?.text("scheduling","m_7f5580dbb3d648","Delete event") ?? "Delete event"),
-      okLabel: 'Delete',
-      cancelLabel: 'Keep event',
-      danger: true
-    });
-    if (!approved) return;
+    const ask = (question, options) => window.PlatformUI?.confirm?.(question, { okLabel:T('sch_delete', 'Delete'), cancelLabel:T('sch_keep', 'Keep'), danger:true, ...options });
+    if (occurrence && !(await ask(T('sch_delete_occurrence', 'Delete only this “{name}”? This can’t be undone.', { name:label })))) return;
     if (button) button.disabled = true;
-    // Someone else changed the item since this view loaded it: deleting
-    // would throw their change away unseen, so ask again.
-    const loaded = disposableFloatingDraft ? null : (ctx.kind === 'floating' ? app.floatingEvents : app.allEvents).find((event) => String(event.id || '') === eventId);
-    if (loaded) {
-      const check = await checkStoredScheduleEvent(loaded, []);
-      // Already deleted in another window: say so, as every other surface does.
-      if (check.gone) {
-        app.eventDraftPopoverId = '';
-        app.eventEditorEventId = '';
-        app.clearPlacementSelection();
-        closeEventDraftPopover();
-        await loadData({ force:true });
-        showToast(
-          (globalThis.PlatformLanguage?.text("scheduling","m_deleted_elsewhere","Deleted by someone else") ?? "Deleted by someone else"),
-          ((v0) => globalThis.PlatformLanguage?.text("scheduling","m_6e7186064bbc75",`“${v0}” was already deleted in another window.`,{v0}) ?? `“${v0}” was already deleted in another window.`)(label),
-          true
-        );
-        return;
-      }
-      if (check.fresh && check.remoteGroups.length) {
-        const stillDelete = await confirmDelete(`“${label}” was changed by someone else since it was shown here. Delete it anyway?`, {
-          title: (globalThis.PlatformLanguage?.text("scheduling","m_changed_elsewhere_delete","Changed by someone else — delete anyway?") ?? "Changed by someone else — delete anyway?"),
-          okLabel: 'Delete anyway',
-          cancelLabel: 'Keep event',
-          danger: true,
-          defaultFocus: 'cancel'
-        });
-        if (!stillDelete) {
-          if (button) button.disabled = false;
-          await loadData({ force:true });
-          return;
-        }
-      }
-    }
-    try {
-      let savedProject = null;
-      if (ctx.kind === 'floating') {
-        if (!disposableFloatingDraft) {
-          if (!window.PlatformAPI?.calendarEvents?.remove) throw new Error('Calendar event deletion is not configured.');
-          const removed = await window.PlatformAPI.calendarEvents.remove(orgId(), eventId);
-          // A request that never reached the server reports "missing".
-          if (removed?.missing) throw new Error('The event could not be deleted: the server could not be reached. Check your connection and try again.');
-        }
-        app.floatingEvents = app.floatingEvents.filter((event) => String(event.id || '') !== eventId);
-      } else {
-        if (!ctx.project?.id || !window.PlatformScheduling?.removeProjectEvent) throw new Error('Project event deletion is not configured.');
-        const result = await window.PlatformScheduling.removeProjectEvent(orgId(), ctx.project, eventId, app.schedulingConfig);
-        savedProject = result?.project || null;
-      }
-      app.allEvents = app.allEvents.filter((event) => String(event.id || '') !== eventId);
-      app.events = app.events.filter((event) => String(event.id || '') !== eventId);
-      if (savedProject?.id) {
-        app.projects = app.projects.map((project) => String(project.id || '') === String(savedProject.id) ? savedProject : project);
-      } else if (ctx.project?.id) {
-        app.projects = app.projects.map((project) => String(project.id || '') === String(ctx.project.id)
-          ? { ...project, events:(Array.isArray(project.events) ? project.events : []).filter((event) => String(event.id || '') !== eventId) }
-          : project);
-      }
+    const closeEditor = () => {
+      if (!editorStillShows(eventId)) return;
+      discardEventEditorDraft(eventId);
       app.eventDraftPopoverId = '';
       app.eventEditorEventId = '';
       app.eventDraftProjectQuery = '';
       app.clearPlacementSelection();
       closeEventDraftPopover();
-      render();
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_2183488d5ed71c","Event deleted") ?? "Event deleted"), disposableFloatingDraft ? `${label} was discarded.` : `${label} was removed from the calendar.`, true);
-    } catch (error) {
+    };
+    if (section) {
+      const deleted = await deleteScheduleSection(app.allEvents.find((event) => String(event.id || '') === eventId) || draft, ctx.project);
       if (button) button.disabled = false;
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_ad38658fe6f432","Event not deleted") ?? "Event not deleted"), scheduleSaveErrorMessage(error, 'Could not delete the event.'), false);
+      if (deleted) { closeEditor(); render(); }
+      return;
     }
+    // Someone else changed the item since this view loaded it: deleting
+    // would throw their change away unseen, so ask.
+    const loaded = (ctx.kind === 'floating' ? app.floatingEvents : app.allEvents).find((event) => String(event.id || '') === eventId);
+    const check = loaded ? await checkStoredScheduleEvent(loaded, []) : {};
+    if (check.gone) {
+      closeEditor();
+      await loadData({ force:true });
+      deletedElsewhereToast();
+      return;
+    }
+    if (check.fresh && check.remoteGroups.length && !(await ask(T('sch_delete_changed', 'Someone else just changed “{name}”. Delete it anyway?', { name:label }), { defaultFocus:'cancel' }))) {
+      if (button) button.disabled = false;
+      await loadData({ force:true });
+      return;
+    }
+    const remove = async () => {
+      try {
+        let savedProject = null;
+        if (ctx.kind === 'floating') {
+          const removed = await window.PlatformAPI.calendarEvents.remove(orgId(), eventId);
+          // A request that never reached the server reports "missing".
+          if (removed?.missing) throw new Error(T('sch_no_answer', 'The server could not be reached.'));
+          app.floatingEvents = app.floatingEvents.filter((event) => String(event.id || '') !== eventId);
+        } else savedProject = (await window.PlatformScheduling.removeProjectEvent(orgId(), ctx.project, eventId, app.schedulingConfig))?.project || null;
+        app.allEvents = app.allEvents.filter((event) => String(event.id || '') !== eventId);
+        app.events = app.events.filter((event) => String(event.id || '') !== eventId);
+        const id = String(savedProject?.id || ctx.project?.id || '');
+        if (id) app.projects = app.projects.map((project) => (String(project.id || '') !== id ? project : savedProject || { ...project, events:(Array.isArray(project.events) ? project.events : []).filter((event) => String(event.id || '') !== eventId) }));
+        closeEditor();
+        render();
+        showToast(T('sch_deleted', 'Deleted'), '', true);
+      } catch (error) {
+        if (button) button.disabled = false;
+        showToast(T('sch_not_deleted', 'Not deleted'), scheduleSaveErrorMessage(error, ''), false);
+      }
+    };
+    if (occurrence) await remove();
+    else await withScheduleUndo(T('sch_undo_delete', 'Delete'), [eventId], remove, clean(draft.project_id));
   }
   /* Assignee editor inside the event popover: shows every current assignee
    * (a crew/group is ONE chip — a reference, never expanded to its members),
@@ -2120,22 +2069,19 @@
   function eventAssigneeSectionHtml(ctx, draft){
     // Equipment reservation/maintenance windows hold a unit, not people.
     if (isEquipmentWindowEvent(draft)) return '';
-    // Every other item shows who is on it, deliveries and rail placements
-    // too (an unassigned appointment is the reason it is still waiting,
-    // RAIL-15). They used to hide behind the editor's "advanced" button,
-    // which is gone (GP-546).
     // Every crew/team and every person on the item is its own chip (a crew is
     // one reference, never expanded to its members).
     const crews = eventCrewRefs(draft);
     const assignees = editorAssignmentUserList(draft);
     const eligible = assignmentResourcesForEvent(draft);
     const eligibleIds = new Set(eligible.map((resource) => clean(resource.id)));
-    const membersTitle = (id) => { const names = groupMemberIds(id).map(userDisplayName).filter(Boolean); return names.length ? ` title="${escapeHtml(`Members: ${names.join(', ')}`)}"` : ''; };
-    const assigneeChip = (id, name, icon = '') => ("<span class=\"dash-event-assignee-chip " + String(eligibleIds.has(id) ? '' : 'warn') + "\" " + String(eligibleIds.has(id) ? (icon ? membersTitle(id) : '') : 'title="Not eligible for this event type — saving may be rejected"') + ">" + (icon ? `<i class="fas ${icon}" aria-hidden="true"></i> ` : '') + String(escapeHtml(name)) + "<button type=\"button\" data-event-assign-remove=\"" + String(escapeHtml(id)) + "\" aria-label=\"" + ((v4) => globalThis.PlatformLanguage?.text("scheduling","m_ab4ce544c27195",`Remove ${v4}`,{v4}) ?? `Remove ${v4}`)(escapeHtml(name)) + "\">" + (globalThis.PlatformLanguage?.text("scheduling","m_dd0c616953d455","&times;") ?? "&times;") + "</button></span>");
-    const chips = [
-      ...crews.map((crew) => assigneeChip(crew.id, crew.name || userDisplayName(crew.id), 'fa-users')),
-      ...assignees.map((user) => assigneeChip(user.id, user.name))
-    ].join('');
+    const members = (id) => groupMemberIds(id).map(userDisplayName).filter(Boolean);
+    const chip = (id, name, group = false) => {
+      const warning = !eligibleIds.has(id) ? T('sch_not_eligible', 'Not for this kind of event') : assignmentHasConflict(draft, id) ? T('sch_also_booked', 'Booked at this time') : '';
+      const title = [group ? members(id).join(', ') : '', warning].filter(Boolean).join('. ');
+      return `<span class="dash-ev-chip ${warning ? 'is-warn' : ''}" ${title ? `title="${escapeHtml(title)}"` : ''}><i class="fas ${group ? 'fa-users' : 'fa-user'}" aria-hidden="true"></i><span>${escapeHtml(name)}</span>${warning ? '<i class="fas fa-triangle-exclamation" aria-hidden="true"></i>' : ''}<button type="button" data-event-assign-remove="${escapeHtml(id)}" aria-label="${escapeHtml(T('m_ab4ce544c27195', 'Remove {v4}', { v4:name }))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></span>`;
+    };
+    const chips = [...crews.map((crew) => chip(crew.id, crew.name || userDisplayName(crew.id), true)), ...assignees.map((user) => chip(user.id, user.name))].join('');
     // Work items list crews first, other items people first; each group
     // alphabetical.
     const isPerson = (resource) => clean(resource.subject_type || resource.resource_kind) === 'organization_user';
@@ -2144,16 +2090,15 @@
       .filter((resource) => !crews.some((crew) => crew.id === clean(resource.id) || groupMemberIds(crew.id).includes(clean(resource.id))) && !assignees.some((user) => user.id === clean(resource.id)))
       .slice()
       .sort((a, b) => ((isPerson(a) === crewsFirst ? 1 : 0) - (isPerson(b) === crewsFirst ? 1 : 0)) || clean(a.name).localeCompare(clean(b.name), undefined, { sensitivity:'base' }))
-      .map((resource) => `<button type="button" data-event-assign-id="${escapeHtml(resource.id)}"${isPerson(resource) ? '' : membersTitle(clean(resource.id))}>${escapeHtml(resource.name)}${clean(resource.subject_type || resource.resource_kind) === 'organization_user' ? '' : ` <small>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_d3cad057a8d23c","(assigns the whole team as one unit)") ?? "(assigns the whole team as one unit)")}</small>`}</button>`)
-      .join('');
-    // One row: who is on it, scrolling sideways when it is long, and a
-    // round add button the height of a chip that never scrolls away.
-    const addLabel = clean(globalThis.PlatformLanguage?.htmlText("scheduling","m_8803dece55359d"," Add") ?? " Add");
+      .map((resource) => {
+        const id = clean(resource.id), busy = assignmentHasConflict(draft, id), group = !isPerson(resource);
+        return `<button type="button" data-event-assign-id="${escapeHtml(id)}"><i class="fas ${group ? 'fa-users' : 'fa-user'}" aria-hidden="true"></i><strong>${escapeHtml(resource.name)}</strong>${busy ? `<small class="is-warn">${escapeHtml(T('sch_booked', 'Booked'))}</small>` : group && members(id).length ? `<small>${members(id).length}</small>` : ''}</button>`;
+      });
     const missing = chips ? null : assigneePillWarning(draft);
-    return `<div class="dash-event-assignees">
-      <div class="dash-event-assignees-row"><strong class="dash-event-assignees-label">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2f9d72baaebef0","Assigned") ?? "Assigned")}</strong><div class="dash-event-assignee-chips" data-event-assignee-chips>${String(chips || (missing ? `<span class="dash-event-assignee-missing" data-event-assignee-missing="${escapeHtml(missing.code)}">${escapeHtml(assigneePillLabel(missing))}</span>` : `<span class="dash-event-assignee-empty">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_8a993ed9b573b4","Unassigned") ?? "Unassigned")}</span>`))}</div><button type="button" class="dash-event-assign-add" data-event-assign-add aria-expanded="false" aria-label="${addLabel}" title="${addLabel}"><i class="fas fa-plus" aria-hidden="true"></i></button></div>
-      <div class="dash-event-assign-menu" data-event-assign-menu hidden>${String(options || `<div class="dash-event-assignee-empty" style="padding:7px 9px;">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_0a906f5bfd87a7","Nobody else is eligible for this event type.") ?? "Nobody else is eligible for this event type.")}</div>`)}</div>
-    </div>`;
+    const add = T('sch_assign', 'Assign');
+    const search = options.length > 8 ? `<input type="search" class="dash-ev-search" data-event-assign-search placeholder="${escapeHtml(T('sch_search', 'Search'))}" aria-label="${escapeHtml(T('sch_search', 'Search'))}" autocomplete="off">` : '';
+    return editorRowHtml('fa-user', `<div class="dash-ev-chips" data-event-assignee-chips>${chips}<button type="button" class="dash-ev-add ${missing ? 'is-missing' : ''}" data-event-assign-add ${missing ? `data-event-assignee-missing="${escapeHtml(missing.code)}" title="${escapeHtml(assigneePillLabel(missing))}"` : ''} aria-expanded="false" aria-label="${escapeHtml(add)}"><i class="fas fa-plus" aria-hidden="true"></i>${chips ? '' : `<span>${escapeHtml(add)}</span>`}</button></div>
+      <div data-event-assign-menu hidden><div class="dash-ev-menu">${search}${options.join('') || `<p>${escapeHtml(T('sch_nobody_else', 'Nobody else'))}</p>`}</div></div>`, { attrs:'data-event-assignees' });
   }
   /* The appointment editor is the flow `schedule_event` (config library `flow_template/schedule_event`, flows.md
    * "The appointment editor"): its parts are module blocks over event-blocks.js, its window the `event_editor` style.
@@ -2262,533 +2207,124 @@
     const editorFlow = eventEditorFlow.ready();
     if (!editorFlow) {
       eventEditorFlow.load().then(() => { if (eventEditorContext()) renderEventDraftPopover(anchor, renderOptions); },
-        (error) => showToast((globalThis.PlatformLanguage?.text("scheduling","m_event_editor_load_failed","The event could not be opened") ?? "The event could not be opened"), error?.message || '', false));
+        (error) => showToast(T('m_event_editor_load_failed', 'The event could not be opened'), error?.message || '', false));
       return;
     }
     const draft = ctx.event || {};
     const project = ctx.project || {};
-    // Re-rendering the same editor keeps its scroll position so a change
-    // deep in the form (equipment, confirmation) stays in view.
-    const previousPop = document.querySelector('.dash-event-popover');
-    const previousScrollTop = previousPop && previousPop.dataset.eventId === String(draft.id || '') ? previousPop.scrollTop : 0;
-    closeEventDraftPopover();
-    const rect = anchor?.getBoundingClientRect?.() || editorAnchorFor(draft.id)?.getBoundingClientRect?.();
+    // The same item drawn again stays where it is, keeps its scroll and the field the person is in, and grows or
+    // shrinks to its new size.
+    const previous = heldEditor(draft);
+    const open = editorOpenFor(draft);
+    closeEventDraftPopover({ replace:!!previous });
     // A cancelled item (shown greyed on the Timeline) is history: read-only.
     const cancelledItem = ['cancelled', 'canceled'].includes(clean(draft.status).toLowerCase());
     const readOnly = !canEditSchedule() || cancelledItem;
     const equipmentWindow = isEquipmentWindowEvent(draft);
     const saveError = renderOptions.error || null;
-    const SchedulingLib = window.PlatformScheduling;
-    // An item with others under it carries them along: changing its dates
-    // re-places them. An item under another is a piece of that parent.
-    const parentItem = ctx.kind !== 'floating' && eventIsChild(draft)
-      ? projectScheduleItems(draft.project_id).find((item) => String(item.id || '') === clean(SchedulingLib?.eventParentId?.(draft))) || null
-      : null;
-    const childCount = ctx.kind !== 'floating' && clean(draft.id) ? (SchedulingLib?.eventChildren?.(projectScheduleItems(draft.project_id), draft.id) || []).length : 0;
-    // A rail placement edits an unsaved draft: it never offers Delete/Lock of
-    // the stored record behind it.
-    const placementContext = ctx.kind !== 'floating' && ctx.editorOnly !== true;
-    const activeType = eventTypeId(draft);
-    const typeButton = (id, label) => `<button type="button" class="dash-event-type-btn ${activeType === id ? 'active' : ''}" data-event-type="${escapeHtml(id)}">${escapeHtml(label)}</button>`;
-    // GP-91: the organization's appointment types, then Other for an event that is none of them. An event of a type
-    // that is not one of them (an older Work event) shows that type in Other's place, as before.
-    const typesOffered = appointmentTypes();
-    const activePresetId = typesOffered.some((preset) => preset.id === clean(draft.appointment_preset_id)) ? clean(draft.appointment_preset_id) : '';
-    const otherLabel = (globalThis.PlatformLanguage?.text("scheduling","m_4a04382820d2e1","Other") ?? "Other");
-    const typeButtonsHtml = typesOffered.length
-      ? typesOffered.map((preset) => `<button type="button" class="dash-event-type-btn ${activePresetId === preset.id ? 'active' : ''}" data-event-appointment-type="${escapeHtml(preset.id)}" title="${escapeHtml(preset.label)}">${escapeHtml(appointmentTypeButtonLabel(preset))}</button>`).join('')
-        + (activePresetId || ['', 'custom'].includes(activeType) ? typeButton('custom', otherLabel) : `<button type="button" class="dash-event-type-btn active" data-event-type="${escapeHtml(activeType)}">${escapeHtml(eventTypeMeta(activeType).label)}</button>`)
-      : `${typeButton('sales_appointment', 'Sales')}
-          ${typeButton('project_work', 'Work')}
-          ${typeButton('delivery', 'Delivery')}
-          ${['', 'sales_appointment', 'project_work', 'delivery'].includes(activeType) ? typeButton('custom', otherLabel) : `<button type="button" class="dash-event-type-btn active" data-event-type="${escapeHtml(activeType)}">${escapeHtml(eventTypeMeta(activeType).label)}</button>`}`;
-    const results = projectSearchResults(app.eventDraftProjectQuery);
-    const typeMeta = eventTypeMeta(activeType);
-    const projectLabel = project?.id ? projectTitle(project) : (draft.project_title && draft.project_title !== draft.title ? draft.project_title : 'No project selected');
-    const projectAddressLabel = clean(project?.address || project?.project_address || draft.project_address || draft.address) || 'No project address';
-    const projectNameHtml = norm(projectLabel) === norm(projectAddressLabel)
-      ? ''
-      : `<div class="dash-event-pop-project-name">${escapeHtml(projectLabel)}</div>`;
-    const disposableFloatingDraft = ctx.kind === 'floating'
-      && (draft.__draft === true || clean(draft.status).toLowerCase() === 'draft');
-    const canClearProject = disposableFloatingDraft && !!clean(draft.project_id);
-    const clearableProjectNameHtml = projectNameHtml || (canClearProject ? `<div class="dash-event-pop-project-name">${escapeHtml(projectLabel)}</div>` : '');
-    // A stored item names its type only when it says something: a sales
-    // appointment or follow-up is marked as sales; a plain "Appointment" or
-    // "Event" label says nothing the editor doesn't already show. A booking
-    // from the built-in Sales preset is sales even where the organization has
-    // no sales department and the preset names no sales type.
-    const salesKind = ctx.kind !== 'floating' && (isSalesEvent(draft) || ['sales_appointment', 'sales_follow_up'].includes(eventKind(draft)) || clean(draft.appointment_configuration?.preset_id) === 'sales')
-      ? (eventKind(draft) === 'sales_follow_up' ? 'sales_follow_up' : 'sales_appointment')
-      : '';
-    const salesBadgeHtml = salesKind ? `<span class="dash-event-sales-badge" data-event-sales-badge><i class="fas fa-handshake" aria-hidden="true"></i>${escapeHtml(eventTypeMeta(salesKind).label)}</span>` : '';
-    const materialNotOrdered = isMaterialEvent(draft) && !materialEventIsOrdered(draft);
-    const typePillsHtml = [
-      salesKind || ['', 'appointment', 'custom'].includes(norm(activeType)) ? '' : `<span class="dash-event-type-pill">${escapeHtml(typeMeta.label)}</span>`,
-      materialNotOrdered ? `<span class="dash-event-status-pill">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_0c10cb9ccabd39","Not ordered yet") ?? "Not ordered yet")}</span>` : '',
-      confirmationPillHtml(draft)
-    ].join('');
-    // The type pill sits on the project name's line, at its right, not on a
-    // row of its own (GP-546). An equipment window has no project line and
-    // keeps the pills above its fields.
-    const typePillsRowHtml = typePillsHtml ? `<div class="dash-event-type-pills">${typePillsHtml}</div>` : '';
-    const projectNameRowHtml = clearableProjectNameHtml || canClearProject || salesBadgeHtml || typePillsHtml
-      ? `<div class="dash-event-pop-project-name-row">${clearableProjectNameHtml}${salesBadgeHtml}${typePillsRowHtml}${canClearProject ? `<button type="button" class="dash-event-project-clear" data-event-project-clear aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_998fea4513bf2a","Remove selected project") ?? "Remove selected project")}" title="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_998fea4513bf2a","Remove selected project") ?? "Remove selected project")}"><i class="fas fa-xmark"></i></button>` : ''}</div>`
-      : '';
-    const canSave = ctx.kind === 'floating' || ctx.editorOnly === true || !!draft.start || !!app.productionScheduleDraft?.start || !!app.appointmentScheduleDraft?.start;
-    const persistedFloatingEvent = ctx.kind === 'floating'
-      && clean(draft.status).toLowerCase() === 'scheduled'
-      && draft.__draft !== true;
-    // A never-saved event has nothing to delete (Close discards it).
-    const canDelete = !!clean(draft.id)
-      && !clean(draft.id).startsWith('__')
-      && (ctx.kind === 'floating' ? persistedFloatingEvent : (!!project?.id && !placementContext));
+    const newEvent = ctx.kind === 'floating' && floatingEventIsDisposableDraft(draft);
+    const stored = !!clean(draft.id) && !clean(draft.id).startsWith('__') && !newEvent;
+    // Locked items keep their time (the server rejects time changes on them).
+    const lockedTime = eventIsLocked(draft) && !newEvent;
     // Equipment reservation/maintenance windows are not locked like work.
-    const canToggleLock = (!!project?.id || persistedFloatingEvent)
-      && !placementContext
-      && !equipmentWindow
-      && !!clean(draft.id)
-      && !clean(draft.id).startsWith('__')
-      && draft.__draft !== true;
-    // Locked items keep their time: the time fields stay read-only until the
-    // item is unlocked (the server rejects time changes on locked items).
-    const lockedTime = eventIsLocked(draft) && !disposableFloatingDraft;
-    const rawLockReason = clean(draft.schedule_lock?.reason) === 'material_order' || (isMaterialEvent(draft) && materialEventIsOrdered(draft))
-      ? 'Materials are ordered for this delivery'
-      : clean(draft.locked_reason || draft.schedule_lock?.note || '');
-    const lockReason = rawLockReason ? `${rawLockReason.replace(/[.\s]+$/, '')}.` : '';
-    const titleEdited = (!!app.eventEditorDraft && String(app.eventEditorDraft.id || '') === String(draft.id || '') && Object.prototype.hasOwnProperty.call(app.eventEditorDraft.patch || {}, 'title'))
-      // A placement draft's retyped title (even emptied) stays in the field.
-      || (placementContext && draft.title_is_custom === true && typeof draft.title === (globalThis.PlatformLanguage?.text("scheduling","m_71141eb1007090","string") ?? "string"));
-    // A new event's generated title is the field's placeholder, not its text.
-    const defaultTitle = disposableFloatingDraft && shouldAutoTitle(draft) ? (clean(draft.title) || defaultEventTitle(draft)) : '';
-    const titleValue = defaultTitle ? '' : titleEdited ? clean(draft.title) : clean(draft.title || draft.project_title || '');
-    const errorLines = saveError ? scheduleSaveErrorLines(saveError) : [];
-    const noticeHtml = [
-      readOnly ? `<div class="dash-event-notice" role="note"><i class="fas fa-${cancelledItem ? 'ban' : 'eye'}" aria-hidden="true"></i><span>${escapeHtml(cancelledItem ? 'This item was cancelled. It is shown for reference and can’t be changed.' : scheduleReadOnlyMessage())}</span></div>` : '',
-      !readOnly && lockedTime ? `<div class="dash-event-notice locked" role="note"><i class="fas fa-lock" aria-hidden="true"></i><span>${escapeHtml(isMaterialEvent(draft) ? 'This delivery date is locked.' : 'This schedule item is locked.')} ${escapeHtml(lockReason)} ${escapeHtml('Unlock it to change the time.')}</span></div>` : '',
-      renderOptions.stale ? `<div class="dash-event-notice locked" role="alert" data-event-stale-notice><i class="fas fa-rotate" aria-hidden="true"></i><span>${escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_changed_elsewhere_editor","Changed by someone else. This shows the latest saved version with your unsaved changes on top. Review them and Save again.") ?? "Changed by someone else. This shows the latest saved version with your unsaved changes on top. Review them and Save again.")}</span></div>` : '',
-      parentItem ? `<div class="dash-event-notice" role="note" data-event-parent-note><i class="fas fa-layer-group" aria-hidden="true"></i><span>${escapeHtml(`Part of “${clean(parentItem.title) || 'another item'}”. It moves when that item moves; a time you set here is kept relative to it.`)}</span></div>` : '',
-      !readOnly && childCount ? `<div class="dash-event-notice" role="note" data-event-children-note><i class="fas fa-layer-group" aria-hidden="true"></i><span>${escapeHtml(`${childCount} item${childCount === 1 ? '' : 's'} under this one ${childCount === 1 ? 'moves' : 'move'} with it when its dates change.`)}</span></div>` : '',
-      saveError ? `<div class="dash-event-notice error" role="alert" data-event-save-error><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span>${escapeHtml(errorLines.length ? 'Not saved:' : `Not saved: ${scheduleSaveErrorMessage(saveError)}`)}${errorLines.length ? `<ul>${errorLines.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>` : ''}</span></div>` : ''
-    ].join('');
-    const equipmentNames = equipmentWindow ? eventEquipRefs(draft).map((ref) => clean(ref.name) || clean(app.equipmentUnits.find((unit) => clean(unit.id) === clean(ref.id))?.name) || clean(ref.id)).filter(Boolean) : [];
-    const equipmentWindowHtml = equipmentWindow
-      ? `<div class="dash-event-equipment-meta"><span><i class="fas fa-truck-pickup" aria-hidden="true"></i> ${escapeHtml(equipmentNames.join(', ') || 'Equipment')}</span><small>${escapeHtml(isVehicleBooking(draft) ? `Booked for ${clean(draft.vehicle_crew_name) || clean(app.workforceResources.find((resource) => clean(resource.id) === clean(draft.vehicle_crew_id))?.name) || 'a crew'} — shown in that crew's vehicle lane in Routing.` : eventTypeId(draft) === 'equipment_reservation' || eventKind(draft) === 'equipment_reservation' ? 'Reserved — not available for other bookings in this window.' : 'Out of service — not available for bookings in this window.')}</small></div>`
-      : '';
-    const editorAllDay = draft.all_day === true || clean(draft.schedule_granularity).toLowerCase() === 'date';
-    const timeInputType = editorAllDay ? 'date' : 'datetime-local';
-    const timeValue = editorAllDay ? dateInputValue : dateTimeLocalValue;
-    const draftRecurrence = draft.recurrence && typeof draft.recurrence === 'object' ? draft.recurrence : {};
-    const recurrenceFrequency = clean(draftRecurrence.frequency || 'monthly') || 'monthly';
-    const recurrenceInterval = Math.max(1, Math.round(Number(draftRecurrence.interval || 1) || 1));
-    const recurrenceEndMode = Number(draftRecurrence.occurrence_count) > 0 ? 'count' : (clean(draftRecurrence.end_at) ? 'date' : 'never');
-    const recurrenceEndDate = clean(draftRecurrence.end_at).slice(0, 10);
-    const recurrenceCount = Math.max(1, Math.round(Number(draftRecurrence.occurrence_count || 1) || 1));
-    const recurrenceEnabled = draft.__recurrence_enabled === false ? false : (clean(draft.recurrence_series_id) || draft.__recurrence_enabled === true);
-    const recurrenceSeriesInfoHtml = clean(draft.recurrence_series_id)
-      ? `<div class="dash-event-recurrence-note" data-event-recurrence-summary><i class="fas fa-repeat" aria-hidden="true"></i> ${escapeHtml(recurrenceSummaryText(draftRecurrence))}. ${(globalThis.PlatformLanguage?.htmlText("scheduling","m_series_save_hint","Saving asks whether to change this event, this and following, or all events.") ?? "Saving asks whether to change this event, this and following, or all events.")}</div>${canEditSchedule() && !clean(draft.id).startsWith('__') ? `<button type="button" class="dash-event-view-btn" data-event-occurrence-skip style="grid-column:1/-1;justify-self:start"><i class="fas fa-forward" aria-hidden="true"></i> ${(globalThis.PlatformLanguage?.htmlText("scheduling","m_skip_occurrence","Skip this occurrence") ?? "Skip this occurrence")}</button>` : ''}`
-      : '';
+    const canLock = stored && !readOnly && !equipmentWindow && (!!project?.id || ctx.kind === 'floating');
+    const orderedDelivery = clean(draft.schedule_lock?.reason) === 'material_order' || (isMaterialEvent(draft) && materialEventIsOrdered(draft));
+    const lockReason = orderedDelivery ? T('sch_lock_ordered', 'Materials are ordered') : clean(draft.locked_reason || draft.schedule_lock?.note || '').replace(/[.\s]+$/, '');
+    const recurrence = draft.recurrence && typeof draft.recurrence === 'object' ? draft.recurrence : {};
+    const inSeries = !!clean(draft.recurrence_series_id);
+    const repeats = draft.__recurrence_enabled === false ? false : inSeries || draft.__recurrence_enabled === true;
+    const typeLabel = eventTypeMeta(eventTypeId(draft)).label;
+
+    // What is drawn under the form, and what waits as a chip because it says nothing yet.
+    const customerHtml = equipmentWindow ? '' : customerPartHtml(ctx, draft, project, typeLabel);
+    const equipmentHtml = eventEquipmentSectionHtml(ctx, draft, project);
+    const customerInUse = draft.customer_visible === true || editorConfirmation(draft).required === true || editorCustomerScheduling(draft).enabled === true;
+    const equipmentInUse = equipmentWindow || eventEquipRefs(draft).length > 0 || (draft.resource_requirements || []).length > 0 || open.folds.has('equipment') || (ctx.editorOnly === true && equipmentPartItems(draft).length > 0);
+    const optional = [
+      { id:'details', icon:'fa-align-left', label:T('sch_notes', 'Notes'), has:true, used:!!clean(draft.description || draft.notes) },
+      { id:'recurrence', icon:'fa-repeat', label:T('sch_repeat', 'Repeat'), has:ctx.kind === 'floating' && !equipmentWindow, used:repeats || inSeries },
+      { id:'equipment', icon:'fa-truck-pickup', label:T('sch_equipment', 'Equipment'), has:!!equipmentHtml, used:equipmentInUse },
+      { id:'customer', icon:'fa-user-check', label:T('sch_customer', 'Customer'), has:!!customerHtml, used:customerInUse }
+    ].filter((part) => part.has);
+    const shown = (id) => optional.some((part) => part.id === id && (part.used || open.parts.has(id)));
     const assigneeSectionHtml = eventAssigneeSectionHtml(ctx, draft);
+
     // The editor is the flow `schedule_event` (flows.md, "The appointment editor"): each part below is one of its
     // blocks (event-blocks.js), the window, × and the footer are its style's (event_editor).
     const partsHtml = {
-      title:`
-        <input class="dash-event-title-input" data-event-title value="${String(escapeHtml(titleValue))}" placeholder="${disposableFloatingDraft ? escapeHtml(defaultTitle || defaultEventTitle(draft)) : (globalThis.PlatformLanguage?.htmlText("scheduling","m_e070e90d9c7a33","Event title") ?? "Event title")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_e070e90d9c7a33","Event title") ?? "Event title")}">
-        <div class="dash-event-pop-meta">
-          ${String(equipmentWindow ? '' : projectNameRowHtml)}
-          ${String(equipmentWindow ? '' : `<div class="dash-event-pop-address">${escapeHtml(projectAddressLabel)}</div>`)}
-          <div class="dash-event-pop-time-row"><div class="dash-event-pop-time">${String(escapeHtml(formatEventDraftTime(draft)))}</div>${String(equipmentWindow && !editorAllDay ? '' : `<label class="dash-event-switch"><input type="checkbox" data-event-allday ${String(editorAllDay ? 'checked' : '')}><span class="dash-event-switch-track" aria-hidden="true"></span><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_42b02bf1587e27","All day") ?? "All day")}</span></label>`)}</div>
-        </div>
-      `,
-      when:`
-        <div class="dash-event-time-fields">
-          <label class="dash-event-time-field">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_5a35275926b722","Start") ?? "Start")}<input type="${String(timeInputType)}" data-event-start value="${String(escapeHtml(timeValue(eventStart(draft))))}"></label>
-          <label class="dash-event-time-field">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_80cfdb09a78f4b","End") ?? "End")}<input type="${String(timeInputType)}" data-event-end value="${String(escapeHtml(timeValue(editorDisplayEnd(draft))))}"></label>
-        </div>
-        ${String(ctx.kind === 'floating' && !equipmentWindow ? `<div class="dash-event-time-options"><label class="dash-event-switch"><input type="checkbox" data-event-recurring ${recurrenceEnabled ? 'checked' : ''}><span class="dash-event-switch-track" aria-hidden="true"></span><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_14bec9b094ca21","Recurring") ?? "Recurring")}</span></label></div>` : '')}
-      `,
-      recurrence:`
-        ${String(ctx.kind === 'floating' ? `<div class="dash-event-recurrence-fields ${recurrenceEnabled ? 'open' : ''}" data-event-recurrence-fields>
-          <label>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_477ebb1c6c5f83","Repeats") ?? "Repeats")}<select data-event-recurrence-frequency><option value="weekly" ${recurrenceFrequency === 'weekly' ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_093d55e6272fc0","Weekly") ?? "Weekly")}</option><option value="monthly" ${recurrenceFrequency === 'monthly' ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_d7014f792d2583","Monthly") ?? "Monthly")}</option><option value="quarterly" ${recurrenceFrequency === 'quarterly' ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_03e59d03617275","Quarterly") ?? "Quarterly")}</option><option value="yearly" ${recurrenceFrequency === 'yearly' ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_ef289ba5429ef5","Yearly") ?? "Yearly")}</option><option value="daily" ${recurrenceFrequency === 'daily' ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_aa2628166dd6f2","Daily") ?? "Daily")}</option></select></label>
-          <label>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_b25bba33f32e79","Every") ?? "Every")}<input type="number" min="1" max="120" value="${escapeHtml(recurrenceInterval)}" data-event-recurrence-interval></label>
-          <label>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_949158d13efad4","Ends") ?? "Ends")}<select data-event-recurrence-end-mode><option value="never" ${recurrenceEndMode === 'never' ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_35304e673f218d","Never") ?? "Never")}</option><option value="date" ${recurrenceEndMode === 'date' ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_ab4cb92c128c9b","On a date") ?? "On a date")}</option><option value="count" ${recurrenceEndMode === 'count' ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_after_n_times","After N times") ?? "After N times")}</option></select></label>
-          <label data-event-recurrence-end-date ${recurrenceEndMode === 'date' ? '' : 'hidden'}>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_75319fcfef3f5e","End date") ?? "End date")}<input type="date" value="${escapeHtml(recurrenceEndDate)}" data-event-recurrence-end></label>
-          <label data-event-recurrence-end-count ${recurrenceEndMode === 'count' ? '' : 'hidden'}>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_328e02d666e842","Occurrences") ?? "Occurrences")}<input type="number" min="1" max="240" value="${escapeHtml(recurrenceCount)}" data-event-recurrence-count></label>
-          ${project?.id ? `<label>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_07092d81e20aa1","Charge each time") ?? "Charge each time")}<input type="number" min="0" step="0.01" placeholder="$0.00" data-event-billing-amount></label>
-            <label>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_8392c3fac72956","Bill cadence") ?? "Bill cadence")}<select data-event-billing-frequency><option value="monthly">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_d7014f792d2583","Monthly") ?? "Monthly")}</option><option value="quarterly">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_03e59d03617275","Quarterly") ?? "Quarterly")}</option><option value="yearly">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_ef289ba5429ef5","Yearly") ?? "Yearly")}</option></select></label>
-            <label>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_1afa80926cecc4","Cost per visit") ?? "Cost per visit")}<input type="number" min="0" step="0.01" placeholder="$0.00" data-event-expense-amount></label>` : `<div class="dash-event-recurrence-note">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_50ffa923d4cef5","Assign a project to add recurring billing and per-visit costs.") ?? "Assign a project to add recurring billing and per-visit costs.")}</div>`}
-          ${recurrenceSeriesInfoHtml}
-        </div>` : (recurrenceSeriesInfoHtml ? `<div class="dash-event-recurrence-fields open" data-event-recurrence-series>${recurrenceSeriesInfoHtml}</div>` : ''))}
-      `,
-      details:`
-      ${String(noticeHtml)}
-      ${String(ctx.kind === 'floating' && !equipmentWindow ? `<div class="dash-event-type-row" role="group" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_event_type","Event type") ?? "Event type")}">
-          ${typeButtonsHtml}
-        </div>` : `${equipmentWindowHtml}${String(equipmentWindow ? typePillsRowHtml : '')}`)}
-      <textarea class="dash-event-desc" data-event-description placeholder="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_aa136ecb65672f","Description") ?? "Description")}">${String(escapeHtml(draft.description || draft.notes || ''))}</textarea>
-      `,
-      customer:`
-      ${String(project?.id && customerPortalOn() ? `<div class="dash-event-customer-panel">
-          <div class="dash-event-customer-head">
-            <label class="dash-event-customer-share">
-              <strong class="dash-event-section-label">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_a043dc814fd7c4","Share with customer") ?? "Share with customer")}</strong>
-              <input type="checkbox" data-event-customer-visible ${draft.customer_visible === true ? 'checked' : ''}>
-              <span class="dash-event-share-switch" aria-hidden="true"></span>
-            </label>
-            <button type="button" class="dash-event-customer-details-toggle" data-event-customer-details-toggle aria-expanded="${app.eventCustomerDetailsOpen ? 'true' : 'false'}" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_447a66c6fb0f03","Customer sharing details") ?? "Customer sharing details")}"><i class="fas fa-chevron-${app.eventCustomerDetailsOpen ? 'up' : 'down'}"></i></button>
-          </div>
-          <div class="dash-event-customer-options ${app.eventCustomerDetailsOpen ? 'open' : ''}" data-event-customer-options>
-            <label class="dash-event-customer-option"><input type="checkbox" data-event-customer-show-title ${draft.customer_show_title !== false ? 'checked' : ''}><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_aa81c572cfc2fb","Show the event title ") ?? "Show the event title ")}<small>${((v5) => globalThis.PlatformLanguage?.htmlText("scheduling","m_8e8f7e1056f5d2",`(turn off to show only “${v5}”)`,{v5}) ?? `(turn off to show only “${v5}”)`)(escapeHtml(typeMeta.label || 'Schedule item'))}</small></span></label>
-            <label class="dash-event-customer-option"><input type="checkbox" data-event-customer-show-crew ${draft.customer_show_crew === true ? 'checked' : ''}><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_0a4066db1bfb68","Show the assigned crew or team member") ?? "Show the assigned crew or team member")}</span></label>
-            <label class="dash-event-customer-note">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_413958fd110fa8","Customer-facing note") ?? "Customer-facing note")}<textarea data-event-customer-description placeholder="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_3bfd292017bba4","Add details the customer should see when they open this event") ?? "Add details the customer should see when they open this event")}">${escapeHtml(draft.customer_description || '')}</textarea></label>
-          </div>
-        </div>` : '')}
-      ${String(confirmationEditorHtml(ctx, draft, project))}
-      ${String(customerSchedulingEditorHtml(ctx, draft, project))}
-      `,
-      who:`
-      ${String(requirementAlertHtml(draft, { assigneeShown:!!assigneeSectionHtml }))}
-      ${String(assigneeSectionHtml)}
-      ${String(eventEquipmentSectionHtml(ctx, draft, project))}
-      `,
-      project:`
-      ${String(ctx.kind === 'floating' && !equipmentWindow && !readOnly ? `<div class="dash-event-project-picker"><div class="dash-event-project-picker-row"><input class="dash-event-search" data-event-project-search value="${escapeHtml(app.eventDraftProjectQuery)}" placeholder="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_90a374781263be","Search to assign a project") ?? "Search to assign a project")}" autocomplete="off"><button type="button" class="dash-event-project-create" data-event-project-create aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_89250227eee734","Create a new project") ?? "Create a new project")}" title="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_89250227eee734","Create a new project") ?? "Create a new project")}"><i class="fas fa-plus"></i></button></div>
-        <div class="dash-event-project-list" data-event-project-results ${clean(app.eventDraftProjectQuery) ? '' : 'hidden'}>
-          ${results.map((project) => `<button type="button" class="dash-event-project-option" data-event-project-id="${escapeHtml(project.id || '')}">
-            <strong>${escapeHtml(projectTitle(project))}</strong>
-            <span>${escapeHtml([project.address, project.customer_phone || project.phone].map(clean).filter(Boolean).join(' - ') || 'No address')}</span>
-          </button>`).join('') || (clean(app.eventDraftProjectQuery) ? `<div class="dash-empty" style="padding:12px;">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_0e31fa9fe147f8","No matching projects.") ?? "No matching projects.")}</div>` : '')}
-        </div></div>` : '')}
-      `
-    };
-    const closeLabel = !readOnly && (ctx.kind === 'floating' || ctx.editorOnly) ? (globalThis.PlatformLanguage?.text("scheduling","m_close_discard","Close without saving") ?? "Close without saving") : (globalThis.PlatformLanguage?.text("scheduling","m_close","Close") ?? "Close");
-    const itemLocked = eventIsLocked(draft);
-    const editorActions = {
-      delete:(button) => deleteEventEditor(ctx, draft, button),
-      'view-project':() => viewProjectFromEditor(),
-      'lock-toggle':(button) => toggleLockFromEditor(button)
+      title:`${editorTitleHtml(ctx, draft, { newEvent, readOnly })}${editorNoticesHtml({ readOnly, cancelledItem, saveError, stale:renderOptions.stale === true })}${readOnly ? '' : rescheduleRequestHtml(draft, project)}`,
+      when:editorWhenHtml(draft, { locked:lockedTime || readOnly, canLock, lockReason, allDayChoice:!equipmentWindow || editorIsAllDay(draft) }),
+      who:`${assigneeSectionHtml}${requirementAlertHtml(draft, { assigneeShown:!!assigneeSectionHtml })}${equipmentHtml && shown('equipment') ? equipmentHtml : ''}`,
+      project:editorProjectHtml(ctx, draft, project, { newEvent, readOnly, equipmentWindow }),
+      details:shown('details') ? editorRowHtml('fa-align-left', `<textarea class="dash-ev-text" data-event-description rows="1" placeholder="${escapeHtml(T('sch_notes', 'Notes'))}" aria-label="${escapeHtml(T('sch_notes', 'Notes'))}">${escapeHtml(draft.description || draft.notes || '')}</textarea>`, { attrs:'data-event-details' }) : '',
+      recurrence:inSeries || shown('recurrence') ? editorRepeatHtml(draft, recurrence, { inSeries, repeats:repeats || !inSeries, editable:ctx.kind === 'floating', readOnly, billed:!!project?.id }) : '',
+      customer:shown('customer') ? customerHtml : ''
     };
     const pop = playEventEditor(editorFlow, {
-      label:(globalThis.PlatformLanguage?.text("scheduling","m_event_editor","Event details") ?? "Event details"),
+      label:T('m_event_editor', 'Event details'),
       parts:partsHtml,
       nav:{
-        close:{ label:closeLabel, title:((v4) => globalThis.PlatformLanguage?.text("scheduling","m_29a71fe4dadd97",`${v4} (Esc)`,{v4}) ?? `${v4} (Esc)`)(closeLabel) },
-        actions:[
-          canDelete && !readOnly ? { id:'delete', tone:'danger', icon:'fa-trash', label:(globalThis.PlatformLanguage?.text("scheduling","m_90e27d705bee80"," Delete") ?? " Delete") } : null,
-          project?.id ? { id:'view-project', label:(globalThis.PlatformLanguage?.text("scheduling","m_438062886ff2f5","View Project") ?? "View Project") } : null,
-          canToggleLock && !readOnly ? { id:'lock-toggle', icon:`fa-${itemLocked ? 'lock' : 'lock-open'}`, pressed:itemLocked, title:itemLocked ? 'Unlock to allow time changes' : 'Protect the scheduled time from changes', label:itemLocked ? 'Unlock' : 'Lock' } : null
-        ].filter(Boolean),
-        primary:readOnly ? null : { label:(globalThis.PlatformLanguage?.text("scheduling","m_5bab3e72de1ebf","Save") ?? "Save"), disabled:!canSave }
+        close:{ label:!readOnly && (ctx.kind === 'floating' || ctx.editorOnly) ? T('m_close_discard', 'Close without saving') : T('m_close', 'Close') },
+        more:readOnly ? [] : optional.filter((part) => !shown(part.id)).map(({ id, icon, label }) => ({ id, icon, label })),
+        // A never-saved event has nothing to delete (Close discards it).
+        actions:stored && !readOnly && (ctx.kind === 'floating' || !!project?.id) ? [{ id:'delete', tone:'danger', icon:'fa-trash-can', label:T('sch_delete', 'Delete') }] : [],
+        primary:readOnly ? null : { label:T('m_5bab3e72de1ebf', 'Save') }
       },
       handlers:{
         close:() => cancelEventEditor({ restoreFocus:true }),
         next:() => saveEventEditor(eventRecurrenceOptions(pop)),
-        action:(id, button) => editorActions[id]?.(button)
+        more:(id) => { open.parts.add(id); if (id === 'recurrence') stageEditorEdit(eventEditorContext() || ctx, { __recurrence_enabled:true }); renderEventDraftPopover(editorAnchorFor(draft.id), { arrived:id }); },
+        action:(id, button) => { if (id === 'delete') void deleteEventEditor(ctx, draft, button); }
       }
     });
     pop.dataset.eventId = String(draft.id || '');
-    if (readOnly) pop.classList.add('read-only');
+    pop.classList.toggle('read-only', readOnly);
     document.body.appendChild(pop);
-    // Phones: on the calendar the editor is the shared bottom tray, and the
-    // calendar scrolls so the event clears it (PlatformScheduleView).
-    const trayed = isMobileScheduleLayout() && window.PlatformScheduleView?.presentEventTray?.(pop, {
-      anchor:anchor || editorAnchorFor(draft.id),
-      eventId:draft.id,
-      onClose:() => dismissEventEditor()
-    }) === true;
-    if (!trayed) {
-      // The editor may use the whole scheduling body (calendar and rail) so it
-      // can sit beside the item it edits instead of covering it.
-      const schedulingViewport = app.rootEl?.querySelector('.dash-body')
-        || app.rootEl?.querySelector('.dash-left')
-        || app.rootEl?.querySelector('#dashEventCalendarView')
-        || app.rootEl;
-      const rawContentRect = schedulingViewport?.getBoundingClientRect?.()
-        || { left: 8, right: window.innerWidth - 8, top: 8, bottom: window.innerHeight - 8 };
-      const contentRect = {
-        left:Math.max(0, Number(rawContentRect.left || 0)),
-        right:Math.min(window.innerWidth, Number(rawContentRect.right || window.innerWidth)),
-        top:Math.max(0, Number(rawContentRect.top || 0)),
-        bottom:Math.min(window.innerHeight, Number(rawContentRect.bottom || window.innerHeight))
-      };
-      // A floating placement banner (bottom of the calendar) stays readable:
-      // the editor keeps above it instead of covering its text and Cancel.
-      const bannerRect = app.rootEl?.querySelector?.('[data-placement-banner]')?.getBoundingClientRect?.();
-      if (bannerRect && bannerRect.height > 0 && bannerRect.top > contentRect.top + (contentRect.bottom - contentRect.top) / 2) {
-        contentRect.bottom = Math.min(contentRect.bottom, bannerRect.top - 6);
-      }
-      const width = Math.min(420, Math.max(0, Number(contentRect.right || window.innerWidth) - Number(contentRect.left || 0) - 16), window.innerWidth - 16);
-      const height = Math.min(620, Math.max(0, Number(contentRect.bottom || window.innerHeight) - Number(contentRect.top || 0) - 16), window.innerHeight - 16);
-      pop.style.width = `${width}px`;
-      pop.style.height = `${height}px`;
-      const minLeft = Math.max(8, Number(contentRect.left || 8) + 8);
-      const maxLeft = Math.max(minLeft, Math.min(window.innerWidth - width - 8, Number(contentRect.right || window.innerWidth) - width - 8));
-      const minTop = Math.max(8, Number(contentRect.top || 8) + 8);
-      const maxTop = Math.max(minTop, Math.min(window.innerHeight - height - 8, Number(contentRect.bottom || window.innerHeight) - height - 8));
-      // The visible part of the item (a tall bar can extend past the screen).
-      const itemRect = rect ? {
-        left:Math.max(0, rect.left), right:Math.min(window.innerWidth, rect.right),
-        top:Math.max(0, rect.top), bottom:Math.min(window.innerHeight, rect.bottom)
-      } : null;
-      const overlapWith = (x, y) => {
-        if (!itemRect) return 0;
-        const w = Math.max(0, Math.min(x + width, itemRect.right) - Math.max(x, itemRect.left));
-        const h = Math.max(0, Math.min(y + height, itemRect.bottom) - Math.max(y, itemRect.top));
-        return w * h;
-      };
-      let left = maxLeft;
-      let top = Math.max(minTop, Math.min(maxTop, 90));
-      if (itemRect) {
-        const centeredTop = Math.max(minTop, Math.min(maxTop, itemRect.top + ((itemRect.bottom - itemRect.top) / 2) - (height / 2)));
-        // Beside the item (left first, then right); otherwise the spot that
-        // covers the least of it, including above/below it.
-        const candidates = [
-          { x:itemRect.left - width - 10, y:centeredTop },
-          { x:itemRect.right + 10, y:centeredTop },
-          { x:minLeft, y:centeredTop },
-          { x:maxLeft, y:centeredTop },
-          { x:Math.max(minLeft, Math.min(maxLeft, itemRect.left)), y:itemRect.bottom + 10 },
-          { x:Math.max(minLeft, Math.min(maxLeft, itemRect.left)), y:itemRect.top - height - 10 }
-        ].map((spot) => ({ x:Math.max(minLeft, Math.min(maxLeft, spot.x)), y:Math.max(minTop, Math.min(maxTop, spot.y)) }));
-        const best = candidates.reduce((winner, spot) => (overlapWith(spot.x, spot.y) < overlapWith(winner.x, winner.y) ? spot : winner), candidates[0]);
-        left = best.x;
-        top = best.y;
-      }
-      pop.style.left = `${left}px`;
-      pop.style.top = `${top}px`;
-    }
-    pop.querySelectorAll('[data-event-type]').forEach((btn) => btn.addEventListener('click', () => {
-      const id = btn.dataset.eventType || '';
-      const meta = eventTypeMeta(id);
-      const editCtx = eventEditorContext();
-      const current = editCtx?.event || draft;
-      stageEditorEdit(editCtx || ctx, {
-        type_id: id,
-        event_type_id: id,
-        event_type_default_id: id,
-        title: shouldAutoTitle(current) ? meta.title : current.title,
-        project_title: current.project_id ? current.project_title : (shouldAutoTitle(current) ? meta.title : current.project_title),
-        title_is_custom: current.title_is_custom === true,
-        // Leaving an appointment type drops what it gave the event (GP-91).
-        ...(clean(current.appointment_preset_id) ? { appointment_preset_id: undefined, department_ids: undefined } : {})
-      });
-      if (!editorUsesDraftCopy(editCtx || ctx)) render();
-      setTimeout(() => renderEventDraftPopover(editorAnchorFor(current.id)), 0);
-    }));
-    // GP-91: an appointment type gives the event its name, its departments and its built-in kind; the type's id is
-    // kept as appointment_preset_id, as the CRM reads it.
-    pop.querySelectorAll('[data-event-appointment-type]').forEach((btn) => btn.addEventListener('click', () => {
-      const preset = appointmentTypes().find((entry) => entry.id === btn.dataset.eventAppointmentType);
-      if (!preset) return;
-      const id = appointmentTypeEventTypeId(preset);
-      const title = appointmentTypeTitle(preset);
-      const departments = (preset.configuration?.department_ids || []).map(clean).filter(Boolean);
-      const editCtx = eventEditorContext();
-      const current = editCtx?.event || draft;
-      const autoTitle = shouldAutoTitle(current);
-      stageEditorEdit(editCtx || ctx, {
-        type_id: id,
-        event_type_id: id,
-        event_type_default_id: id,
-        appointment_preset_id: preset.id,
-        department_ids: departments.length ? departments : undefined,
-        title: autoTitle ? title : current.title,
-        project_title: current.project_id ? current.project_title : (autoTitle ? title : current.project_title),
-        title_is_custom: current.title_is_custom === true
-      });
-      if (!editorUsesDraftCopy(editCtx || ctx)) render();
-      setTimeout(() => renderEventDraftPopover(editorAnchorFor(current.id)), 0);
-    }));
-    pop.querySelector('[data-event-title]')?.addEventListener('input', (event) => updateEditorTitle(event.target.value || ''));
-    pop.querySelector('[data-event-description]')?.addEventListener('input', (event) => updateEditorDescription(event.target.value || ''));
+    placeEventEditor(pop, draft, anchor, previous);
+
+    bindEditorType(pop, ctx, draft);
+    pop.querySelector('[data-event-title]')?.addEventListener('input', (event) => { updateEditorTitle(event.target.value || ''); event.target.classList.remove('invalid'); event.target.removeAttribute('aria-invalid'); });
+    const notes = pop.querySelector('[data-event-description]');
+    notes?.addEventListener('input', () => updateEditorDescription(notes.value || ''));
+    pop.querySelectorAll('.dash-ev-text').forEach((field) => { const grow = () => { field.style.height = 'auto'; field.style.height = `${Math.min(180, field.scrollHeight)}px`; }; field.addEventListener('input', grow); grow(); });
+    bindEditorWhen(pop);
+    pop.querySelector('[data-event-allday]')?.addEventListener('change', (event) => { updateEditorAllDay(event.target.checked === true); redrawEditor(); });
+    pop.querySelector('[data-event-lock-toggle]')?.addEventListener('click', (event) => toggleLockFromEditor(pop, draft, event.currentTarget));
+    bindEditorAssignees(pop, draft);
     bindEventEquipmentSection(pop, draft);
+    bindEditorCustomer(pop);
     bindConfirmationEditor(pop, draft);
     bindCustomerSchedulingEditor(pop);
-    // Equipment's own dropdown (GP-546) redraws the section's details.
-    pop.querySelector('[data-event-equipment-details]')?.addEventListener('click', () => {
-      app.eventEquipmentDetailsOpen = !app.eventEquipmentDetailsOpen;
-      renderEventDraftPopover(editorAnchorFor(draft.id));
-      // The redrawn button (still under the pointer, and refocused) would
-      // show its tooltip again over the fields it just revealed: keep it
-      // quiet until the pointer leaves or focus moves on.
+    bindEditorProject(pop, ctx, draft, project, { readOnly });
+    bindEditorRepeat(pop, ctx, draft);
+    pop.addEventListener('click', (event) => {
+      const fold = event.target.closest('[data-ev-fold]');
+      if (!fold) return;
+      const name = fold.dataset.evFold, shown = fold.getAttribute('aria-expanded') !== 'true';
+      if (shown) open.folds.add(name); else open.folds.delete(name);
+      fold.setAttribute('aria-expanded', String(shown));
       window.PlatformUI?.hideTooltip?.();
-      const next = document.querySelector('.dash-event-popover [data-event-equipment-details]');
-      next?.focus({ preventScroll:true });
-      const tip = next?.getAttribute('data-fm-tooltip') || next?.getAttribute('title') || '';
-      if (next && tip) {
-        ['title', 'data-fm-tooltip', 'data-fm-native-title'].forEach((name) => next.removeAttribute(name));
-        const restore = () => { if (next.isConnected && !next.hasAttribute('data-fm-tooltip')) next.setAttribute('title', tip); };
-        next.addEventListener('mouseleave', restore, { once:true });
-        next.addEventListener('blur', restore, { once:true });
-      }
-    });
-    // Every accepted edit re-syncs both fields and the summary line; a cleared
-    // or invalid value snaps back to the stored time instead of drifting.
-    pop.querySelector('[data-event-start]')?.addEventListener('change', (event) => { updateEditorRange('start', event.target.value || ''); syncEditorTimeFields(pop); });
-    pop.querySelector('[data-event-end]')?.addEventListener('change', (event) => { updateEditorRange('end', event.target.value || ''); syncEditorTimeFields(pop); });
-    pop.querySelector('[data-event-title]')?.addEventListener('input', (event) => { event.target.classList.toggle('invalid', false); event.target.removeAttribute('aria-invalid'); });
-    pop.querySelector('[data-event-allday]')?.addEventListener('change', (event) => {
-      const current = eventEditorContext()?.event || draft;
-      updateEditorAllDay(event.target.checked === true);
-      setTimeout(() => renderEventDraftPopover(editorAnchorFor(current.id)), 0);
-    });
-    // A long assignee row fades at the side that has more to scroll to.
-    const assigneeChips = pop.querySelector('[data-event-assignee-chips]');
-    const markAssigneeOverflow = () => {
-      if (!assigneeChips) return;
-      const more = assigneeChips.scrollWidth - assigneeChips.clientWidth;
-      assigneeChips.classList.toggle('more-after', more > 1 && assigneeChips.scrollLeft < more - 1);
-      assigneeChips.classList.toggle('more-before', more > 1 && assigneeChips.scrollLeft > 1);
-    };
-    assigneeChips?.addEventListener('scroll', markAssigneeOverflow, { passive:true });
-    requestAnimationFrame(markAssigneeOverflow);
-    pop.querySelector('[data-event-assign-add]')?.addEventListener('click', (event) => {
-      const menu = pop.querySelector('[data-event-assign-menu]');
-      if (!menu) return;
-      menu.hidden = !menu.hidden;
-      event.currentTarget.setAttribute('aria-expanded', menu.hidden ? 'false' : 'true');
-    });
-    pop.querySelectorAll('[data-event-assign-id]').forEach((btn) => btn.addEventListener('click', () => {
-      const current = eventEditorContext()?.event || draft;
-      const resource = assignmentResourcesForEvent(current).find((item) => clean(item.id) === clean(btn.dataset.eventAssignId));
-      if (!resource) return;
-      // Adding appends to the explicit set; groups are one reference each,
-      // never fanned out to their members.
-      const id = clean(resource.id);
-      const crews = eventCrewRefs(current).filter((crew) => crew.id !== id);
-      const people = editorAssignmentUserList(current).filter((user) => user.id !== id);
-      if (clean(resource.subject_type || resource.resource_kind) === 'organization_user') people.push({ id, name:clean(resource.name) || userDisplayName(id) });
-      else crews.push({ id, name:clean(resource.name) || id, kind:clean(resource.resource_kind || resource.subject_type) || 'resource_group' });
-      applyEditorPatch(assigneeSetPatch(current, crews, people));
-      setTimeout(() => renderEventDraftPopover(editorAnchorFor(current.id)), 0);
-    }));
-    pop.querySelectorAll('[data-event-assign-remove]').forEach((btn) => btn.addEventListener('click', () => {
-      const current = eventEditorContext()?.event || draft;
-      const removeId = clean(btn.dataset.eventAssignRemove);
-      applyEditorPatch(assigneeSetPatch(current, eventCrewRefs(current).filter((crew) => crew.id !== removeId), editorAssignmentUserList(current).filter((user) => user.id !== removeId)));
-      setTimeout(() => renderEventDraftPopover(editorAnchorFor(current.id)), 0);
-    }));
-    pop.querySelector('[data-event-customer-visible]')?.addEventListener('change', (event) => {
-      updateEditorCustomerSetting('customer_visible', event.target.checked === true);
-    });
-    pop.querySelector('[data-event-customer-details-toggle]')?.addEventListener('click', (event) => {
-      app.eventCustomerDetailsOpen = !app.eventCustomerDetailsOpen;
-      const button = event.currentTarget;
-      button.setAttribute('aria-expanded', app.eventCustomerDetailsOpen ? 'true' : 'false');
-      button.innerHTML = `<i class="fas fa-chevron-${app.eventCustomerDetailsOpen ? 'up' : 'down'}"></i>`;
-      pop.querySelector('[data-event-customer-options]')?.classList.toggle('open', app.eventCustomerDetailsOpen);
-    });
-    pop.querySelector('[data-event-customer-show-title]')?.addEventListener('change', (event) => updateEditorCustomerSetting('customer_show_title', event.target.checked === true));
-    pop.querySelector('[data-event-customer-show-crew]')?.addEventListener('change', (event) => updateEditorCustomerSetting('customer_show_crew', event.target.checked === true));
-    pop.querySelector('[data-event-customer-description]')?.addEventListener('input', (event) => updateEditorCustomerSetting('customer_description', event.target.value || ''));
-    const bindProjectResultOptions = () => pop.querySelectorAll('[data-event-project-id]').forEach((btn) => btn.addEventListener('click', () => {
-      const selectedProject = app.projects.find((item) => String(item.id || '') === String(btn.dataset.eventProjectId || ''));
-      if (!selectedProject) return;
-      const editCtx = eventEditorContext();
-      const current = editCtx?.event || draft;
-      rememberFloatingProjectAssignment(current);
-      stageEditorEdit(editCtx || ctx, {
-        project_id: selectedProject.id || '',
-        project_title: projectTitle(selectedProject),
-        project_address: projectAddress(selectedProject, {}),
-      });
-      app.eventDraftProjectQuery = '';
-      if (!editorUsesDraftCopy(editCtx || ctx)) render();
-      setTimeout(() => renderEventDraftPopover(editorAnchorFor(current.id)), 0);
-    }));
-    const search = pop.querySelector('[data-event-project-search]');
-    search?.addEventListener('input', () => {
-      app.eventDraftProjectQuery = search.value || '';
-      const resultList = pop.querySelector('[data-event-project-results]');
-      const nextResults = projectSearchResults(app.eventDraftProjectQuery);
-      if (!resultList) return;
-      resultList.hidden = !clean(app.eventDraftProjectQuery);
-      resultList.innerHTML = nextResults.map((item) => `<button type="button" class="dash-event-project-option" data-event-project-id="${escapeHtml(item.id || '')}"><strong>${escapeHtml(projectTitle(item))}</strong><span>${escapeHtml([item.address, item.customer_phone || item.phone].map(clean).filter(Boolean).join(' - ') || 'No address')}</span></button>`).join('') || (clean(app.eventDraftProjectQuery) ? `<div class="dash-empty" style="padding:12px;">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_0e31fa9fe147f8","No matching projects.") ?? "No matching projects.")}</div>` : '');
-      bindProjectResultOptions();
-    });
-    bindProjectResultOptions();
-    pop.querySelector('[data-event-project-clear]')?.addEventListener('click', () => {
-      const editCtx = eventEditorContext();
-      const current = editCtx?.event || draft;
-      rememberFloatingProjectAssignment(current);
-      stageEditorEdit(editCtx || ctx, { project_id:'', project_title:'', project_address:'' });
-      app.eventDraftProjectQuery = '';
-      if (!editorUsesDraftCopy(editCtx || ctx)) render();
-      setTimeout(() => renderEventDraftPopover(editorAnchorFor(current.id)), 0);
-    });
-    // The project made here becomes this item's project once it is saved
-    // (linkCreatedProject, GP-111).
-    pop.querySelector('[data-event-project-create]')?.addEventListener('click', () => {
-      const current = eventEditorContext()?.event || draft;
-      closeEventDraftPopover();
-      window.dispatchEvent(new CustomEvent('fm:new-project-workflow', { detail:{ workflow:'project', source:'scheduling-event', scheduleEventId:String(current?.id || '') } }));
-    });
-    // View Project opens the project window on this item's week and closes
-    // the editor (it would otherwise stay open underneath and catch Escape).
-    async function viewProjectFromEditor(){
-      window.PlatformUI?.hideTooltip?.();
-      if (!project?.id) return;
-      const current = eventEditorContext()?.event || draft;
-      const dirty = !readOnly && ((!!app.eventEditorDraft && String(app.eventEditorDraft.id || '') === String(current.id || '') && Object.keys(app.eventEditorDraft.patch || {}).length > 0)
-        || (ctx.kind === 'floating' && floatingEventIsDisposableDraft(current)));
-      if (dirty && window.PlatformUI?.confirm) {
-        const discard = await window.PlatformUI.confirm((globalThis.PlatformLanguage?.text("scheduling","m_305bbbf2643e91","You have unsaved changes to this event. Discard them and open the project?") ?? "You have unsaved changes to this event. Discard them and open the project?"), { title:(globalThis.PlatformLanguage?.text("scheduling","m_b3ebdfc21e717e","Unsaved changes") ?? "Unsaved changes"), okLabel:'Discard and open', cancelLabel:'Keep editing', danger:true, defaultFocus:'cancel' });
-        if (!discard) return;
-      }
-      cancelEventEditor();
-      openProjectFromEvent({ ...current, project_id:project.id });
-    }
-    // Lock/unlock applies to the stored item right away and keeps the editor
-    // (and any unsaved edits on its draft) open with the new lock state.
-    async function toggleLockFromEditor(button){
-      const stored = app.floatingEvents.find((item) => String(item.id || '') === String(draft.id || ''))
-        || app.allEvents.find((item) => String(item.id || '') === String(draft.id || ''))
-        || draft;
-      button.disabled = true;
-      button.innerHTML = `<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> ${eventIsLocked(stored) ? 'Unlocking…' : 'Locking…'}`;
-      await toggleScheduleEventLock(stored);
-      if (document.querySelector('.dash-event-popover') === pop || !document.querySelector('.dash-event-popover')) {
-        renderEventDraftPopover(editorAnchorFor(draft.id));
-      }
-    }
-    pop.querySelector('[data-event-recurring]')?.addEventListener('change', (event) => {
-      const enabled = event.target.checked === true;
-      if (ctx.kind === 'floating') stageEditorEdit(eventEditorContext() || ctx, { __recurrence_enabled:enabled });
-      pop.querySelector('[data-event-recurrence-fields]')?.classList.toggle('open', enabled);
-    });
-    pop.querySelector('[data-event-occurrence-skip]')?.addEventListener('click', (event) => skipRecurrenceOccurrence(ctx, draft, event.currentTarget));
-    pop.querySelector('[data-event-recurrence-end-mode]')?.addEventListener('change', (event) => {
-      const mode = clean(event.target.value || 'never');
-      const dateField = pop.querySelector('[data-event-recurrence-end-date]');
-      const countField = pop.querySelector('[data-event-recurrence-end-count]');
-      if (dateField) dateField.hidden = mode !== 'date';
-      if (countField) countField.hidden = mode !== 'count';
+      void foldEditorBlock(pop.querySelector(`[data-ev-options="${name}"]`), shown);
     });
     if (readOnly) {
       // View-only sessions see every field but can't change any of them.
       pop.querySelectorAll('input,textarea,select').forEach((field) => { field.disabled = true; });
-      pop.querySelectorAll('button').forEach((button) => {
-        if (!button.matches('[data-event-cancel],[data-event-view-project],[data-event-equipment-details],[data-event-customer-details-toggle]')) button.disabled = true;
-      });
-      pop.querySelectorAll('[data-equipment-picker]').forEach((picker) => { picker.hidden = true; });
-    } else if (lockedTime) {
-      pop.querySelectorAll('[data-event-start],[data-event-end],[data-event-allday],[data-event-recurring]').forEach((field) => {
-        field.disabled = true;
-        field.title = (globalThis.PlatformLanguage?.text("scheduling","m_c3610f5f3af0f8","Unlock this item to change its time.") ?? "Unlock this item to change its time.");
-      });
+      pop.querySelectorAll('button').forEach((button) => { if (!button.matches('[data-event-cancel],[data-event-view-project],[data-ev-fold],[data-event-open-item]')) button.disabled = true; });
     }
-    if (previousScrollTop) pop.scrollTop = previousScrollTop;
-    // A freshly opened editor takes keyboard focus (title, or Close when
-    // view-only); a re-render keeps whatever field the user was in.
-    if (!previousPop && !isMobileScheduleLayout()) {
+    if (previous) { pop.scrollTop = previous.scroll; if (previous.focus && !renderOptions.arrived) pop.querySelector(previous.focus)?.focus({ preventScroll:true }); }
+    if (renderOptions.arrived) {
+      const part = pop.querySelector(`[data-event-${{ details:'details', recurrence:'repeat', equipment:'equipment', customer:'customer' }[renderOptions.arrived]}]`);
+      void editorMotion()?.enter(part, 'fade');
+      part?.scrollIntoView({ block:'nearest' });
+      if (!isMobileScheduleLayout() || renderOptions.arrived === 'details') part?.querySelector('textarea,select,summary,input')?.focus({ preventScroll:true });
+    } else if (!previous && !isMobileScheduleLayout()) {
+      // A freshly opened editor takes keyboard focus (title, or Close when view-only).
       (pop.querySelector('[data-event-title]:not(:disabled)') || pop.querySelector('[data-event-cancel]'))?.focus({ preventScroll:true });
     }
-    if (saveError && scheduleSaveErrorLines(saveError).length && Array.isArray(saveError?.data?.details?.conflicts)) {
-      // Equipment conflicts: bring the equipment list into view next to the
-      // server's per-unit explanation.
-      requestAnimationFrame(() => pop.querySelector('[data-event-equipment]')?.scrollIntoView?.({ block:'nearest' }));
-    }
+    if (renderOptions.who) pop.querySelector('[data-event-assign-add]')?.click();
+    // Equipment conflicts: bring the equipment list into view next to the
+    // server's per-unit explanation.
+    if (saveError && Array.isArray(saveError?.data?.details?.conflicts)) requestAnimationFrame(() => pop.querySelector('[data-event-equipment]')?.scrollIntoView?.({ block:'nearest' }));
     if (!isMobileScheduleLayout()) setTimeout(() => {
       if (!pop.isConnected || eventDraftDocHandler) return;
       eventDraftDocHandler = bindOutsidePointerDismiss(pop, dismissEventEditor, [anchor].filter(Boolean));
@@ -2798,6 +2334,7 @@
         handleEventEditorEscape(pop, event);
         return;
       }
+      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && pop.contains(event.target)) { event.preventDefault(); pop.querySelector('[data-event-save]')?.click(); return; }
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || String(event.key || '').toLowerCase() !== 'z') return;
       if (event.target?.closest?.('input,textarea,select,[contenteditable="true"]')) return;
       if (!restoreFloatingProjectAssignment()) return;
@@ -2805,6 +2342,304 @@
       event.stopPropagation();
     };
     document.addEventListener('keydown', eventDraftKeyHandler, true);
+  }
+  /** The open editor drawn again after an edit changed what it shows. */
+  function redrawEditor(options = {}){
+    const id = eventEditorContext()?.event?.id;
+    if (id) setTimeout(() => renderEventDraftPopover(editorAnchorFor(id), options), 0);
+  }
+  /* The editor on screen for the same item: where it is, and which of its fields the person is in. */
+  function heldEditor(draft = {}){
+    const pop = document.querySelector('.dash-event-popover');
+    if (!pop || pop.dataset.eventId !== String(draft.id || '')) return null;
+    const active = pop.contains(document.activeElement) ? document.activeElement : null;
+    const attr = active && [...active.attributes].find((entry) => entry.name.startsWith('data-event-') || entry.name.startsWith('data-ev-'));
+    const box = pop.getBoundingClientRect();
+    return { left:box.left, top:box.top, height:box.height, scroll:pop.scrollTop, tray:pop.classList.contains('prs-event-tray'), focus:attr ? `[${attr.name}${attr.value ? `="${CSS.escape(attr.value)}"` : ''}]` : '' };
+  }
+  /* Beside the item it edits, as tall as what it says, inside the scheduling body; on a phone it is the calendar's
+   * bottom tray, and the calendar scrolls so the event clears it (PlatformScheduleView). */
+  function placeEventEditor(pop, draft, anchor, previous){
+    const motion = editorMotion();
+    const resize = () => {
+      const height = pop.offsetHeight;
+      if (!previous || !motion || Math.abs(height - previous.height) < 2) return;
+      pop.style.overflow = 'hidden';
+      void motion.run(pop, [{ height:`${previous.height}px` }, { height:`${height}px` }], { duration:200 }).then(() => { pop.style.overflow = ''; });
+    };
+    if (isMobileScheduleLayout() && window.PlatformScheduleView?.presentEventTray?.(pop, { anchor:anchor || editorAnchorFor(draft.id), eventId:draft.id, onClose:() => dismissEventEditor() }) === true) { resize(); return; }
+    const around = (app.rootEl?.querySelector('.dash-body') || app.rootEl)?.getBoundingClientRect?.() || { left:0, right:window.innerWidth, top:0, bottom:window.innerHeight };
+    const room = { left:Math.max(0, around.left) + 8, right:Math.min(window.innerWidth, around.right) - 8, top:Math.max(0, around.top) + 8, bottom:Math.min(window.innerHeight, around.bottom) - 8 };
+    // The banner (bottom of the calendar) stays readable: the editor keeps above it.
+    const banner = app.rootEl?.querySelector?.('[data-placement-banner]')?.getBoundingClientRect?.();
+    if (banner?.height > 0 && banner.top > room.top + (room.bottom - room.top) / 2) room.bottom = Math.min(room.bottom, banner.top - 6);
+    pop.style.width = `${Math.min(372, room.right - room.left)}px`;
+    pop.style.maxHeight = `${Math.max(160, room.bottom - room.top)}px`;
+    const width = pop.offsetWidth, height = pop.offsetHeight;
+    const maxLeft = Math.max(room.left, room.right - width);
+    const topFor = (top, tall = pop.offsetHeight) => Math.max(room.top, Math.min(room.bottom - tall, top));
+    let left = previous && !previous.tray ? previous.left : maxLeft, top = topFor(previous && !previous.tray ? previous.top : 90, height);
+    const rect = anchor?.getBoundingClientRect?.() || editorAnchorFor(draft.id)?.getBoundingClientRect?.();
+    if (rect && !(previous && !previous.tray)) {
+      // The visible part of the item (a tall bar can extend past the screen).
+      const item = { left:Math.max(0, rect.left), right:Math.min(window.innerWidth, rect.right), top:Math.max(0, rect.top), bottom:Math.min(window.innerHeight, rect.bottom) };
+      const covers = (spot) => Math.max(0, Math.min(spot.x + width, item.right) - Math.max(spot.x, item.left)) * Math.max(0, Math.min(spot.y + height, item.bottom) - Math.max(spot.y, item.top));
+      // Beside the item, right first (its day reads on), then left; otherwise the spot that covers the least of it.
+      const under = Math.min(item.left, maxLeft);
+      const spots = [[item.right + 8, item.top - 8], [item.left - width - 8, item.top - 8], [under, item.bottom + 8], [under, item.top - height - 8], [room.left, item.top - 8], [maxLeft, item.top - 8]]
+        .map(([x, y]) => ({ x:Math.max(room.left, Math.min(maxLeft, x)), y:topFor(y, height) }));
+      const best = spots.reduce((winner, spot) => (covers(spot) < covers(winner) ? spot : winner));
+      left = best.x; top = best.y;
+      pop.style.transformOrigin = `${best.x > item.left ? 'left' : 'right'} ${Math.max(0, Math.min(height, item.top - top))}px`;
+    }
+    pop.style.left = `${left}px`;
+    pop.style.top = `${top}px`;
+    if (previous) resize(); else void motion?.enter(pop, 'pop');
+    // A part that opens grows it downward; at the bottom of the screen it moves up instead.
+    if (window.ResizeObserver) {
+      const watch = new ResizeObserver(() => { if (!pop.isConnected) { watch.disconnect(); return; } const next = topFor(parseFloat(pop.style.top)); if (Math.abs(next - parseFloat(pop.style.top)) > .5) pop.style.top = `${next}px`; });
+      watch.observe(pop);
+    }
+  }
+  /* The name, what kind it is, and what is worth saying about it. */
+  function editorTitleHtml(ctx, draft, { newEvent, readOnly }){
+    const titleEdited = !!app.eventEditorDraft && String(app.eventEditorDraft.id || '') === String(draft.id || '') && Object.prototype.hasOwnProperty.call(app.eventEditorDraft.patch || {}, 'title');
+    // A new event's generated title is the field's placeholder, not its text.
+    const defaultTitle = newEvent && shouldAutoTitle(draft) ? (clean(draft.title) || defaultEventTitle(draft)) : '';
+    const title = defaultTitle ? '' : titleEdited ? clean(draft.title) : clean(draft.title || draft.project_title || '');
+    const label = T('m_e070e90d9c7a33', 'Event title');
+    const input = `<input class="dash-event-title-input" data-event-title value="${escapeHtml(title)}" placeholder="${escapeHtml(newEvent ? (defaultTitle || defaultEventTitle(draft)) : label)}" aria-label="${escapeHtml(label)}" autocomplete="off">`;
+    // A stored item names its kind only when it says something; "Appointment" or "Event" does not.
+    const kind = eventTypeId(draft);
+    const sales = ctx.kind !== 'floating' && (isSalesEvent(draft) || ['sales_appointment', 'sales_follow_up'].includes(eventKind(draft)) || clean(draft.appointment_configuration?.preset_id) === 'sales');
+    const kindLabel = sales ? eventTypeMeta(eventKind(draft) === 'sales_follow_up' ? 'sales_follow_up' : 'sales_appointment').label : ctx.kind === 'floating' || ['', 'appointment', 'custom'].includes(norm(kind)) ? '' : eventTypeMeta(kind).label;
+    const tags = [
+      kindLabel && norm(kindLabel) !== norm(title) ? `<span class="dash-ev-tag" ${sales ? 'data-event-sales-badge' : ''}>${escapeHtml(kindLabel)}</span>` : '',
+      isMaterialEvent(draft) && !materialEventIsOrdered(draft) ? `<span class="dash-ev-tag is-warn">${escapeHtml(T('sch_not_ordered', 'Not ordered'))}</span>` : '',
+      confirmationPillHtml(draft)
+    ].join('');
+    return `${input}${tags ? `<div class="dash-ev-tags">${tags}</div>` : ''}${ctx.kind === 'floating' && !isEquipmentWindowEvent(draft) && !readOnly ? editorTypesHtml(draft, newEvent) : ''}`;
+  }
+  /* GP-91: the organization's appointment types, then Other for an event that is none of them. A saved event shows its
+   * own type, and the others once that is tapped. */
+  function editorTypesHtml(draft, newEvent){
+    const kind = eventTypeId(draft), types = appointmentTypes();
+    const preset = types.find((entry) => entry.id === clean(draft.appointment_preset_id)) || null;
+    const button = (attr, id, label, active) => `<button type="button" class="dash-event-type-btn ${active ? 'active' : ''}" ${attr}="${escapeHtml(id)}" aria-pressed="${active ? 'true' : 'false'}">${escapeHtml(label)}</button>`;
+    const plain = types.length ? [] : [['sales_appointment', T('sch_type_sales', 'Sales')], ['project_work', T('sch_type_work', 'Work')], ['delivery', T('sch_type_delivery', 'Delivery')]];
+    const other = !kind || kind === 'custom' || preset || plain.some(([id]) => id === kind) ? ['custom', T('m_4a04382820d2e1', 'Other')] : [kind, eventTypeMeta(kind).label];
+    const buttons = [
+      ...types.map((entry) => ({ active:entry === preset, html:button('data-event-appointment-type', entry.id, appointmentTypeButtonLabel(entry), entry === preset) })),
+      ...[...plain, other].map(([id, label]) => { const active = !preset && (kind || 'custom') === id; return { active, html:button('data-event-type', id, label, active) }; })
+    ];
+    if (newEvent || editorOpen.parts.has('types')) return `<div class="dash-ev-types" role="group" aria-label="${escapeHtml(T('m_event_type', 'Event type'))}">${buttons.map((entry) => entry.html).join('')}</div>`;
+    const label = preset ? appointmentTypeButtonLabel(preset) : (kind && kind !== 'custom' ? eventTypeMeta(kind).label : T('m_4a04382820d2e1', 'Other'));
+    return `<div class="dash-ev-types"><button type="button" class="dash-event-type-btn" data-ev-types aria-label="${escapeHtml(T('m_event_type', 'Event type'))}: ${escapeHtml(label)}">${escapeHtml(label)}<i class="fas fa-chevron-down" aria-hidden="true"></i></button></div>`;
+  }
+  function editorNoticesHtml({ readOnly, cancelledItem, saveError, stale }){
+    const lines = saveError ? scheduleSaveErrorLines(saveError) : [];
+    const notice = (icon, body, cls, attrs) => editorRowHtml(icon, body, { cls, attrs });
+    return [
+      cancelledItem ? notice('fa-ban', escapeHtml(T('sch_cancelled', 'Cancelled')), 'is-quiet', 'role="note"') : readOnly ? notice('fa-eye', escapeHtml(T('m_view_only', 'View only')), 'is-quiet', `role="note" title="${escapeHtml(scheduleReadOnlyMessage())}"`) : '',
+      stale ? notice('fa-rotate', escapeHtml(T('sch_changed_elsewhere', 'Changed by someone else. Your edits are still here.')), 'is-warning', 'role="alert" data-event-stale-notice') : '',
+      saveError ? notice('fa-triangle-exclamation', lines.length ? `<ul>${lines.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>` : escapeHtml(scheduleSaveErrorMessage(saveError)), 'is-error', 'role="alert" data-event-save-error') : ''
+    ].join('');
+  }
+  /* The project it belongs to, the item it is part of and the ones under it; a calendar event without a project can be
+   * given one. Each opens what it names. */
+  function editorProjectHtml(ctx, draft, project, { newEvent, readOnly, equipmentWindow }){
+    if (equipmentWindow) return '';
+    const row = (attrs, name, detail) => `<button type="button" class="dash-ev-open" ${attrs}><strong>${escapeHtml(name)}</strong>${detail ? `<span>${escapeHtml(detail)}</span>` : ''}</button>`;
+    const address = clean(project?.address || project?.project_address || draft.project_address || draft.address);
+    const name = project?.id ? projectTitle(project) : clean(draft.project_id ? draft.project_title : '');
+    const own = name || address ? editorRowHtml('fa-folder', project?.id ? row('data-event-view-project', name || address, norm(name) === norm(address) ? '' : address) : `<strong>${escapeHtml(name || address)}</strong>`,
+      { side:newEvent && !!clean(draft.project_id) ? editorIconButton('fa-xmark', T('m_998fea4513bf2a', 'Remove selected project'), 'data-event-project-clear') : '' }) : '';
+    const search = ctx.kind === 'floating' && !readOnly && !clean(draft.project_id) ? editorRowHtml('fa-folder', `<input type="search" class="dash-ev-search" data-event-project-search value="${escapeHtml(app.eventDraftProjectQuery)}" placeholder="${escapeHtml(T('sch_add_project', 'Add a project'))}" aria-label="${escapeHtml(T('sch_add_project', 'Add a project'))}" autocomplete="off"><div data-event-project-results ${clean(app.eventDraftProjectQuery) ? '' : 'hidden'}><div class="dash-ev-menu">${projectResultsHtml()}</div></div>`,
+      { side:editorIconButton('fa-plus', T('m_89250227eee734', 'Create a new project'), 'data-event-project-create') }) : '';
+    if (ctx.kind === 'floating' || !clean(draft.id)) return own + search;
+    const items = projectScheduleItems(draft.project_id), parent = eventIsChild(draft) ? items.find((item) => String(item.id || '') === clean(window.PlatformScheduling?.eventParentId?.(draft))) : null;
+    const children = (window.PlatformScheduling?.eventChildren?.(items, draft.id) || []).filter((child) => !eventEquipRefs(child).length || eventAssigneeIds(child).length);
+    const link = (item) => row(`data-event-open-item="${escapeHtml(item.id)}"`, clean(item.title) || eventTypeMeta(eventTypeId(item)).label, eventIsScheduled(item) ? formatEventDraftTime(item) : T('m_2b7432531aba4c', 'Unscheduled'));
+    return own + (parent ? editorRowHtml('fa-turn-up', link(parent), { attrs:'data-event-parent-note' }) : '')
+      + (children.length ? editorRowHtml('fa-layer-group', children.slice(0, 4).map(link).join('') + (children.length > 4 ? `<small>${escapeHtml(T('sch_more', '+{count} more', { count:children.length - 4 }))}</small>` : ''), { attrs:'data-event-children-note' }) : '');
+  }
+  function projectResultsHtml(){
+    if (!clean(app.eventDraftProjectQuery)) return '';
+    return projectSearchResults(app.eventDraftProjectQuery).map((item) => `<button type="button" data-event-project-id="${escapeHtml(item.id || '')}"><strong>${escapeHtml(projectTitle(item))}</strong><small>${escapeHtml(clean(item.address) || clean(item.customer_phone || item.phone))}</small></button>`).join('') || `<p>${escapeHtml(T('sch_no_match', 'No match'))}</p>`;
+  }
+  /* How it repeats: a series says it; a calendar event sets it, and what each visit is billed when it has a project. */
+  function editorRepeatHtml(draft, recurrence, { inSeries, repeats, editable, readOnly, billed }){
+    const saved = inSeries && canEditSchedule() && !clean(draft.id).startsWith('__');
+    const summary = inSeries ? `<div class="dash-ev-line"><span data-event-recurrence-summary>${escapeHtml(recurrenceSummaryText(recurrence))}</span>${saved ? `<button type="button" class="dash-ev-link" data-event-occurrence-skip>${escapeHtml(T('sch_skip', 'Skip this one'))}</button>` : ''}</div>` : '';
+    if (!editable) return editorRowHtml('fa-repeat', summary, { attrs:'data-event-repeat data-event-recurrence-series' });
+    const mode = Number(recurrence.occurrence_count) > 0 ? 'count' : (clean(recurrence.end_at) ? 'date' : 'never');
+    const cadence = [['weekly', T('m_093d55e6272fc0', 'Weekly')], ['monthly', T('m_d7014f792d2583', 'Monthly')], ['quarterly', T('m_03e59d03617275', 'Quarterly')], ['yearly', T('m_ef289ba5429ef5', 'Yearly')]];
+    const money = (label, attr) => editorFieldHtml(label, `<input type="number" min="0" step="0.01" placeholder="$0.00" ${attr}>`);
+    const fields = `<div class="dash-ev-fields">
+      ${editorFieldHtml(T('m_477ebb1c6c5f83', 'Repeats'), editorSelectHtml('data-event-recurrence-frequency', clean(recurrence.frequency) || 'weekly', clean(recurrence.frequency) === 'daily' ? [['daily', T('sch_daily', 'Daily')], ...cadence] : cadence))}
+      ${editorFieldHtml(T('m_b25bba33f32e79', 'Every'), `<input type="number" min="1" max="120" value="${Math.max(1, Math.round(Number(recurrence.interval || 1) || 1))}" data-event-recurrence-interval>`)}
+      ${editorFieldHtml(T('m_949158d13efad4', 'Ends'), editorSelectHtml('data-event-recurrence-end-mode', mode, [['never', T('m_35304e673f218d', 'Never')], ['date', T('m_ab4cb92c128c9b', 'On a date')], ['count', T('sch_after_times', 'After')]]))}
+      ${editorFieldHtml(T('m_75319fcfef3f5e', 'End date'), `<input type="date" value="${escapeHtml(clean(recurrence.end_at).slice(0, 10))}" data-event-recurrence-end>`, `data-event-recurrence-end-date ${mode === 'date' ? '' : 'hidden'}`)}
+      ${editorFieldHtml(T('sch_times', 'Times'), `<input type="number" min="1" max="240" value="${Math.max(1, Math.round(Number(recurrence.occurrence_count || 10) || 10))}" data-event-recurrence-count>`, `data-event-recurrence-end-count ${mode === 'count' ? '' : 'hidden'}`)}
+      ${billed ? `${money(T('sch_charge_each', 'Charge each time'), 'data-event-billing-amount')}${editorFieldHtml(T('sch_billed', 'Billed'), editorSelectHtml('data-event-billing-frequency', 'monthly', cadence.slice(1)))}${money(T('sch_cost_each', 'Cost each time'), 'data-event-expense-amount')}` : ''}
+    </div>`;
+    const label = T('sch_repeat', 'Repeat');
+    return editorRowHtml('fa-repeat', `${summary}<label class="dash-ev-switch"><span>${escapeHtml(label)}</span><input type="checkbox" data-event-recurring ${repeats && draft.__recurrence_enabled !== false ? 'checked' : ''} ${readOnly ? 'disabled' : ''}><i aria-hidden="true"></i></label><div data-event-recurrence-fields ${repeats && draft.__recurrence_enabled !== false ? '' : 'hidden'}>${fields}</div>`, { attrs:'data-event-repeat' });
+  }
+
+  /* ---- What each part does ---- */
+  function bindEditorType(pop, ctx, draft){
+    pop.querySelector('[data-ev-types]')?.addEventListener('click', () => { editorOpen.parts.add('types'); redrawEditor(); });
+    // GP-91: an appointment type gives the event its name, its departments and its built-in kind; the type's id is
+    // kept as appointment_preset_id, as the CRM reads it. A plain type drops what an appointment type gave.
+    const take = (id, title, extra) => {
+      const editCtx = eventEditorContext() || ctx, current = editCtx.event || draft, auto = shouldAutoTitle(current);
+      stageEditorEdit(editCtx, {
+        type_id:id, event_type_id:id, event_type_default_id:id,
+        title:auto ? title : current.title,
+        project_title:current.project_id ? current.project_title : (auto ? title : current.project_title),
+        title_is_custom:current.title_is_custom === true,
+        ...extra(current)
+      });
+      editorOpen.parts.delete('types');
+      if (!editorUsesDraftCopy(editCtx)) render();
+      redrawEditor();
+    };
+    pop.querySelectorAll('[data-event-type]').forEach((button) => button.addEventListener('click', () => take(button.dataset.eventType || '', eventTypeMeta(button.dataset.eventType || '').title, (current) => (clean(current.appointment_preset_id) ? { appointment_preset_id:undefined, department_ids:undefined } : {}))));
+    pop.querySelectorAll('[data-event-appointment-type]').forEach((button) => button.addEventListener('click', () => {
+      const preset = appointmentTypes().find((entry) => entry.id === button.dataset.eventAppointmentType);
+      if (!preset) return;
+      const departments = (preset.configuration?.department_ids || []).map(clean).filter(Boolean);
+      take(appointmentTypeEventTypeId(preset), appointmentTypeTitle(preset), () => ({ appointment_preset_id:preset.id, department_ids:departments.length ? departments : undefined }));
+    }));
+  }
+  function bindEditorAssignees(pop, draft){
+    const add = pop.querySelector('[data-event-assign-add]'), menu = pop.querySelector('[data-event-assign-menu]');
+    add?.addEventListener('click', () => {
+      const shown = menu.hidden;
+      add.setAttribute('aria-expanded', String(shown));
+      window.PlatformUI?.hideTooltip?.();
+      void foldEditorBlock(menu, shown).then(() => { if (shown) menu.scrollIntoView({ block:'nearest' }); });
+      if (shown && !isMobileScheduleLayout()) menu.querySelector('input,button')?.focus({ preventScroll:true });
+    });
+    const search = pop.querySelector('[data-event-assign-search]');
+    search?.addEventListener('input', () => {
+      const words = norm(search.value);
+      menu.querySelectorAll('[data-event-assign-id]').forEach((button) => { button.hidden = !!words && !norm(button.textContent).includes(words); });
+    });
+    search?.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); menu.querySelector('[data-event-assign-id]:not([hidden])')?.click(); } });
+    pop.querySelectorAll('[data-event-assign-id]').forEach((button) => button.addEventListener('click', () => {
+      const current = eventEditorContext()?.event || draft;
+      const resource = assignmentResourcesForEvent(current).find((item) => clean(item.id) === clean(button.dataset.eventAssignId));
+      if (!resource) return;
+      // Adding appends to the explicit set; groups are one reference each,
+      // never fanned out to their members.
+      const id = clean(resource.id);
+      const crews = eventCrewRefs(current).filter((crew) => crew.id !== id);
+      const people = editorAssignmentUserList(current).filter((user) => user.id !== id);
+      if (clean(resource.subject_type || resource.resource_kind) === 'organization_user') people.push({ id, name:clean(resource.name) || userDisplayName(id) });
+      else crews.push({ id, name:clean(resource.name) || id, kind:clean(resource.resource_kind || resource.subject_type) || 'resource_group' });
+      applyEditorPatch(assigneeSetPatch(current, crews, people));
+      renderEventDraftPopover(editorAnchorFor(current.id));
+      document.querySelector('.dash-event-popover [data-event-assign-add]')?.focus({ preventScroll:true });
+    }));
+    pop.querySelectorAll('[data-event-assign-remove]').forEach((button) => button.addEventListener('click', () => {
+      const current = eventEditorContext()?.event || draft, id = clean(button.dataset.eventAssignRemove);
+      const others = (list) => list.filter((entry) => entry.id !== id);
+      void Promise.resolve(editorMotion()?.leave(button.closest('.dash-ev-chip'), 'chip')).then(() => {
+        applyEditorPatch(assigneeSetPatch(current, others(eventCrewRefs(current)), others(editorAssignmentUserList(current))));
+        redrawEditor();
+      });
+    }));
+  }
+  /* A switch opens its options when it is turned on by hand once; turned off, they fold away. */
+  function bindEditorCustomer(pop){
+    pop.querySelectorAll('[data-ev-set]').forEach((set) => {
+      const input = set.querySelector('.dash-ev-switch input'), fold = set.querySelector('[data-ev-fold]'), options = set.querySelector('[data-ev-options]');
+      input?.addEventListener('change', () => {
+        if (!fold) return;
+        fold.hidden = !input.checked;
+        if (input.checked) return;
+        editorOpen.folds.delete(set.dataset.evSet);
+        fold.setAttribute('aria-expanded', 'false');
+        void foldEditorBlock(options, false);
+      });
+    });
+    const setting = (attr, field) => pop.querySelector(`[${attr}]`)?.addEventListener('change', (event) => updateEditorCustomerSetting(field, event.target.checked === true));
+    setting('data-event-customer-visible', 'customer_visible');
+    setting('data-event-customer-show-title', 'customer_show_title');
+    setting('data-event-customer-show-crew', 'customer_show_crew');
+    pop.querySelector('[data-event-customer-description]')?.addEventListener('input', (event) => updateEditorCustomerSetting('customer_description', event.target.value || ''));
+  }
+  function bindEditorProject(pop, ctx, draft, project, { readOnly }){
+    const setProject = (patch) => {
+      const editCtx = eventEditorContext() || ctx, current = editCtx.event || draft;
+      rememberFloatingProjectAssignment(current);
+      stageEditorEdit(editCtx, patch);
+      app.eventDraftProjectQuery = '';
+      if (!editorUsesDraftCopy(editCtx)) render();
+      redrawEditor();
+    };
+    const results = pop.querySelector('[data-event-project-results]'), search = pop.querySelector('[data-event-project-search]');
+    results?.addEventListener('click', (event) => {
+      const picked = event.target.closest('[data-event-project-id]');
+      const selected = picked && app.projects.find((item) => String(item.id || '') === String(picked.dataset.eventProjectId || ''));
+      if (selected) setProject({ project_id:selected.id || '', project_title:projectTitle(selected), project_address:projectAddress(selected, {}) });
+    });
+    search?.addEventListener('input', () => {
+      app.eventDraftProjectQuery = search.value || '';
+      const shown = !!clean(app.eventDraftProjectQuery);
+      if (shown) results.firstElementChild.innerHTML = projectResultsHtml();
+      void foldEditorBlock(results, shown);
+    });
+    search?.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); results.querySelector('[data-event-project-id]')?.click(); } });
+    pop.querySelector('[data-event-project-clear]')?.addEventListener('click', () => setProject({ project_id:'', project_title:'', project_address:'' }));
+    // The project made here becomes this item's project once it is saved
+    // (linkCreatedProject, GP-111).
+    pop.querySelector('[data-event-project-create]')?.addEventListener('click', () => {
+      const current = eventEditorContext()?.event || draft;
+      closeEventDraftPopover();
+      window.dispatchEvent(new CustomEvent('fm:new-project-workflow', { detail:{ workflow:'project', source:'scheduling-event', scheduleEventId:String(current?.id || '') } }));
+    });
+    /* Leaving for another window drops what was typed, so it asks first. */
+    const mayLeave = async () => {
+      window.PlatformUI?.hideTooltip?.();
+      const current = eventEditorContext()?.event || draft;
+      const typed = !readOnly && ((!!app.eventEditorDraft && String(app.eventEditorDraft.id || '') === String(current.id || '') && Object.keys(app.eventEditorDraft.patch || {}).length > 0 && editorHasUnsavedEdits()) || (ctx.kind === 'floating' && floatingEventIsDisposableDraft(current)));
+      return !typed || !window.PlatformUI?.confirm || window.PlatformUI.confirm(T('sch_discard', 'Discard your changes?'), { okLabel:T('sch_discard_ok', 'Discard'), cancelLabel:T('sch_keep_editing', 'Keep editing'), danger:true, defaultFocus:'cancel' });
+    };
+    pop.querySelector('[data-event-view-project]')?.addEventListener('click', async () => {
+      if (!project?.id || !(await mayLeave())) return;
+      const current = eventEditorContext()?.event || draft;
+      cancelEventEditor();
+      openProjectFromEvent({ ...current, project_id:project.id });
+    });
+    pop.querySelectorAll('[data-event-open-item]').forEach((button) => button.addEventListener('click', async () => {
+      const item = app.allEvents.find((entry) => String(entry.id || '') === String(button.dataset.eventOpenItem || ''));
+      if (!item || !(await mayLeave())) return;
+      discardEventEditorDraft();
+      openPlacedCalendarEvent(item, { element:editorAnchorFor(item.id) || null });
+    }));
+  }
+  function bindEditorRepeat(pop, ctx, draft){
+    pop.querySelector('[data-event-recurring]')?.addEventListener('change', (event) => {
+      stageEditorEdit(eventEditorContext() || ctx, { __recurrence_enabled:event.target.checked === true });
+      void foldEditorBlock(pop.querySelector('[data-event-recurrence-fields]'), event.target.checked === true);
+    });
+    pop.querySelector('[data-event-occurrence-skip]')?.addEventListener('click', (event) => skipRecurrenceOccurrence(ctx, draft, event.currentTarget));
+    pop.querySelector('[data-event-recurrence-end-mode]')?.addEventListener('change', (event) => {
+      pop.querySelector('[data-event-recurrence-end-date]').hidden = event.target.value !== 'date';
+      pop.querySelector('[data-event-recurrence-end-count]').hidden = event.target.value !== 'count';
+    });
+  }
+  // Lock/unlock applies to the stored item right away and keeps the editor
+  // (and any unsaved edits on its draft) open with the new lock state.
+  async function toggleLockFromEditor(pop, draft, button){
+    const id = String(draft.id || '');
+    const stored = app.floatingEvents.find((item) => String(item.id || '') === id) || app.allEvents.find((item) => String(item.id || '') === id) || draft;
+    button.disabled = true;
+    await toggleScheduleEventLock(stored);
+    if (document.querySelector('.dash-event-popover') === pop || !document.querySelector('.dash-event-popover')) redrawEditor();
   }
   function formatEventDraftTime(event){
     const start = eventStart(event);
