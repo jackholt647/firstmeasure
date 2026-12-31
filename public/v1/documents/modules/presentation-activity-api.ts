@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { authContextFromRequest, requirePlatformAuth } from "../../platform/auth.js";
 import { userPublicationContext } from "../../platform/publication/context.js";
@@ -39,7 +39,7 @@ export function registerPresentationActivityRoutes(app: FastifyInstance) {
     if (!deck) throw notFound("presentation_not_found", "Presentation not found.");
     return { layout: deck.layout, version: deck.version, company: { org, customer, theme, theme_vars } };
   });
-  app.get(`${base}/settings`, async (request) => ({ settings: await readActivitySettings((await staff(request)).orgId) }));
+  app.get(`${base}/settings`, async (request) => ({ settings: await readActivitySettings((await staff(request)).orgId), events_days: presentationActivityDefaults().keep.events_days }));
   app.put(`${base}/settings`, async (request) => {
     const auth = await requirePlatformAuth(request, { orgId: params(request).orgId!, permission: "manage_company_settings", csrf: true, capability: "platform.documents" });
     return { settings: await saveActivitySettings(auth.orgId, auth.userId, activitySettingsSchema.parse(request.body)) };
@@ -58,7 +58,11 @@ export function registerPresentationActivityRoutes(app: FastifyInstance) {
     return recordActivity({ orgId: auth.orgId, instance, how: "in_person", personId: auth.userId, branchId: await branchOf(auth.orgId, instance.projectId) }, batch);
   });
   // The customer's own page. The link is the credential and says which presentation; nothing the page sends can name another.
-  app.post("/public/presentations/:token/activity", { bodyLimit: body_kb * 1024 }, async (request, reply) => {
+  const tooLarge = (error: FastifyError, _request: FastifyRequest, reply: FastifyReply) => {
+    if (error.code !== "FST_ERR_CTP_BODY_TOO_LARGE") throw error;
+    return reply.code(413).send({ ok: false, error: "presentation_activity_size", message: "Too much at once." });
+  };
+  app.post("/public/presentations/:token/activity", { bodyLimit: body_kb * 1024, errorHandler: tooLarge }, async (request, reply) => {
     void reply.header("Cache-Control", "no-store"); void reply.header("Referrer-Policy", "no-referrer");
     const found = await linkForActivity(params(request).token!);
     if (!linkMayCall(found.shareId)) return reply.code(429).send({ ok: false, error: "presentation_activity_limit", message: "Too many at once." });

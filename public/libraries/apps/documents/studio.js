@@ -1359,12 +1359,17 @@
       body.innerHTML = `<div class="fmdx-brand-kit fmdx-studio-settings"><header class="fmdx-brand-head"><h2>${esc(lt('studio_settings', 'Settings'))}</h2></header>
         <div class="fmdx-brand-grid">
           ${card('tags', 'fa-tags', lt('tags_title', 'Tags'), lt('tags_settings_hint', 'Tags say what kind of document something is. Documents copy their template’s and workflow’s tags, and automations and notifications can match on them when a document is signed. Renaming keeps a tag’s key, so rules keep working.'))}
+          ${presentationsOn() ? card('activity', 'fa-chart-column', lt('settings_presentations', 'Presentations')) : ''}
           ${websites ? card('domains', 'fa-globe', lt('settings_domains', 'Domains & Hosting')) : ''}
         </div></div>`;
       const tags = body.querySelector('[data-settings-tags]');
       import(documentModuleUrl('./tag-manager.js'))
         .then(({ mountTagSettings }) => tags.isConnected && mountTagSettings(tags, orgId()))
         .catch((error) => { tags.textContent = errorMessage(error, 'Tags could not load.'); });
+      const activity = body.querySelector('[data-settings-activity]');
+      if (activity) Promise.resolve(window.FirstMatePresentationActivity || runtime.need('FirstMatePresentationActivity'))
+        .then((library) => { if (activity.isConnected) library.setting(activity, orgId()); })
+        .catch((error) => { activity.textContent = errorMessage(error, 'Could not load.'); });
       const domains = body.querySelector('[data-settings-domains]');
       if (domains) Promise.resolve(runtime.prepare?.('templates.websites'))
         .then(() => domains.isConnected && window.FirstMateDomainsSettings?.mount({
@@ -1389,7 +1394,7 @@
       if (state.presentationKit) return state.presentationKit;
       const module = await ownModule('./presentations.js');
       return state.presentationKit ||= { cardDetails: module.cardDetails, ...module.presentationActions({
-        orgId: orgId(), api: api(), menu: openFloatingMenu, modal: openModal, rename: openNameModal, open: openPresentation,
+        orgId: orgId(), api: api(), menu: openFloatingMenu, modal: openModal, rename: openNameModal, open: openPresentation, activity: openActivity,
         restore: (row) => restoreItem('presentation', row),
         confirm: (words) => window.Portal?.ui?.confirm ? window.Portal.ui.confirm(words) : Promise.resolve(window.confirm(words)),
         failed: (error, words) => showToast(toastTitle(), errorMessage(error, words), false),
@@ -1438,6 +1443,28 @@
       if (!token.left) window.Portal?.navigation?.backOrClose?.(['studioDocument'], { studioSection: 'presentations', studioDocument: null }, { source: 'documents-studio-presentation-close' });
       render();
       if (state.presentations) void readPresentations().then(() => { if (!state.destroyed) render(); });
+    }
+    /** What presentations did when they were shown (apps/presentation-activity): the company's page, or one's, at `studioDocument=activity[:<presentation>]`. */
+    async function openActivity(module = '', { fromRoute = false } = {}){
+      const place = (id, options) => writeStudioRoute('presentations', { studioDocument: ['activity', id].filter(Boolean).join(':') }, { source: 'documents-studio-activity', ...options });
+      if (state.activity) { state.activity.handle?.show(module); return; }
+      const space = editorSpace('presentation_activity'), token = state.activity = { space, handle: null };
+      state.tab = 'presentations';
+      if (!fromRoute) place(module);
+      try {
+        const library = window.FirstMatePresentationActivity || await runtime.need('FirstMatePresentationActivity');
+        if (!library) throw new Error(themeText('list_load_failed', 'Could not load.'));
+        if (state.activity === token) token.handle = library.open(space.body, { orgId: orgId(), module, back: () => closeActivity(), onPlace: place });
+      } catch (error) { showToast(toastTitle(), errorMessage(error, 'Could not load.'), false); if (state.activity === token) closeActivity(); }
+    }
+    function closeActivity({ fromRoute = false } = {}){
+      const open = state.activity;
+      if (!open) return;
+      state.activity = null;
+      open.handle?.destroy();
+      open.space.close();
+      if (!fromRoute) writeStudioRoute('presentations', {}, { source: 'documents-studio-activity' });
+      if (!state.destroyed) render();
     }
     /** The address left it (Back, a link): closed as its own way back does. False while a change could not be saved: it stays open. */
     async function leavePresentation(){
@@ -1586,7 +1613,8 @@
       listController = {
         state: () => shownState(kind), query: () => filterOf(kind).query,
         search(value){ filterOf(kind).query = value; redrawList(); },
-        shown: (panel) => openShown(panel, kind)
+        shown: (panel) => openShown(panel, kind),
+        activity: kind === 'presentation' ? () => void openActivity() : null
       };
       if (state.tagNames === null && kind !== 'message' && arrayValue(CARDS[kind].rows()).some((row) => arrayValue(row.tags).length)) void loadTagNames();
       slots.ready.then(() => {
@@ -3680,6 +3708,9 @@
       }
 
       if (state.view === 'folder_item') await closeFolderItemEditor({ fromRoute:true });
+      const activity = section === 'presentations' ? /^activity(?::(.+))?$/.exec(documentId) : null;
+      if (activity) { if (state.activity || state.view === 'list') void openActivity(activity[1] || '', { fromRoute: true }); return; }
+      closeActivity({ fromRoute: true });
       if (section === 'presentations' && documentId && state.view === 'list') { void openPresentation(documentId, '', { fromRoute: true }); return; }
       // Forms › a form (GP-728): opened when Forms mounts; its builder writes the route itself after that.
       if (section === 'forms' && documentId.startsWith('form:') && !state.forms?.handle) state.formsOpen = documentId.slice('form:'.length);
@@ -3791,6 +3822,7 @@
         destroyFormsSection();
         closeMessage({ fromRoute: true });
         void state.presentation?.host?.close?.();
+        closeActivity({ fromRoute: true });
         releaseEditorSidebar();
         root.innerHTML = '';
       }
@@ -3808,6 +3840,7 @@
     run(){},
     popover: (panel) => listController?.shown(panel)
   });
+  window.AppSlots?.handler?.('documents.studio_activity', { run: () => listController?.activity?.() });
 
   runtime.registerApp({
     id: 'documents.studio',

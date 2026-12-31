@@ -2007,6 +2007,21 @@
   function galleryEmptyCopy(availableDocs, inFolder){
     return { icon:'fa-folder-open', title:inFolder ? docsText('docs_folder_empty', 'This folder is empty') : availableDocs.length ? docsText('docs_none_match', 'No matching documents') : docsText('docs_none_yet', 'No documents yet') };
   }
+  /** Over the documents, one line: what the customer looked at in the project's presentations, and whether they are looking now (apps/presentation-activity/visits.js). Not there without a visit. */
+  function mountVisits(root){
+    const orgId = firstText(window.__APP?.userOrgId, window.__APP?.orgId), project = projectId();
+    const wanted = orgId && project && window.FirstMateScreens?.feature?.('platform.documents') !== false && state.docs.some((doc) => doc.engine_document);
+    if (state.visits && (!wanted || state.visits.project !== project || state.visits.root !== root)) { state.visits.handle?.destroy(); state.visits.el.remove(); state.visits = null; }
+    if (!wanted) return;
+    if (!state.visits) {
+      const visits = state.visits = { project, root, el:document.createElement('div'), handle:null };
+      Promise.resolve(window.FirstMatePresentationActivity || runtime?.need('FirstMatePresentationActivity')).then((library) => {
+        if (state.visits !== visits || !library?.allows('view')) return;
+        visits.handle = library.mountView('visits', visits.el, { orgId }, { scope:{ project }, params:{ strip:true }, area:() => root });
+      }).catch(() => {});
+    }
+    root.querySelector('[data-doc-gallery]').before(state.visits.el);
+  }
   function renderGrid(root){
     const required = state.docs.filter((doc) => doc.required && doc.interactive === false);
     const availableDocs = galleryEntries();
@@ -2033,6 +2048,7 @@
     root.classList.add('shared-media');
     root.innerHTML = `${required.length ? `<div class="fm-doc-requirements"><i class="fas fa-circle-exclamation"></i><strong>${(globalThis.PlatformLanguage?.htmlText("docs","m_aaf584b78a6e0d","Required documents") ?? "Required documents")}</strong>${String(required.map((doc) => `<span class="fm-doc-requirement">${escapeHtml(doc.title)}</span>`).join(''))}</div>` : ''}<div class="fm-docs-gallery" data-doc-gallery></div><input type="file" data-doc-upload-input multiple accept="${escapeHtml(ACCEPT)}" hidden>`;
     reattachHosts();
+    mountVisits(root);
     const gallery = root.querySelector('[data-doc-gallery]');
     const input = root.querySelector('[data-doc-upload-input]');
     state.galleryEl = gallery;
@@ -2144,6 +2160,7 @@
     previewCleanup();
     closeViewer(false, { fromRoute:true });
     destroyEngine();
+    state.visits?.handle?.destroy(); state.visits = null;
     state.mounted = false;
     state.panelRoot = null;
   }

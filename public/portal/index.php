@@ -2654,6 +2654,7 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/apps/documents/project.js?v=<?= portalAssetVersion('../libraries/apps/documents/project.js') ?>"></script>
   <?php endif; ?>
   <script src="../libraries/app-screens/app-screens.js?v=<?= portalAssetVersion('../libraries/app-screens/app-screens.js') ?>"></script>
+  <script src="../libraries/apps/presentation-activity/core.js?v=<?= portalAssetVersion('../libraries/apps/presentation-activity/core.js') ?>"></script>
   <script src="../libraries/apps/finance/core.js?v=<?= portalAssetVersion('../libraries/apps/finance/core.js') ?>"></script>
   <script src="../libraries/apps/finance/app.js?v=<?= portalAssetVersion('../libraries/apps/finance/app.js') ?>"></script>
   <?php if ($platformExpandedAssets): ?>

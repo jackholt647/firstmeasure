@@ -4152,6 +4152,9 @@
           return;
         }
       }
+      // The same row as behind Templates' gear (apps/presentation-activity/core.js); it saves itself.
+      const activityRow = document.createElement('div');
+      Promise.resolve(window.FirstMatePresentationActivity || window.FirstMateEmbeddableApps?.need('FirstMatePresentationActivity')).then((library) => library?.setting(activityRow, orgId)).catch(() => {});
       const renderRows = (statusText = '') => {
         paneDocuments.innerHTML = `
           <div class="cs-section">
@@ -4179,6 +4182,7 @@
               <span class="cs-note" id="docReqStatus">${String(escapeHtml(statusText))}</span>
             </div>
           </div>`;
+        paneDocuments.querySelector('.cs-grid').append(activityRow);
         const collectDefaults = () => ({ ...settings, send_include_pdf: !!paneDocuments.querySelector('#docSendPdfDefault')?.checked, send_include_portal: !!paneDocuments.querySelector('#docSendPortalDefault')?.checked, completion_message: String(paneDocuments.querySelector('#docCompletionMessage')?.value ?? '').trim() });
         paneDocuments.querySelector('#docReqAdd')?.addEventListener('click', () => {
           settings = collectDefaults();

@@ -162,19 +162,19 @@ export async function readActivityPresentation(ctx: PlatformAuthContext, moduleI
   const current = new Set(deck.slides.map((slide) => slide.id));
   /** Rows of one kind added up over how it ended, with how many signed among them. */
   const using = (kind: string, name: (row: Sum) => string) => {
-    const out = new Map<string, Sum & { name: string; signed_n: number; not_signed_n: number; slide_name: string }>();
+    const out = new Map<string, Record<"slide" | "node" | "what" | "value" | "name" | "slide_name", string> & Record<"n" | "times" | "ms" | "cents" | "signed_n" | "not_signed_n", number>>();
     for (const row of used) {
       if (row.kind !== kind) continue;
       const called = name(row);
       if (!called) continue;
-      const key = [row.slide, row.node, row.what, row.value].join("|"), known = out.get(key) || { ...row, n: 0, times: 0, ms: 0, cents: 0, name: called, signed_n: 0, not_signed_n: 0, slide_name: row.slide ? deck.page(text(row.slide)) : "" };
+      const key = [row.slide, row.node, row.what, row.value].join("|"), known = out.get(key) || { slide: text(row.slide), node: text(row.node), what: text(row.what), value: text(row.value), n: 0, times: 0, ms: 0, cents: 0, name: called, signed_n: 0, not_signed_n: 0, slide_name: row.slide ? deck.page(text(row.slide)) : "" };
       if (wanted(row)) { known.n += row.n; known.times += row.times; known.ms += row.ms; known.cents += row.cents; }
       if (signed(row)) known.signed_n += row.n;
       if (not(row)) known.not_signed_n += row.n;
       out.set(key, known);
     }
     return [...out.values()].filter((row) => row.n).sort((a, b) => b.n - a.n || b.times - a.times).map((row) => ({
-      slide: text(row.slide), slide_name: row.slide_name, node: text(row.node), what: text(row.what), value: text(row.value), name: row.name, sittings: row.n, times: row.times, ms: row.ms, share: share(row.n, whole.all),
+      slide: row.slide, slide_name: row.slide_name, node: row.node, what: row.what, value: row.value, name: row.name, sittings: row.n, times: row.times, ms: row.ms, share: share(row.n, whole.all),
       signed_share: share(row.signed_n, whole.signed), not_signed_share: share(row.not_signed_n, whole.not_signed)
     }));
   };

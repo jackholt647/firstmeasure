@@ -28,7 +28,11 @@ const settings = new Map<string, { until: number; value: Promise<ActivitySetting
 export async function readActivitySettings(orgId: string): Promise<ActivitySettings> {
   const known = settings.get(orgId);
   if (known && known.until > Date.now()) return known.value;
-  const value = readDocument(orgId, ACTIVITY_SETTINGS, "default").then((row) => ({ on: object(row?.data).on !== false }));
+  const value = readDocument(orgId, ACTIVITY_SETTINGS, "default").then((row) => ({ on: object(row?.data).on !== false }), (error) => {
+    // Nothing saved yet: on.
+    if (error instanceof PlatformError && error.statusCode === 404) return { on: true };
+    throw error;
+  });
   if (settings.size > 2000) settings.clear();
   settings.set(orgId, { until: Date.now() + 5000, value });
   value.catch(() => settings.delete(orgId));
@@ -112,7 +116,7 @@ async function dayIn(orgId: string, at: number) {
 }
 
 export type ActivityFrom = { orgId: string; instance: JsonObject; how: ActivityBatch["how"]; /** Whoever presents, or whoever sent the link. */ personId: string; shareId?: string; branchId: string; /** Made up by a script: named so it can be taken out again, with the draft it would have been about. */ made_up?: { mark: string; document: JsonObject | null }; now?: number };
-type Db = Pick<ReturnType<typeof activityStore>, "prepare">;
+type Db = { prepare: ReturnType<typeof activityStore>["prepare"] };
 const dirty = async (db: Db, orgId: string, moduleId: string, days: string[]) => {
   for (const day of new Set(days.filter(Boolean))) await db.prepare("INSERT INTO presentation_activity_dirty (organization_id, module_id, day, at) VALUES (?, ?, ?, ?) ON CONFLICT (organization_id, module_id, day) DO UPDATE SET at = excluded.at").run(orgId, moduleId, day, new Date().toISOString());
 };
