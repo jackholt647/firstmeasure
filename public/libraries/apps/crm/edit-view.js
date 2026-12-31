@@ -86,7 +86,7 @@
         <div class="crm-ev-rule-line"><button type="button" class="crm-ev-say" data-ev="rule" ${at} aria-expanded="${on}">${app.summary(rule)}</button>${icon('fa-xmark', 'drop', L('remove', 'Remove'), at)}</div>
         <div class="crm-ev-fold${on ? ' is-open' : ''}"><div>${drawn('rule', key) ? `<div class="crm-ev-rule-edit">
           ${pick('field', L('field', 'Field'), label(field) || rule.field, { plain:true, attrs:at })}
-          ${pick('operator', L('operator', 'Condition'), app.operators(field).find(([id]) => id === rule.operator)?.[1] || rule.operator, { plain:true, attrs:at })}
+          ${pick('operator', L('operator', 'Condition'), app.operators(field).find(([id]) => id === rule.operator)?.[1] || ({ equals:'is', not_equals:'is not' }[rule.operator] || rule.operator), { plain:true, attrs:at })}
           ${valueHtml(rule, path, scope)}</div>` : ''}</div></div>
       </div>`;
     }
@@ -143,7 +143,9 @@
     function footHtml(){
       const can = app.can(), saved = app.saved(), dirty = app.dirty();
       const tools = saved ? `${icon('fa-copy', 'copy', L('duplicate_view', 'Save a copy'))}${can.pin ? icon('fa-thumbtack', 'pin', app.pinned() ? L('unpin_left', 'Take off the left column') : L('pin_left', 'Pin to the left column'), `aria-pressed="${app.pinned()}"`) : ''}${icon(app.listed() ? 'fa-eye-slash' : 'fa-eye', 'hide', app.listed() ? L('hide_view', 'Hide this view') : L('ev_show_view', 'Show in the views menu'))}${can.remove ? icon('fa-trash', 'remove', L('delete_view', 'Delete view'), 'data-danger') : ''}` : '';
-      const save = dirty || !saved ? `${saved ? `<button type="button" class="crm-btn ghost" data-ev="discard">${esc(L('discard', 'Discard'))}</button>` : ''}<button type="button" class="crm-btn primary" data-ev="${can.save ? 'save' : 'save-as'}">${esc(!can.save && saved ? L('ev_save_mine', 'Save as mine') : who().visibility !== 'private' && saved ? L('save_for_everyone', 'Save for everyone') : L('save', 'Save'))}</button>` : '';
+      // Saved for more than the person themselves, the button carries the people icon; the words are its name.
+      const shared = saved && can.save && who().visibility !== 'private', saveName = !can.save && saved ? L('ev_save_mine', 'Save as mine') : shared ? L('save_for_everyone', 'Save for everyone') : L('save', 'Save');
+      const save = dirty || !saved ? `${saved ? `<button type="button" class="crm-btn ghost" data-ev="discard">${esc(L('discard', 'Discard'))}</button>` : ''}<button type="button" class="crm-btn primary" data-ev="${can.save ? 'save' : 'save-as'}" ${shared ? `aria-label="${esc(saveName)}" title="${esc(saveName)}"` : ''}>${shared ? i('fa-user-group') : ''}<span>${esc(shared ? L('save', 'Save') : saveName)}</span></button>` : '';
       return `<div class="crm-ev-tools">${tools}</div><div class="crm-ev-save">${save}</div>`;
     }
     const who = () => app.who();

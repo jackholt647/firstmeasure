@@ -37,7 +37,9 @@ const CRM_APP = ["portal.crm"];
 async function features(ctx: PlatformAuthContext) {
   const keys = ["crm.views", "crm.worklists", "crm.sources", "crm.source_spend", "crm.funnel", "crm.rescission", "scheduling.appointment_slots", "crm.call_lists"] as const;
   const values = await Promise.all(keys.map(key => can(ctx, key).catch(() => false)));
-  return Object.fromEntries(keys.map((key, i) => [key.replace(/^crm\./, "").replace(/^scheduling\./, ""), values[i] === true]));
+  // Whether a card may be dragged from stage to stage (the write refuses it otherwise).
+  const stage_moves = await can(ctx, "platform.manual_project_stage_movement").catch(() => false) === true;
+  return { ...Object.fromEntries(keys.map((key, i) => [key.replace(/^crm\./, "").replace(/^scheduling\./, ""), values[i] === true])), stage_moves };
 }
 
 export { CrmTiming, collectionFor };

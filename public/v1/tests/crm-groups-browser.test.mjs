@@ -96,7 +96,8 @@ const head = (value) => `[data-fold-group="${value}"]`, rowsOf = (value) => `[da
 test('the leads list: groups fold, stay folded, load as they are reached, and a box covers rows not loaded', async () => {
   const { page, asked, errors } = await openView({ width: 1300, height: 700 });
   const open = LEADS - 3, inFirst = open - 5;
-  const sent = asked.at(-1);
+  // The view it opens on first is an overview whose widgets may still be reading: this one's own read asks by group.
+  const sent = asked.findLast((one) => one.body.per_group);
   assert.deepEqual([sent.body.per_group, sent.body.ends, sent.rows.length], [30, true, 35], 'the first rows of each stage, not every lead');
   assert.ok(sent.body.row_fields.length && !('open_opportunities' in sent.rows[0]), 'only the fields that are drawn');
   assert.equal(await page.locator(`${head(first)} .crm-group-count`).textContent(), String(inFirst), 'a header counts the whole group');

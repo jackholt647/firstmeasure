@@ -758,6 +758,9 @@ a.crm-btn{text-decoration:none}
   .crm .crm-nv-grab{display:block;flex:none;position:relative;width:100%;height:18px;padding:0;border:0;background:none}
   .crm-nv-grab::after{content:"";position:absolute;top:8px;left:50%;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:var(--crm-line-strong)}
   .crm-chatting .crm-main{margin-left:0;margin-bottom:calc(var(--crm-nv-h) - 14px)}
+  /* Edit view is a sheet of its own; the conversation waits under it. */
+  .crm-editing .crm-nv-chat.in{transform:translateY(103%)}
+  .crm-chatting.crm-editing .crm-main{margin-bottom:0}
   .crm-nv-talk{padding:0 12px calc(8px + env(safe-area-inset-bottom,0px))}
 }
 @media (prefers-reduced-motion:reduce){.crm-main,.crm-nv-chat,.crm-nv-idea,.crm-content.is-fresh{transition:none;animation:none}}

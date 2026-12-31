@@ -790,7 +790,9 @@
     function ruleSummary(rule){
       const field = fieldByKey(rule.field);
       const label = field ? term(field.term, field.label) : rule.field;
-      const op = opsFor(field?.type || 'text').find(([id]) => id === rule.operator)?.[1] || rule.operator;
+      // One value reads as what it is, however it is stored.
+      const one = !Array.isArray(rule.value) || rule.value.length === 1, plain = one ? { in:'is', equals:'is', not_in:'is not', not_equals:'is not' }[rule.operator] : '';
+      const op = plain || opsFor(field?.type || 'text').find(([id]) => id === rule.operator)?.[1] || rule.operator;
       if (['is_present', 'is_missing'].includes(rule.operator)) return `<b>${esc(label)}</b> ${esc(op)}`;
       const values = arr(Array.isArray(rule.value) ? rule.value : [rule.value]).map((v) => displayValue(field, v));
       return `<b>${esc(label)}</b> ${esc(op)} <b>${esc(values.join(', '))}</b>`;
@@ -1187,8 +1189,9 @@
     function boardMovable(){
       const collection = state.draft?.collection;
       const movable = collectionInfo(collection).movable;
-      if (movable === 'always') return true;
-      const key = normalizedDefinition(state.draft.definition).group_by;
+      const key = normalizedDefinition(state.draft.definition).group_by || defaultGroup(collection);
+      // Stages move by the work in them unless the company moves cards by hand; Lost and Cancelled, and starting a scope, take a card either way.
+      if (movable === 'always') return key === 'stage_id' ? feature('stage_moves') || arr(state.result?.groups).some((g) => g.end || !text(g.value)) : key.startsWith('cf.') && fieldByKey(key)?.type === 'user';
       if (movable === 'own') { // its browser file says which columns, and arrives with the first board
         if (!window.FirstMateViewKinds?.has(collection)) { kindClient(collectionInfo(collection)).then(() => { if (state.draft?.collection === collection && boardMovable()) renderView(); }, () => {}); return false; }
         return window.FirstMateViewKinds.movable(collection, key);
@@ -1196,6 +1199,13 @@
       if (movable !== 'writable_field') return false;
       const field = fieldByKey(key);
       return field?.type === 'select' && field.writable === true;
+    }
+    /** Whether a column takes a card: without moving by hand, only an end, or a scope the card is not in yet. */
+    function takesCard(rowId, groupValue){
+      if (!rowId || !boardMovable()) return false;
+      if (collectionInfo(state.draft?.collection).movable !== 'always' || feature('stage_moves') || (normalizedDefinition(state.draft.definition).group_by || defaultGroup(state.draft.collection)) !== 'stage_id') return true;
+      const row = arr(state.result?.rows).find((r) => r.id === rowId), ends = arr(state.result?.groups).some((g) => g.end && g.value === groupValue);
+      return ends || !row?.plan_id || row._end || row.scope_template_id !== text(groupValue).split(':')[0];
     }
     function cardHtml(r, collection){
       const draggable = boardMovable();
@@ -1252,7 +1262,7 @@
       const board = window.FirstMateStageBoard; if (!board) return;
       content.querySelectorAll('.crm-card[draggable="true"]').forEach((card) => board.bindCard(card, { payload: () => card.dataset.row, canStart: () => !state.moving }));
       content.querySelectorAll('.crm-col').forEach((col) => board.bindColumn(col, {
-        accepts: (rowId) => !!rowId && boardMovable(),
+        accepts: (rowId) => takesCard(rowId, col.dataset.col),
         onDrop: (rowId) => { void moveCard(rowId, col.dataset.col); }
       }));
     }
@@ -1306,7 +1316,7 @@
             if (from.startsWith('end:') || !row.plan_id || row.scope_template_id !== templateId) {
               const started = await window.PlatformAPI.scopes.startOnProject(orgId, row.project_id, templateId);
               const planId = text(started?.plan?.id);
-              if (planId && stageId) await window.PlatformAPI.work.setManualStage(orgId, planId, stageId).catch((error) => toast(error?.message || L('started_first_stage', 'It started at the first stage.'), false));
+              if (planId && stageId && feature('stage_moves')) await window.PlatformAPI.work.setManualStage(orgId, planId, stageId).catch((error) => toast(error?.message || L('started_first_stage', 'It started at the first stage.'), false));
             } else await window.PlatformAPI.work.setManualStage(orgId, row.plan_id, stageId);
           } else await writeProjectField(row.project_id, key.slice(3), groupValue ? { subject_type:'organization_user', subject_id: groupValue } : null);
         },

@@ -201,7 +201,10 @@ and × leaves it. Nothing is asked first: the name and icon come with the idea o
   is the widget. Its prompt holds the view format and every offered kind with its fields and values (kept five minutes,
   read when the conversation opens), so the first view needs no lookups. What it suggests next is the entry's
   `editor.suggestions`, conditioned on the view as it stands (`registerTurnEditorFlow`). While it is open it is the page's
-  assistant (`dock.host`). On a phone it is a sheet that folds to its message box when a view is drawn.
+  assistant (`dock.host`). On a phone it is a sheet that starts small, with what it
+  could be asked, grows when someone taps its message box, and folds to that box when a view is drawn.
+- **Beside any view** the assistant's suggested questions follow what is on screen: `guided_tab_faqs/portal.crm` entries with
+  `when: { lists: "<kind>" }`; the app tells the page which kind through `Portal.assistantContext`.
 - Without the assistant, or when the flow cannot open, the ideas have the whole page.
 
 **Edit view** (GP-774, `apps/crm/edit-view.js`). The one button for everything a view is: a side panel (a sheet on a phone)
@@ -797,6 +800,8 @@ The tab:
   are reached, and what is drawn is patched, never redrawn. At phone width rows are cards under the same headers.
 - **Board**: columns by the group-by field; stage columns are the stages of the
   scopes present plus New leads, then Cancelled and Lost. Dragging to a stage starts or moves the scope;
+  where the company does not move stages by hand (`platform.manual_project_stage_movement`, `meta.features.stage_moves`)
+  a stage of the card's own scope does not take it, and only Lost, Cancelled and another scope do;
   dragging to a person sets that field. Each column's head has the stage name on the
   left and its count and action button on the right.
 - **Agenda** for appointments, by day.
