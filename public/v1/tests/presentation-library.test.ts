@@ -47,7 +47,7 @@ test("every set draws: a scene, and a material in a real color for every layer i
 });
 
 test("a picture that belongs to a maker names its owner and what we may do with it", { skip: none }, () => {
-  for (const [id, brand] of Object.entries(library.visual_brand)) if (brand.logo) {
+  for (const [id, brand] of Object.entries(library.visual_brand)) if (brand.logo || brand.logo_dark) {
     assert.ok(brand.credit?.owner, `${id}: whose logo`);
     assert.notEqual(brand.credit!.permission, "ours", `${id}: a maker's logo is never ours`);
   }
