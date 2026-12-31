@@ -14,7 +14,7 @@ import { viewKind } from "./kinds/index.js";
 import { leadSourceId, leadSourceNames } from "./lead-source.js";
 import { crmSources, isAppointmentEvent, projectEvents, rowAccess, type CollectionResult, type CrmRow, type CrmSources } from "./records.js";
 import { readSourceCatalog, spendBySource, withPaths } from "./sources.js";
-import { collectionOffered, matchingRows, readView, viewDefinitionSchema, type ViewDefinition } from "./views.js";
+import { collectionOffered, matchingRows, readView, viewDefinitionSchema, type ViewDefinition, viewWith } from "./views.js";
 import { stageStays } from "./work-source.js";
 
 // The four questions a view's overview answers besides its pipeline (docs/architecture/crm-overview.md, "Insight
@@ -312,7 +312,7 @@ export async function readInsight(ctx: PlatformAuthContext | null, orgId: string
   const view = ctx && input.view_id ? await readView(ctx, input.view_id) : null;
   const collection = input.collection || view?.collection || "";
   if (collection && ctx && !await collectionOffered(ctx, collection)) throw forbidden("crm_collection_denied", "You cannot see that collection.");
-  const definition = view || input.definition ? { ...(view?.definition || {}), ...(input.definition || {}) } as Partial<ViewDefinition> : null;
+  const definition = view || input.definition ? viewWith(view?.definition, input.definition as JsonObject | undefined) as Partial<ViewDefinition> : null;
   const [src, zone] = await Promise.all([crmSources(orgId), resolveOrganizationTimezone(orgId, "default")]);
   const today = dayIn(new Date().toISOString(), zone);
   return { insight: input.insight, ...(await READS[input.insight]({ ctx, orgId, input, collection: collection || "opportunities", definition: definition && collection ? definition : null, src, today, zone })) };

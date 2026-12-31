@@ -272,3 +272,14 @@ test("industry presets, tracking tags and the cancellation window", async () => 
   row = (await client.request("POST", `${base}/query`, { collection: "opportunities", search: "crm_sale_stands" })).rows.find((r: any) => r.id === "crm_sale_stands");
   assert.ok(row["milestone.net"], "the net sale milestone is the window ending");
 });
+
+test("what a caller says about a saved view replaces its filter whole: the quick filter it starts on does not narrow another one", async () => {
+  const { viewWith } = await import("../crm/views.js");
+  const saved = { layout: "overview", segment: "open", segments: [{ id: "open", name: "Open", filter: { match: "all", rules: [] } }], filter: { match: "all", rules: [] } } as any;
+  const won = { match: "all", rules: [{ field: "state", operator: "in", value: ["won"] }] };
+  assert.equal(viewWith(saved, { filter: won }).segment, undefined);
+  assert.deepEqual(viewWith(saved, { filter: won }).filter, won);
+  assert.equal(viewWith(saved, { filter: won, segment: "open" }).segment, "open");
+  assert.equal(viewWith(saved, { layout: "list" }).segment, "open", "a caller that only changes how it looks still reads the view as it is");
+  assert.equal(viewWith(saved, undefined).segment, "open");
+});

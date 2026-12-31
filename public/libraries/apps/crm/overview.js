@@ -2817,7 +2817,8 @@
         const k = Number(el.dataset.ovK), id = el.dataset.ovStage, p = levels()[k]?.p, s = p && stageById(p, id);
         if (!s || s.draft) continue;
         const template = text(p.template_id), bare = id.startsWith(template + ':') ? id.slice(template.length + 1) : id;
-        const rows = ctx.stageMenu?.(id) || {};
+        const rows = ctx.stageMenu?.(id);
+        if (!rows) { SB.menu(el, null); continue; }
         SB.menu(el, {
           surface: 'crm.stage', orgId: ctx.orgId, name: s.title, count: Number(s.count) || 0,
           scope: { kind: 'stage', template_id: template, stage_id: bare },

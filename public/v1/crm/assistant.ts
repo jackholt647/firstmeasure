@@ -17,7 +17,7 @@ import { resolveOrganizationTimezone, zonedParts } from "../platform/timezone.js
 import { validateConditions } from "../work/conditions.js";
 import type { CollectionResult, CrmCollection, CrmField, CrmRow } from "./records.js";
 import { kindInReach, offeredKinds, viewKind, viewKindIds, viewKinds } from "./kinds/index.js";
-import { collectionOffered, layoutsOf, listViews, OVERVIEW_WIDGET_STYLES, readView, runKindPage, runQuery, saveView, settleLayout, viewDefinitionSchema, type ViewDefinition } from "./views.js";
+import { collectionOffered, layoutsOf, listViews, OVERVIEW_WIDGET_STYLES, readView, runKindPage, runQuery, saveView, settleLayout, viewDefinitionSchema, type ViewDefinition, viewWith } from "./views.js";
 
 export const VIEW_NEW_FLOW_ID = "view_new";
 const READ_PERMISSION = "view_projects|view_contacts";
@@ -405,7 +405,7 @@ export const crmTools: AgentTool[] = [
     const limit = Math.min(MAX_ROWS, Math.max(1, Number(args.limit) || 25));
     const known = await fieldsOf(run, view?.collection || args.collection);
     if (known.paged) {
-      const checked = definitionFrom({ ...(view?.definition || {}), ...given }, known.collection, known.fields);
+      const checked = definitionFrom(viewWith(view?.definition, given), known.collection, known.fields);
       if (checked.errors.length || !checked.definition) return toolError(...checked.errors);
       const page = await runKindPage({ ctx: known.ctx, orgId: run.orgId }, known.collection, { definition: checked.definition, search: cleanText(args.search), limit, cursor: cleanText(args.cursor) });
       const fields = new Map(known.fields.map(f => [f.key, f])), asked = list(args.fields).map(cleanText).filter(key => fields.has(key));
@@ -416,7 +416,7 @@ export const crmTools: AgentTool[] = [
       };
     }
     const { ctx, collection, result } = await collectionOf(run, known.collection);
-    const checked = definitionFrom({ ...(view?.definition || {}), ...given }, collection, result.fields);
+    const checked = definitionFrom(viewWith(view?.definition, given), collection, result.fields);
     if (checked.errors.length || !checked.definition) return toolError(...checked.errors);
     const page = runQuery(result, { definition: checked.definition, search: cleanText(args.search), offset: Math.max(0, Number(args.offset) || 0), limit }, ctx);
     const fields = new Map(result.fields.map(f => [f.key, f]));
@@ -443,7 +443,7 @@ export const crmTools: AgentTool[] = [
     collection: collectionArg,
     definition: definitionArg,
     view_id: { type: "string", description: "Open this saved view instead." },
-    name: { type: "string", description: "A new view: a short name in the user's words (\"Overdue invoices\", never just \"Invoices\"). One on screen: the name it has, or a new one when what it shows changed." },
+    name: { type: "string", description: "A new view: a short name in the user's words (\"Overdue invoices\", never just \"Invoices\"). One on screen: when the change makes the name say less or more than what is shown (narrowed to a department, a source, a week; another kind or grouping), a new name that says it (\"Production employees by role\"); otherwise the name it has. A saved view keeps its name unless they ask." },
     icon: { type: "string", description: "A Font Awesome solid icon for a new view, such as fa-file-invoice-dollar." }
   }, ["name"], "read", async (run, args) => {
     if (!inCrm(run)) return toolError("The Views tab is not beside this conversation. Save the view with crm_save_view instead when they asked for one; it is then in the Views menu.");
@@ -508,7 +508,7 @@ async function subjectsFrom(run: AgentRun, args: JsonObject) {
     const view = cleanText(args.view_id) ? await readView(auth(run), cleanText(args.view_id)) : null;
     const { ctx, collection, result } = await collectionOf(run, view?.collection || args.collection);
     const given = cleanText(args.definition) ? asObject(parseJsonArg(args.definition, "definition")) : {};
-    const checked = definitionFrom({ ...(view?.definition || {}), ...given }, collection, result.fields);
+    const checked = definitionFrom(viewWith(view?.definition, given), collection, result.fields);
     if (checked.errors.length || !checked.definition) return { errors: checked.errors };
     for (let offset = 0; offset < MAX_LIST_SUBJECTS; offset += 1000) {
       const page = runQuery(result, { definition: checked.definition, search: cleanText(args.search), offset, limit: 1000 }, ctx);

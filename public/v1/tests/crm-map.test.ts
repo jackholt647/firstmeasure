@@ -265,11 +265,11 @@ test("outcomes: only what something moves a lead to; the won stage is the won en
   ];
   const rows = [
     { id: "h", scope_template_id: "roofing", stage_id: "roofing:build", state: "won", value_cents: 50 },
-    // Won in the last 30 days counts, as Summary counts it; won earlier does not.
+    // Won in the last 30 days counts; won earlier does not.
     { id: "w1", scope_template_id: "sale", stage_id: "sale:window", state: "won", value_cents: 900, won_at: new Date(now - 3 * day).toISOString() },
     { id: "w2", scope_template_id: "sale", stage_id: "sale:window", state: "won", value_cents: 400, won_at: new Date(now - 40 * day).toISOString() }
   ];
-  const input = base({ rows, templates: [sale, roofing], salesTemplateIds: ["sale"], salesCategoryIds: ["sale"], losses, entries, now,
+  const input = base({ rows, result: { rows, fields: [], labels: {} }, templates: [sale, roofing], salesTemplateIds: ["sale"], salesCategoryIds: ["sale"], losses, entries, now,
     cancelledReason: "Cancelled in the cancellation window",
     definition: { group_by: "", filter: { match: "all", rules: [{ field: "scope_template_id", operator: "equals", value: "sale" }] } } });
   const pipeline = buildCrmMap(input).pipelines[0]!;

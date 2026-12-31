@@ -7,7 +7,7 @@ import { leadEnds } from "./ends.js";
 import type { CrmCollection } from "./records.js";
 import { CrmTiming, collectionFor } from "./collections.js";
 import { describeKind, kindInReach, offeredKinds, VIEW_APPS, viewKind } from "./kinds/index.js";
-import { canManageSharedViews, collectionOffered, deleteView, listViews, matchingRows, readsFor, readView, runKindPage, runPage, runQuery, saveView, segmentCounts, setViewPreference, viewDefinitionSchema, type CrmReads, type ViewDefinition } from "./views.js";
+import { canManageSharedViews, collectionOffered, deleteView, listViews, matchingRows, readsFor, readView, runKindPage, runPage, runQuery, saveView, segmentCounts, setViewPreference, viewDefinitionSchema, type CrmReads, type ViewDefinition, viewWith } from "./views.js";
 import { mergeSources, readSourceCatalog, removeSource, saveSource, sourcesWithLeads, listSpend, saveSpend, deleteSpend, withPaths } from "./sources.js";
 import { readFunnel, saveFunnel } from "./funnel.js";
 import { recordResult, resultOutcomes, projectResults } from "./results.js";
@@ -222,7 +222,7 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     const ctx = await requirePlatformAuth(request, { app: VIEW_APPS, orgId });
     const view = body.view_id ? await readView(ctx, body.view_id) : null;
     const collection = await offeredCollection(ctx, body.collection || view?.collection);
-    const definition = { ...(view?.definition || {}), ...(body.definition || {}) };
+    const definition = viewWith(view?.definition, body.definition as JsonObject | undefined);
     const timing = new CrmTiming();
     if (viewKind(collection)!.page) {
       const page = await timing.time("page", runKindPage({ ctx, orgId, range: body.range, scope: body.scope }, collection, { definition, search: body.search, offset: body.offset, limit: body.limit, per_group: body.per_group, group_limits: body.group_limits, group: body.group, row_fields: body.row_fields, fields_key: body.fields_key, cursor: body.cursor }));
@@ -292,7 +292,7 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, capability: "crm.views" });
     const view = body.view_id ? await readView(ctx, body.view_id) : null;
     const collection = await offeredCollection(ctx, body.collection || view?.collection);
-    const definition = { ...(view?.definition || {}), ...(body.definition || {}) };
+    const definition = viewWith(view?.definition, body.definition as JsonObject | undefined);
     const timing = new CrmTiming();
     const map = await readCrmMap(ctx, orgId, collection, definition, body.search, timing);
     reply.header("Server-Timing", timing.header());

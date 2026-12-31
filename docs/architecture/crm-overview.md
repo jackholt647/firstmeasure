@@ -269,8 +269,8 @@ above stays. Nothing is per trade or per organization; it comes from the scopes,
   another pipeline (`"hands_off"`: Signed starting Roofing, Gutters or Siding). A hand-off from an earlier stage is an
   exit part-way (Appointment sending a lead to an insurance claim or a repair): an outcome with that stage in `from`,
   not the won stage, so the overview places its column after that stage. Nothing is per trade. That stage is the pipeline's won end (Jack, 2026-12-14: there is no separate won status,
-  Signed is won) and carries `won: { count_30d, value_cents }`: the view's rows in this pipeline with `won_at` in the
-  last 30 days, the same count as the Summary widget's "Won in 30 days".
+  Signed is won) and carries `won: { count_30d, value_cents }`: every lead the viewer may see
+  that this pipeline won in the last 30 days, as the Lost lane counts losses (a view usually shows open leads only).
 - **`outcomes[]`**: the ends, `{ id, kind, label, count, value_cents, from, auto_from, from_refs, refs,
   automation_list, pipeline_id?, field_key?, window_days? }`, ordered won, cancelled, lost, pipelines, fields. An
   outcome exists only when something moves a lead there (an exit: an automation, a call script's outcome or a movement
