@@ -31,21 +31,18 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><meta name="view
   :root{--primary:#d93025;--primary-readable:#c5221f;--primary-rgb:217,48,37;--on-primary:#fff}
   html,body{height:100%;margin:0;background:#f0f2f5;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#101828}
   #tab_company_settings{height:100%;padding:18px 22px;box-sizing:border-box}
-  .cs-wrap{height:100%}.cs-layout{display:grid;grid-template-columns:230px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:'title subtabs' 'sidebar content';column-gap:28px;row-gap:12px;height:100%}
-  .cs-heading{grid-area:title;padding:8px 0}.cs-title{margin:0;font-size:26px;font-weight:900;letter-spacing:-.5px}
-  .cs-sidebar{grid-area:sidebar;display:flex;flex-direction:column;gap:3px}.cs-tab{display:flex;gap:10px;align-items:center;padding:9px 11px;border:0;border-radius:10px;background:transparent;color:#475467;font:650 12.5px/1 inherit;text-align:left}.cs-tab.active{background:#fff;color:#101828;box-shadow:0 1px 3px rgba(16,24,40,.1)}.cs-tab i{width:16px;text-align:center;color:#98a2b3}
-  .cs-subtabs-slot{grid-area:subtabs;justify-self:end;align-self:start}.cs-subtabs-slot>*{margin:0!important}
-  [data-settings-subtabs-source]{display:none!important}
-  .cs-main{grid-area:content;min-width:0;min-height:0}.cs-layout.no-subtabs .cs-main{grid-row:1/3}
-  .cs-main>.cs-card{height:100%;box-sizing:border-box;background:#fff;border:1px solid #e4e7ec;border-radius:16px;box-shadow:0 10px 28px rgba(15,23,42,.055);padding:18px;overflow-x:hidden;overflow-y:auto}
-  .cs-pane{display:none}.cs-pane.active{display:block}
-  @media(max-width:1100px){#tab_company_settings{padding:0;height:auto}.cs-layout{display:block;height:auto}.cs-sidebar{display:none}.cs-heading{padding:12px 16px 4px}.cs-subtabs-slot{padding:6px 12px;overflow-x:auto}.cs-main>.cs-card{height:auto;border:0;border-radius:0;box-shadow:none;padding:16px}}
+  .demo-wrap{height:100%}.demo-layout{display:grid;grid-template-columns:230px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:'title subtabs' 'sidebar content';column-gap:28px;row-gap:12px;height:100%}
+  .demo-heading{grid-area:title;padding:8px 0}.demo-title{margin:0;font-size:26px;font-weight:900;letter-spacing:-.5px}
+  .demo-sidebar{grid-area:sidebar;display:flex;flex-direction:column;gap:3px}.demo-tab{display:flex;gap:10px;align-items:center;padding:9px 11px;border:0;border-radius:10px;background:transparent;color:#475467;font:650 12.5px/1 inherit;text-align:left}.demo-tab.active{background:#fff;color:#101828;box-shadow:0 1px 3px rgba(16,24,40,.1)}.demo-tab i{width:16px;text-align:center;color:#98a2b3}
+  .demo-main{grid-area:content;min-width:0;min-height:0}.demo-layout.no-subtabs .demo-main{grid-row:1/3}
+  .demo-main>.demo-card{height:100%;box-sizing:border-box;background:#fff;border:1px solid #e4e7ec;border-radius:16px;box-shadow:0 10px 28px rgba(15,23,42,.055);overflow:hidden}
+  .demo-pane{display:none}.demo-pane.active{display:block;height:100%}
+  @media(max-width:1100px){#tab_company_settings{padding:0}.demo-layout{display:flex;flex-direction:column;gap:0}.demo-sidebar{display:none}.demo-heading{padding:12px 16px 4px}.demo-main{flex:1}.demo-main>.demo-card{border:0;border-radius:0;box-shadow:none}}
 </style></head><body>
-<div id="tab_company_settings"><div class="cs-wrap"><div class="cs-layout no-subtabs">
-  <header class="cs-heading"><h2 class="cs-title">People</h2></header>
-  <aside class="cs-sidebar">${['fa-user-gear|My Settings', 'fa-building|Company', 'fa-users|People', 'fa-money-check-dollar|Payroll', 'fa-calendar-days|Scheduling', 'fa-layer-group|Project Scopes'].map((entry) => { const [icon, label] = entry.split('|'); return `<button class="cs-tab ${label === 'People' ? 'active' : ''}"><i class="fas ${icon}"></i>${label}</button>`; }).join('')}</aside>
-  <div class="cs-subtabs-slot" data-settings-subtabs-slot hidden></div>
-  <main class="cs-main"><div class="cs-card"><div class="cs-pane" id="csPanePeople" data-settings-pane="people"></div></div></main>
+<div id="tab_company_settings"><div class="demo-wrap"><div class="demo-layout no-subtabs">
+  <header class="demo-heading"><h2 class="demo-title">Settings</h2></header>
+  <aside class="demo-sidebar">${['fa-user-gear|My Settings', 'fa-building|Company', 'fa-users|People', 'fa-money-check-dollar|Payroll', 'fa-calendar-days|Scheduling', 'fa-layer-group|Project Scopes'].map((entry) => { const [icon, label] = entry.split('|'); return `<button class="demo-tab ${label === 'People' ? 'active' : ''}"><i class="fas ${icon}"></i>${label}</button>`; }).join('')}</aside>
+  <main class="demo-main"><div class="demo-card"><div class="demo-pane" id="csPanePeople" data-settings-pane="people"></div></div></main>
 </div></div></div></body></html>`;
 
 function stubPlatform(){
@@ -346,28 +343,26 @@ function stubDirectory(){
 }
 
 // The part of the real shell that hoists a category's sub-tabs to the top right (company.js syncSettingsSubtabs).
-function hoistSubtabs(){
-  const slot = document.querySelector('[data-settings-subtabs-slot]');
-  const layout = document.querySelector('.cs-layout');
-  const card = document.querySelector('.cs-card');
-  let queued = false;
-  const sync = () => {
-    queued = false;
-    const source = document.querySelector('[data-settings-pane].active .fm-settings-subtabs');
-    if (!source) { slot.replaceChildren(); slot.hidden = true; layout.classList.add('no-subtabs'); return; }
-    const buttons = Array.from(source.querySelectorAll('button'));
-    const proxy = source.cloneNode(true);
-    source.dataset.settingsSubtabsSource = 'true';
-    proxy.removeAttribute('data-settings-subtabs-source');
-    proxy.dataset.settingsSubtabsProxy = 'true';
-    Array.from(proxy.querySelectorAll('button')).forEach((button, index) => button.addEventListener('click', (event) => { event.preventDefault(); buttons[index]?.click(); }));
-    slot.replaceChildren(proxy);
-    slot.hidden = false;
-    layout.classList.remove('no-subtabs');
-  };
-  new MutationObserver(() => { if (!queued) { queued = true; queueMicrotask(sync); } }).observe(card, { childList:true, subtree:true, attributes:true, attributeFilter:['class', 'aria-selected'] });
-  sync();
+/** The apps runtime as Settings uses it: files and styles read when a category is first opened. */
+function stubRuntime(){
+  const loaded = new Map();
+  const once = (key, make) => { if (!loaded.has(key)) loaded.set(key, new Promise((resolve, reject) => { const node = make(); node.onload = resolve; node.onerror = reject; document.head.append(node); })); return loaded.get(key); };
+  window.FirstMateEmbeddableApps = { ...(window.FirstMateEmbeddableApps || {}),
+    async ensureFiles(files){ for (const file of files) await once(file, () => Object.assign(document.createElement('script'), { src:file })); },
+    stylesheet:(href) => once(href, () => Object.assign(document.createElement('link'), { rel:'stylesheet', href })) };
 }
+/* People as Settings shows it: the settings frame (settings-kit) without its own list of pages, which the shell draws. */
+async function mountPeople(page){
+  await page.addStyleTag({ content:await readFile(new URL('settings-kit/kit.css', libraries), 'utf8') });
+  for (const file of ['settings-kit/kit.js', 'apps/people/settings.js']) await page.addScriptTag({ url:`http://people.test/libraries/${file}` });
+  await page.evaluate(() => {
+    const pane = document.getElementById('csPanePeople'), at = window.Portal.navigation.read();
+    pane.classList.add('active');
+    window.__frame = window.FirstMateSettingsKit.app('people').mount(pane, { rail:false, section:at.settingsView, page:at.settingsEntity,
+      onView:(settingsView, settingsEntity) => window.Portal.navigation.write({ sub:'people', settingsView, settingsEntity }) });
+  });
+}
+const pageNames = (page) => page.evaluate(() => window.__frame.pages().map((one) => one.title));
 
 function multiBranch(){
   const people = window.__people;
@@ -388,12 +383,12 @@ function multiBranch(){
 
 /* GP-498: the list filters sit behind one Filter button; pick a choice from its menu. */
 async function pickFilter(page, label){
-  await page.locator('.pp-list-head [data-list-filters]').click();
+  await page.locator('.pp-list-tools [data-list-filters]').click();
   await page.locator('.pp-menu-item').filter({ has:page.locator('.pp-menu-label', { hasText:new RegExp(`^${label}$`) }) }).click();
   await page.waitForFunction(() => !document.querySelector('.pp-menu'));
 }
 const filterChoices = (page) => page.evaluate(async () => {
-  document.querySelector('.pp-list-head [data-list-filters]').click();
+  document.querySelector('.pp-list-tools [data-list-filters]').click();
   await new Promise((resolve) => requestAnimationFrame(resolve));
   const choices = [...document.querySelectorAll('.pp-menu-item')].map((item) => `${item.querySelector('.pp-menu-label').textContent}${item.querySelector('.pp-menu-hint')?.textContent || ''}${item.getAttribute('aria-checked') === 'true' ? '*' : ''}`);
   document.dispatchEvent(new KeyboardEvent('keydown', { key:'Escape', bubbles:true }));
@@ -408,7 +403,7 @@ async function openPage(browser, viewport, options = {}){
   page.on('console', (message) => { if (message.type() === 'error' && !/Failed to load resource|net::ERR/.test(message.text())) errors.push(message.text()); });
   await page.route('http://people.test/**', async (route) => {
     const pathname = new URL(route.request().url()).pathname;
-    if (pathname.startsWith('/libraries/')) return route.fulfill({ contentType:'application/javascript', body:await readFile(new URL(pathname.slice('/libraries/'.length), libraries)) });
+    if (pathname.startsWith('/libraries/')) return route.fulfill({ contentType:pathname.endsWith('.css') ? 'text/css' : 'application/javascript', body:await readFile(new URL(pathname.slice('/libraries/'.length), libraries)) });
     return route.fulfill({ contentType:'text/html', body:SHELL });
   });
   await page.goto('http://people.test/');
@@ -424,9 +419,7 @@ async function openPage(browser, viewport, options = {}){
     for (const file of ['window-manager/window-manager.js', 'window-manager/window-shell.js', 'window-view-editor/window-view-editor.js']) await page.addScriptTag({ url:`http://people.test/libraries/${file}` });
   }
   for (const file of FILES) await page.addScriptTag({ url:`http://people.test/libraries/apps/people/${file}.js` });
-  await page.evaluate(hoistSubtabs);
-  // The shell activates the pane; People mounts itself into it.
-  await page.evaluate(() => document.getElementById('csPanePeople').classList.add('active'));
+  await mountPeople(page);
   // 'direct': People opens straight onto its only (or first) page, as it does for an organization without the overview.
   if (options.view === 'direct') { await page.locator('.pp-list-body[aria-busy="false"]').first().waitFor(); return { page, errors }; }
   await page.locator('.pp-card').first().waitFor();
@@ -434,8 +427,7 @@ async function openPage(browser, viewport, options = {}){
   if (options.view !== 'home') await openView(page, options.view || 'users');
   return { page, errors };
 }
-const TAB_LABELS = { home:'Overview', users:'Users', groups:'Groups', departments:'Departments', subcontractors:'Subcontractors' };
-const openView = async (page, view) => { await page.locator('[data-settings-subtabs-proxy] button').filter({ hasText:new RegExp(`^\\s*${TAB_LABELS[view]}\\s*$`) }).evaluate((button) => { button.scrollIntoView({ inline:'center', block:'nearest' }); button.click(); }); if (view !== 'home') await page.locator('.pp-list-body[aria-busy="false"]').first().waitFor(); };
+const openView = async (page, view) => { await page.evaluate((id) => window.__frame.go(id), view); await page.locator(`.fmst-view[data-page="${view}"] ${view === 'home' ? '.pp-home' : '.pp-list-body[aria-busy="false"]'}`).first().waitFor(); };
 const shot = async (page, name) => { if (!shots) return; await mkdir(shots, { recursive:true }); await page.waitForTimeout(260); await page.screenshot({ path:path.join(shots, `${name}.png`) }); };
 const columnsOf = (page, selector) => page.evaluate((sel) => new Set(Array.from(document.querySelectorAll(sel)).map((row) => Math.round(row.getBoundingClientRect().left))).size, selector);
 const launch = () => chromium.launch({ executablePath:process.env.CHROME_PATH || (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/usr/bin/chromium'), headless:true });
@@ -446,17 +438,17 @@ test('People category: Users list, hover card, user and role modals, invitations
     const { page, errors } = await openPage(browser, { width:1440, height:900 });
 
     // Header: icon, one title, the count in English, search and buttons on one line, no refresh button.
-    assert.equal(await page.locator('.pp-list-head h2').innerText(), 'Users');
+    assert.equal(await page.locator('.fmst-head h2').innerText(), 'Users');
     assert.equal(await page.locator('.pp-list-sub').innerText(), '42 users, 3 never signed in, 1 suspended');
-    assert.equal(await page.locator('.pp-list-heading > i').count(), 1);
+    assert.equal(await page.locator('.pp-list-heading, .pp-list-head').count(), 0, 'the frame says the title, once');
     assert.deepEqual(await actionLabels(page), ['Roles', 'New']);
     assert.equal(await page.locator('.pp-list-tools [data-list-action="1"]').getAttribute('aria-label'), 'Invite user', 'the short New button still says what it does');
-    assert.equal(await page.locator('.pp-list-head [aria-label*="efresh"]').count(), 0);
+    assert.equal(await page.locator('.fmst-head [aria-label*="efresh"]').count(), 0);
     const headBoxes = await page.evaluate(() => ['.pp-search input', '[data-list-action="0"]', '[data-list-action="1"]'].map((selector) => Math.round(document.querySelector(selector).getBoundingClientRect().top + document.querySelector(selector).getBoundingClientRect().height / 2)));
     assert.ok(Math.max(...headBoxes) - Math.min(...headBoxes) <= 1, 'search and buttons share one line');
 
     // The category's sub-pages are the shared bubble tabs, hoisted by the shell; groups are named by terminology.
-    assert.deepEqual(await page.locator('[data-settings-subtabs-proxy] button').allInnerTexts().then((texts) => texts.map((text) => text.trim())), ['Overview', 'Users', 'Groups', 'Departments', 'Subcontractors']);
+    assert.deepEqual(await pageNames(page), ['Overview', 'Users', 'Groups', 'Departments', 'Subcontractors']);
 
     // Rows: under a heading for each department, "No department" last; two columns of tight rows in each.
     assert.equal(await page.evaluate(() => new Set([...document.querySelectorAll('.pp-list-body .pp-row')].map((row) => row.dataset.rowKey)).size), 42);
@@ -472,8 +464,8 @@ test('People category: Users list, hover card, user and role modals, invitations
     assert.deepEqual(await departmentChips('[data-list-section="department:office"] [data-row-key="u9"]'), ['Sales', 'Production', 'Service and warranty', 'Warehouse']);
     assert.deepEqual(await departmentChips('[data-list-section="department:sales"] [data-row-key="u9"]'), ['Production', 'Office', 'Service and warranty', 'Warehouse']);
     assert.deepEqual(await departmentChips('[data-list-section="department:service"] [data-row-key="u3"]'), ['Sales']);
-    const headGap = await page.evaluate(() => { const head = document.querySelector('.pp-list-head'); return document.querySelector('.pp-list-section').getBoundingClientRect().top - head.getBoundingClientRect().bottom + parseFloat(getComputedStyle(head).paddingBottom); });
-    assert.ok(Math.abs(headGap - 32) <= 1, `32px under the page header (${headGap})`);
+    const headGap = await page.evaluate(() => { const head = document.querySelector('.fmst-head'); return document.querySelector('.pp-list-section').getBoundingClientRect().top - head.getBoundingClientRect().bottom; });
+    assert.ok(Math.abs(headGap - 10) <= 1, `10px under the page header, as on every settings page (${headGap})`);
 
     // Sorting is per section: Name ascending by default, the active one again reverses it, and the choice is remembered.
     const sales = page.locator('[data-list-section="department:sales"]');
@@ -501,7 +493,7 @@ test('People category: Users list, hover card, user and role modals, invitations
     assert.equal(await page.locator('.pp-row .pp-pill.warn').first().innerText(), 'Never signed in');
     assert.equal(await page.locator('.pp-row.dimmed .pp-pill.danger').innerText(), 'Suspended');
     const manyRoles = page.locator('[data-row-key="u9"]').first();
-    assert.equal(await manyRoles.locator('.pp-chip.role.more').innerText().then((text) => /^\+\d$/.test(text)), true);
+    assert.equal(await manyRoles.locator('.pp-chip.more').first().innerText().then((text) => /^\+\d$/.test(text)), true);
     assert.ok(await manyRoles.evaluate((row) => row.scrollWidth <= row.clientWidth + 1), 'a row with many roles and departments does not overflow');
     assert.ok(await page.locator('[data-row-key="u8"]').evaluate((row) => row.scrollWidth <= row.clientWidth + 1), 'a long name truncates');
 
@@ -933,7 +925,7 @@ test('People list shows a loading skeleton and a retryable error', async () => {
     const page = await browser.newPage({ viewport:{ width:1100, height:700 } });
     await page.route('http://people.test/**', async (route) => {
       const pathname = new URL(route.request().url()).pathname;
-      if (pathname.startsWith('/libraries/')) return route.fulfill({ contentType:'application/javascript', body:await readFile(new URL(pathname.slice('/libraries/'.length), libraries)) });
+      if (pathname.startsWith('/libraries/')) return route.fulfill({ contentType:pathname.endsWith('.css') ? 'text/css' : 'application/javascript', body:await readFile(new URL(pathname.slice('/libraries/'.length), libraries)) });
       return route.fulfill({ contentType:'text/html', body:SHELL });
     });
     await page.goto('http://people.test/');
@@ -943,7 +935,7 @@ test('People list shows a loading skeleton and a retryable error', async () => {
     await page.evaluate(() => { const list = window.PlatformAPI.users.list; let failed = false; window.PlatformAPI.users.list = async () => { await new Promise((resolve) => setTimeout(resolve, 500)); if (!failed) { failed = true; throw new Error('The people service did not answer.'); } return list(); }; });
     await page.addScriptTag({ url:'http://people.test/libraries/settings-pages/firstmate-settings-pages.js' });
     for (const file of FILES) await page.addScriptTag({ url:`http://people.test/libraries/apps/people/${file}.js` });
-    await page.evaluate(() => document.getElementById('csPanePeople').classList.add('active'));
+    await mountPeople(page);
     await page.locator('.pp-skeleton').first().waitFor();
     assert.equal(await page.locator('.pp-list-body').getAttribute('aria-busy'), 'true');
     await shot(page, 'users-loading');
@@ -960,12 +952,12 @@ test('People overview: four cards with live counts that open their pages', async
   try {
     const { page, errors } = await openPage(browser, { width:1440, height:900 }, { view:'home' });
     const cards = await page.locator('.pp-card').evaluateAll((nodes) => nodes.map((node) => [node.querySelector('strong').textContent, node.querySelector('b').textContent]));
-    assert.deepEqual(cards, [['Users', '42'], ['User Groups', '5'], ['Departments', '5'], ['Subcontractors', '4']]);
+    assert.deepEqual(cards, [['Users', '42'], ['Groups', '5'], ['Departments', '5'], ['Subcontractors', '4']]);
     assert.match(await page.locator('[data-home-card="users"]').innerText(), /3 never signed in/);
     assert.match(await page.locator('[data-home-card="subcontractors"]').innerText(), /1 linked/);
     await shot(page, 'home-desktop');
     await page.locator('[data-home-card="departments"]').click();
-    await page.locator('.pp-list-head h2', { hasText:'Departments' }).waitFor();
+    await page.locator('.fmst-head h2', { hasText:'Departments' }).waitFor();
     assert.ok(await page.evaluate(() => window.__people.routes.some((route) => route.settingsView === 'departments')));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
@@ -975,10 +967,10 @@ test('Groups: rows, types with roles on joining, members and what joining gave, 
   const browser = await launch();
   try {
     const { page, errors } = await openPage(browser, { width:1440, height:900 }, { view:'groups' });
-    assert.equal(await page.locator('.pp-list-head h2').innerText(), 'User Groups');
+    assert.equal(await page.locator('.fmst-head h2').innerText(), 'Groups');
     assert.match(await page.locator('.pp-list-sub').innerText(), /^5 groups, \d+ people in one$/);
     assert.deepEqual(await actionLabels(page), ['Types', 'Tags', 'New']);
-    assert.equal(await page.locator('.pp-list-head [data-list-filters]').isHidden(), true, 'GP-498: no All / No members toggle');
+    assert.equal(await page.locator('.pp-list-tools [data-list-filters]').isHidden(), true, 'GP-498: no All / No members toggle');
     const north = page.locator('[data-row-key="g1"]');
     // Groups sit under their type's section, and the row does not repeat the type.
     assert.deepEqual(await page.locator('.pp-list-section-name').allInnerTexts(), ['Install crews', 'Sales teams', 'Service teams']);
@@ -1129,7 +1121,7 @@ test('Departments: icon and color, members of every kind, roles held only here, 
   const browser = await launch();
   try {
     const { page, errors } = await openPage(browser, { width:1440, height:900 }, { view:'departments' });
-    assert.equal(await page.locator('.pp-list-head h2').innerText(), 'Departments');
+    assert.equal(await page.locator('.fmst-head h2').innerText(), 'Departments');
     assert.match(await page.locator('.pp-list-sub').innerText(), /^5 departments/);
     const production = page.locator('.pp-list-body [data-row-key="production"]');
     assert.ok(await production.locator('.pp-avatar i.fa-helmet-safety').count(), 'the row shows the department icon');
@@ -1221,7 +1213,7 @@ test('Subcontractors: several types, link status, overview, link, payment terms;
   const browser = await launch();
   try {
     const { page, errors } = await openPage(browser, { width:1440, height:900 }, { view:'subcontractors' });
-    assert.equal(await page.locator('.pp-list-head h2').innerText(), 'Subcontractors');
+    assert.equal(await page.locator('.fmst-head h2').innerText(), 'Subcontractors');
     assert.equal(await page.locator('.pp-list-sub').innerText(), '4 subcontractors, 1 linked');
     assert.deepEqual(await actionLabels(page), ['Types', 'New']);
     assert.equal(await page.locator('.pp-list-tools [data-list-action="1"]').getAttribute('aria-label'), 'New subcontractor');
@@ -1229,7 +1221,7 @@ test('Subcontractors: several types, link status, overview, link, payment terms;
     const summit = page.locator('[data-row-key="c1"]');
     assert.equal(await summit.locator('.pp-pill.ok').innerText(), 'Linked');
     assert.match(await summit.locator('.pp-row-secondary').innerText(), /Dale Whitaker · dale@summitroofing\.example/);
-    assert.ok(await summit.locator('.pp-row-chips .pp-chip.group:not([hidden])').count() >= 2, 'several types show');
+    assert.ok(await summit.locator('.pp-row-chips .pp-chip:not([hidden])').count() >= 2, 'several types show');
     assert.equal(await page.locator('[data-row-key="c2"] .pp-pill.warn').innerText(), 'Link pending');
     assert.ok(await page.locator('[data-row-key="c2"]').evaluate((element) => element.scrollWidth <= element.clientWidth + 1 && element.getBoundingClientRect().height <= 48));
     await shot(page, 'subcontractors-desktop');
@@ -1238,7 +1230,7 @@ test('Subcontractors: several types, link status, overview, link, payment terms;
     const typesDialog = page.getByRole('dialog', { name:'Subcontractor types' });
     await typesDialog.waitFor();
     assert.equal(await typesDialog.locator('.pp-type').count(), 4);
-    assert.equal(await typesDialog.locator('.pp-chip.role').count(), 0, 'company types give no roles');
+    assert.equal(await typesDialog.locator('.pp-type .pp-chip').count(), 0, 'company types give no roles');
     await shot(page, 'subcontractor-types');
     await typesDialog.locator('[data-modal-close]').click();
     await page.waitForFunction(() => !document.querySelector('.pp-modal-back'));
@@ -1408,7 +1400,7 @@ test('Users parity: assignment tags, roles held in one department, and the admin
 
     // An organization without roles: the admin level is a dropdown, the seven flags are switches.
     const legacy = await openPage(browser, { width:1440, height:900 }, { flags:{ 'platform.expanded_access':false } });
-    assert.equal(await legacy.page.locator('[data-row-key="u2"] .pp-chip.role').first().innerText(), 'Viewer');
+    assert.equal(await legacy.page.locator('[data-row-key="u2"] .pp-row-chips .pp-chip').first().innerText(), 'Viewer');
     await legacy.page.locator('[data-row-key="u2"] .pp-row-name').click();
     const legacyDialog = legacy.page.getByRole('dialog');
     await legacyDialog.waitFor();
@@ -1458,7 +1450,7 @@ test('People at phone width: every page is one column and every modal is full sc
   } finally { await browser.close(); }
 });
 
-test('People inside the real Settings shell (company.js): declared once, mounted by itself, sub-tabs hoisted, search entries', async () => {
+test('People inside the real Settings shell (company.js): declared once, a page of the settings frame, its pages in the list on the left, search entries', async () => {
   const browser = await launch();
   try {
     const page = await browser.newPage({ viewport:{ width:1440, height:900 } });
@@ -1466,7 +1458,7 @@ test('People inside the real Settings shell (company.js): declared once, mounted
     page.on('pageerror', (error) => errors.push(error.message));
     await page.route('http://people.test/**', async (route) => {
       const pathname = new URL(route.request().url()).pathname;
-      if (pathname.startsWith('/libraries/')) return route.fulfill({ contentType:'application/javascript', body:await readFile(new URL(pathname.slice('/libraries/'.length), libraries)) });
+      if (pathname.startsWith('/libraries/')) return route.fulfill({ contentType:pathname.endsWith('.css') ? 'text/css' : 'application/javascript', body:await readFile(new URL(pathname.slice('/libraries/'.length), libraries)) });
       return route.fulfill({ contentType:'text/html', body:'<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css"><style>:root{--primary:#d93025;--primary-readable:#c5221f;--primary-rgb:217,48,37;--on-primary:#fff}html,body{height:100%;margin:0;background:#f0f2f5;font-family:Inter,system-ui,"Segoe UI",Arial,sans-serif}#tab_company_settings{height:100%;padding:18px 22px;box-sizing:border-box}</style></head><body><div id="tab_company_settings" class="active"></div></body></html>' });
     });
     await page.goto('http://people.test/');
@@ -1500,22 +1492,22 @@ test('People inside the real Settings shell (company.js): declared once, mounted
     assert.ok(bundles.indexOf('custom-fields/firstmate-custom-fields.js') < bundles.indexOf('apps/people/fields-panel.js') && bundles.indexOf('payroll-api/payroll-api.js') < bundles.indexOf('apps/people/compensation-panel.js'));
     assert.ok(bundles.indexOf('apps/people/people-settings.js') < bundles.indexOf('apps/settings/company.js'));
     for (const file of ['platform-ui/platform-ui.js', 'settings-pages/firstmate-settings-pages.js', 'apps/settings/search-index.js', 'apps/settings/search.js', 'priority-fields/priority-fields.js', ...bundles].filter(present)) await page.addScriptTag({ url:`http://people.test/libraries/${file}` });
+    await page.evaluate(stubRuntime);
     await page.evaluate(() => window.__settingsApp.mount(document.getElementById('tab_company_settings')));
 
     // One declaration gives the sidebar entry, the title and the pane; People fills the pane on its own.
     await page.locator('#csPanePeople.active .pp-card').first().waitFor();
-    assert.equal(await page.locator('#csTabPeople').getAttribute('aria-selected'), 'true');
-    assert.equal(await page.locator('[data-settings-title]').innerText(), 'People');
+    assert.equal(await page.locator('#csTabPeople').getAttribute('aria-current'), 'true');
     assert.equal(await page.locator('#csPanePeople').getAttribute('data-settings-pane'), 'people');
-    assert.deepEqual(await page.locator('.cs-subtabs-slot [data-settings-subtabs-proxy] button').allInnerTexts().then((texts) => texts.map((text) => text.trim())), ['Overview', 'Users', 'Groups', 'Departments', 'Subcontractors']);
-    assert.equal(await page.locator('#csPanePeople .fm-settings-subtabs').isVisible(), false, 'the shell hoists the sub-tabs out of the pane');
+    assert.deepEqual(await page.locator('.fmst-rail [data-page]').allInnerTexts().then((texts) => texts.map((text) => text.trim())), ['Overview', 'Users', 'Groups', 'Departments', 'Subcontractors']);
+    assert.equal(await page.locator('#csPanePeople .fmst-head h2').innerText(), 'Overview');
     assert.equal(await page.locator('#csTabUsers, #csTabCrews, #csPaneUsers, #csPaneCrews').count(), 0, 'the old Users and Crews and Subcontractors categories are gone');
     assert.equal(await page.evaluate(() => typeof window.FirstMeasureUsers + typeof window.FirstMateDepartments), 'undefinedundefined');
     await page.waitForFunction(() => !document.querySelector('.pp-card.loading'));
     await shot(page, 'real-shell-home');
 
     // Users inside the real card: two columns, header on one line, nothing autosaved, no stray shell styles.
-    await page.locator('.cs-subtabs-slot [data-settings-subtabs-proxy] button').nth(1).click();
+    await page.locator('.fmst-rail [data-page="users"]').click();
     await page.locator('#csPanePeople .pp-row').first().waitFor();
     assert.equal(await columnsOf(page, '#csPanePeople .pp-list-body .pp-row'), 2);
     assert.equal(await page.locator('#csPanePeople .pp-list-sub').innerText(), '42 users, 3 never signed in, 1 suspended');
@@ -1525,26 +1517,9 @@ test('People inside the real Settings shell (company.js): declared once, mounted
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
     assert.ok(await page.evaluate(() => window.__people.route.sub === 'people' && window.__people.route.settingsView === 'users'));
     await shot(page, 'real-shell-users');
-    // Scrolled, the stuck header covers everything up to the top of its card and fades into the rows.
-    const covered = await page.evaluate(async () => {
-      const list = document.querySelector('#csPanePeople .pp-list');
-      let scroller = list.parentElement;
-      while (scroller && scroller !== document.body && !['auto', 'scroll'].includes(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
-      const target = scroller && scroller !== document.body ? scroller : document.scrollingElement;
-      target.scrollTop = 420;
-      target.dispatchEvent(new Event('scroll'));
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      await new Promise((resolve) => setTimeout(resolve, 250));
-      const head = list.querySelector('.pp-list-head');
-      const headTop = head.getBoundingClientRect().top;
-      const card = list.closest('.cs-card') || target;
-      const cardTop = card === document.scrollingElement ? 0 : card.getBoundingClientRect().top + card.clientTop;
-      const cover = parseFloat(getComputedStyle(head, '::before').height) || 0;
-      return { stuck:head.classList.contains('stuck'), gap:Math.round(headTop - cardTop), cover:Math.round(cover), fade:getComputedStyle(head, '::after').opacity };
-    });
-    assert.equal(covered.stuck, true, 'the header is stuck over scrolled rows');
-    assert.ok(covered.cover >= covered.gap, `the header covers the ${covered.gap}px above it (cover ${covered.cover}px)`);
-    assert.equal(covered.fade, '1');
+    // The header is the frame's: it stays while the rows scroll under it.
+    const held = await page.evaluate(() => { const list = document.querySelector('#csPanePeople .pp-settings-page'), head = document.querySelector('#csPanePeople .fmst-head'), top = head.getBoundingClientRect().top; list.scrollTop = 420; return { scrolled:list.scrollTop, moved:head.getBoundingClientRect().top - top, over:list.getBoundingClientRect().top - head.getBoundingClientRect().bottom }; });
+    assert.deepEqual(held, { scrolled:420, moved:0, over:0 });
     await shot(page, 'real-shell-users-scrolled');
     await page.evaluate(() => { document.querySelectorAll('*').forEach((node) => { if (node.scrollTop) node.scrollTop = 0; }); });
     await page.locator('#csPanePeople [data-row-key="u9"] .pp-row-name').first().click();
@@ -1555,13 +1530,13 @@ test('People inside the real Settings shell (company.js): declared once, mounted
     await page.waitForFunction(() => !document.querySelector('.pp-modal-back'));
 
     // Leaving and returning keeps one mounted instance; a shell re-render gets a fresh one.
-    await page.locator('#csTabMySettings').click();
+    await page.locator('#csTabCompany').click();
     assert.equal(await page.locator('#csPanePeople').isVisible(), false);
     await page.locator('#csTabPeople').click();
     await page.locator('#csPanePeople .pp-card').first().waitFor();
     await page.evaluate(() => { const panel = document.getElementById('tab_company_settings'); delete panel.dataset.companySettingsMounted; window.__settingsApp.mount(panel); });
     await page.locator('#csPanePeople.active .pp-card').first().waitFor();
-    assert.equal(await page.locator('#csPanePeople .pp-people').count(), 1);
+    assert.equal(await page.locator('#csPanePeople .fmst').count(), 1);
 
     // Settings search finds the People pages.
     const hits = await page.evaluate(() => window.FirstMateSettingsSearch.search('staffing requirements').map((item) => [item.section, item.view]));
@@ -1705,7 +1680,7 @@ test('Groups: the tag list, a role inside the group in the organization\'s own w
     await shot(page, 'group-modal-member-role-invite');
     await page.locator('[data-modal-close]').click();
     await page.waitForFunction(() => !document.querySelector('.pp-modal-back'));
-    assert.equal(await page.locator('.pp-list-head [data-list-filters]').isHidden(), true, 'GP-498: no All / No members toggle on Groups');
+    assert.equal(await page.locator('.pp-list-tools [data-list-filters]').isHidden(), true, 'GP-498: no All / No members toggle on Groups');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -1738,10 +1713,10 @@ test('Overview: what needs attention opens the page filtered, Wording is one act
     await openView(page, 'home');
     await page.locator('[data-home-attention="empty_groups"]').click();
     await page.locator('.pp-list-body[aria-busy="false"] .pp-row').first().waitFor();
-    assert.equal(await page.locator('.pp-list-head [data-list-filters]').innerText(), 'No members');
+    assert.equal(await page.locator('.pp-list-tools [data-list-filters]').innerText(), 'No members');
     assert.deepEqual(await page.locator('.pp-row .pp-row-name').allInnerTexts(), ['Canvassers']);
     await pickFilter(page, 'All');
-    assert.equal(await page.locator('.pp-list-head [data-list-filters]').isHidden(), true);
+    assert.equal(await page.locator('.pp-list-tools [data-list-filters]').isHidden(), true);
     assert.deepEqual(errors, []);
 
     // Fixed copy never names a group: every fallback string in People's own files is checked.
@@ -1761,7 +1736,7 @@ async function openRealShell(browser, viewport, view = 'users'){
   page.on('pageerror', (error) => errors.push(error.message));
   await page.route('http://people.test/**', async (route) => {
     const pathname = new URL(route.request().url()).pathname;
-    if (pathname.startsWith('/libraries/')) return route.fulfill({ contentType:'application/javascript', body:await readFile(new URL(pathname.slice('/libraries/'.length), libraries)) });
+    if (pathname.startsWith('/libraries/')) return route.fulfill({ contentType:pathname.endsWith('.css') ? 'text/css' : 'application/javascript', body:await readFile(new URL(pathname.slice('/libraries/'.length), libraries)) });
     return route.fulfill({ contentType:'text/html', body:'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css"><style>:root{--primary:#d93025;--primary-readable:#c5221f;--primary-rgb:217,48,37;--on-primary:#fff}html,body{height:100%;margin:0;background:#f0f2f5;font-family:Inter,system-ui,"Segoe UI",Arial,sans-serif}#tab_company_settings{height:100%;padding:18px 22px;box-sizing:border-box}@media(max-width:820px){#tab_company_settings{padding:0}}</style></head><body><div id="tab_company_settings" class="active"></div></body></html>' });
   });
   await page.goto('http://people.test/');
@@ -1796,6 +1771,7 @@ async function openRealShell(browser, viewport, view = 'users'){
   const block = manifest.slice(manifest.indexOf("id: 'portal.company_settings'"));
   const bundles = [...block.slice(block.indexOf('bundles: ['), block.indexOf('\n', block.indexOf('bundles: ['))).matchAll(/versionedBundle\('([^']+)'/g)].map((match) => new URL(match[1], 'http://people.test/libraries/apps/').pathname.replace('/libraries/', ''));
   for (const file of ['platform-ui/platform-ui.js', 'settings-pages/firstmate-settings-pages.js', 'apps/settings/search-index.js', 'apps/settings/search.js', 'priority-fields/priority-fields.js', ...bundles].filter(present)) await page.addScriptTag({ url:`http://people.test/libraries/${file}` });
+  await page.evaluate(stubRuntime);
   await page.evaluate(() => {
     // Payroll answers from here; the panel talks to nothing else.
     const copy = (value) => JSON.parse(JSON.stringify(value));
@@ -1884,7 +1860,7 @@ test('Compensation and Fields panels inside the real entity modal: every kind, a
     await page.waitForFunction(() => !document.querySelector('.pp-modal-back'));
 
     // A group: pay can be divided among its members, and the panel is given their names.
-    await page.locator('.cs-subtabs-slot [data-settings-subtabs-proxy] button').nth(2).click();
+    await page.locator('.fmst-rail [data-page="groups"]').click();
     await page.locator('#csPanePeople [data-row-key="g1"] .pp-row-name').click();
     const group = page.getByRole('dialog', { name:'North team' });
     await group.locator('.pp-tab', { hasText:'Compensation' }).click();
@@ -1908,7 +1884,7 @@ test('Compensation and Fields panels inside the real entity modal: every kind, a
     await page.waitForFunction(() => !document.querySelector('.pp-modal-back'));
 
     // An outside company and a company type; the Permissions tab stays hidden while its read does not exist.
-    await page.locator('.cs-subtabs-slot [data-settings-subtabs-proxy] button').nth(4).click();
+    await page.locator('.fmst-rail [data-page="subcontractors"]').click();
     await page.locator('#csPanePeople [data-row-key="c1"] .pp-row-name').click();
     const company = page.getByRole('dialog', { name:'Summit Roofing' });
     await company.waitFor();
@@ -1924,7 +1900,7 @@ test('Compensation and Fields panels inside the real entity modal: every kind, a
     await page.waitForFunction(() => !document.querySelector('.pp-modal-back'));
 
     // The overview knows about pay that could not be worked out, because payroll reports it.
-    await page.locator('.cs-subtabs-slot [data-settings-subtabs-proxy] button').nth(0).click();
+    await page.locator('.fmst-rail [data-page="home"]').click();
     await page.locator('[data-home-attention="pay"]').waitFor();
     assert.match(await page.locator('[data-home-attention="pay"]').innerText(), /2\s*earnings that could not be worked out/);
     await shot(page, 'real-shell-home-attention');
@@ -2002,11 +1978,11 @@ test('FirstMeasure-only organization: People is Users alone, with only what the 
   const browser = await launch();
   try {
     const { page, errors } = await openPage(browser, { width:1440, height:900 }, FIRSTMEASURE_ONLY);
-    assert.equal(await page.locator('.pp-list-head h2').innerText(), 'Users');
-    assert.equal(await page.locator('.fm-settings-subtabs, [data-settings-subtabs-proxy]').count(), 0, 'no sub-tab bar and no Overview');
+    assert.equal(await page.locator('.fmst-head h2').innerText(), 'Users');
+    assert.deepEqual(await pageNames(page), ['Users'], 'no list of pages and no Overview');
     assert.equal(await page.locator('.pp-card').count(), 0);
     assert.deepEqual(await actionLabels(page), ['New'], 'no Roles menu without roles');
-    assert.equal(await page.locator('[data-row-key="u2"] .pp-chip.role').first().innerText(), 'Viewer', 'the admin level stands where roles would');
+    assert.equal(await page.locator('[data-row-key="u2"] .pp-row-chips .pp-chip').first().innerText(), 'Viewer', 'the admin level stands where roles would');
     assert.equal(await page.locator('.pp-row .pp-chip-dot').count(), 0, 'no departments');
     assert.equal(await page.locator('[data-name-mark]').count(), 0, 'no contractor icon without payroll');
     await page.locator('[data-row-key="u5"]').hover();
@@ -2058,7 +2034,7 @@ test('A user who may only manage users sees no group, department, subcontractor,
   const browser = await launch();
   try {
     const { page, errors } = await openPage(browser, { width:1440, height:900 }, { view:'users', flags:{ 'apps.payroll':false, 'platform.custom_fields':false }, setup:() => { window.Portal.util.hasPerm = (key) => key === 'manage_company_users'; } });
-    assert.deepEqual(await page.locator('[data-settings-subtabs-proxy] button').allInnerTexts().then((texts) => texts.map((text) => text.trim())), ['Overview', 'Users', 'Departments'], 'no groups or outside companies without project or settings access');
+    assert.deepEqual(await pageNames(page), ['Overview', 'Users', 'Departments'], 'no groups or outside companies without project or settings access');
     await page.locator('[data-row-key="u3"] .pp-row-name').first().click();
     const dialog = page.getByRole('dialog');
     assert.deepEqual(await dialog.locator('.pp-tab').allInnerTexts().then((texts) => texts.map((text) => text.trim().replace(/\s+\d+$/, ''))), ['Permissions', 'App experience', 'Activity']);
@@ -2162,7 +2138,7 @@ test('One branch: nothing about branches shows anywhere except the Branches butt
   const browser = await launch();
   try {
     const { page, errors } = await openPage(browser, { width:1440, height:900 }, { view:'home' });
-    assert.deepEqual(await page.locator('.pp-home .pp-list-tools .pp-btn').allInnerTexts().then((texts) => texts.map((text) => text.trim())), ['Branches', 'Wording']);
+    assert.deepEqual(await page.locator('.fmst-tools .pp-btn').allInnerTexts().then((texts) => texts.map((text) => text.trim())), ['Branches', 'Wording']);
     for (const view of ['users', 'groups', 'departments', 'subcontractors']) {
       await openView(page, view);
       assert.equal(await page.locator('[data-branch-filter]').count(), 0, `no branch filter on ${view}`);
@@ -2185,7 +2161,7 @@ test('One branch: nothing about branches shows anywhere except the Branches butt
 
     // With the feature off, not even the button.
     const off = await openPage(browser, { width:1440, height:900 }, { view:'home', flags:{ 'platform.multiple_branches':false } });
-    assert.deepEqual(await off.page.locator('.pp-home .pp-list-tools .pp-btn').allInnerTexts().then((texts) => texts.map((text) => text.trim())), ['Wording']);
+    assert.deepEqual(await off.page.locator('.fmst-tools .pp-btn').allInnerTexts().then((texts) => texts.map((text) => text.trim())), ['Wording']);
     assert.deepEqual(off.errors, []);
   } finally { await browser.close(); }
 });

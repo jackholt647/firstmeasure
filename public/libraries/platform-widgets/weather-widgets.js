@@ -4,7 +4,7 @@
 (function(global){
   'use strict';
   const text = (value) => String(value ?? '').trim();
-  const file = (name) => `/libraries/platform-weather/${name}.js?v=20261231-2`;
+  const file = (name) => `/libraries/platform-weather/${name}.js?v=20261231-3`;
   const FORECAST = ['weather', 'forecast'].map(file), STORMS = ['weather', 'storm-layer', 'storm-marks', 'storm-strip', 'house-storms', 'storm-map'].map(file);
   const loading = new Map();
   /** The pieces of a set of files; `piece` is the last one's, there once all of them are. */

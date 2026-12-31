@@ -5096,11 +5096,11 @@
     try{const result=await (materialsAPI||window.MaterialsAPI).projects.create(operation.orgId,operation.projectId,{title:'',resource_type:type,color:category.color,branch_id:branchId(),sections:[],items:[],metadata:{source:'scope_tab',manually_created:true,placeholder_title:true}});if(!projectOperationIsCurrent(operation))return;const list=updateMaterialListState(result.material_list||result.list);if(!list)throw Error('The list was not returned.');state.visibleListIds.add(list.id);syncMaterialsGrid();materialRoot()?.querySelector(`[data-mt-list-name="${list.id}"]`)?.focus();}
     catch(error){if(projectOperationIsCurrent(operation))showToast('Could not create list',error.message,false);}finally{if(projectOperationIsCurrent(operation))state.creatingList=false;finish();}
   }
-  async function removeResourceCategory(type){
+  async function removeResourceCategory(type,asked=false){
     const category=resourceCategories().find(row=>row.id===type);if(!category||state.saving)return;
     const name=category.name||'this resource type',operation=captureProjectOperation();
     if(state.lists.some(list=>resourceType(list)===type)){showToast('Delete its lists first',`${name} still has lists in this project.`,false);return;}
-    if(!await confirmAction(`Remove ${name}? It is removed for every project in this company.`)||!projectOperationIsCurrent(operation))return;
+    if(!asked&&!await confirmAction(`Remove ${name}? It is removed for every project in this company.`)||!projectOperationIsCurrent(operation))return;
     try{await (resourceWriteQueue.get(type)||Promise.resolve()).catch(()=>{});await window.MaterialsAPI.resourceTypes.archive(operation.orgId,type,{expected_revision:category.revision||0});
       if(!projectOperationIsCurrent(operation))return;state.resourceTypes=state.resourceTypes.filter(row=>row.id!==type);state.minimizedTypes.delete(type);syncMaterialsGrid();}
     catch(error){if(projectOperationIsCurrent(operation))showToast('Could not remove resource type',error?.message||'Please try again.',false);}
@@ -9488,7 +9488,8 @@
       appearance:(id, done) => editResourceAppearance(id, done),
       toggleSource:(id, sourceId) => { const category = find(id); if (!category) return; const current = categorySources(id); category.line_item_sources = LINE_ITEM_SOURCE_DEFS.map((source) => source.id).filter((key) => (key === sourceId ? !current.includes(key) : current.includes(key))); return saveResourceCategory(category); },
       setSkuOnly:(id, on) => { const category = find(id); if (!category) return; category.pricebook_sku_only = !!on; if (!Array.isArray(category.line_item_sources)) category.line_item_sources = categorySources(id); return saveResourceCategory(category); },
-      remove:(id) => removeResourceCategory(id)
+      // The settings page has asked already.
+      remove:(id) => removeResourceCategory(id, true)
     };
   }
   // One delegated listener for the work order More buttons and the Closeout button, which are redrawn often.

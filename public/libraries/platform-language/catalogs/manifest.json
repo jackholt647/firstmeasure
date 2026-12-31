@@ -114,7 +114,12 @@
     "app-screens",
     "settings-kit",
     "product-requests",
-    "feed_views"
+    "feed_views",
+    "settings-scopes",
+    "app-settings",
+    "settings-developer",
+    "settings-work",
+    "weather"
   ],
   "namespaces": {
     "assignee-tracking": "assignee-tracking.e1c75af7b7d2bf21.json",
@@ -134,7 +139,7 @@
     "firstmate-apps-manifest": "firstmate-apps-manifest.618b5e13d6520e30.json",
     "firstmeasure": "firstmeasure.8a4a1120e8778113.json",
     "help": "help.15cb757506c7090c.json",
-    "materials": "materials.4268708046abcfb4.json",
+    "materials": "materials.ef85412e2ef3a0da.json",
     "measurements": "measurements.5cb77f2c3eb985ec.json",
     "onboarding": "onboarding.653746189c18c32d.json",
     "payroll": "payroll.5cea0ec8525bfadc.json",
@@ -148,7 +153,7 @@
     "referrals": "referrals.d093660bb005ba64.json",
     "sales": "sales.df3dec6ccc1a9c21.json",
     "scheduling": "scheduling.0b74efb1902378cf.json",
-    "settings": "settings.80658881a9275a89.json",
+    "settings": "settings.5f59d726da153ea1.json",
     "signatures": "signatures.2aa557c430ac213e.json",
     "smoke": "smoke.a63d2948402476c8.json",
     "stats": "stats.dbb04b9ddd1da6d1.json",
@@ -254,9 +259,13 @@
     "message-editor": "message-editor.1358197b23a0c60e.json",
     "finance": "finance.5b2bcbf4ac49938a.json",
     "app-screens": "app-screens.e19ec5810ee97fce.json",
-    "settings-kit": "settings-kit.68791be74635504a.json",
+    "settings-kit": "settings-kit.51357b3e472c7148.json",
     "product-requests": "product-requests.979fdf17bb46859a.json",
     "feed_views": "feed_views.977881062280ca2f.json",
+    "settings-scopes": "settings-scopes.208899a04d440839.json",
+    "app-settings": "app-settings.b9359f642af64b1b.json",
+    "settings-developer": "settings-developer.ff6a9e244f6eacc1.json",
+    "settings-work": "settings-work.e5e71cc17b7e5d52.json",
     "weather": "weather.18317be6770c372b.json"
   }
 }

@@ -3,42 +3,52 @@ import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 
-const source = await readFile(new URL('../../libraries/apps/settings/company.js', import.meta.url), 'utf8');
-const renderer = source.slice(source.indexOf('    async function renderDocumentSettings(){'), source.indexOf('    async function renderLegacyConfiguration(){'));
+const publicRoot = new URL('../../', import.meta.url);
 
-test('document settings migrate and save delivery controls without losing required documents', async () => {
+test('document settings keep what was chosen before and save themselves without losing required documents', async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   try {
-    const page = await browser.newPage();
-    await page.setContent('<main></main>');
-    await page.evaluate(async renderer => {
-      window.saved = null;
+    const page = await browser.newPage(), errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.route('http://fixture/**', async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === '/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><main style="position:fixed;inset:0"></main>' });
+      try { return await route.fulfill({ contentType: path.endsWith('.css') ? 'text/css' : 'text/javascript', body: await readFile(new URL(path.slice(1), publicRoot)) }); }
+      catch { return route.fulfill({ status: 404, body: '' }); }
+    });
+    await page.goto('http://fixture/');
+    await page.evaluate(async () => {
+      window.saved = [];
+      window.__APP = { userOrgId: 'org' };
+      window.Portal = { util: { mayUse: () => true }, can: () => true };
+      const file = (path) => new Promise((done, failed) => { const tag = document.createElement('script'); tag.src = path; tag.onload = done; tag.onerror = failed; document.head.append(tag); });
+      window.FirstMateEmbeddableApps = { ensureFiles: (list) => list.reduce((before, path) => before.then(() => file(path)), Promise.resolve()) };
       window.PlatformAPI = { branchModules: {
         get: async (_org, _branch, id) => ({ module: { data: id === 'presentation_style'
           ? { proposal_defaults: { send_include_pdf: false, send_include_portal: false, completion_message: 'Old {{company}} message' } }
           : { required_documents: [{ key: 'permit', label: 'Permit', document_type: 'permit', enabled: true }], other_setting: 'retain' } } }),
-        save: async (_org, _branch, _id, data) => { window.saved = data; }
+        save: async (_org, _branch, _id, data) => { window.saved.push(JSON.parse(JSON.stringify(data))); }
       } };
-      const render = new Function('paneDocuments', 'currentOrgId', 'currentBranchId', 'escapeHtml', 'showToast', renderer + '\nreturn renderDocumentSettings();');
-      await render(document.querySelector('main'), () => 'org', () => 'default', value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;'), () => {});
-    }, renderer);
-    assert.equal(await page.locator('#docSendPdfDefault').isChecked(), false);
-    assert.equal(await page.locator('#docSendPortalDefault').isChecked(), false);
-    assert.equal(await page.locator('#docCompletionMessage').inputValue(), 'Old {{company}} message');
-    await page.locator('#docSendPortalDefault').check();
-    await page.locator('#docCompletionMessage').fill('');
-    await page.locator('#docReqAdd').click();
-    assert.equal(await page.locator('#docCompletionMessage').inputValue(), '');
-    await page.locator('#docReqSave').click();
-    await page.waitForFunction(() => window.saved !== null);
-    const saved = await page.evaluate(() => window.saved);
+      await file('/libraries/settings-kit/kit.js'); await file('/libraries/settings-kit/apps.js');
+      window.frame = (await window.FirstMateAppSettings.load('documents')).mount(document.querySelector('main'), { orgId: 'org', branchId: 'default' });
+    });
+    const sending = page.locator('.fmst-view [data-doc="documents:settings"]');
+    await sending.waitFor();
+    const pdf = page.locator('[data-path="send_include_pdf"]'), portal = page.locator('[data-path="send_include_portal"]'), message = page.locator('[data-path="completion_message"]');
+    assert.equal(await pdf.isChecked(), false);
+    assert.equal(await portal.isChecked(), false);
+    assert.equal(await message.inputValue(), 'Old {{company}} message');
+    await portal.evaluate((box) => box.click());
+    await message.fill('');
+    await message.blur();
+    await page.waitForFunction(() => window.saved.at(-1)?.completion_message === '' && window.saved.at(-1).send_include_portal === true);
+    const saved = await page.evaluate(() => window.saved.at(-1));
     assert.equal(saved.send_include_pdf, false);
-    assert.equal(saved.send_include_portal, true);
-    assert.equal(saved.completion_message, '');
     assert.equal(saved.other_setting, 'retain');
-    assert.equal(saved.required_documents[0].label, 'Permit');
-    assert.equal(saved.required_documents.length, 2);
-    assert.ok(!source.includes("{ id:'proposals', allowed:"), 'legacy settings tab is removed');
+    assert.deepEqual(saved.required_documents, [{ key: 'permit', label: 'Permit', document_type: 'permit', enabled: true }]);
+    await page.locator('.fmst-nav [data-go="required"]').click();
+    assert.equal(await page.locator('[data-path="required_documents.0.label"]').inputValue(), 'Permit');
+    assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 

@@ -51,45 +51,6 @@
   const ME_EMAIL = (window.__APP && window.__APP.userEmail)
     ? String(window.__APP.userEmail).toLowerCase().trim()
     : '';
-  const DEFAULT_GENERAL_REPORT_SETTINGS = {
-    nfva_ratio: 300,
-    // Full-house PDF: draw the dimmed house behind each wall dimension drawing (exterior_pdf.js dimensionContext).
-    exterior_dimension_context: true,
-    // Page orientation, 'portrait' or 'landscape' (pdf.js resolvePdfOrientation): roof reports, then Full Exterior reports.
-    report_orientation: 'portrait',
-    exterior_report_orientation: 'landscape',
-  };
-  // Report toggles stored in report_settings.general (the full report) rather than .customer.
-  const GENERAL_REPORT_TOGGLES = new Set(['exterior_dimension_context', 'report_orientation', 'exterior_report_orientation']);
-  // Toggles whose stored value is not a boolean: [value when on, value when off].
-  const REPORT_TOGGLE_VALUES = { report_orientation: ['landscape', 'portrait'], exterior_report_orientation: ['landscape', 'portrait'] };
-  const reportToggleOn = (target, key) => REPORT_TOGGLE_VALUES[key] ? target[key] === REPORT_TOGGLE_VALUES[key][0] : !!target[key];
-  const DEFAULT_CUSTOMER_REPORT_SETTINGS = {
-    cover_show_customer: true,
-    cover_show_squares: true,
-    cover_show_waste: true,
-    cover_show_breakdown: true,
-    cover_show_pitch: true,
-    cover_show_facets: true,
-    page_top_view: true,
-    page_3d: true,
-    page_pitch: true,
-    page_area: true,
-    page_layers: true,
-    page_summary: true,
-    page_materials: true,
-    page_ventilation: true,
-    page_gutters: false,
-    page_notes: true,
-    // Full Exterior pages of the customer PDF (pdf.js customerExteriorPages); the internal PDF keeps every page.
-    ext_page_summary: true,
-    ext_page_elevations: false,
-    ext_page_dimensions: false,
-    ext_page_openings: false,
-    ext_page_quantities: false,
-    ext_page_allowances: false,
-    ext_page_notes: false
-  };
   // Billing constants
   const BILL_MIN = 35;   // dollars
   const BILL_STEP = 10;  // dollars
@@ -346,27 +307,6 @@
       if (meta) meta.setAttribute('content', p);
   }
 
-  function mergeGeneralReportSettings(rs){
-    const out = Object.assign({}, DEFAULT_GENERAL_REPORT_SETTINGS);
-    if (rs && typeof rs === 'object'){
-      if ('nfva_ratio' in rs) out.nfva_ratio = rs.nfva_ratio;
-      if ('exterior_dimension_context' in rs) out.exterior_dimension_context = rs.exterior_dimension_context !== false;
-      if ('report_orientation' in rs) out.report_orientation = rs.report_orientation === 'landscape' ? 'landscape' : 'portrait';
-      if ('exterior_report_orientation' in rs) out.exterior_report_orientation = rs.exterior_report_orientation === 'portrait' ? 'portrait' : 'landscape';
-    }
-    out.nfva_ratio = Math.max(1, Math.min(1000, parseInt(out.nfva_ratio, 10) || DEFAULT_GENERAL_REPORT_SETTINGS.nfva_ratio));
-    return out;
-  }
-  function mergeCustomerReportSettings(rs){
-    const out = Object.assign({}, DEFAULT_CUSTOMER_REPORT_SETTINGS);
-    if (rs && typeof rs === 'object'){
-      for (const k of Object.keys(out)){
-        if (k in rs) out[k] = rs[k];
-      }
-    }
-    for (const k of Object.keys(out)) out[k] = !!out[k];
-    return out;
-  }
   function normLevel(u){
     const lvl = (u && u.org_permissions && u.org_permissions.level) ? u.org_permissions.level : 'viewer';
     const level = String(lvl || 'viewer').toLowerCase().trim();
@@ -501,22 +441,12 @@
         },
         contact: branchData.contact || {},
         report_preferences: { ...(branchData.report_preferences || {}), ...(branchData.localization?.locale ? { report_language: branchData.localization.locale } : {}), ...(branchData.localization?.measurement_system ? { measurement_system: branchData.localization.measurement_system } : {}), pitch_notation: reportPitchNotation(branchData) },
-        report_settings: branchData.report_settings || {},
         billing: portalState?.billing || globalData.billing || {}
       };
     } else {
       const { data } = await postAction('org_get_my');
       if (!data || !data.success || !data.org) return null;
       o = data.org;
-    }
-    const rawRS = o?.report_settings || null;
-    let general = null, customer = null;
-    if (rawRS && typeof rawRS === 'object' && (rawRS.general || rawRS.customer)){
-      general = rawRS.general || null;
-      customer = rawRS.customer || null;
-    } else {
-      general = { nfva_ratio: rawRS?.nfva_ratio };
-      customer = rawRS;
     }
     const contact = (o?.contact && typeof o.contact === 'object') ? o.contact : {};
     const businessAddress = normalizeOrganizationBusinessAddress(contact.business_address || contact.businessAddress || contact.address);
@@ -545,8 +475,6 @@
       company_address: formatOrganizationBusinessAddress(businessAddress) || (typeof contact.address === 'string' ? contact.address : ''),
       company_business_address: businessAddress,
       report_preferences: o.report_preferences || {},
-      report_general: mergeGeneralReportSettings(general),
-      report_customer: mergeCustomerReportSettings(customer),
       billing: {
         auto_topup: {
           enabled: !!auto.enabled,
@@ -723,34 +651,6 @@
     const { pitch_notation, ...localization } = branch?.localization || {};
     return localization;
   }
-  function reportPitchEnabled(){ return !!window.PlatformAPI?.appFlags?.has?.('firstmeasure', 'report_localization'); }
-  function defaultReportPitchNotation(preferences){
-    const units = preferences?.measurement_system || window.PlatformLanguage?.companyContext?.().measurement_system || (window.PlatformAPI?.appFlags?.has?.('firstmeasure', 'metric_measurements') ? 'metric' : 'imperial');
-    return units === 'metric' ? 'degrees' : 'rise_12';
-  }
-  async function saveReportSettings({ general, customer, pitch_notation }){
-    const payload = {
-      general: mergeGeneralReportSettings(general),
-      customer: mergeCustomerReportSettings(customer)
-    };
-    const orgId = currentOrgId();
-    if (orgId && window.PlatformAPI?.branches?.get && window.PlatformAPI?.branches?.save) {
-      const branchId = currentBranchId();
-      const branchResp = await window.PlatformAPI.branches.get(orgId, branchId).catch(() => null);
-      const branch = branchResp?.document?.data || branchResp?.data || {};
-      await window.PlatformAPI.branches.save(orgId, branchId, {
-        ...branch,
-        report_settings: payload,
-        ...(pitch_notation && reportPitchEnabled() ? { report_preferences: { ...reportPreferencesForSave(branch), pitch_notation }, ...(branch.localization ? { localization: localizationWithoutPitch(branch) } : {}) } : {})
-      }, { source: 'company_report_settings' });
-    } else {
-      const { data } = await postAction('org_update_my_report_settings', {
-        report_settings_json: JSON.stringify(payload)
-      });
-      if (!data || !data.success) return { ok:false, error: data?.error || 'Save failed' };
-    }
-    return { ok:true };
-  }
   async function uploadLogo(file){
     const APP = window.Portal.cfg || {};
     const fd = new FormData();
@@ -814,17 +714,6 @@
     return { ok:true, users: data.users || [] };
   }
   function logoKey(url){ return (url && String(url).trim()) ? String(url).trim() : ''; }
-  // Full Exterior reports are the firstmeasure.exteriors feature, as in report ordering.
-  function exteriorReportsEnabled(){ return window.Portal?.capabilities?.value?.('firstmeasure.exteriors', false) === true; }
-  function makeToggleBtn({ key, label, value, tip = '' }){
-    return `
-      <button class="rp-toggle ${value ? 'on' : 'off'}" data-key="${escapeHtml(key)}" data-val="${value ? '1' : '0'}" type="button" aria-pressed="${value ? 'true' : 'false'}"${tip ? ` data-fm-tooltip="${escapeHtml(tip)}"` : ''}>
-        <span class="rp-dot"></span>
-        <span class="rp-label">${escapeHtml(label)}</span>
-        <span class="rp-state">${escapeHtml(value ? settingsText("fm_on", "On") : settingsText("fm_off", "Off"))}</span>
-      </button>
-    `;
-  }
   const DEFAULT_VISIBLE_APP_FLAGS = {
     apps: ['firstmeasure'],
     mobile: [],
@@ -1120,20 +1009,6 @@
   ];
   let appFlagsLoadAttempted = false;
   let permissionsLoadAttempted = false;
-  // Developer Settings tab state. Module-scoped so drafts survive sub-tab
-  // switches and re-renders within a session.
-  const capabilityUi = {
-    view: 'features',
-    search: '',
-    draft: {},            // key -> value overrides not yet saved (diff vs raw)
-    collapsed: {},        // top-level key -> true when collapsed
-    presetForm: null,     // { name, description } while the save-preset form is open
-    presetDiff: '',       // preset id with an open apply-confirmation panel
-    access: null,         // { roles, me } cache for the permission sets view
-    accessLoading: false,
-    roleForm: null,       // { name, permissions } while creating a set
-    roleEdit: null        // { roleId, permissions } while editing a custom set
-  };
   function appFlag(group, flag){
     if (appFlagsLoaded()) {
       if (window.PlatformAPI?.appFlags?.has?.(group, flag)) return true;
@@ -1277,7 +1152,7 @@
     const advancedLogos = appFlag('platform', 'company_advanced_logos');
     const canPayments = canCompany && appFlag('platform', 'money');
     const canCrm = canCompany && appFlag('apps', 'crm');
-    const canContacts = canCompany && appFlag('platform', 'contacts') && appBelongsInSettings('portal.contacts');
+    const canContacts = canCompany && appFlag('platform', 'contacts');
     const canAutomations = canCompany && appFlag('apps', 'crm') && appFlag('crm', 'automations');
     // Equipment keeps its settings in both discovery paths: the Equipment
     // app's Settings view and Company Settings. App placement only controls
@@ -1289,14 +1164,13 @@
     // phone there. Without the Communications app it is the website chat, and call lists and texting keep their own pages.
     const hasCommsApp = appFlag('apps', 'comms');
     const canComms = hasCommsApp || canLiveChat;
-    const canChannels = (canCompany || hasPerm('manage_channels')) && appFlag('apps', 'channels') && appBelongsInSettings('portal.channels');
+    // Your own notifications are there for everyone; the channels themselves for who runs them (settings/channels.js).
+    const canChannels = appFlag('apps', 'channels');
     const canCustomFields = canCompany && appFlag('platform', 'custom_fields');
     const canUsers   = canCompany || hasPerm('manage_company_users') || hasPerm('manage_company_user_permissions');
     const canPayroll = (canCompany || hasPerm('manage_payroll')) && appFlag('apps', 'payroll') && appBelongsInSettings('portal.payroll');
     const reportsEnabled = appFlag('apps', 'firstmeasure');
     const canReports = hasPerm('manage_report_settings') && reportsEnabled;
-    // Reports › Default materials and labor is the Materials app's Calculations editor: only with platform.materials (FM-394).
-    const canReportDefaults = canReports && appFlag('platform', 'materials');
     const canBilling = hasPerm('manage_billing') && appFlag('apps', 'billing');
     const leadFlags = leadImportFlagState();
     const canLeadImport = canCompany && appFlag('platform', 'lead_import') && !!window.EmailAPI?.leadImport;
@@ -1307,11 +1181,12 @@
     // are People › Groups, and equipment is the Equipment app; a project's Operations settings show them all together.
     const canMaterials = (window.FirstMateMaterialsSettings?.sections?.({ surface:'settings' }) || []).length > 0;
     const companyFontsEnabled = appFlag('platform', 'documents');
-    const canDocuments = canCompany && appFlag('platform', 'project_docs') && appBelongsInSettings('documents.studio');
+    const canDocuments = canCompany && (appFlag('platform', 'project_docs') || appFlag('documents', 'templates_studio'));
+    const canChecklists = hasPerm('manage_projects') && appFlag('apps', 'checklists');
+    const canCanvassing = canCompany && appFlag('canvassing', 'app');
     const canConfiguration = canCompany && appFlag('platform', 'configuration');
     const canScheduling = canCompany && appFlag('platform', 'scheduling') && appBelongsInSettings('portal.scheduling');
     const canTerminology = canCompany && appFlag('platform', 'terminology_settings');
-    const canScopeFlags = canCompany && appFlag('platform', 'expanded_access') && appFlag('apps', 'projects');
     const canScopeTemplates = canCompany && appFlag('platform', 'expanded_access') && appFlag('apps', 'projects');
     const canCallWorkflows = !hasCommsApp && canCompany && appFlag('calls', 'app');
     const canStorage = canCompany && storageLimitsEnabled();
@@ -1342,17 +1217,19 @@
       { id:'assistant', group:'company', allowed:canAssistant, icon:'fas fa-wand-magic-sparkles', term:'settings.assistant_tab', title:(globalThis.PlatformLanguage?.text("settings","m_b9c1b384e304f3","AI Agents") ?? "AI Agents"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_f6b2be6bd071ce","Manage AI assistant capabilities and access.") ?? "Manage AI assistant capabilities and access."), tabId:'csTabAssistant', paneId:'csPaneAssistant' },
       // Settings › API & agents (docs/architecture/api-access.md): connect your own agents with a key. Shown while the organization has the API on; the page itself says who to ask when the person may not connect.
       { id:'api_access', group:'company', allowed:appFlag('platform', 'api_access') && !(canCompany && appFlag('platform', 'connections')), icon:'fas fa-key', title:(globalThis.PlatformLanguage?.text("api-access","section_title","API & agents") ?? "API & agents"), subtitle:(globalThis.PlatformLanguage?.text("api-access","section_subtitle","Connect your own AI agents and programs to FirstMate.") ?? "Connect your own AI agents and programs to FirstMate."), tabId:'csTabApiAccess', paneId:'csPaneApiAccess' },
-      { id:'channels', group:'apps', allowed:canChannels, icon:'fas fa-hashtag', term:'settings.channels_tab', title:(globalThis.PlatformLanguage?.text("settings","m_dc8b4f6c066b30","Channels") ?? "Channels"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_a06b0178fbed3b","Manage team channels and channel defaults.") ?? "Manage team channels and channel defaults."), tabId:'csTabChannels', paneId:'csPaneChannels' },
+      { id:'channels', group:'apps', many:true, allowed:canChannels, icon:'fas fa-hashtag', term:'settings.channels_tab', title:(globalThis.PlatformLanguage?.text("settings","m_dc8b4f6c066b30","Channels") ?? "Channels"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_a06b0178fbed3b","Manage team channels and channel defaults.") ?? "Manage team channels and channel defaults."), tabId:'csTabChannels', paneId:'csPaneChannels' },
       { id:'feed', group:'apps', allowed:canFeed, icon:'fas fa-users', title:settingsText('team_posts', 'Team posts'), subtitle:settingsText('team_posts_note', 'Who can post, and what is posted by itself.'), tabId:'csTabFeed', paneId:'csPaneFeed' },
+      { id:'checklists', group:'apps', allowed:canChecklists, icon:'fas fa-list-check', title:settingsText('checklists', 'Checklists'), subtitle:settingsText('checklists_note', 'The checklists new projects start with.'), tabId:'csTabChecklists', paneId:'csPaneChecklists' },
+      { id:'canvassing', group:'apps', many:true, allowed:canCanvassing, icon:'fas fa-map-location-dot', title:settingsText('canvassing', 'Canvassing'), subtitle:settingsText('canvassing_note', 'What can happen at a door, and what a rep can book there.'), tabId:'csTabCanvassing', paneId:'csPaneCanvassing' },
       { id:'people', group:'company', many:true, allowed:canUsers, icon:'fas fa-user-group', title:(globalThis.PlatformLanguage?.text("settings","people_title","People") ?? "People"), subtitle:(globalThis.PlatformLanguage?.text("settings","people_subtitle","Users, groups, departments and outside companies.") ?? "Users, groups, departments and outside companies."), tabId:'csTabPeople', paneId:'csPanePeople' },
       { id:'payroll', group:'apps', many:true, allowed:canPayroll, icon:'fas fa-money-check-dollar', term:'payroll.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_45e0abb75231e4","Payroll") ?? "Payroll"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_208856d6358307","Configure pay schedules, assignments, and earnings.") ?? "Configure pay schedules, assignments, and earnings."), tabId:'csTabPayroll', paneId:'csPanePayroll' },
-      { id:'reports', group:'apps', allowed:canReports, icon:'fas fa-file-lines', term:'reports.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_fc81637c875032","Reports") ?? "Reports"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_2024eaccc14e3f","Set defaults for measurement and customer reports.") ?? "Set defaults for measurement and customer reports."), tabId:'csTabReports', paneId:'csPaneReports' },
-      { id:'documents', group:'apps', allowed:canDocuments, icon:'fas fa-folder-open', term:'documents.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_5d7c7ad6033624","Documents") ?? "Documents"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_d5a227b68d5c47","Choose required project documents and defaults.") ?? "Choose required project documents and defaults."), tabId:'csTabDocuments', paneId:'csPaneDocuments' },
+      { id:'reports', group:'apps', many:true, allowed:canReports, icon:'fas fa-file-lines', term:'reports.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_fc81637c875032","Reports") ?? "Reports"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_2024eaccc14e3f","Set defaults for measurement and customer reports.") ?? "Set defaults for measurement and customer reports."), tabId:'csTabReports', paneId:'csPaneReports' },
+      { id:'documents', group:'apps', many:true, allowed:canDocuments, icon:'fas fa-folder-open', term:'documents.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_5d7c7ad6033624","Documents") ?? "Documents"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_d5a227b68d5c47","Choose required project documents and defaults.") ?? "Choose required project documents and defaults."), tabId:'csTabDocuments', paneId:'csPaneDocuments' },
       // Settings › Automations (docs/architecture/automations-app.md): every automation the organization has, with the assistant beside it.
       { id:'automations', group:'work', allowed:canCompany, icon:'fas fa-bolt', title:(globalThis.PlatformLanguage?.text("settings","automations_app_section","Automations") ?? "Automations"), subtitle:(globalThis.PlatformLanguage?.text("settings","automations_app_section_subtitle","Everything that happens automatically, in plain English, and the assistant to explain and change it.") ?? "Everything that happens automatically, in plain English, and the assistant to explain and change it."), tabId:'csTabAutomationsApp', paneId:'csPaneAutomationsApp' },
       { id:'configuration', group:'work', many:true, allowed:canConfiguration, icon:'fas fa-sliders', term:'settings.configuration_tab', title:(globalThis.PlatformLanguage?.text("settings","m_ef47bee58d2566","Configuration") ?? "Configuration"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_7087081b1308e1","Manage shared settings, insights, and app access.") ?? "Manage shared settings, insights, and app access."), tabId:'csTabConfiguration', paneId:'csPaneConfiguration' },
       { id:'scheduling', group:'apps', many:true, allowed:canScheduling, icon:'fas fa-calendar-days', term:'scheduling.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_4249990706c50e","Scheduling") ?? "Scheduling"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_25f4aecc27c9a1","Appointment confirmations, availability, and assignment rules.") ?? "Appointment confirmations, availability, and assignment rules."), tabId:'csTabScheduling', paneId:'csPaneScheduling' },
-      { id:'project_scopes', group:'work', many:true, allowed:canScopeTemplates, parent:canConfiguration ? 'configuration' : '', icon:'fas fa-layer-group', title:(globalThis.PlatformLanguage?.text("settings","m_7932b921135406","Project Scopes") ?? "Project Scopes"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_eeffd1a4887236","Choose project scopes and configure each scope’s workflow, fields, resources, and automations.") ?? "Choose project scopes and configure each scope’s workflow, fields, resources, and automations."), tabId:'csTabScopeTemplates', paneId:'csPaneScopeTemplates' },
+      { id:'project_scopes', group:'work', many:true, allowed:canScopeTemplates, icon:'fas fa-layer-group', title:(globalThis.PlatformLanguage?.text("settings","m_7932b921135406","Project Scopes") ?? "Project Scopes"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_eeffd1a4887236","Choose project scopes and configure each scope’s workflow, fields, resources, and automations.") ?? "Choose project scopes and configure each scope’s workflow, fields, resources, and automations."), tabId:'csTabScopeTemplates', paneId:'csPaneScopeTemplates' },
       { id:'storage', group:'company', allowed:false, icon:'fas fa-hard-drive', term:'settings.storage_tab', title:(globalThis.PlatformLanguage?.text("settings","m_6a8d5a5b6c23db","Storage") ?? "Storage"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_4926f46a0a9736","Review media usage and storage limits.") ?? "Review media usage and storage limits."), tabId:'csTabStorage', paneId:'csPaneStorage' },
       { id:'sms', group:'work', allowed:canSmsSettings, icon:'fas fa-message', title:(globalThis.PlatformLanguage?.text("settings","phone_settings_title","Phone Settings") ?? "Phone Settings"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_db381c7db3160e","Manage phone lines, voicemail, routing, messaging, and tracking numbers.") ?? "Manage phone lines, voicemail, routing, messaging, and tracking numbers."), tabId:'csTabSms', paneId:'csPaneSms' },
       { id:'domains', group:'company', allowed:canDomains, icon:'fas fa-globe', term:'settings.domains_tab', title:(globalThis.PlatformLanguage?.text("settings","m_7e6427ce4061f4","Domains & Hosting") ?? "Domains & Hosting"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_c02d45f8191c42","Register, connect, and manage website domains.") ?? "Register, connect, and manage website domains."), tabId:'csTabDomains', paneId:'csPaneDomains' },
@@ -1388,6 +1265,15 @@
     if (viewState.activeTab === 'live_chat' || hasCommsApp && ['calls', 'sms'].includes(viewState.activeTab)) viewState.activeTab = 'comms';
     if (viewState.activeTab === 'users' || viewState.activeTab === 'crews') viewState.activeTab = 'people';
     const tabAllowed = (tab) => !!sectionFor(tab);
+    /** Project Scopes (settings/scopes.js) keeps where you are in its page: `scope:<id>/<part>/<what is open>`. Its older links said the part beside it. */
+    const normalizeScopeLocation = (location) => {
+      const view = location.settingsView, entity = String(location.settingsEntity || ''), part = location.scopeTemplateView === 'assistant' ? 'automations' : location.scopeTemplateView;
+      location.settingsView = view === 'advanced' || view === 'start' ? 'start' : 'scopes';
+      if (view === 'library') location.settingsEntity = 'new';
+      if (view === 'create') location.settingsEntity = `new:${entity.replace(/^library:/, '') || 'scratch'}`;
+      if (/^scope:[^/]+$/.test(entity) && part && part !== 'details') location.settingsEntity = [entity, part, ...(part === 'automations' ? [location.scopeEventFocus, location.scopeAutomation] : [location.scopeArtifact])].filter(Boolean).join('/');
+      location.scopeTemplateView = '';
+    };
     const normalizeSettingsLocation = (location = {}) => {
       const normalized = { ...location };
       if (normalized.sub === 'platform_billing') normalized.sub = 'billing';
@@ -1414,6 +1300,7 @@
         normalized.scopeTemplateView = 'automations';
       }
       if (normalized.sub === 'scope_templates' || normalized.sub === 'scope_flags') normalized.sub = 'project_scopes';
+      if (normalized.sub === 'project_scopes') normalizeScopeLocation(normalized);
       // Users, Departments and Crews and Subcontractors became People; their links land on the matching People page.
       if (normalized.sub === 'users') { normalized.sub = 'people'; normalized.settingsView = normalized.settingsView === 'departments' ? 'departments' : 'users'; }
       if (normalized.sub === 'crews') { normalized.sub = 'people'; normalized.settingsView = normalized.settingsView === 'connections' ? 'subcontractors' : 'groups'; }
@@ -1433,6 +1320,9 @@
           settingsView: String(route?.settingsView || '').trim(),
           settingsEntity: String(route?.settingsEntity || '').trim(),
           scopeTemplateView: String(route?.scopeTemplateView || '').trim(),
+          scopeArtifact: String(route?.scopeArtifact || '').trim(),
+          scopeAutomation: String(route?.scopeAutomation || '').trim(),
+          scopeEventFocus: String(route?.scopeEventFocus || '').trim(),
           terminologyQuery: String(route?.terminologyQuery || '').trim(),
           terminologySection: String(route?.terminologySection || '').trim(),
           terminologyStatus: String(route?.terminologyStatus || '').trim()
@@ -1504,8 +1394,6 @@
       company_phone:'',
       company_address:'',
       company_business_address:{ address1:'', address2:'', city:'', state:'', postal_code:'', country:'US' },
-      report_general: mergeGeneralReportSettings(null),
-      report_customer: mergeCustomerReportSettings(null),
       billing: {
         auto_topup: {
           enabled: false,
@@ -1551,23 +1439,6 @@
       .cs-wrap[data-size=small] .cs-request i{width:40px;font-size:17px}
       @media(prefers-reduced-motion:reduce){.cs-request>span,.cs-request b{transition:none}}
       #csPaneAutomationsApp>.fmau-shell{flex:1 1 auto;min-height:0}
-      #csPanePricebook.active{overflow:hidden}
-      .cs-wrap #csPanePricebook .cs-pb-tabs{flex:0 0 auto;margin:12px 14px}
-      .cs-wrap #csPanePricebook [data-pb-pane="generate"]{padding:0 14px 14px;overflow:auto}
-      .cs-pb-tabs{display:flex;gap:6px;margin-bottom:14px;padding:5px;border:1px solid rgba(15,23,42,.08);border-radius:12px;background:#f7f8fa;width:max-content}
-      .cs-pb-tab{border:0;border-radius:9px;background:transparent;color:#667085;padding:9px 13px;font-size:12px;font-weight:900;cursor:pointer}
-      .cs-pb-tab.active{background:#fff;color:#101828;box-shadow:0 1px 4px rgba(15,23,42,.12)}
-      .cs-pb-generator{display:grid;grid-template-columns:minmax(300px,420px) minmax(0,1fr);gap:16px;align-items:start}
-      .cs-pb-gen-card{border:1px solid rgba(15,23,42,.09);border-radius:14px;background:#fff;padding:18px;box-shadow:0 2px 8px rgba(15,23,42,.04)}
-      .cs-pb-gen-card h3{margin:0 0 6px;font-size:16px;color:#101828}.cs-pb-gen-card p{margin:0 0 14px;color:#667085;font-size:12px;line-height:1.55}
-      .cs-pb-drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:120px;padding:18px;border:1px dashed #b8c0cc;border-radius:12px;background:#fafbfc;text-align:center;cursor:pointer}
-      .cs-pb-drop i{font-size:23px;color:var(--primary,#d93025)}.cs-pb-drop strong{font-size:13px}.cs-pb-drop span{font-size:11px;color:#667085}
-      .cs-pb-file-list{display:flex;flex-direction:column;gap:6px;margin:10px 0}.cs-pb-file{display:flex;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:9px;background:#f7f8fa;font-size:11px;font-weight:800;color:#344054}
-      .cs-pb-raw{width:100%;min-height:130px;resize:vertical;border:1px solid rgba(15,23,42,.12);border-radius:10px;padding:11px;font:12px/1.45 inherit;box-sizing:border-box}
-      .cs-pb-gen-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.cs-pb-gen-btn{border:1px solid rgba(15,23,42,.12);border-radius:10px;background:#fff;padding:10px 13px;font-size:11px;font-weight:900;cursor:pointer}.cs-pb-gen-btn.primary{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}.cs-pb-gen-btn:disabled{opacity:.55;cursor:not-allowed}
-      .cs-pb-results{display:flex;flex-direction:column;gap:8px}.cs-pb-result{display:grid;grid-template-columns:24px minmax(0,1fr) 90px 72px;gap:10px;align-items:center;padding:11px;border:1px solid rgba(15,23,42,.08);border-radius:11px}.cs-pb-result strong{display:block;font-size:12px;color:#101828}.cs-pb-result span{display:block;font-size:10px;color:#667085;margin-top:3px}.cs-pb-result input[type=number],.cs-pb-result select{width:100%;border:1px solid rgba(15,23,42,.12);border-radius:8px;padding:7px;font-size:11px;box-sizing:border-box}
-      .cs-pb-empty{padding:44px 20px;text-align:center;border:1px dashed rgba(15,23,42,.14);border-radius:12px;color:#667085;font-size:12px}.cs-pb-warning{margin-top:10px;padding:9px 11px;border-radius:9px;background:#fffaeb;color:#7a4d00;font-size:11px;line-height:1.45}
-      @media(max-width:900px){.cs-pb-generator{grid-template-columns:1fr}.cs-pb-result{grid-template-columns:24px minmax(0,1fr);}.cs-pb-result input[type=number],.cs-pb-result select{grid-column:2}}
       [data-settings-subtabs-source]{display:none!important}
       .cs-settings-search>i{position:absolute;left:11px;top:50%;transform:translateY(-50%);font-size:12px;color:#98a2b3;pointer-events:none}
       .cs-settings-search input{width:100%;height:36px;box-sizing:border-box;border:1px solid #d0d5dd;border-radius:10px;background:#fff;padding:0 32px 0 32px;color:#101828;font:850 12px/1 inherit;outline:none}
@@ -1818,13 +1689,13 @@
       @media(max-width:900px){.li-split,.li-schedule-settings,.li-schedule-window,.li-preview-body,.li-preview-contact,.li-preview-booking,.li-style-custom,.li-embed-row{grid-template-columns:1fr}.li-preview{position:static}.li-formgrid{grid-template-columns:1fr}.li-preview-head h3{font-size:24px}}
       /* GP-617: this stylesheet stays on the page after Settings closes; scoped to the settings shell so the pill row
        * never restyles an app's own row that shares a class (the CRM app's settings tabs, the Contacts header). */
-      :where(.cs-wrap) .fm-settings-subtabs,:where(.cs-wrap) .crm-subtabs,:where(.cs-wrap) .cti-subtabs,:where(.cs-wrap) .fb-subtabs,:where(.cs-wrap) .lc-subtabs,:where(.cs-wrap) .fmcos-tabs,:where(.cs-wrap) .cu-subnav,:where(.cs-wrap) .wf-subtabs,:where(.cs-wrap) .cs-pb-tabs,:where(.cs-wrap) .li-subtabs,:where(.cs-wrap) .cap-views{display:flex;align-items:center;gap:4px;width:max-content;max-width:100%;margin:0 0 18px;padding:4px;border:1px solid #e4e7ec;border-radius:999px;background:#f5f7fa;overflow-x:auto;box-sizing:border-box}
-      :where(.cs-wrap) .fm-settings-subtab,:where(.cs-wrap) .crm-subtab,:where(.cs-wrap) .cti-subtab,:where(.cs-wrap) .fb-subtabs>button,:where(.cs-wrap) .lc-subtabs>button,:where(.cs-wrap) .fmcos-tab,:where(.cs-wrap) .cu-subtab,:where(.cs-wrap) .wf-subtab,:where(.cs-wrap) .cs-pb-tab,:where(.cs-wrap) .li-subtab,:where(.cs-wrap) .cap-views>button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;margin:0!important;padding:8px 13px!important;border:0!important;border-radius:999px!important;background:transparent!important;color:#667085!important;box-shadow:none!important;font:850 11.5px/1 inherit!important;white-space:nowrap;cursor:pointer}
-      :where(.cs-wrap) .fm-settings-subtab.active,:where(.cs-wrap) .crm-subtab.active,:where(.cs-wrap) .cti-subtab.active,:where(.cs-wrap) .fb-subtabs>button.on,:where(.cs-wrap) .lc-subtabs>button.on,:where(.cs-wrap) .fmcos-tab.active,:where(.cs-wrap) .cu-subtab.active,:where(.cs-wrap) .wf-subtab.active,:where(.cs-wrap) .cs-pb-tab.active,:where(.cs-wrap) .li-subtab.active,:where(.cs-wrap) .cap-views>button.active{background:#fff!important;color:#101828!important;box-shadow:0 1px 4px rgba(16,24,40,.13)!important}
+      :where(.cs-wrap) .fm-settings-subtabs,:where(.cs-wrap) .crm-subtabs,:where(.cs-wrap) .cti-subtabs,:where(.cs-wrap) .fb-subtabs,:where(.cs-wrap) .lc-subtabs,:where(.cs-wrap) .fmcos-tabs,:where(.cs-wrap) .cu-subnav,:where(.cs-wrap) .wf-subtabs,:where(.cs-wrap) .li-subtabs{display:flex;align-items:center;gap:4px;width:max-content;max-width:100%;margin:0 0 18px;padding:4px;border:1px solid #e4e7ec;border-radius:999px;background:#f5f7fa;overflow-x:auto;box-sizing:border-box}
+      :where(.cs-wrap) .fm-settings-subtab,:where(.cs-wrap) .crm-subtab,:where(.cs-wrap) .cti-subtab,:where(.cs-wrap) .fb-subtabs>button,:where(.cs-wrap) .lc-subtabs>button,:where(.cs-wrap) .fmcos-tab,:where(.cs-wrap) .cu-subtab,:where(.cs-wrap) .wf-subtab,:where(.cs-wrap) .li-subtab{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;margin:0!important;padding:8px 13px!important;border:0!important;border-radius:999px!important;background:transparent!important;color:#667085!important;box-shadow:none!important;font:850 11.5px/1 inherit!important;white-space:nowrap;cursor:pointer}
+      :where(.cs-wrap) .fm-settings-subtab.active,:where(.cs-wrap) .crm-subtab.active,:where(.cs-wrap) .cti-subtab.active,:where(.cs-wrap) .fb-subtabs>button.on,:where(.cs-wrap) .lc-subtabs>button.on,:where(.cs-wrap) .fmcos-tab.active,:where(.cs-wrap) .cu-subtab.active,:where(.cs-wrap) .wf-subtab.active,:where(.cs-wrap) .li-subtab.active{background:#fff!important;color:#101828!important;box-shadow:0 1px 4px rgba(16,24,40,.13)!important}
       .fm-settings-subtab-badge{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:#eaecf0;color:#475467;font-size:9px;font-weight:950}
       /* The shared shell owns page titles. Keep controls in legacy headers,
          but remove their duplicate category/view heading copy. */
-      .fb-head-copy,.lc-head-copy,.chs-head-copy,.eqs-head-copy,.crm-settings .crm-head>div:first-child,.crm-call-top>div:first-child,.cti-head>div:first-child,.au-picker-head>div:first-child,.pycfg-head>div:first-child,.dm-page>.dm-hero>div:first-child,.cap-wrap>div:first-child{display:none!important}
+      .fb-head-copy,.lc-head-copy,.chs-head-copy,.eqs-head-copy,.crm-settings .crm-head>div:first-child,.crm-call-top>div:first-child,.cti-head>div:first-child,.au-picker-head>div:first-child,.pycfg-head>div:first-child,.dm-page>.dm-hero>div:first-child{display:none!important}
       .cs-section-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:12px}
       .cs-section-head h3{margin:0;font-size:18px;font-weight:1000;color:#101828;letter-spacing:0}
       .cs-section-head p{margin:4px 0 0;color:#667085;font-size:13px;font-weight:800;line-height:1.4}
@@ -1969,45 +1840,6 @@
       .company-address-fields{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:8px;width:min(100%,380px)}
       .company-address-fields .fmst-input{width:100%}.company-address-fields .wide{grid-column:1/-1}
       #csStatus:empty{display:none}
-      /* Reports: compact settings on the left, the sample report on the right. */
-      .rp-wrap{ max-width:1120px; margin:0 auto; }
-      .rp-layout{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; align-items:start; }
-      .rp-card{ border:1px solid rgba(0,0,0,0.10); border-radius:12px; padding:12px 14px; background:#fff; min-width:0; }
-      .rp-head{ display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
-      .rp-head .cs-actions{ margin:0; gap:6px; }
-      .rp-head .cs-btn{ padding:6px 11px; font-size:12px; }
-      .rp-h{ display:flex; align-items:center; gap:6px; font-weight:1000; font-size:15px; margin:0; }
-      .rp-sections{ margin-top:6px; display:grid; gap:0; }
-      .rp-section{ padding:10px 0; border-top:1px solid rgba(0,0,0,0.07); }
-      .rp-section:first-child{ border-top:0; }
-      .rp-section:last-child{ padding-bottom:0; }
-      .rp-sectionHead{ margin-bottom:7px; }
-      .rp-sectionTitle{ display:flex; align-items:center; gap:6px; font-size:11px; font-weight:1000; color:#667085; letter-spacing:.05em; text-transform:uppercase; line-height:1.2; }
-      .rp-sectionTitle .fm-ui-help,.rp-h .fm-ui-help{ text-transform:none; letter-spacing:0; }
-      .rp-tgrid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:6px; }
-      .rp-toggle{ width:100%; min-height:32px; border-radius:8px; border:1px solid rgba(0,0,0,0.11); background:#fff; padding:6px 9px; cursor:pointer; display:flex; align-items:center; gap:8px; transition:border-color .16s ease, background .16s ease; user-select:none; font:inherit; }
-      .rp-toggle:hover{ border-color:rgba(var(--primary-rgb,217,48,37),0.35); }
-      .rp-toggle .rp-dot{ width:8px; height:8px; border-radius:999px; background:rgba(0,0,0,0.18); flex:0 0 auto; }
-      .rp-toggle .rp-label{ text-align:left; font-size:12px; font-weight:850; color:#344054; flex:1 1 auto; min-width:0; line-height:1.25; }
-      .rp-toggle .rp-state{ font-size:10px; font-weight:1000; color:#98a2b3; text-transform:uppercase; flex:0 0 auto; }
-      .rp-toggle.on{ border-color:rgba(var(--primary-rgb,217,48,37),0.45); background:rgba(var(--primary-rgb,217,48,37),0.04); }
-      .rp-toggle.on .rp-dot{ background:var(--primary,#d93025); }
-      .rp-toggle.on .rp-state{ color:var(--primary-readable, var(--primary,#d93025)); }
-      .rp-toggle.off .rp-label{ color:#667085; }
-      .rp-choice{ grid-column:1 / -1; min-height:32px; border-radius:8px; border:1px solid rgba(0,0,0,0.11); background:#fff; padding:3px 3px 3px 9px; display:flex; align-items:center; gap:8px; }
-      .rp-choice .rp-label{ font-size:12px; font-weight:850; color:#344054; flex:1 1 auto; min-width:0; line-height:1.25; }
-      .rp-seg{ display:inline-flex; gap:2px; padding:2px; border-radius:7px; background:#f2f4f7; flex:0 0 auto; }
-      .rp-seg-btn{ appearance:none; border:0; border-radius:5px; background:transparent; padding:4px 10px; font:inherit; font-size:11px; font-weight:850; color:#667085; cursor:pointer; }
-      .rp-seg-btn.on{ background:#fff; color:var(--primary-readable,var(--primary,#d93025)); box-shadow:0 1px 2px rgba(15,23,42,.14); }
-      .rp-group{ border-top:1px solid rgba(0,0,0,0.07); padding:14px 0 4px; }
-      .rp-group + .rp-section{ border-top:0; }
-      .rp-groupTitle{ font-size:13px; font-weight:900; color:#101828; }
-      .rp-groupNote{ margin:3px 0 0; font-size:12px; color:#667085; line-height:1.4; }
-      .rp-preview{ position:sticky; top:0; height:calc(100vh - 150px); min-height:560px; min-width:0; }
-      .rp-toggle[data-key="page_gutters"]{ grid-column:1 / -1; max-width:360px; }
-      .rp-head .cs-actions{ flex-direction:row; flex-wrap:nowrap; }
-      #csPaneReports{ container-type:inline-size; container-name:report-settings; }
-      @container report-settings (max-width:760px){ .rp-layout{ grid-template-columns:minmax(0,1fr); } .rp-preview{ position:static; height:720px; } }
       .app-flags-grid{
         column-count:2;
         column-gap:14px;
@@ -2944,8 +2776,6 @@
         }
 
         /* **** REPORTS **** */
-        .rp-wrap{ padding:0; }
-        .rp-card{ padding:10px; }
         .app-flags-grid{
           column-count:1;
           column-gap:0;
@@ -3462,9 +3292,7 @@
         }
       }
     `);
-    // An embedded pane says so, with its sub-page, so a self-mounting category (People) opens there and leaves the page's route alone.
-    const embeddedPaneAttrs = (section) => embeddedSettings && section.id === activeTab ? ` data-settings-embedded="1" data-settings-view="${escapeHtml(embeddedRoute.settingsView)}" data-settings-entity="${escapeHtml(embeddedRoute.settingsEntity)}"` : '';
-    const sectionPaneHtml = (section) => `<div class="cs-pane ${activeTab === section.id ? 'active' : ''}" id="${section.paneId}" role="tabpanel" data-settings-pane="${section.id}"${embeddedPaneAttrs(section)}></div>`;
+    const sectionPaneHtml = (section) => `<div class="cs-pane ${activeTab === section.id ? 'active' : ''}" id="${section.paneId}" role="tabpanel" data-settings-pane="${section.id}"></div>`;
     const kitText = window.FirstMateSettingsKit.t;
     // What settings search can do besides opening a page: found by its label or by any of these words, and run by
     // FirstMateSettingsSearch.open (the index generator reads this list).
@@ -3516,27 +3344,17 @@
     const paneCompany = $('#csPaneCompany', panel);
     const paneMoney = $('#csPaneMoney', panel);
     const paneCalls = $('#csPaneCalls', panel);
-    const paneContacts = $('#csPaneContacts', panel);
     const paneAutomations = $('#csPaneAutomations', panel);
-    const paneEquipment = $('#csPaneEquipment', panel);
     const paneComms = $('#csPaneComms', panel);
     const paneAssistant = $('#csPaneAssistant', panel);
-    const paneChannels = $('#csPaneChannels', panel);
-    const paneFeed = $('#csPaneFeed', panel);
     let paneCustomFields = null;
     const panePayroll = $('#csPanePayroll', panel);
-    const paneReports = $('#csPaneReports', panel);
-    const paneDocuments = $('#csPaneDocuments', panel);
     const paneConfiguration = $('#csPaneConfiguration', panel);
     const paneScheduling = $('#csPaneScheduling', panel);
     let paneTerminology = null;
-    const paneScopeTemplates = $('#csPaneScopeTemplates', panel);
-    const paneScopeFlags = $('#csPaneScopeFlags', panel);
     const paneCallWorkflows = null;
     const paneSms = $('#csPaneSms', panel);
     const paneDomains = $('#csPaneDomains', panel);
-    const paneAppFlags = $('#csPaneAppFlags', panel);
-    const panePricebook = $('#csPanePricebook', panel);
     const paneLeadImport = $('#csPaneLeadImport', panel);
     // Billing has two views: Overview (credits, subscriptions, statement) and Storage (what is stored and what it costs).
     const billingRoot = $('#csPaneBilling', panel);
@@ -3620,13 +3438,10 @@
     const tabConfiguration = $('#csTabConfiguration', panel);
     const tabScheduling = $('#csTabScheduling', panel);
     const tabTerminology = null;
-    const tabScopeTemplates = $('#csTabScopeTemplates', panel);
-    const tabScopeFlags = $('#csTabScopeFlags', panel);
     const tabCallWorkflows = null;
     const tabStorage = $('#csTabStorage', panel);
     const tabSms = $('#csTabSms', panel);
     const tabDomains = $('#csTabDomains', panel);
-    const tabAppFlags = $('#csTabAppFlags', panel);
     const tabPricebook = $('#csTabPricebook', panel);
     const tabBilling  = $('#csTabBilling', panel);
     const settingsWrap = $('.cs-wrap', panel);
@@ -3756,7 +3571,7 @@
       }
     });
     panel.__settingsSearchCleanup = () => { settingsSearchAttachment?.destroy(); unsubscribeSettingsSearch?.(); releaseSettingsPhoneSearch?.(); };
-    const SETTINGS_SUBTAB_SELECTOR = '.fm-settings-subtabs,.crm-subtabs,.cti-subtabs,.fb-subtabs,.lc-subtabs,.fmcos-tabs,.cu-subnav,.wf-subtabs,.cs-pb-tabs,.li-subtabs,.cap-views,.fmp-set-pages>:first-child>.fmp-set-bar';
+    const SETTINGS_SUBTAB_SELECTOR = '.fm-settings-subtabs,.crm-subtabs,.cti-subtabs,.fb-subtabs,.lc-subtabs,.fmcos-tabs,.cu-subnav,.wf-subtabs,.li-subtabs,.fmp-set-pages>:first-child>.fmp-set-bar';
     let settingsSubtabsSyncQueued = false;
     /*
      * The list on the left is one component (settings-kit rail) for every category. A category's pages come from the kit
@@ -3819,7 +3634,7 @@
           frame = app.mount(host, { orgId:currentOrgId(), branchId:currentBranchId(), rail:false, section:at.settingsView, page:entity, ...(typeof more === 'function' ? more() : more),
             onBack:showSettingsList,
             onPages(handle){ kitFrames.set(which, handle); if (activeTab === which) { kitPages = handle.pages(); drawRail(); } },
-            onView(view, id){ if (!window.Portal?.navigation?.applying) writeSettingsRoute({ sub:which, settingsView:view, settingsEntity:id }, { history:'push', source:`${which}-settings-view`, ownedKeys:['settingsView', 'settingsEntity'] }); } });
+            onView(view, id, { replace = false } = {}){ if (!window.Portal?.navigation?.applying) writeSettingsRoute({ sub:which, settingsView:view, settingsEntity:id, ...(which === 'project_scopes' ? { scopeTemplateView:null, scopeArtifact:null, scopeAutomation:null, scopeEventFocus:null } : {}) }, { history:replace ? 'replace' : 'push', source:`${which}-settings-view`, ownedKeys:['settingsView', 'settingsEntity'] }); } });
           kitFrames.set(which, frame);
           if (activeTab === which) { kitPages = frame.pages(); drawRail(); }
         } catch (error) {
@@ -3828,9 +3643,9 @@
           return null;
         }
       } else if (at.settingsView && (frame.section !== at.settingsView || frame.page !== entity)) frame.go(at.settingsView, entity, { quiet:true });
+      else frame.seen?.();
       return frame;
     }
-    const KIT_SECTIONS = new Set(['comms', 'money', 'feed', 'my_settings', 'notifications', 'assistant']);
     /** A category whose pane shows how to turn it on (data-setup) has none of its pages yet. */
     const inKit = (id) => KIT_SECTIONS.has(id) && panel.querySelector(`[data-settings-pane="${id}"]`)?.dataset.setup === undefined;
     /** The settings kit, its look and an app's pages, the first time they are needed. */
@@ -3840,8 +3655,30 @@
       await window.FirstMateSettingsKit.styled();
       await runtime.ensureFiles(files);
     }
+    /**
+     * Categories whose pages are a kit app in a file of their own (docs/architecture/settings.md): category -> the file
+     * under /libraries/apps, read when the category is first opened. It makes FirstMateSettingsKit.create({ id }) with the
+     * category's id.
+     */
+    const KIT_FILES = {
+      pricebook:'settings/pricebook.js',
+      materials:'materials/settings-pages.js',
+      project_scopes:'settings/scopes.js',
+      app_flags:'settings/developer.js',
+      people:'people/settings.js'
+    };
+    const openKitFile = (which) => hostKitSettings(which, panel.querySelector(`[data-settings-pane="${which}"]`), async () => {
+      const kit = window.FirstMateSettingsKit;
+      if (!kit.app(which)) await window.FirstMateEmbeddableApps.ensureFiles([`/libraries/apps/${KIT_FILES[which]}`]);
+      return kit.app(which);
+    }, settingsText('page_failed', 'These settings could not be loaded.'), { toast:showToast });
+    /** The apps whose settings pages are in settings-kit/apps.js: feed, contacts and the rest are drawn by their own files. */
+    const APP_SETTINGS = new Set(['feed', 'channels', 'contacts', 'documents', 'equipment', 'reports', 'checklists', 'canvassing']);
+    const renderAppSettings = (which) => hostKitSettings(which, $(`#${sectionFor(which)?.paneId}`, panel), () => window.FirstMateAppSettings.load(which), settingsText('app_settings_failed', 'These settings could not be loaded.'),
+      which === 'reports' ? { brand:() => ({ logo:logoKey(state.logo), primary:state.primary, secondary:state.secondary }) } : {});
+    const KIT_SECTIONS = new Set(['comms', 'money', 'my_settings', 'notifications', 'assistant', ...Object.keys(KIT_FILES), ...APP_SETTINGS]);
     /** Pages that fill the space under the title and scroll in their own parts. */
-    const FILL_SECTIONS = new Set(['pricebook', 'materials', 'automations', 'connections', 'lead_import', 'payroll']);
+    const FILL_SECTIONS = new Set(['automations', 'connections', 'lead_import', 'payroll']);
     const syncSettingsSubtabs = () => {
       settingsSubtabsSyncQueued = false;
       settingsWrap.toggleAttribute('data-kit', inKit(activeTab));
@@ -3974,135 +3811,6 @@
     });
     function formatPhoneUS(raw){ return smsRegistration().formatPhoneUS(raw); }
     function renderSmsSettings(){ return smsRegistration().renderSmsSettings(); }
-    let pricebookAgent = null;
-    function renderPricebook(){
-      if (!panePricebook) return;
-      const pricebook = window.FirstMatePricebook || window.Portal?.modules?.pricebook;
-      if (!pricebook?.mount) {
-        panePricebook.innerHTML = `<div class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_49b96a955fa1c6","Pricebook library is unavailable.") ?? "Pricebook library is unavailable.")}</div>`;
-        return;
-      }
-      pricebook.configure?.({ currentOrganizationId:currentOrgId });
-      // The price book agent (pricebook-agent.js): docked beside the open item when the organization has the assistant.
-      try { pricebookAgent?.destroy(); } catch (error) {}
-      pricebookAgent = window.FirstMatePricebookAgent?.prepare?.({ orgId:currentOrgId }) || null;
-      const pricebookHandle = pricebook.mount(panePricebook, { ...(pricebookAgent?.options || {}), dockIcon:'fa-wand-magic-sparkles', dockHideLabel:(globalThis.PlatformLanguage?.text("settings","pb_dock_hide_assistant","Hide assistant") ?? "Hide assistant"), dockShowLabel:(globalThis.PlatformLanguage?.text("settings","pb_dock_show_assistant","Show assistant") ?? "Show assistant"), title:(globalThis.PlatformLanguage?.text("settings","m_5bdcd2418294b6","Organization Price Book") ?? "Organization Price Book"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_4648c0ba4fc09e","Company pricing linked to the global market book. Artifact lines snapshot by default.") ?? "Company pricing linked to the global market book. Artifact lines snapshot by default.") });
-      pricebookAgent?.attach(pricebookHandle);
-      panePricebook.insertAdjacentHTML('afterbegin', `
-        <div class="cs-pb-tabs">
-          <button type="button" class="cs-pb-tab active" data-pb-view="editor"><i class="fas fa-list"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_2e3cdf6cfab114"," Organization Price Book") ?? " Organization Price Book")}</button>
-          <button type="button" class="cs-pb-tab" data-pb-view="generate"><i class="fas fa-wand-magic-sparkles"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_859223eac49af9"," Generate from proposals") ?? " Generate from proposals")}</button>
-          <button type="button" class="cs-pb-tab" data-pb-view="suppliers"><i class="fas fa-truck"></i> Suppliers</button>
-          <button type="button" class="cs-pb-tab" data-pb-reset style="margin-left:auto"><i class="fas fa-rotate-left"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_7c7b14aaccaafb"," Reset to global") ?? " Reset to global")}</button>
-        </div>`);
-      panePricebook.insertAdjacentHTML('beforeend', '<div data-pb-pane="generate" hidden></div><div data-pb-pane="suppliers" hidden style="flex:1 1 auto;min-height:0"></div>');
-      const editorPane = panePricebook.querySelector(':scope > .pb-win');
-      const generatorPane = panePricebook.querySelector('[data-pb-pane="generate"]');
-      const suppliersPane = panePricebook.querySelector('[data-pb-pane="suppliers"]');
-      // The supplier editor is its own script, loaded the first time its tab is opened.
-      let suppliersRequested = false;
-      const openSuppliers = () => {
-        if (suppliersRequested) return;
-        suppliersRequested = true;
-        const start = () => window.FirstMateSupplierSettings.mount(suppliersPane, { orgId:() => currentOrgId(), pricebook, toast:showToast });
-        if (window.FirstMateSupplierSettings) { start(); return; }
-        suppliersPane.textContent = 'Loading suppliers…';
-        const base = document.querySelector('script[src*="apps/settings/company.js"]')?.src || `${location.origin}/libraries/apps/settings/company.js`;
-        const script = document.createElement('script');
-        script.src = new URL('./suppliers.js?v=20261125-gp246', base).href;
-        script.onload = start;
-        script.onerror = () => { suppliersRequested = false; suppliersPane.textContent = 'The supplier editor could not load.'; };
-        document.head.append(script);
-      };
-      panePricebook.querySelector('[data-pb-reset]')?.addEventListener('click', async (event) => {
-        if (!window.confirm((globalThis.PlatformLanguage?.text("settings","m_697dab6fe9bc16","Reset this organization price book to the current global market catalog? All company overrides will be permanently removed.") ?? "Reset this organization price book to the current global market catalog? All company overrides will be permanently removed."))) return;
-        const button = event.currentTarget;
-        button.disabled = true;
-        try {
-          await pricebook.resetToDefaults();
-          showToast((globalThis.PlatformLanguage?.text("settings","m_8466a8eb4c2a5a","Pricebook reset") ?? "Pricebook reset"), (globalThis.PlatformLanguage?.text("settings","m_5fe873a2024b45","The pricebook now matches the global defaults.") ?? "The pricebook now matches the global defaults."), true);
-        } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("settings","m_e03fbe1d9dc22d","Reset failed") ?? "Reset failed"), error?.message || 'Could not reset the pricebook.', false);
-        } finally {
-          button.disabled = false;
-        }
-      });
-      const files = [];
-      let generatedItems = [];
-      const renderGenerator = (message = '') => {
-        generatorPane.innerHTML = `
-          <div class="cs-pb-generator">
-            <section class="cs-pb-gen-card">
-              <h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_8092a6379302a4","Build from proposal samples") ?? "Build from proposal samples")}</h3>
-              <p>${(globalThis.PlatformLanguage?.htmlText("settings","m_1b998c4057bfb6","Add completed proposals in any of the supported formats. More samples help the model distinguish repeatable pricebook items from one-off charges.") ?? "Add completed proposals in any of the supported formats. More samples help the model distinguish repeatable pricebook items from one-off charges.")}</p>
-              <label class="cs-pb-drop"><input type="file" data-pb-files multiple accept=".pdf,.txt,.csv,.json,.doc,.docx,.rtf,image/*" hidden><i class="fas fa-cloud-arrow-up"></i><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_68af89bfe43398","Choose proposal files") ?? "Choose proposal files")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_3952c4b137a2d0","Up to 20 files, 10 MB each · PDF, documents, images, CSV or text") ?? "Up to 20 files, 10 MB each · PDF, documents, images, CSV or text")}</span></label>
-              <div class="cs-pb-file-list">${String(files.map((file) => `<div class="cs-pb-file"><span>${escapeHtml(file.name)}</span><span>${((v1) => globalThis.PlatformLanguage?.htmlText("settings","m_d544a95aa33846",`${v1} KB`,{v1}) ?? `${v1} KB`)((file.size/1024).toFixed(0))}</span></div>`).join(''))}</div>
-              <textarea class="cs-pb-raw" data-pb-raw placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_b39fe8ec7a55e2","Or paste raw proposal text, CSV, JSON, or exported line items here...") ?? "Or paste raw proposal text, CSV, JSON, or exported line items here...")}"></textarea>
-              <div class="cs-pb-gen-actions"><button type="button" class="cs-pb-gen-btn primary" data-pb-generate><i class="fas fa-wand-magic-sparkles"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_4371cab2d1a460"," Generate draft") ?? " Generate draft")}</button></div>
-              ${String(message ? `<div class="cs-pb-warning">${escapeHtml(message)}</div>` : '')}
-            </section>
-            <section class="cs-pb-gen-card">
-              <h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_638d894d8b0bda","Review generated items") ?? "Review generated items")}</h3>
-              <p>${(globalThis.PlatformLanguage?.htmlText("settings","m_91582f48d05802","Nothing is saved until you approve the selected rows. Adjust price and unit before applying.") ?? "Nothing is saved until you approve the selected rows. Adjust price and unit before applying.")}</p>
-              <div class="cs-pb-results">${String(generatedItems.length ? generatedItems.map((item, index) => `
-                <div class="cs-pb-result">
-                  <input type="checkbox" data-pb-select="${index}" checked>
-                  <div><strong>${escapeHtml(item.name)}</strong><span>${((v2,v3,v4) => globalThis.PlatformLanguage?.htmlText("settings","m_0150f0a441f9d7",`${v2} · ${v3}% confidence${v4}`,{v2,v3,v4}) ?? `${v2} · ${v3}% confidence${v4}`)(escapeHtml(item.category.replaceAll('_',' ')),Math.round(Number(item.generation?.confidence || 0)*100),item.generation?.evidence ? ` · ${escapeHtml(item.generation.evidence)}` : '')}</span></div>
-                  <input type="number" min="0" step="0.01" value="${Number(item.unitPrice || 0).toFixed(2)}" data-pb-price="${index}" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_bc7b189271d609","Unit price") ?? "Unit price")}">
-                  <select data-pb-unit="${index}" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_4b91b73dae1ff3","Unit") ?? "Unit")}">${['sq','lf','ea','bundle','hour'].map((unit) => `<option value="${unit}" ${item.unit===unit?'selected':''}>${unit}</option>`).join('')}</select>
-                </div>`).join('') : `<div class="cs-pb-empty"><i class="fas fa-wand-magic-sparkles"></i><br><br>${(globalThis.PlatformLanguage?.htmlText("settings","m_74e64bea0a67c7","Your generated draft will appear here.") ?? "Your generated draft will appear here.")}</div>`)}</div>
-              ${String(generatedItems.length ? `<div class="cs-pb-gen-actions"><button type="button" class="cs-pb-gen-btn primary" data-pb-apply="merge">${(globalThis.PlatformLanguage?.htmlText("settings","m_79ae271f1578cf","Merge selected") ?? "Merge selected")}</button><button type="button" class="cs-pb-gen-btn" data-pb-apply="replace">${(globalThis.PlatformLanguage?.htmlText("settings","m_1d0dc4b718bcdb","Replace pricebook") ?? "Replace pricebook")}</button></div>` : '')}
-            </section>
-          </div>`;
-        generatorPane.querySelector('[data-pb-files]')?.addEventListener('change', (event) => {
-          files.splice(0, files.length, ...Array.from(event.target.files || []).slice(0, 20));
-          renderGenerator();
-        });
-        generatorPane.querySelector('[data-pb-generate]')?.addEventListener('click', async (event) => {
-          const button = event.currentTarget;
-          const raw = String(generatorPane.querySelector('[data-pb-raw]')?.value || '').trim();
-          if (!files.length && !raw) return renderGenerator('Add at least one proposal file or paste proposal data first.');
-          button.disabled = true; button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Analyzing samples...';
-          try {
-            const encoded = await Promise.all(files.map((file) => new Promise((resolve, reject) => {
-              const reader = new FileReader();
-              reader.onload = () => resolve({ name:file.name, content_type:file.type, data_base64:String(reader.result || '').split(',')[1] || '' });
-              reader.onerror = () => reject(reader.error || new Error(`Could not read ${file.name}`));
-              reader.readAsDataURL(file);
-            })));
-            if (raw) encoded.push({ name:'pasted-proposal.txt', content_type:'text/plain', text:raw });
-            const result = await window.PlatformAPI.request(`/organizations/${encodeURIComponent(currentOrgId())}/branches/${encodeURIComponent(currentBranchId())}/pricebook/generate`, { method:'POST', body:{ samples:encoded } });
-            generatedItems = Array.isArray(result?.generation?.items) ? result.generation.items : [];
-            renderGenerator((result?.generation?.warnings || []).join(' '));
-          } catch (error) { renderGenerator(error?.message || 'Pricebook generation failed.'); }
-        });
-        generatorPane.querySelectorAll('[data-pb-apply]').forEach((button) => button.addEventListener('click', () => {
-          const selected = generatedItems.filter((item, index) => generatorPane.querySelector(`[data-pb-select="${index}"]`)?.checked).map((item, index) => {
-            const originalIndex = generatedItems.indexOf(item);
-            return { ...item, unitPrice:Number(generatorPane.querySelector(`[data-pb-price="${originalIndex}"]`)?.value || 0), unit:String(generatorPane.querySelector(`[data-pb-unit="${originalIndex}"]`)?.value || item.unit) };
-          });
-          if (!selected.length) return showToast((globalThis.PlatformLanguage?.text("settings","m_d0dd7cc24f327a","Nothing selected") ?? "Nothing selected"), (globalThis.PlatformLanguage?.text("settings","m_d9f7b47906f0ef","Select at least one generated item.") ?? "Select at least one generated item."), false);
-          if (button.dataset.pbApply === 'replace' && !window.confirm(((v0) => globalThis.PlatformLanguage?.text("settings","m_78c4dd3e97fa66",`Replace the current pricebook with ${v0} selected item(s)?`,{v0}) ?? `Replace the current pricebook with ${v0} selected item(s)?`)(selected.length))) return;
-          pricebook.importItems(selected, { mode:button.dataset.pbApply });
-          showToast((globalThis.PlatformLanguage?.text("settings","m_ded485f8d09977","Pricebook updated") ?? "Pricebook updated"), ((v0,v1) => globalThis.PlatformLanguage?.text("settings","m_999bdb7a14425e",`${v0} generated item(s) were ${v1}.`,{v0,v1}) ?? `${v0} generated item(s) were ${v1}.`)(selected.length,button.dataset.pbApply === 'replace' ? 'applied' : 'merged'), true);
-          panePricebook.querySelector('[data-pb-view="editor"]')?.click();
-        }));
-      };
-      renderGenerator();
-      panePricebook.querySelectorAll('[data-pb-view]').forEach((button) => button.addEventListener('click', () => {
-        const view = button.dataset.pbView;
-        if (!window.Portal?.navigation?.applying) writeSettingsRoute({ sub:'pricebook', settingsView:view, settingsEntity:'' }, { history:'push', source:'pricebook-settings-view' });
-        panePricebook.querySelectorAll('[data-pb-view]').forEach((entry) => entry.classList.toggle('active', entry === button));
-        editorPane.hidden = view !== 'editor'; generatorPane.hidden = view !== 'generate'; suppliersPane.hidden = view !== 'suppliers';
-        if (view === 'suppliers') openSuppliers();
-      }));
-      const routedView = ['generate', 'suppliers'].includes(readSettingsRoute().settingsView) ? readSettingsRoute().settingsView : 'editor';
-      panePricebook.querySelectorAll('[data-pb-view]').forEach((entry) => entry.classList.toggle('active', entry.dataset.pbView === routedView));
-      editorPane.hidden = routedView !== 'editor';
-      generatorPane.hidden = routedView !== 'generate';
-      suppliersPane.hidden = routedView !== 'suppliers';
-      if (routedView === 'suppliers') openSuppliers();
-    }
     // The Financials app's own settings (apps/finance/settings.js). Links to the page that used to be here keep working:
     // payments and accounts were its two tabs, manage the processor's portal.
     async function renderMoneySettings(){
@@ -4112,108 +3820,6 @@
       if (workflow && embeddedSettings) embeddedRoute.workflow = '';
       await hostKitSettings('money', paneMoney, () => window.FirstMateFinance.settings(), settingsText('financials_failed', 'Financials settings failed to load.'), { context:{ orgId:currentOrgId() }, scope:{} });
       if (workflow === 'money_onboarding') void window.FirstMatePaymentsSetup?.open?.({ orgId:currentOrgId() });
-    }
-    async function renderDocumentSettings(){
-      if (!paneDocuments) return;
-      const orgId = currentOrgId();
-      const branchId = currentBranchId();
-      const moduleId = 'document_settings';
-      const normalize = (input = {}) => ({
-        ...input,
-        send_include_pdf: input.send_include_pdf !== false,
-        send_include_portal: input.send_include_portal !== false,
-        completion_message: String(input.completion_message ?? '{{company}} will reach out with next steps.').trim(),
-        required_documents: (Array.isArray(input?.required_documents) ? input.required_documents : [])
-          .map((item, index) => {
-            const label = String(item?.label || item?.name || 'Required Document').trim() || 'Required Document';
-            return {
-              key: String(item?.key || item?.id || label || `required_${index + 1}`).trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || `required_${index + 1}`,
-              label,
-              document_type: String(item?.document_type || item?.type || 'required').trim() || 'required',
-              enabled: item?.enabled !== false
-            };
-          })
-      });
-      paneDocuments.innerHTML = `<div class="cs-section"><h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_059237092155b4","Document Settings") ?? "Document Settings")}</h3><p class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_a7af770ccd199f","Loading required document settings...") ?? "Loading required document settings...")}</p></div>`;
-      let settings = normalize({});
-      try {
-        if (orgId && window.PlatformAPI?.branchModules?.get) {
-          const optional = promise => promise.catch(error => { if (Number(error?.status) === 404) return null; throw error; });
-          const [result, legacy] = await Promise.all([
-            optional(window.PlatformAPI.branchModules.get(orgId, branchId, moduleId)),
-            optional(window.PlatformAPI.branchModules.get(orgId, branchId, 'presentation_style'))
-          ]);
-          const old = legacy?.module?.data?.proposal_defaults || legacy?.data?.proposal_defaults || {};
-          settings = normalize({ send_include_pdf: old.send_include_pdf, send_include_portal: old.send_include_portal, completion_message: old.completion_message, ...(result?.module?.data || result?.data || {}) });
-        }
-      } catch (error) {
-        if (Number(error?.status || 0) !== 404) {
-          paneDocuments.innerHTML = `<div class="cs-note">${escapeHtml(error?.message || 'Could not load document settings.')}</div>`;
-          return;
-        }
-      }
-      const renderRows = (statusText = '') => {
-        paneDocuments.innerHTML = `
-          <div class="cs-section">
-            <h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_059237092155b4","Document Settings") ?? "Document Settings")}</h3>
-            <p class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_f756e0e6b41ad7","Define branch-level required documents. Missing enabled items appear as required placeholders in each project's Docs tab.") ?? "Define branch-level required documents. Missing enabled items appear as required placeholders in each project's Docs tab.")}</p>
-            <div class="cs-grid">
-              <label class="li-switch-row"><div><div class="cs-lbl">Include PDF by default</div><div class="cs-note">Preselect Attach PDF when sending any document.</div></div><span class="li-switch"><input id="docSendPdfDefault" type="checkbox" ${settings.send_include_pdf ? 'checked' : ''}><span class="li-slider"></span></span></label>
-              <label class="li-switch-row"><div><div class="cs-lbl">Include portal link by default</div><div class="cs-note">Preselect the customer portal link when sending any document.</div></div><span class="li-switch"><input id="docSendPortalDefault" type="checkbox" ${settings.send_include_portal ? 'checked' : ''}><span class="li-slider"></span></span></label>
-              <label class="cs-row"><span class="cs-lbl">Customer completion message</span><textarea class="cs-in" id="docCompletionMessage" style="height:76px;resize:vertical">${escapeHtml(settings.completion_message)}</textarea><span class="cs-note">Shown after required signing and initial payment steps are complete. Use {{company}} for your company name. Leave empty to hide.</span></label>
-            </div>
-            <div class="cfg-actions"><button class="cs-btn" id="docReqAdd" type="button"><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_16edb090d5e1de"," Add Required Document") ?? " Add Required Document")}</button></div>
-            <div class="cs-grid" id="docReqRows">
-              ${String(settings.required_documents.map((item, index) => `
-                <div class="li-switch-row" data-doc-req-row="${index}">
-                  <div class="cs-grid" style="flex:1;grid-template-columns:minmax(180px,1fr) 150px;gap:10px">
-                    <div class="cs-row"><div class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_9fd79f4276d659","Label") ?? "Label")}</div><input class="cs-in" data-doc-req-label value="${escapeHtml(item.label)}"></div>
-                    <div class="cs-row"><div class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_2e88df13ca7101","Type") ?? "Type")}</div><input class="cs-in" data-doc-req-type value="${escapeHtml(item.document_type)}"></div>
-                  </div>
-                  <span class="li-switch"><input data-doc-req-enabled type="checkbox" ${item.enabled ? 'checked' : ''}><span class="li-slider"></span></span>
-                </div>
-              `).join('') || `<p class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_d074d20cdb6eb1","No required documents configured.") ?? "No required documents configured.")}</p>`)}
-            </div>
-            <div class="li-actions">
-              <button class="cs-btn primary" id="docReqSave" type="button"><i class="fas fa-save"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_6d6154a3b013a0"," Save Document Settings") ?? " Save Document Settings")}</button>
-              <span class="cs-note" id="docReqStatus">${String(escapeHtml(statusText))}</span>
-            </div>
-          </div>`;
-        const collectDefaults = () => ({ ...settings, send_include_pdf: !!paneDocuments.querySelector('#docSendPdfDefault')?.checked, send_include_portal: !!paneDocuments.querySelector('#docSendPortalDefault')?.checked, completion_message: String(paneDocuments.querySelector('#docCompletionMessage')?.value ?? '').trim() });
-        paneDocuments.querySelector('#docReqAdd')?.addEventListener('click', () => {
-          settings = collectDefaults();
-          settings.required_documents.push({ key: `required_${settings.required_documents.length + 1}`, label: (globalThis.PlatformLanguage?.text("settings","m_ab5cacd426da5a","Required Document") ?? "Required Document"), document_type: 'required', enabled: true });
-          renderRows();
-        });
-        paneDocuments.querySelector('#docReqSave')?.addEventListener('click', async () => {
-          const rows = [...paneDocuments.querySelectorAll('[data-doc-req-row]')];
-          settings = normalize({
-            ...collectDefaults(),
-            required_documents: rows.map((row, index) => {
-              const label = String(row.querySelector('[data-doc-req-label]')?.value || 'Required Document').trim() || 'Required Document';
-              return {
-                key: label.toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || `required_${index + 1}`,
-                label,
-                document_type: String(row.querySelector('[data-doc-req-type]')?.value || 'required').trim() || 'required',
-                enabled: !!row.querySelector('[data-doc-req-enabled]')?.checked
-              };
-            })
-          });
-          const status = paneDocuments.querySelector('#docReqStatus');
-          try {
-            status.textContent = (globalThis.PlatformLanguage?.text("settings","m_b82c4e12389843","Saving...") ?? "Saving...");
-            if (!orgId || !window.PlatformAPI?.branchModules?.save) throw new Error('Platform API is unavailable.');
-            await window.PlatformAPI.branchModules.save(orgId, branchId, moduleId, settings, { kind: 'branch_document_settings', source: 'company_settings' });
-            window.dispatchEvent(new CustomEvent('fm:document-settings:updated', { detail: settings }));
-            showToast((globalThis.PlatformLanguage?.text("settings","m_4bb4688766e904","Saved") ?? "Saved"), (globalThis.PlatformLanguage?.text("settings","m_3c77d5d8f7f806","Document settings updated.") ?? "Document settings updated."), true);
-            renderRows('Saved.');
-          } catch (error) {
-            status.textContent = error?.message || 'Could not save document settings.';
-            showToast((globalThis.PlatformLanguage?.text("settings","m_c8b7bd7ca69f49","Save failed") ?? "Save failed"), status.textContent, false);
-          }
-        });
-      };
-      renderRows();
     }
     async function renderLegacyConfiguration(){
       if (!paneConfiguration) return;
@@ -5336,1762 +4942,7 @@
       const emptyTrash = $('#storageEmptyTrash', paneStorage);
       if (emptyTrash) emptyTrash.disabled = !trashCount;
     }
-    async function renderScopeTemplates(){
-      if (!paneScopeTemplates) return;
-      const orgId = currentOrgId();
-      const branchId = currentBranchId();
-      injectCSS('company_scope_templates', `
-        .scope-templates-page{max-width:1120px;margin:0 auto;padding:8px 0 20px;color:#101828}
-        .scope-templates-page.scope-template-editor{width:100%;max-width:none;margin:0;min-width:0}
-        .scope-basics{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(280px,1fr);gap:36px;align-items:start}.scope-basics textarea{min-height:130px}.scope-icon-field{border:0;padding:0;margin:0;min-width:0}.scope-icon-field legend{font-size:12px;font-weight:750;margin-bottom:12px}.scope-icon-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:8px}.scope-icon-grid button{display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 5px;border:1px solid #e0e7eb;background:#fff;border-radius:10px;cursor:pointer;color:#62717d;transition:background .15s,border-color .15s}.scope-icon-grid button i{font-size:21px}.scope-icon-grid button span{font-size:10px}.scope-icon-grid button:hover{background:#f3f7f8}.scope-icon-grid button[aria-pressed=true]{color:#177e75;background:#edf8f5;border-color:#177e75}.scope-icon-grid button:focus-visible{outline:3px solid #9dd4ca;outline-offset:2px}.scope-data-bar{display:flex;align-items:center;flex-wrap:wrap;gap:10px 20px;padding:10px 0;border-bottom:1px solid #e3e9ec;font-size:12px;color:#667085;margin-bottom:14px}.scope-data-bar strong{color:#263d47}.scope-editor-main{min-width:0}.scope-board-preview{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(250px,1fr);gap:14px;overflow-x:auto;padding:2px 0 15px;align-items:start}.scope-board-column{border:1px solid #e0e7ea;border-top:3px solid var(--column-color,#177e75);border-radius:11px;background:#f7f9fa;min-width:0;padding:14px}.scope-board-column>header{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px}.scope-board-column>header span{font-size:11px;color:#71818b}.scope-board-column p,.scope-board-after{font-size:11px;line-height:1.6;color:#6a7e87;margin:10px 0}.scope-board-after{border-left:2px solid #d3e1e4;padding-left:8px}.scope-board-work{display:grid;gap:8px;margin-top:14px}.scope-board-task{display:flex;align-items:center;gap:9px;text-align:left;background:white;border:1px solid #dfe7e9;border-radius:8px;padding:12px;color:#334e59;font:inherit;font-size:12px;cursor:pointer;transition:border-color .15s,transform .15s}.scope-board-task:hover{border-color:#7fa69f;transform:translateY(-1px)}.scope-board-task span{flex:1}.scope-board-task small{display:block;font-size:10px;color:#7b8790;margin-top:4px}.scope-board-task i:last-child{font-size:9px;color:#8a9ba2}.scope-board-empty{font-size:11px;color:#89969d;padding:10px 0}.scope-board-links{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}.scope-board-option{display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:1.5;color:#334e59;margin:0 0 12px}.scope-scheduling-settings{max-width:1000px}.scope-json-wrap>label{display:block;font-size:13px;font-weight:750;margin-bottom:8px}.scope-json-wrap textarea{width:100%;min-height:60vh;box-sizing:border-box}.scope-commission-fold>summary{cursor:pointer;padding:15px;font-size:13px;font-weight:750;list-style-position:inside}.scope-commission-fold>summary span{font-size:11px;color:#72828a;font-weight:500;margin-left:14px}.scope-commission-options{border:1px solid #e2e8eb;border-radius:11px;padding:13px}.scope-commission-options>summary{font-size:12px;font-weight:750;cursor:pointer}.scope-commission-options[open]>summary{margin-bottom:14px}.scope-commission-summary{display:flex;gap:14px;align-items:center;font-size:12px;padding:10px 0}.scope-commission-summary label{margin:0}.scope-commission-summary>span{color:#74818b}
-        @media(max-width:850px){.scope-basics{grid-template-columns:1fr;gap:24px}}@media(prefers-reduced-motion:reduce){.scope-icon-grid button,.scope-board-task{transition:none;transform:none}}
 
-        .scope-templates-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:18px}
-        .scope-templates-head h3{margin:0 0 5px;font-size:22px;font-weight:1000}.scope-templates-head .cs-note{max-width:700px;line-height:1.5}
-        .scope-templates-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
-        .scope-template-search{position:relative;margin-bottom:12px}.scope-template-search i{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:#98a2b3}.scope-template-search input{width:100%;box-sizing:border-box;border:1px solid #d0d5dd;border-radius:12px;padding:12px 14px 12px 40px;font:inherit;font-size:13px;outline:none}.scope-template-search input:focus{border-color:var(--primary,#d93025);box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.08)}
-        .scope-buckets{display:grid;gap:22px}.scope-bucket-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:4px 0 9px}.scope-bucket-head h4{margin:0;color:#101828;font-size:15px;font-weight:1000}.scope-bucket-head p{margin:3px 0 0;color:#667085;font-size:10px;font-weight:750}.scope-entry-star{color:#f79009;margin-left:6px}.scope-entry-pill{color:#93370d!important;background:#fffaeb!important;border-color:#fedf89!important}.scope-group-empty{border:1px dashed #d0d5dd;border-radius:12px;padding:18px;color:#667085;font-size:11px;font-weight:800}
-        .scope-template-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}.scope-template-row{width:100%;box-sizing:border-box;border:1px solid #e4e7ec;border-radius:14px;background:#fff;padding:16px;display:grid;grid-template-columns:46px minmax(0,1fr);align-items:center;gap:13px;text-align:left;cursor:pointer;transition:.15s ease;color:inherit}.scope-template-row:hover{border-color:#c9ced7;box-shadow:0 8px 24px rgba(16,24,40,.07);transform:translateY(-1px)}
-        .scope-template-icon{width:46px;height:46px;border-radius:13px;display:grid;place-items:center;background:color-mix(in srgb,var(--scope-color,#667085) 12%,white);color:var(--scope-color,#667085);font-size:17px}.scope-template-row-copy{min-width:0}.scope-template-row-copy strong{display:block;font-size:14px;font-weight:1000}.scope-template-row-copy>span{display:block;color:#667085;font-size:11px;font-weight:750;line-height:1.45;margin-top:4px}.scope-template-meta{grid-column:1/-1;display:flex;align-items:center;gap:7px;justify-content:flex-start}.scope-template-pill{border:1px solid #e4e7ec;border-radius:999px;padding:5px 8px;color:#667085;background:#f9fafb;font-size:10px;font-weight:900;white-space:nowrap}.scope-template-pill.off{color:#b54708;background:#fffaeb;border-color:#fedf89}.scope-template-arrow{margin-left:auto;width:32px;height:32px;border-radius:10px;display:grid;place-items:center;color:#667085;background:#f2f4f7}
-        .scope-editor-controls{display:flex;align-items:center;justify-content:flex-end;gap:14px;margin-left:auto}.scope-editor-controls .scope-editor-status{margin:0;font-size:11px}.scope-editor-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding-bottom:16px;border-bottom:1px solid #eaecf0}.scope-editor-title{display:flex;align-items:flex-start;gap:12px}.scope-editor-back{width:38px;height:38px;border:1px solid #d0d5dd;border-radius:11px;background:#fff;color:#344054;cursor:pointer;flex:0 0 auto}.scope-editor-title h3{margin:0;font-size:20px;font-weight:1000}.scope-editor-title p{margin:5px 0 0;color:#667085;font-size:11px;font-weight:800}.scope-editor-status{min-height:18px;color:#667085;font-size:11px;font-weight:850;margin-top:8px;text-align:right}
-        .scope-editor-layout{display:grid;grid-template-columns:minmax(0,1fr) 285px;gap:18px;align-items:start;margin-top:18px}.scope-editor-layout.automation{grid-template-columns:minmax(0,1fr)}.scope-editor-main{display:grid;gap:14px}.scope-editor-card{border:1px solid #e4e7ec;border-radius:15px;background:#fff;padding:16px}.scope-editor-card h4{margin:0 0 4px;font-size:14px;font-weight:1000}.scope-editor-card-intro{margin:0 0 14px;color:#667085;font-size:11px;font-weight:750;line-height:1.5}.scope-editor-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.scope-editor-grid .wide{grid-column:1/-1}.scope-editor-grid label{display:grid;gap:6px;color:#344054;font-size:10px;font-weight:1000;text-transform:uppercase;letter-spacing:.25px}.scope-editor-grid input,.scope-editor-grid select,.scope-editor-grid textarea{width:100%;box-sizing:border-box;border:1px solid #d0d5dd;border-radius:10px;background:#fff;padding:10px 11px;color:#101828;font:inherit;font-size:12px;outline:none}.scope-editor-grid textarea{min-height:76px;resize:vertical;line-height:1.45}.scope-editor-grid input:focus,.scope-editor-grid select:focus,.scope-editor-grid textarea:focus{border-color:var(--primary,#d93025);box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.07)}.scope-color-field{display:grid;grid-template-columns:42px minmax(0,1fr);gap:7px}.scope-color-field input[type=color]{height:38px;padding:3px;cursor:pointer}
-        .scope-editor-nav{display:flex;flex-wrap:wrap;gap:5px;width:100%;box-sizing:border-box;border-bottom:1px solid #e4e7ec;margin:6px 0 0;overflow-x:auto}.scope-editor-nav button{border:0;border-bottom:3px solid transparent;background:transparent;padding:10px 13px;color:#667085;font:900 12px/1 inherit;cursor:pointer;white-space:nowrap}.scope-editor-nav button.active{border-bottom-color:var(--primary,#d93025);color:#101828}
-        .scope-add-choice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}.scope-add-card{border:1px solid #e4e7ec;border-radius:14px;background:#fff;padding:16px;text-align:left;color:#344054;cursor:pointer}.scope-add-card:hover{border-color:#b2ddff;background:#f5fbff}.scope-add-card i{display:grid;place-items:center;width:38px;height:38px;border-radius:10px;background:#eff8ff;color:#175cd3;margin-bottom:12px}.scope-add-card strong{display:block;font-size:13px}.scope-add-card span{display:block;margin-top:4px;color:#667085;font-size:10.5px;line-height:1.45}.scope-library-list{display:grid;gap:9px}.scope-library-row{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:11px;align-items:center;border:1px solid #e4e7ec;border-radius:12px;padding:12px;background:#fff}.scope-create-form{display:grid;gap:12px;max-width:680px}.scope-automation-host{min-height:520px}.scope-automation-host .au-root{min-height:520px}.scope-automation-host .au-workspace{margin-top:0}
-        .scope-library-hero{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;border:1px solid #b2ddff;border-radius:16px;background:linear-gradient(135deg,#eff8ff,#fff);padding:18px;margin-bottom:18px}.scope-library-hero h4{margin:0 0 4px;font-size:16px}.scope-library-hero p{margin:0;color:#475467;font-size:11px;font-weight:750;line-height:1.5}.scope-library-section{display:grid;gap:10px;margin-top:18px}.scope-library-section-head{display:flex;align-items:flex-end;justify-content:space-between;gap:10px}.scope-library-section-head h4{margin:0;font-size:15px}.scope-library-section-head p{margin:3px 0 0;color:#667085;font-size:10px;font-weight:750}.scope-library-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(245px,1fr));gap:11px}.scope-library-tile{position:relative;min-height:175px;border:1px solid #e4e7ec;border-radius:15px;background:#fff;padding:15px;display:flex;flex-direction:column;align-items:flex-start;text-align:left;color:#344054;cursor:pointer;transition:.15s}.scope-library-tile:hover{border-color:#84caff;box-shadow:0 8px 24px rgba(16,24,40,.08);transform:translateY(-1px)}.scope-library-tile-icon{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;color:var(--scope-color,#667085);background:color-mix(in srgb,var(--scope-color,#667085) 12%,white);font-size:16px}.scope-library-tile h5{margin:12px 0 4px;color:#101828;font-size:13px;font-weight:1000}.scope-library-tile p{margin:0;color:#667085;font-size:10px;font-weight:750;line-height:1.45}.scope-library-tile-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:12px}.scope-library-badge{border-radius:999px;background:#f2f4f7;color:#475467;padding:4px 7px;font-size:9px;font-weight:950}.scope-library-badge.installed{background:#ecfdf3;color:#067647}.scope-library-badge.suggested{background:#fffaeb;color:#b54708}.scope-create-review{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:12px;align-items:start;margin-top:18px}.scope-create-summary{position:sticky;top:10px;border:1px solid #e4e7ec;border-radius:15px;background:#f9fafb;padding:15px}.scope-create-summary-icon{width:50px;height:50px;border-radius:14px;display:grid;place-items:center;color:var(--scope-color,#667085);background:color-mix(in srgb,var(--scope-color,#667085) 12%,white);font-size:19px}.scope-create-summary h4{margin:12px 0 4px}.scope-create-summary p{margin:0;color:#667085;font-size:10px;font-weight:750;line-height:1.5}.scope-create-summary ul{margin:13px 0 0;padding:12px 0 0 17px;border-top:1px solid #e4e7ec;color:#475467;font-size:10px;font-weight:800;line-height:1.7}
-        .scope-commission-library{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.scope-commission-preset{border:1px solid #e4e7ec;border-radius:11px;background:#f9fafb;padding:11px;text-align:left;color:#344054;cursor:pointer}.scope-commission-preset:hover{border-color:#b2ddff;background:#eff8ff}.scope-commission-preset strong{display:block;font-size:11px}.scope-commission-preset span{display:block;margin-top:3px;color:#667085;font-size:9px;font-weight:750;line-height:1.4}.scope-commission-rules{display:grid;gap:10px}.scope-commission-rule{border:1px solid #e4e7ec;border-radius:12px;background:#fff;overflow:hidden}.scope-commission-rule-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px;background:#f9fafb;border-bottom:1px solid #eaecf0}.scope-commission-rule-head strong{font-size:12px}.scope-commission-rule-body{padding:12px}.scope-commission-code{min-height:300px!important;background:#101828!important;color:#d1fadf!important;font:11px/1.55 Consolas,Monaco,monospace!important;tab-size:2}.scope-commission-check{display:flex!important;grid-column:1/-1;grid-template-columns:auto 1fr!important;align-items:center;justify-content:flex-start;gap:8px!important;text-transform:none!important}.scope-commission-check input{width:auto!important}.scope-commission-warning{border:1px solid #fedf89;border-radius:10px;background:#fffaeb;color:#93370d;padding:10px 11px;font-size:10px;font-weight:800;line-height:1.45}.scope-commission-empty{border:1px dashed #d0d5dd;border-radius:11px;padding:24px;text-align:center;color:#667085;font-size:11px;font-weight:800}.scope-commission-role-list,.scope-installment-list{display:grid;gap:8px}.scope-commission-role,.scope-installment{display:grid;grid-template-columns:minmax(180px,1fr) minmax(220px,1.4fr) auto;gap:8px;align-items:end;border:1px solid #eaecf0;border-radius:10px;background:#f9fafb;padding:10px}.scope-commission-role label,.scope-installment label{display:grid;gap:5px;color:#667085;font-size:9px;font-weight:950;text-transform:uppercase}.scope-commission-role-add{display:grid;grid-template-columns:minmax(200px,1fr) auto;gap:8px;margin-top:10px}.scope-installment{grid-template-columns:minmax(180px,1.4fr) 100px minmax(180px,1fr) 135px auto}.scope-installment-note{grid-column:1/-1;color:#667085;font-size:9px;font-weight:750}
-        .scope-structure-list{display:grid;gap:8px}.scope-structure-item{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:center;border:1px solid #eaecf0;border-radius:11px;padding:10px;background:#f9fafb}.scope-structure-item i{width:34px;height:34px;border-radius:9px;background:#fff;border:1px solid #eaecf0;display:grid;place-items:center;color:#667085}.scope-structure-item strong{display:block;font-size:12px}.scope-structure-item span{display:block;font-size:10px;color:#667085;font-weight:800;margin-top:2px}.scope-structure-item b{font-size:17px;color:#344054}
-        .scope-checklist-assignments{display:grid;gap:9px}.scope-checklist-assignment{border:1px solid #eaecf0;border-radius:12px;background:#f9fafb;padding:11px}.scope-checklist-assignment-head{display:flex;align-items:flex-start;gap:9px;margin-bottom:10px}.scope-checklist-assignment-head i{width:30px;height:30px;border:1px solid #eaecf0;border-radius:9px;background:#fff;color:#667085;display:grid;place-items:center;flex:0 0 auto}.scope-checklist-assignment-head strong{display:block;font-size:12px}.scope-checklist-assignment-head span{display:block;margin-top:2px;color:#667085;font-size:10px;font-weight:750;line-height:1.4}.scope-checklist-assignment .scope-editor-grid{gap:8px}.scope-checklist-assignment-note{margin:9px 0 0;color:#667085;font-size:9px;font-weight:750;line-height:1.45}.scope-checklist-switches{display:grid;gap:7px;margin-top:10px;padding-top:10px;border-top:1px solid #e4e7ec}.scope-toggle-row{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid #e4e7ec;border-radius:10px;background:#fff;padding:9px 10px}.scope-toggle-row strong{display:block;color:#344054;font-size:10px}.scope-toggle-row small{display:block;margin-top:2px;color:#667085;font-size:9px;font-weight:750;line-height:1.4}.scope-switch{width:38px;height:22px;flex:none;border:0;border-radius:999px;background:#d0d5dd;padding:3px;cursor:pointer}.scope-switch:before{content:"";display:block;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.24);transition:transform .18s}.scope-switch.on{background:#12b76a}.scope-switch.on:before{transform:translateX(16px)}.scope-switch:disabled{opacity:.42;cursor:not-allowed}.scope-voice-mode{display:flex;border:1px solid #d0d5dd;border-radius:8px;padding:2px;background:#f8fafc}.scope-voice-mode button{border:0;border-radius:6px;background:transparent;color:#667085;padding:5px 7px;font:inherit;font-size:8px;font-weight:950;cursor:pointer}.scope-voice-mode button.on{background:#fff;color:#101828;box-shadow:0 1px 3px rgba(16,24,40,.12)}
-        .scope-editor-side{display:grid;gap:12px;position:sticky;top:10px}.scope-editor-note{border:1px solid #b2ddff;background:#eff8ff;border-radius:13px;padding:13px;color:#175cd3;font-size:11px;font-weight:800;line-height:1.5}.scope-editor-note strong{display:block;margin-bottom:4px;color:#1849a9}.scope-editor-danger{border-top:1px solid #eaecf0;padding-top:12px}.scope-json-toggle{width:100%;border:0;background:transparent;padding:0;display:flex;align-items:center;justify-content:space-between;color:#101828;font:inherit;font-size:13px;font-weight:1000;cursor:pointer;text-align:left}.scope-json-wrap{margin-top:12px}.scope-json-wrap textarea{width:100%;min-height:390px;box-sizing:border-box;border:1px solid #d0d5dd;border-radius:11px;padding:12px;background:#101828;color:#d1fadf;font:11px/1.55 Consolas,Monaco,monospace;tab-size:2;resize:vertical}.scope-json-state{margin-top:7px;font-size:10px;font-weight:850;color:#667085}.scope-json-state.bad{color:#b42318}
-        .scope-empty{border:1px dashed #d0d5dd;border-radius:14px;padding:44px 20px;text-align:center;color:#667085;font-size:12px;font-weight:800}
-        .scope-advanced{display:grid;gap:18px}.scope-advanced-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}.scope-bucket-editor{display:grid;gap:9px}.scope-bucket-edit{display:grid;grid-template-columns:minmax(140px,.8fr) minmax(180px,1.3fr) auto;gap:8px;align-items:end;border:1px solid #eaecf0;border-radius:11px;background:#f9fafb;padding:10px}.scope-bucket-edit label,.scope-routing-field{display:grid;gap:5px;color:#667085;font-size:9px;font-weight:950;text-transform:uppercase}.scope-bucket-edit input,.scope-routing-field input,.scope-routing-field select{width:100%;box-sizing:border-box;border:1px solid #d0d5dd;border-radius:9px;background:#fff;padding:9px 10px;color:#101828;font:inherit;font-size:11px}.scope-assignment-list{display:grid;gap:7px}.scope-assignment-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(170px,.65fr);gap:9px;align-items:center;border-bottom:1px solid #eaecf0;padding:7px 0}.scope-assignment-row strong{font-size:11px}.scope-assignment-row select{border:1px solid #d0d5dd;border-radius:9px;padding:8px;background:#fff;font:inherit;font-size:11px}.scope-routing-mode{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.scope-routing-mode button{border:1px solid #d0d5dd;border-radius:11px;background:#fff;padding:12px;text-align:left;color:#344054;cursor:pointer}.scope-routing-mode button.on{border-color:#84caff;background:#eff8ff;color:#175cd3}.scope-routing-mode strong,.scope-routing-mode span{display:block}.scope-routing-mode strong{font-size:11px}.scope-routing-mode span{font-size:9px;line-height:1.4;margin-top:3px}.scope-routing-rules{display:grid;gap:10px;margin-top:12px}.scope-routing-rule{border:1px solid #e4e7ec;border-radius:12px;padding:11px;background:#fff}.scope-routing-rule-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(170px,.7fr) auto;gap:8px;align-items:end}.scope-formula-conditions{display:grid;gap:7px;margin-top:9px}.scope-formula-condition{display:grid;grid-template-columns:minmax(130px,1fr) 130px minmax(120px,.8fr) auto;gap:7px;align-items:end}.scope-routing-note{border:1px solid #b2ddff;background:#eff8ff;color:#175cd3;border-radius:10px;padding:10px;font-size:10px;font-weight:800;line-height:1.45}
-        @media(max-width:850px){.scope-editor-layout,.scope-advanced-grid,.scope-create-review{grid-template-columns:1fr}.scope-editor-side,.scope-create-summary{position:static}.scope-templates-head,.scope-editor-head{flex-direction:column}.scope-templates-actions{justify-content:flex-start}.scope-editor-head .scope-templates-actions{padding-left:50px}.scope-editor-status{text-align:left}}
-        @media(max-width:1000px){.scope-installment{grid-template-columns:repeat(2,minmax(0,1fr))}}
-        @media(max-width:850px){.scope-commission-library{grid-template-columns:repeat(2,minmax(0,1fr))}}
-        @media(max-width:620px){.scope-editor-nav{flex-wrap:nowrap;scrollbar-width:thin}.scope-editor-nav button{flex:0 0 auto}.scope-installment,.scope-commission-role,.scope-commission-role-add{grid-template-columns:minmax(0,1fr)}.scope-commission-summary{flex-wrap:wrap}.scope-commission-fold>summary span{display:block;margin:6px 0 0 16px}}
-        @media(max-width:620px){.scope-template-list,.scope-add-choice,.scope-library-grid,.scope-library-hero{grid-template-columns:1fr}.scope-template-row{grid-template-columns:40px minmax(0,1fr)}.scope-template-icon{width:40px;height:40px}.scope-template-meta{grid-column:1/-1;justify-content:flex-start}.scope-template-arrow{display:none}.scope-editor-grid,.scope-commission-library,.scope-routing-mode{grid-template-columns:1fr}.scope-editor-grid .wide{grid-column:auto}.scope-bucket-edit,.scope-routing-rule-head,.scope-formula-condition{grid-template-columns:1fr}}
-      `);
-      paneScopeTemplates.innerHTML = `<div class="cs-note"><i class="fas fa-spinner fa-spin"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_ab25d3ca922f21"," Loading project scopes...") ?? " Loading project scopes...")}</div>`;
-      if (!orgId || !window.PlatformAPI?.scopes?.list || !window.PlatformAPI?.scopes?.save) {
-        paneScopeTemplates.innerHTML = `<div class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_7f1ebb67080316","Project Scopes API is unavailable.") ?? "Project Scopes API is unavailable.")}</div>`;
-        return;
-      }
-      const scopeDepartmentResult = await window.PlatformAPI?.workforce?.departments?.(orgId).catch(() => null);
-      const scopeDepartmentLabel = scopeDepartmentResult?.catalog?.terminology?.department?.plural || 'Departments';
-      const scopeDepartments = (scopeDepartmentResult?.catalog?.departments || []).filter(department => department.status !== 'archived');
-      const departmentChecks = (ids, attr) => scopeDepartments.map(department => `<label style="display:flex;align-items:center;gap:8px;font-weight:400"><input type="checkbox" ${attr} value="${escapeHtml(department.id)}" ${(ids || []).includes(department.id) ? 'checked' : ''}>${escapeHtml(department.label)}</label>`).join('');
-      let templates = [];
-      let libraryTemplates = [];
-      let selectedId = readSettingsRoute().settingsEntity.replace(/^scope:/, '');
-      let query = '';
-      let libraryQuery = '';
-      let newScopeDraft = null;
-      let scopeFlags = {};
-      let scopeFlagsRevision = 0;
-      let routingConfig = { schema_version:2, default_template_id:'sales_pipeline', routing_mode:'default', rules:[], buckets:[] };
-      let scopeCategories = { categories:[] };
-      let routingRevision = 0;
-      let dirty = false;
-      let scopeEditRevision = 0;
-      let scopeSaveTimer = null;
-      let scopeSavePromise = null;
-      let scopeSaveStatus = 'All changes saved';
-      let editorSection = ['details', 'boards', 'scheduling', 'developer', 'automations', 'todos', 'checklists', 'documents', 'materials', 'events', 'notifications', 'communications', 'resources', 'fields', 'calls', 'transitions', 'workflows', 'portal', 'payments', 'other', 'assistant'].includes(readSettingsRoute().scopeTemplateView) ? readSettingsRoute().scopeTemplateView : 'details';
-      let draftDefinition = null;
-      let artifactHandle = null;
-      const definitionFor = (template) => ({ ...(template?.definition && typeof template.definition === 'object' ? template.definition : {}), id:template?.id, name:template?.name, description:template?.description || '', details:template?.details || '', color:template?.color || '', icon:template?.icon || '', status:template?.status || 'active', sort_order:Number(template?.sort_order || 0) });
-      const walkNodes = (nodes, stats = { nodes:0, todos:0, groups:0 }) => {
-        (Array.isArray(nodes) ? nodes : []).forEach((node) => { stats.nodes += 1; if (node?.actionable === true) stats.todos += 1; else stats.groups += 1; walkNodes(node?.children, stats); });
-        return stats;
-      };
-      const templateStats = (template) => {
-        const definition = definitionFor(template);
-        const work = walkNodes(definition?.work_plan?.root_nodes);
-        const fields = Array.isArray(definition.fields) ? definition.fields.length : 0;
-        const resourceLists = Array.isArray(definition?.resources?.lists) ? definition.resources.lists.length : (Array.isArray(definition?.materials?.lists) ? definition.materials.lists.length : 0);
-        return { ...work, fields, resourceLists };
-      };
-      const safeColor = (value) => /^#[0-9a-f]{6}$/i.test(String(value || '').trim()) ? String(value).trim() : '#667085';
-      const iconClass = (value) => {
-        const icon = String(value || 'fa-layer-group').trim().replace(/^fas?\s+/, '');
-        return /^fa-[a-z0-9-]+$/i.test(icon) ? icon : 'fa-layer-group';
-      };
-      const enabledScope = (template) => template?.status !== 'archived' && template?.enabled !== false;
-      const routeToScope = (templateId, section = 'details', history = 'push') => {
-        selectedId = templateId || '';
-        editorSection = section;
-        if (!window.Portal?.navigation?.applying) writeSettingsRoute({ sub:'project_scopes', settingsView:'editor', settingsEntity:selectedId ? `scope:${selectedId}` : '', scopeTemplateView:section }, { history, source:'project-scope', ownedKeys:['settingsView','settingsEntity','scopeTemplateView'] });
-      };
-      const saveScopeAvailability = async (templateId, enabled) => {
-        if (!enabled && templateId === routingConfig.default_template_id) throw new Error('Choose a different default entry scope in Advanced settings before disabling this scope.');
-        const nextFlags = { ...scopeFlags };
-        templates.forEach((template) => {
-          if (!Object.prototype.hasOwnProperty.call(nextFlags, template.id)) nextFlags[template.id] = template.enabled !== false;
-        });
-        nextFlags[templateId] = enabled;
-        const result = await window.PlatformAPI.scopes.saveFlags(orgId, branchId, { expected_revision:scopeFlagsRevision, flags:nextFlags });
-        scopeFlagsRevision = Number(result?.revision ?? result?.configuration?.revision ?? scopeFlagsRevision + 1) || scopeFlagsRevision + 1;
-        scopeFlags = workforceObject(result?.flags || result?.configuration?.flags || nextFlags);
-        templates = templates.map((template) => template.id === templateId ? { ...template, enabled } : template);
-        window.dispatchEvent(new CustomEvent('fm:scope-flags:updated', { detail:{ revision:scopeFlagsRevision, flags:scopeFlags } }));
-        window.dispatchEvent(new CustomEvent('fm:scope-templates:updated', { detail:{ scope_flags:scopeFlags } }));
-      };
-      // A scope's categories (scopes/categories.ts). `sales` is built in: its scopes are opportunities.
-      const templateCategories = (template) => (Array.isArray(definitionFor(template).category_ids) ? definitionFor(template).category_ids : []).map((id) => String(id));
-      const categoryAssignments = new Map();
-      const assignedCategories = (template) => categoryAssignments.get(template.id) || templateCategories(template);
-      // In the editor, "no scope yet" (entry "unscoped": the lead is a new lead) is one more destination.
-      const UNSCOPED_ENTRY = '__unscoped';
-      const normalizeRoutingConfig = (value = {}) => {
-        const source = workforceObject(value?.routing || value?.data || value);
-        const calls = workforceObject(source.call_leads);
-        return {
-          schema_version:3,
-          default_template_id:source.default_entry === 'unscoped' ? UNSCOPED_ENTRY : workforceText(source.default_template_id, 'sales_pipeline'),
-          manual_template_id:workforceText(source.manual_template_id, 'manual'),
-          call_leads:{ unknown_numbers:calls.unknown_numbers === 'log' ? 'log' : 'new_lead', known_contacts:calls.known_contacts === 'new_lead' ? 'new_lead' : 'log' },
-          max_open_opportunities:Number(source.max_open_opportunities || 0) || 0,
-          routing_mode:source.routing_mode === 'formula' ? 'formula' : 'default',
-          rules:workforceArray(source.rules).map((rule, index) => ({
-            id:workforceText(rule?.id, `intake_rule_${index + 1}`), title:workforceText(rule?.title, `Routing rule ${index + 1}`), enabled:rule?.enabled !== false, template_id:rule?.entry === 'unscoped' ? UNSCOPED_ENTRY : workforceText(rule?.template_id), conditions:workforceObject(rule?.conditions),
-            formula:{ match:rule?.formula?.match === 'any' ? 'any' : 'all', conditions:workforceArray(rule?.formula?.conditions).map((condition, conditionIndex) => ({ id:workforceText(condition?.id, `condition_${conditionIndex + 1}`), field:workforceText(condition?.field, condition?.path), operator:workforceText(condition?.operator, 'equals'), value:condition?.value ?? '' })) }
-          })),
-          buckets:workforceArray(scopeCategories.categories).filter((category) => category?.enabled !== false).map((category, index) => ({ id:workforceText(category?.id), name:workforceText(category?.label), description:'', sort_order:index, builtin:category?.builtin === true }))
-        };
-      };
-      const saveRoutingConfig = async () => {
-        const { buckets:_groups, ...edited } = routingConfig;
-        const entryOf = (templateId) => templateId === UNSCOPED_ENTRY ? { entry:'unscoped', template_id:'' } : { entry:'scope', template_id:templateId };
-        const defaultEntry = entryOf(edited.default_template_id);
-        const routingData = {
-          ...edited,
-          default_entry:defaultEntry.entry,
-          default_template_id:defaultEntry.template_id || 'sales_pipeline',
-          rules:edited.rules.map((rule) => ({ ...rule, ...entryOf(rule.template_id) }))
-        };
-        const result = await window.PlatformAPI.scopes.saveRouting(orgId, branchId, { expected_revision:routingRevision, data:routingData });
-        routingConfig = normalizeRoutingConfig(result);
-        routingRevision = Number(result?.routing?.revision ?? result?.revision ?? routingRevision + 1) || routingRevision + 1;
-        window.dispatchEvent(new CustomEvent('fm:intake-routing:updated', { detail:routingConfig }));
-      };
-      const drawList = () => {
-        selectedId = '';
-        dirty = false;
-        draftDefinition = null;
-        const enabled = templates.filter(enabledScope);
-        const filtered = enabled.filter((template) => `${template.name || ''} ${template.description || ''} ${template.id || ''}`.toLowerCase().includes(query.toLowerCase()));
-        const configuredBuckets = [...routingConfig.buckets].sort((a, b) => a.sort_order - b.sort_order);
-        const groups = configuredBuckets.map((bucket) => ({ ...bucket, templates:filtered.filter((template) => templateCategories(template).includes(bucket.id)) }));
-        const ungrouped = filtered.filter((template) => !templateCategories(template).some((id) => configuredBuckets.some((bucket) => bucket.id === id)));
-        if (ungrouped.length) groups.push({ id:'__ungrouped', name:'Other Scopes', description:(globalThis.PlatformLanguage?.text("settings","m_296a9a745cec3f","Enabled scopes that have not been assigned to a group.") ?? "Enabled scopes that have not been assigned to a group."), templates:ungrouped });
-        const scopeCard = (template) => { const stats = templateStats(template); const entry = template.id === routingConfig.default_template_id; return `<button class="scope-template-row" type="button" data-scope-open="${String(escapeHtml(template.id))}" style="--scope-color:${String(escapeHtml(safeColor(template.color)))}"><span class="scope-template-icon"><i class="fas ${String(escapeHtml(iconClass(template.icon)))}"></i></span><span class="scope-template-row-copy"><strong>${String(escapeHtml(template.name || template.id))}${String(entry ? `<i class="fas fa-star scope-entry-star" title="${(globalThis.PlatformLanguage?.htmlText("settings","m_22b23eeb11de02","Default entry scope") ?? "Default entry scope")}"></i>` : '')}</strong><span>${String(escapeHtml(template.description || 'No description yet'))}</span></span><span class="scope-template-meta">${String(entry ? `<span class="scope-template-pill scope-entry-pill">${(globalThis.PlatformLanguage?.htmlText("settings","m_8ce59f5a5ea286","New lead fallback") ?? "New lead fallback")}</span>` : `<span class="scope-template-pill">${(globalThis.PlatformLanguage?.htmlText("settings","m_c2148f600b3d3b","Enabled") ?? "Enabled")}</span>`)}<span class="scope-template-pill">v${String(escapeHtml(String(template.version || template.current_version || 1)))}</span><span class="scope-template-pill">${((v8,v9) => globalThis.PlatformLanguage?.htmlText("settings","m_9d2087adeb7185",`${v8} to-do${v9}`,{v8,v9}) ?? `${v8} to-do${v9}`)(stats.todos,stats.todos === 1 ? '' : 's')}</span><span class="scope-template-arrow"><i class="fas fa-chevron-right"></i></span></span></button>`; };
-        paneScopeTemplates.innerHTML = `<div class="scope-templates-page">
-          <header class="scope-templates-head"><div><h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_7932b921135406","Project Scopes") ?? "Project Scopes")}</h3><div class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_cc9fbcdab7dcf0","Choose a scope to configure everything specific to that kind of project. Groups and new-lead routing are configurable by branch.") ?? "Choose a scope to configure everything specific to that kind of project. Groups and new-lead routing are configurable by branch.")}</div></div><div class="scope-templates-actions"><button class="cs-btn ghost" type="button" data-scope-advanced><i class="fas fa-sliders"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_cc53f80c48fa4b"," Advanced") ?? " Advanced")}</button><button class="cs-btn ghost" type="button" data-scope-refresh><i class="fas fa-rotate"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_4f524800833039"," Refresh") ?? " Refresh")}</button><button class="cs-btn primary" type="button" data-scope-add><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_74bc5bc92a0cce"," Add Project Scope") ?? " Add Project Scope")}</button></div></header>
-          <div class="scope-template-search"><i class="fas fa-magnifying-glass"></i><input type="search" placeholder="${((v0,v1) => globalThis.PlatformLanguage?.htmlText("settings","m_ee23e92243ae56",`Search ${v0} enabled scope${v1}…`,{v0,v1}) ?? `Search ${v0} enabled scope${v1}…`)(enabled.length,enabled.length === 1 ? '' : 's')}" value="${String(escapeHtml(query))}" data-scope-search></div>
-          <div class="scope-buckets">${String(groups.map((group) => `<section><div class="scope-bucket-head"><div><h4>${escapeHtml(group.name)}</h4>${group.description ? `<p>${escapeHtml(group.description)}</p>` : ''}</div><span class="scope-template-pill">${((v2,v3) => globalThis.PlatformLanguage?.htmlText("settings","m_37a3ec57dec673",`${v2} scope${v3}`,{v2,v3}) ?? `${v2} scope${v3}`)(group.templates.length,group.templates.length === 1 ? '' : 's')}</span></div><div class="scope-template-list">${group.templates.map(scopeCard).join('') || `<div class="scope-group-empty">${(globalThis.PlatformLanguage?.htmlText("settings","m_924bb8d0a06645","No matching scopes in this group.") ?? "No matching scopes in this group.")}</div>`}</div></section>`).join('') || `<div class="scope-empty">${(globalThis.PlatformLanguage?.htmlText("settings","m_d6fb906e8a70fc","No enabled project scopes match this search. Add one from the library or create one from scratch.") ?? "No enabled project scopes match this search. Add one from the library or create one from scratch.")}</div>`)}</div>
-        </div>`;
-        paneScopeTemplates.querySelector('[data-scope-search]')?.addEventListener('input', (event) => { query = event.currentTarget.value || ''; drawList(); paneScopeTemplates.querySelector('[data-scope-search]')?.focus(); });
-        paneScopeTemplates.querySelectorAll('[data-scope-open]').forEach((button) => button.addEventListener('click', () => {
-          selectedId = button.dataset.scopeOpen || '';
-          routeToScope(selectedId, 'details');
-          draftDefinition = definitionFor(templates.find((item) => item.id === selectedId));
-          drawEditor();
-        }));
-        paneScopeTemplates.querySelector('[data-scope-refresh]')?.addEventListener('click', () => load(true));
-        paneScopeTemplates.querySelector('[data-scope-advanced]')?.addEventListener('click', () => {
-          if (!window.Portal?.navigation?.applying) writeSettingsRoute({ sub:'project_scopes', settingsView:'advanced', settingsEntity:'', scopeTemplateView:'' }, { history:'push', source:'project-scopes-advanced', ownedKeys:['settingsView','settingsEntity','scopeTemplateView'] });
-          drawAdvanced();
-        });
-        paneScopeTemplates.querySelector('[data-scope-add]')?.addEventListener('click', () => {
-          if (!window.Portal?.navigation?.applying) writeSettingsRoute({ sub:'project_scopes', settingsView:'library', settingsEntity:'', scopeTemplateView:'' }, { history:'push', source:'project-scope-library', ownedKeys:['settingsView'] });
-          drawAddScope();
-        });
-      };
-      const drawAdvanced = (statusText = '') => {
-        const enabled = templates.filter(enabledScope);
-        const optionList = (selected = '') => enabled.map((template) => `<option value="${escapeHtml(template.id)}" ${template.id === selected ? 'selected' : ''}>${escapeHtml(template.name || template.id)}</option>`).join('');
-        const entryOptionList = (selected = '') => `<option value="${UNSCOPED_ENTRY}" ${selected === UNSCOPED_ENTRY ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("settings","routing_unscoped","No scope yet (a new lead)") ?? "No scope yet (a new lead)")}</option>${optionList(selected)}`;
-        const operatorOptions = (selected) => [['equals','Equals'],['not_equals','Does not equal'],['contains','Contains'],['in','Is one of (comma-separated)'],['is_present','Is present'],['is_missing','Is missing']].map(([value, label]) => `<option value="${value}" ${value === selected ? 'selected' : ''}>${label}</option>`).join('');
-        paneScopeTemplates.innerHTML = `<div class="scope-templates-page scope-advanced">
-          <header class="scope-editor-head"><div class="scope-editor-title"><button class="scope-editor-back" type="button" data-scope-advanced-back aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_659a1740710975","Back to project scopes") ?? "Back to project scopes")}"><i class="fas fa-arrow-left"></i></button><div><h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_2d0c49323fa962","Advanced Project Scope Settings") ?? "Advanced Project Scope Settings")}</h3><p>${(globalThis.PlatformLanguage?.htmlText("settings","m_08c02022421901","Configure how scopes are grouped and where every new project begins.") ?? "Configure how scopes are grouped and where every new project begins.")}</p></div></div><div><div class="scope-templates-actions"><button class="cs-btn primary" type="button" data-scope-advanced-save><i class="fas fa-save"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_23fcdd1fb5e601"," Save Settings") ?? " Save Settings")}</button></div><div class="scope-editor-status" data-scope-advanced-status>${String(escapeHtml(statusText))}</div></div></header>
-          <div class="scope-advanced-grid">
-            <section class="scope-editor-card"><h4>${(globalThis.PlatformLanguage?.htmlText("settings","m_661908ada0402d","Scope groups") ?? "Scope groups")}</h4><p class="scope-editor-card-intro">Categories group the Project Scopes page and say what a scope is for. Sales and Intake are built in: a project in a sales scope is an opportunity, and an intake scope runs before a lead has a scope and is never a board.</p><div class="scope-bucket-editor">${String(routingConfig.buckets.map((bucket, index) => `<div class="scope-bucket-edit" data-scope-bucket="${index}"><label>Name<input value="${escapeHtml(bucket.name)}" data-bucket-field="name"></label>${bucket.builtin ? `<span class="scope-template-pill">Built in</span>` : `<button class="cs-btn ghost" type="button" data-bucket-remove="${index}" aria-label="Remove category"><i class="fas fa-trash"></i></button>`}</div>`).join(''))}</div><button class="cs-btn ghost" type="button" data-bucket-add><i class="fas fa-plus"></i> Add category</button></section>
-            <section class="scope-editor-card"><h4>Scope categories</h4><p class="scope-editor-card-intro">A scope can be in any number of categories.</p><div class="scope-assignment-list">${String(enabled.map((template) => `<div class="scope-assignment-row"><strong>${escapeHtml(template.name || template.id)}</strong><span>${routingConfig.buckets.map((item) => `<label><input type="checkbox" data-scope-category="${escapeHtml(template.id)}" value="${escapeHtml(item.id)}" ${assignedCategories(template).includes(item.id) ? 'checked' : ''}> ${escapeHtml(item.name)}</label>`).join(' ')}</span></div>`).join(''))}</div></section>
-          </div>
-          <section class="scope-editor-card"><h4>${(globalThis.PlatformLanguage?.htmlText("settings","m_2b23e7933b06c5","New project entry behavior") ?? "New project entry behavior")}</h4><p class="scope-editor-card-intro">${(globalThis.PlatformLanguage?.htmlText("settings","routing_intro","A lead starts in a scope, or with no scope yet as a new lead. Choose one entry for every lead, or try ordered field rules first and fall back to the default. A project made by hand always starts a scope.") ?? "A lead starts in a scope, or with no scope yet as a new lead. Choose one entry for every lead, or try ordered field rules first and fall back to the default. A project made by hand always starts a scope.")}</p>
-            <div class="scope-editor-grid"><label class="wide">${(globalThis.PlatformLanguage?.htmlText("settings","m_ab67a80962dc24","Default / fallback scope") ?? "Default / fallback scope")}<select data-routing-default>${String(entryOptionList(routingConfig.default_template_id))}</select></label><label class="wide">${(globalThis.PlatformLanguage?.htmlText("settings","routing_manual","Projects made by hand start in") ?? "Projects made by hand start in")}<select data-routing-manual>${String(optionList(routingConfig.manual_template_id))}</select></label><label>${(globalThis.PlatformLanguage?.htmlText("settings","routing_calls_unknown","Missed call from an unknown number") ?? "Missed call from an unknown number")}<select data-routing-calls="unknown_numbers"><option value="new_lead" ${routingConfig.call_leads.unknown_numbers === 'new_lead' ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("settings","routing_calls_lead","Make it a lead") ?? "Make it a lead")}</option><option value="log" ${routingConfig.call_leads.unknown_numbers === 'log' ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("settings","routing_calls_log","Only log the call") ?? "Only log the call")}</option></select></label><label>${(globalThis.PlatformLanguage?.htmlText("settings","routing_calls_known","Missed call from a known contact") ?? "Missed call from a known contact")}<select data-routing-calls="known_contacts"><option value="log" ${routingConfig.call_leads.known_contacts === 'log' ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("settings","routing_calls_log","Only log the call") ?? "Only log the call")}</option><option value="new_lead" ${routingConfig.call_leads.known_contacts === 'new_lead' ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("settings","routing_calls_lead","Make it a lead") ?? "Make it a lead")}</option></select></label></div>
-            <div class="scope-routing-mode"><button type="button" class="${String(routingConfig.routing_mode === 'default' ? 'on' : '')}" data-routing-mode="default"><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_b8ea863fbad9e2","Always use the default scope") ?? "Always use the default scope")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_ae5db00adaf400","Every new lead starts in the starred scope.") ?? "Every new lead starts in the starred scope.")}</span></button><button type="button" class="${String(routingConfig.routing_mode === 'formula' ? 'on' : '')}" data-routing-mode="formula"><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_3992bec69b7ffc","Determine scope from lead fields") ?? "Determine scope from lead fields")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_32057ce3fb1039","Try the rules below in order, then fall back to the starred scope.") ?? "Try the rules below in order, then fall back to the starred scope.")}</span></button></div>
-            ${String(routingConfig.routing_mode === 'formula' ? `<div class="scope-routing-note"><i class="fas fa-circle-info"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_f4dd8c54ee169c"," Rules run top to bottom. Field paths can target any initial project data, such as ") ?? " Rules run top to bottom. Field paths can target any initial project data, such as ")}<code>${(globalThis.PlatformLanguage?.htmlText("settings","m_27d19ac0b61dab","lead_source.kind") ?? "lead_source.kind")}</code>${(globalThis.PlatformLanguage?.htmlText("settings","m_14fc42a8d9805b"," or ") ?? " or ")}<code>${(globalThis.PlatformLanguage?.htmlText("settings","m_0c8da029db57e0","lead.interest") ?? "lead.interest")}</code>.</div><div class="scope-routing-rules">${routingConfig.rules.map((rule, ruleIndex) => `<article class="scope-routing-rule" data-routing-rule="${ruleIndex}"><div class="scope-routing-rule-head"><label class="scope-routing-field">${(globalThis.PlatformLanguage?.htmlText("settings","m_96ec0f428fd44d","Rule name") ?? "Rule name")}<input value="${escapeHtml(rule.title)}" data-rule-field="title"></label><label class="scope-routing-field">${(globalThis.PlatformLanguage?.htmlText("settings","m_8ea15c3c9b6b15","Send to") ?? "Send to")}<select data-rule-field="template_id">${entryOptionList(rule.template_id)}</select></label><button class="cs-btn ghost" type="button" data-rule-remove="${ruleIndex}" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_a87220739b51f5","Remove rule") ?? "Remove rule")}"><i class="fas fa-trash"></i></button></div><label class="scope-routing-field" style="margin-top:8px;max-width:180px">${(globalThis.PlatformLanguage?.htmlText("settings","m_e3fbd46ed1ed15","Match") ?? "Match")}<select data-rule-match><option value="all" ${rule.formula.match !== 'any' ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("settings","m_2850cdd91ef21b","All conditions") ?? "All conditions")}</option><option value="any" ${rule.formula.match === 'any' ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("settings","m_f4f45b054cd13d","Any condition") ?? "Any condition")}</option></select></label><div class="scope-formula-conditions">${rule.formula.conditions.map((condition, conditionIndex) => `<div class="scope-formula-condition" data-rule-condition="${conditionIndex}"><label class="scope-routing-field">${(globalThis.PlatformLanguage?.htmlText("settings","m_ff784893bd09c3","Project field") ?? "Project field")}<input value="${escapeHtml(condition.field)}" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_0c8da029db57e0","lead.interest") ?? "lead.interest")}" data-condition-field="field"></label><label class="scope-routing-field">${(globalThis.PlatformLanguage?.htmlText("settings","m_58115ff5785d0b","Operator") ?? "Operator")}<select data-condition-field="operator">${operatorOptions(condition.operator)}</select></label><label class="scope-routing-field">${(globalThis.PlatformLanguage?.htmlText("settings","m_ec6b76d100b0ec","Value") ?? "Value")}<input value="${escapeHtml(condition.value)}" data-condition-field="value" ${['is_present','is_missing'].includes(condition.operator) ? 'disabled' : ''}></label><button class="cs-btn ghost" type="button" data-condition-remove="${ruleIndex}:${conditionIndex}" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_8261c51a7fc95c","Remove condition") ?? "Remove condition")}"><i class="fas fa-xmark"></i></button></div>`).join('')}</div><button class="cs-btn ghost" type="button" data-condition-add="${ruleIndex}" style="margin-top:8px"><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_42882b0e5b46b3"," Add condition") ?? " Add condition")}</button></article>`).join('') || `<div class="scope-group-empty">${(globalThis.PlatformLanguage?.htmlText("settings","m_b2f7a6ae01ecc8","No field rules yet. The fallback scope will be used.") ?? "No field rules yet. The fallback scope will be used.")}</div>`}</div><button class="cs-btn ghost" type="button" data-rule-add style="margin-top:10px"><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_2520371f6ccf3f"," Add routing rule") ?? " Add routing rule")}</button>` : '')}
-          </section>
-        </div>`;
-        const updateStatus = (text) => { const status = paneScopeTemplates.querySelector('[data-scope-advanced-status]'); if (status) status.textContent = text; };
-        paneScopeTemplates.querySelector('[data-scope-advanced-back]')?.addEventListener('click', () => {
-          if (!window.Portal?.navigation?.applying) window.Portal?.navigation?.backOrClose?.(['settingsView'], { settingsView:null, settingsEntity:null, scopeTemplateView:null }, { source:'project-scopes-advanced-close' });
-          drawList();
-        });
-        paneScopeTemplates.querySelectorAll('[data-scope-bucket]').forEach((row) => row.querySelectorAll('[data-bucket-field]').forEach((input) => input.addEventListener('input', () => { routingConfig.buckets[Number(row.dataset.scopeBucket)][input.dataset.bucketField] = input.value; updateStatus('Unsaved changes'); })));
-        paneScopeTemplates.querySelector('[data-bucket-add]')?.addEventListener('click', () => { const id = `category_${Date.now().toString(36)}`; routingConfig.buckets.push({ id, name:'New category', description:'', sort_order:routingConfig.buckets.length, builtin:false }); drawAdvanced('Unsaved changes'); });
-        paneScopeTemplates.querySelectorAll('[data-bucket-remove]').forEach((button) => button.addEventListener('click', () => { routingConfig.buckets.splice(Number(button.dataset.bucketRemove), 1); routingConfig.buckets.forEach((bucket, index) => { bucket.sort_order = index; }); drawAdvanced('Unsaved changes'); }));
-        paneScopeTemplates.querySelectorAll('[data-scope-category]').forEach((box) => box.addEventListener('change', () => { const template = templates.find((item) => item.id === box.dataset.scopeCategory); if (!template) return; const next = new Set(assignedCategories(template)); if (box.checked) next.add(box.value); else next.delete(box.value); categoryAssignments.set(template.id, [...next]); updateStatus('Unsaved changes'); }));
-        paneScopeTemplates.querySelector('[data-routing-default]')?.addEventListener('change', (event) => { routingConfig.default_template_id = event.currentTarget.value; updateStatus('Unsaved changes'); });
-        paneScopeTemplates.querySelector('[data-routing-manual]')?.addEventListener('change', (event) => { routingConfig.manual_template_id = event.currentTarget.value; updateStatus('Unsaved changes'); });
-        paneScopeTemplates.querySelectorAll('[data-routing-calls]').forEach((select) => select.addEventListener('change', () => { routingConfig.call_leads[select.dataset.routingCalls] = select.value; updateStatus('Unsaved changes'); }));
-        paneScopeTemplates.querySelectorAll('[data-routing-mode]').forEach((button) => button.addEventListener('click', () => { routingConfig.routing_mode = button.dataset.routingMode; drawAdvanced('Unsaved changes'); }));
-        paneScopeTemplates.querySelectorAll('[data-routing-rule]').forEach((card) => {
-          const rule = routingConfig.rules[Number(card.dataset.routingRule)];
-          card.querySelectorAll('[data-rule-field]').forEach((input) => input.addEventListener('input', () => { rule[input.dataset.ruleField] = input.value; updateStatus('Unsaved changes'); }));
-          card.querySelector('[data-rule-match]')?.addEventListener('change', (event) => { rule.formula.match = event.currentTarget.value; updateStatus('Unsaved changes'); });
-          card.querySelectorAll('[data-rule-condition]').forEach((row) => row.querySelectorAll('[data-condition-field]').forEach((input) => input.addEventListener('change', () => { rule.formula.conditions[Number(row.dataset.ruleCondition)][input.dataset.conditionField] = input.value; input.dataset.conditionField === 'operator' ? drawAdvanced('Unsaved changes') : updateStatus('Unsaved changes'); })));
-        });
-        paneScopeTemplates.querySelectorAll('[data-rule-remove]').forEach((button) => button.addEventListener('click', () => { routingConfig.rules.splice(Number(button.dataset.ruleRemove), 1); drawAdvanced('Unsaved changes'); }));
-        paneScopeTemplates.querySelector('[data-rule-add]')?.addEventListener('click', () => { routingConfig.rules.push({ id:`intake_rule_${Date.now().toString(36)}`, title:((v0) => globalThis.PlatformLanguage?.text("settings","m_3dc1d3937aed10",`Routing rule ${v0}`,{v0}) ?? `Routing rule ${v0}`)(routingConfig.rules.length + 1), enabled:true, template_id:routingConfig.default_template_id, conditions:{}, formula:{ match:'all', conditions:[{ id:'condition_1', field:'', operator:'equals', value:'' }] } }); drawAdvanced('Unsaved changes'); });
-        paneScopeTemplates.querySelectorAll('[data-condition-add]').forEach((button) => button.addEventListener('click', () => { const conditions = routingConfig.rules[Number(button.dataset.conditionAdd)].formula.conditions; conditions.push({ id:`condition_${Date.now().toString(36)}`, field:'', operator:'equals', value:'' }); drawAdvanced('Unsaved changes'); }));
-        paneScopeTemplates.querySelectorAll('[data-condition-remove]').forEach((button) => button.addEventListener('click', () => { const [ruleIndex, conditionIndex] = button.dataset.conditionRemove.split(':').map(Number); routingConfig.rules[ruleIndex].formula.conditions.splice(conditionIndex, 1); drawAdvanced('Unsaved changes'); }));
-        paneScopeTemplates.querySelector('[data-scope-advanced-save]')?.addEventListener('click', async (event) => {
-          const button = event.currentTarget;
-          if (!routingConfig.default_template_id) return updateStatus('Choose a default scope.');
-          if (routingConfig.buckets.some((bucket) => !String(bucket.name || '').trim())) return updateStatus('Every category needs a name.');
-          if (routingConfig.routing_mode === 'formula' && routingConfig.rules.some((rule) => !rule.template_id || !rule.formula.conditions.length || rule.formula.conditions.some((condition) => !String(condition.field || '').trim()))) return updateStatus('Every routing rule needs a destination and at least one project field.');
-          button.disabled = true; updateStatus('Saving…');
-          try {
-            // The catalog first, so the scopes can name new categories.
-            const saved = await window.PlatformAPI.scopes.saveCategories(orgId, { categories:routingConfig.buckets.map((bucket) => ({ id:bucket.id, label:String(bucket.name || '').trim() })) });
-            scopeCategories = { categories:workforceArray(saved?.categories) };
-            for (const [templateId, categoryIds] of categoryAssignments) {
-              const template = templates.find((item) => item.id === templateId);
-              if (!template || JSON.stringify([...categoryIds].sort()) === JSON.stringify([...templateCategories(template)].sort())) continue;
-              const result = await window.PlatformAPI.scopes.save(orgId, branchId, templateId, { ...definitionFor(template), category_ids:categoryIds, expected_version:Number(template.version || template.current_version || 1) });
-              templates = templates.map((item) => item.id === templateId ? (result?.template || { ...item, definition:{ ...definitionFor(item), category_ids:categoryIds } }) : item);
-            }
-            categoryAssignments.clear();
-            await saveRoutingConfig(); showToast((globalThis.PlatformLanguage?.text("settings","m_4bb4688766e904","Saved") ?? "Saved"), (globalThis.PlatformLanguage?.text("settings","m_ea356928a5049f","Scope groups and new-project routing updated.") ?? "Scope groups and new-project routing updated."), true); drawAdvanced('Saved.'); }
-          catch (error) { button.disabled = false; updateStatus(error?.message || 'Could not save project scope settings.'); showToast((globalThis.PlatformLanguage?.text("settings","m_c8b7bd7ca69f49","Save failed") ?? "Save failed"), error?.message || 'Could not save project scope settings.', false); }
-        });
-      };
-      const scopeIdFromName = (name) => String(name || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'project_scope';
-      const scratchScopeDefinition = () => ({ schema_version:1, id:'new_project_scope', category_ids:['production'], name:'New Project Scope', description:'', details:'', color:'#2563eb', icon:'fa-diagram-project', status:'active', proposal:{ piece_types:['new_project_scope'], selectable:true }, fields:[], work_plan:{ title:(globalThis.PlatformLanguage?.text("settings","m_c832d1570fd08f","New Project Scope") ?? "New Project Scope"), terminology:{ phase:'Phase', stage:'Stage', task:'To-do', board:'Board' }, metadata:{ board_color:'#2563eb' }, root_nodes:[{ id:'new_project_scope_phase', title:(globalThis.PlatformLanguage?.text("settings","m_c832d1570fd08f","New Project Scope") ?? "New Project Scope"), terminology_key:'work.phase', completion_mode:'all_children', metadata:{ color:'#2563eb', board_id:'new_project_scope' }, children:[{ id:'newly_sold_stage', title:(globalThis.PlatformLanguage?.text("settings","m_f884e92a83b0a4","Newly sold") ?? "Newly sold"), terminology_key:'work.stage', actionable:true, completion_mode:'manual', metadata:{ color:'#2563eb' } }] }] }, metadata:{ preset:false, created_in:'project_scopes', scratch:true } });
-      const beginScopeCreation = (libraryId = 'scratch', history = 'push') => {
-        const base = libraryTemplates.find((template) => template.id === libraryId);
-        const definition = JSON.parse(JSON.stringify(base?.definition || scratchScopeDefinition()));
-        delete definition.expected_version;
-        const suggestedName = base ? `${base.name} - Alternate` : definition.name;
-        newScopeDraft = {
-          library_id:base?.id || 'scratch', library_name:base?.name || 'Create from scratch',
-          definition:{ ...definition, name:suggestedName, description:definition.description || '', details:definition.details || '', metadata:{ ...(definition.metadata || {}), preset:false, created_in:'project_scopes', ...(base ? { based_on_preset:base.id, library_template_id:base.id } : {}) } },
-          bucket_id:(Array.isArray(definition.category_ids) ? definition.category_ids : []).find((id) => routingConfig.buckets.some((bucket) => bucket.id === id)) || routingConfig.buckets.find((bucket) => !bucket.builtin)?.id || routingConfig.buckets[0]?.id || ''
-        };
-        if (!window.Portal?.navigation?.applying) writeSettingsRoute({ sub:'project_scopes', settingsView:'create', settingsEntity:`library:${base?.id || 'scratch'}`, scopeTemplateView:'' }, { history, source:'project-scope-create', ownedKeys:['settingsView','settingsEntity','scopeTemplateView'] });
-        drawNewScope();
-      };
-      const drawAddScope = () => {
-        newScopeDraft = null;
-        const matches = libraryTemplates.filter((template) => `${template.name} ${template.description} ${template.category} ${(template.keywords || []).join(' ')}`.toLowerCase().includes(libraryQuery.toLowerCase()));
-        const suggested = matches.filter((template) => template.suggested);
-        const remaining = matches.filter((template) => !template.suggested);
-        const tile = (template, isSuggested = false) => `<button class="scope-library-tile" type="button" data-library-template="${escapeHtml(template.id)}" style="--scope-color:${escapeHtml(safeColor(template.color))}"><span class="scope-library-tile-icon"><i class="fas ${escapeHtml(iconClass(template.icon))}"></i></span><h5>${escapeHtml(template.name)}</h5><p>${escapeHtml(template.description || 'Start with this scope template and customize it for your organization.')}</p><span class="scope-library-tile-meta">${isSuggested ? `<span class="scope-library-badge suggested">${(globalThis.PlatformLanguage?.htmlText("settings","m_ee7c3c2186e90c","Suggested") ?? "Suggested")}</span>` : ''}<span class="scope-library-badge">${escapeHtml(template.category || ((template.category_ids || []).includes('sales') ? 'Sales' : 'Production'))}</span>${Number(template.enabled_count || 0) ? `<span class="scope-library-badge installed"><i class="fas fa-check"></i>${((v0) => globalThis.PlatformLanguage?.htmlText("settings","m_41bc0c9fac8e68",` Enabled${v0}`,{v0}) ?? ` Enabled${v0}`)(Number(template.enabled_count) > 1 ? ` · ${Number(template.enabled_count)} versions` : '')}</span>` : Number(template.installed_count || 0) ? `<span class="scope-library-badge">${(globalThis.PlatformLanguage?.htmlText("settings","m_f0a343cccd4ead","Previously added") ?? "Previously added")}</span>` : ''}</span></button>`;
-        paneScopeTemplates.innerHTML = `<div class="scope-templates-page"><header class="scope-editor-head"><div class="scope-editor-title"><button class="scope-editor-back" type="button" data-scope-add-back aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_659a1740710975","Back to project scopes") ?? "Back to project scopes")}"><i class="fas fa-arrow-left"></i></button><div><h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_a248ccca7edbcf","Add Project Scope") ?? "Add Project Scope")}</h3><p>${(globalThis.PlatformLanguage?.htmlText("settings","m_40a9fa7fe1f564","Choose a starting point, customize it, then create a new scope.") ?? "Choose a starting point, customize it, then create a new scope.")}</p></div></div></header>
-          <div class="scope-library-hero"><div><h4>${(globalThis.PlatformLanguage?.htmlText("settings","m_f7ccb26292f655","Build a scope your way") ?? "Build a scope your way")}</h4><p>${(globalThis.PlatformLanguage?.htmlText("settings","m_e3d16576a7611b","Every library choice creates a separate scope. Existing scopes stay unchanged, even when you start from the same template again.") ?? "Every library choice creates a separate scope. Existing scopes stay unchanged, even when you start from the same template again.")}</p></div><button type="button" class="cs-btn primary" data-library-scratch><i class="fas fa-pen-ruler"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_e3386b8c852a28"," Create from scratch") ?? " Create from scratch")}</button></div>
-          <div class="scope-template-search"><i class="fas fa-magnifying-glass"></i><input type="search" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_c455be7fce0e37","Search scope templates…") ?? "Search scope templates…")}" value="${String(escapeHtml(libraryQuery))}" data-library-search></div>
-          ${String(suggested.length ? `<section class="scope-library-section"><div class="scope-library-section-head"><div><h4>${(globalThis.PlatformLanguage?.htmlText("settings","m_26f464891dc563","Suggested for you") ?? "Suggested for you")}</h4><p>${(globalThis.PlatformLanguage?.htmlText("settings","m_f1ada39218659d","Common starting points based on the workflows available to your organization.") ?? "Common starting points based on the workflows available to your organization.")}</p></div></div><div class="scope-library-grid">${suggested.map((template) => tile(template, true)).join('')}</div></section>` : '')}
-          ${String(remaining.length ? `<section class="scope-library-section"><div class="scope-library-section-head"><div><h4>${(globalThis.PlatformLanguage?.htmlText("settings","m_2e9f0ba3103b8b","All templates") ?? "All templates")}</h4><p>${(globalThis.PlatformLanguage?.htmlText("settings","m_44a5ff56b668ac","Use any template as a base, whether or not you already have a version enabled.") ?? "Use any template as a base, whether or not you already have a version enabled.")}</p></div><span class="scope-template-pill">${((v0,v1) => globalThis.PlatformLanguage?.htmlText("settings","m_6816641c8be5cb",`${v0} template${v1}`,{v0,v1}) ?? `${v0} template${v1}`)(remaining.length,remaining.length === 1 ? '' : 's')}</span></div><div class="scope-library-grid">${remaining.map((template) => tile(template)).join('')}</div></section>` : '')}
-          ${String(!matches.length ? `<div class="scope-empty">${(globalThis.PlatformLanguage?.htmlText("settings","m_7b6c48a953be29","No library templates match this search. You can still create a scope from scratch.") ?? "No library templates match this search. You can still create a scope from scratch.")}</div>` : '')}</div>`;
-        paneScopeTemplates.querySelector('[data-scope-add-back]')?.addEventListener('click', () => { if (!window.Portal?.navigation?.applying) window.Portal?.navigation?.backOrClose?.(['settingsView'], { settingsView:null, settingsEntity:null, scopeTemplateView:null }, { source:'project-scope-library-close' }); drawList(); });
-        paneScopeTemplates.querySelector('[data-library-search]')?.addEventListener('input', (event) => { libraryQuery = event.currentTarget.value || ''; drawAddScope(); paneScopeTemplates.querySelector('[data-library-search]')?.focus(); });
-        paneScopeTemplates.querySelector('[data-library-scratch]')?.addEventListener('click', () => beginScopeCreation('scratch'));
-        paneScopeTemplates.querySelectorAll('[data-library-template]').forEach((button) => button.addEventListener('click', () => beginScopeCreation(button.dataset.libraryTemplate)));
-      };
-      const drawNewScope = (statusText = '') => {
-        if (!newScopeDraft) return drawAddScope();
-        const definition = newScopeDraft.definition;
-        const stats = templateStats({ ...definition, definition });
-        paneScopeTemplates.innerHTML = `<div class="scope-templates-page"><header class="scope-editor-head"><div class="scope-editor-title"><button class="scope-editor-back" type="button" data-scope-create-back aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_98b2080925f5ef","Back to scope library") ?? "Back to scope library")}"><i class="fas fa-arrow-left"></i></button><div><h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_ffbb027ad4e3cf","Customize New Project Scope") ?? "Customize New Project Scope")}</h3><p>${((v0) => globalThis.PlatformLanguage?.htmlText("settings","m_d1ef0af1a457f3",`Starting from ${v0}. Your source template will not be changed.`,{v0}) ?? `Starting from ${v0}. Your source template will not be changed.`)(escapeHtml(newScopeDraft.library_name))}</p></div></div></header><div class="scope-create-review"><section class="scope-editor-card"><h4>${(globalThis.PlatformLanguage?.htmlText("settings","m_ece2db8b31bae9","Scope details") ?? "Scope details")}</h4><p class="scope-editor-card-intro">${(globalThis.PlatformLanguage?.htmlText("settings","m_a13dfd4cec15cb","Give this version a distinct name and adjust its basic identity before creating it. Its board, automations, fields, resources, checklists, and commissions will carry over from the selected template.") ?? "Give this version a distinct name and adjust its basic identity before creating it. Its board, automations, fields, resources, checklists, and commissions will carry over from the selected template.")}</p><div class="scope-editor-grid"><label>${(globalThis.PlatformLanguage?.htmlText("settings","m_8cf345002184e5","Name") ?? "Name")}<input data-new-scope-field="name" value="${String(escapeHtml(definition.name))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_bfbafdc3391e00","Alternate Roof Replacement") ?? "Alternate Roof Replacement")}"></label><label class="wide">${(globalThis.PlatformLanguage?.htmlText("settings","m_aa136ecb65672f","Description") ?? "Description")}<input data-new-scope-field="description" value="${String(escapeHtml(definition.description || ''))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_f8b91fd2c37a55","What this project scope is used for") ?? "What this project scope is used for")}"></label><label class="wide">${(globalThis.PlatformLanguage?.htmlText("settings","m_515f3d2c295b19","Detailed instructions") ?? "Detailed instructions")}<textarea data-new-scope-field="details">${String(escapeHtml(definition.details || ''))}</textarea></label><label>${(globalThis.PlatformLanguage?.htmlText("settings","m_db7002926d9977","Color") ?? "Color")}<span class="scope-color-field"><input type="color" data-new-scope-color-picker value="${String(escapeHtml(safeColor(definition.color)))}"><input data-new-scope-field="color" value="${String(escapeHtml(safeColor(definition.color)))}"></span></label><label>${(globalThis.PlatformLanguage?.htmlText("settings","m_3e4ee0ace818e7","Icon") ?? "Icon")}<input data-new-scope-field="icon" value="${String(escapeHtml(definition.icon || 'fa-diagram-project'))}"></label><label class="wide">Scope category<select data-new-scope-bucket>${String(routingConfig.buckets.map((bucket) => `<option value="${escapeHtml(bucket.id)}" ${bucket.id === newScopeDraft.bucket_id ? 'selected' : ''}>${escapeHtml(bucket.name)}</option>`).join(''))}</select></label><div class="wide scope-templates-actions" style="justify-content:flex-start"><button type="button" class="cs-btn primary" data-new-scope-submit><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_9e9dc47bf0d9a6"," Create Project Scope") ?? " Create Project Scope")}</button><span class="cs-note" data-new-scope-status>${String(escapeHtml(statusText))}</span></div></div></section><aside class="scope-create-summary" style="--scope-color:${String(escapeHtml(safeColor(definition.color)))}"><span class="scope-create-summary-icon"><i class="fas ${String(escapeHtml(iconClass(definition.icon)))}"></i></span><h4>${String(escapeHtml(newScopeDraft.library_name))}</h4><p>${String(newScopeDraft.library_id === 'scratch' ? 'A clean scope with one starting stage.' : 'A reusable library template copied into a brand-new project scope.')}</p><ul><li>${((v15,v16) => globalThis.PlatformLanguage?.htmlText("settings","m_30c35c25a41278",`${v15} existing to-do${v16}`,{v15,v16}) ?? `${v15} existing to-do${v16}`)(stats.todos,stats.todos === 1 ? '' : 's')}</li><li>${((v17,v18) => globalThis.PlatformLanguage?.htmlText("settings","m_15bdc83d5cc466",`${v17} custom field${v18}`,{v17,v18}) ?? `${v17} custom field${v18}`)(stats.fields,stats.fields === 1 ? '' : 's')}</li><li>${((v19,v20) => globalThis.PlatformLanguage?.htmlText("settings","m_2ad0caa2cf428a",`${v19} resource list${v20}`,{v19,v20}) ?? `${v19} resource list${v20}`)(stats.resourceLists,stats.resourceLists === 1 ? '' : 's')}</li><li>${(globalThis.PlatformLanguage?.htmlText("settings","m_5450868afb6124","All template automations preserved") ?? "All template automations preserved")}</li></ul></aside></div></div>`;
-        const status = () => paneScopeTemplates.querySelector('[data-new-scope-status]');
-        paneScopeTemplates.querySelector('[data-scope-create-back]')?.addEventListener('click', () => { if (!window.Portal?.navigation?.applying) window.Portal?.navigation?.backOrClose?.(['settingsEntity'], { settingsView:'library', settingsEntity:null, scopeTemplateView:null }, { source:'project-scope-create-close' }); drawAddScope(); });
-        paneScopeTemplates.querySelectorAll('[data-new-scope-field]').forEach((input) => input.addEventListener('input', () => { definition[input.dataset.newScopeField] = input.value; if (status()) status().textContent = ''; }));
-        paneScopeTemplates.querySelector('[data-new-scope-color-picker]')?.addEventListener('input', (event) => { definition.color = event.currentTarget.value; const input = paneScopeTemplates.querySelector('[data-new-scope-field="color"]'); if (input) input.value = definition.color; });
-        paneScopeTemplates.querySelector('[data-new-scope-bucket]')?.addEventListener('change', (event) => { newScopeDraft.bucket_id = event.currentTarget.value; });
-        paneScopeTemplates.querySelector('[data-new-scope-submit]')?.addEventListener('click', async (event) => {
-          const button = event.currentTarget; const statusNode = status(); const name = String(definition.name || '').trim();
-          if (!name) { if (statusNode) statusNode.textContent = (globalThis.PlatformLanguage?.text("settings","m_16790afa26845a","Name is required.") ?? "Name is required."); return; }
-          const baseId = scopeIdFromName(name); let id = baseId; let suffix = 2; while (templates.some((template) => template.id === id)) id = `${baseId}_${suffix++}`;
-          const sourceId = newScopeDraft.library_id === 'scratch' ? 'new_project_scope' : newScopeDraft.library_id;
-          const remapBoardIds = (value) => { if (Array.isArray(value)) return value.map(remapBoardIds); if (!value || typeof value !== 'object') return value; return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, key === 'board_id' && child === sourceId ? id : remapBoardIds(child)])); };
-          let next = remapBoardIds(JSON.parse(JSON.stringify(definition)));
-          next = { ...next, id, name, status:'active', expected_version:undefined, metadata:{ ...(next.metadata || {}), preset:false, created_in:'project_scopes', ...(newScopeDraft.library_id !== 'scratch' ? { based_on_preset:newScopeDraft.library_id, library_template_id:newScopeDraft.library_id } : {}) }, work_plan:{ ...(next.work_plan || {}), title:name } };
-          if (newScopeDraft.library_id === 'scratch') next.proposal = { ...(next.proposal || {}), piece_types:[id] };
-          next.category_ids = newScopeDraft.bucket_id ? [newScopeDraft.bucket_id] : [];
-          button.disabled = true; if (statusNode) statusNode.textContent = (globalThis.PlatformLanguage?.text("settings","m_ec44c29af2ad37","Creating project scope…") ?? "Creating project scope…");
-          try {
-            const result = await window.PlatformAPI.scopes.save(orgId, branchId, id, next); const created = result?.template || { ...next, enabled:true, version:1 }; templates = [...templates, created];
-            window.dispatchEvent(new CustomEvent('fm:scope-templates:updated', { detail:{ template:created, created:true, based_on:newScopeDraft.library_id } }));
-            draftDefinition = definitionFor(created); routeToScope(id, 'details', 'replace'); drawEditor('Project scope created from template.');
-          } catch (error) { button.disabled = false; if (statusNode) statusNode.textContent = error?.message || 'Could not create this project scope.'; }
-        });
-      };
-      const checklistAssignmentPreset = (checklist) => {
-        if (!checklist?.assignment_policy || typeof checklist.assignment_policy !== 'object') {
-          if (checklist?.audience === 'crew') return 'crew';
-          if (checklist?.audience === 'supervisor') return 'supervisor';
-        }
-        const rules = Array.isArray(checklist?.assignment_policy?.rules) ? checklist.assignment_policy.rules : [];
-        if (!rules.length) return 'everyone';
-        const roleIds = [...new Set(rules.flatMap((rule) => Array.isArray(rule?.role_ids) ? rule.role_ids : []))].sort();
-        const hasCrewGroup = rules.some((rule) => Array.isArray(rule?.subject_types) && rule.subject_types.includes('resource_group') && Array.isArray(rule?.group_kind_ids) && rule.group_kind_ids.includes('crew'));
-        const onlyUsers = rules.every((rule) => Array.isArray(rule?.subject_types) && rule.subject_types.length === 1 && rule.subject_types[0] === 'organization_user');
-        if (hasCrewGroup && roleIds.join(',') === ['crew_foreman', 'crew_member'].sort().join(',')) return 'crew';
-        if (onlyUsers && roleIds.length === 1) return `role:${roleIds[0]}`;
-        return 'custom';
-      };
-      const checklistAssignmentRules = (preset, existingRules = []) => {
-        if (preset === 'custom') return existingRules;
-        if (preset === 'crew') return [
-          { id:'production_crews', subject_types:['resource_group'], group_kind_ids:['crew'] },
-          { id:'field_people', subject_types:['organization_user'], role_ids:['crew_member', 'crew_foreman'] }
-        ];
-        if (preset.startsWith('role:')) {
-          const roleId = preset.slice(5);
-          return [{ id:`role_${roleId}`, subject_types:['organization_user'], role_ids:[roleId] }];
-        }
-        return [];
-      };
-      const checklistAssignmentsMarkup = (definition) => {
-        const checklists = Array.isArray(definition?.checklists) ? definition.checklists : [];
-        if (!checklists.length) return `<div class="scope-commission-empty">${(globalThis.PlatformLanguage?.htmlText("settings","m_313a8b1aef9e37","This template does not create any project checklists.") ?? "This template does not create any project checklists.")}</div>`;
-        return `<div class="scope-checklist-assignments">${checklists.map((checklist, index) => {
-          const preset = checklistAssignmentPreset(checklist);
-          const policy = checklist?.assignment_policy && typeof checklist.assignment_policy === 'object' ? checklist.assignment_policy : {};
-          const customer = checklist?.customer_access && typeof checklist.customer_access === 'object' ? checklist.customer_access : {};
-          const roleOptions = workforceActiveAccessRoles().map((role) => {
-            const roleId = workforceText(role.id, role.role_id);
-            return `<option value="role:${escapeHtml(roleId)}" ${preset === `role:${roleId}` ? 'selected' : ''}>${escapeHtml(workforceText(role.name, role.label, roleId))}</option>`;
-          }).join('');
-          return `<div class="scope-checklist-assignment" data-scope-checklist-assignment="${String(index)}">
-            <div class="scope-checklist-assignment-head"><i class="fas fa-clipboard-check"></i><span><strong>${String(escapeHtml(checklist?.title || checklist?.name || `Checklist ${index + 1}`))}</strong><span>${String(escapeHtml(checklist?.description || 'Assignment defaults for each project created from this scope.'))}</span></span></div>
-            <div class="scope-editor-grid">
-              <label>${(globalThis.PlatformLanguage?.htmlText("settings","m_39b74b7fcdf59f","Eligible people or groups") ?? "Eligible people or groups")}<select data-checklist-assignment-preset>
-                <option value="everyone" ${String(preset === 'everyone' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_aed3c56cc9dd24","Everyone with checklist access") ?? "Everyone with checklist access")}</option>
-                <option value="crew" ${String(preset === 'crew' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_c8503649127552","Crew members and crews") ?? "Crew members and crews")}</option>
-                ${String(roleOptions)}
-                ${String(preset.startsWith('role:') && !roleOptions.includes(`value="${escapeHtml(preset)}"`) ? `<option value="${escapeHtml(preset)}" selected>${escapeHtml(preset.slice(5))}</option>` : '')}
-                ${String(preset === 'custom' ? `<option value="custom" selected>${(globalThis.PlatformLanguage?.htmlText("settings","m_559432023f1af1","Custom policy (Advanced definition)") ?? "Custom policy (Advanced definition)")}</option>` : '')}
-              </select></label>
-              <div class="scope-toggle-row"><span><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_e7439c3f872f97","Require a specific assignment") ?? "Require a specific assignment")}</strong><small>${(globalThis.PlatformLanguage?.htmlText("settings","m_06739365790af2","Off allows any eligible person or group to complete it.") ?? "Off allows any eligible person or group to complete it.")}</small></span><button type="button" class="scope-switch ${String(policy.allow_unassigned === false ? 'on' : '')}" data-checklist-assignment-required aria-pressed="${String(policy.allow_unassigned === false)}"></button></div>
-            </div>
-            <p class="scope-checklist-assignment-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_3f5a2417f3b063","The scope controls eligibility. The project checklist can then be assigned to a specific eligible person or crew.") ?? "The scope controls eligibility. The project checklist can then be assigned to a specific eligible person or crew.")}</p>
-            <div class="scope-checklist-switches">
-              <div class="scope-toggle-row"><span><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_c9ea2900a89892","Show on customer portal") ?? "Show on customer portal")}</strong><small>${(globalThis.PlatformLanguage?.htmlText("settings","m_0715fd1bab5fcb","Off keeps the checklist completely private.") ?? "Off keeps the checklist completely private.")}</small></span><button type="button" class="scope-switch ${String(customer.visible === true ? 'on' : '')}" data-checklist-customer-visible></button></div>
-              <div class="scope-toggle-row"><span><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_9d23f07afae878","Customer can complete items") ?? "Customer can complete items")}</strong><small>${(globalThis.PlatformLanguage?.htmlText("settings","m_a33399f93ae5cf","Allows completion, notes, ratings, and evidence.") ?? "Allows completion, notes, ratings, and evidence.")}</small></span><button type="button" class="scope-switch ${String(customer.can_complete === true ? 'on' : '')}" data-checklist-customer-complete ${String(customer.visible === true ? '' : 'disabled')}></button></div>
-              <div class="scope-toggle-row"><span><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_2f266c7c0e1337","Customer can edit the list") ?? "Customer can edit the list")}</strong><small>${(globalThis.PlatformLanguage?.htmlText("settings","m_e1962faac1384a","Allows adding, renaming, and removing items.") ?? "Allows adding, renaming, and removing items.")}</small></span><button type="button" class="scope-switch ${String(customer.can_edit_items === true ? 'on' : '')}" data-checklist-customer-edit ${String(customer.visible === true ? '' : 'disabled')}></button></div>
-              <div class="scope-toggle-row"><span><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_4218736b5cd820","Customer voice access") ?? "Customer voice access")}</strong><small>${(globalThis.PlatformLanguage?.htmlText("settings","m_385d8a50c4a2b6","Requires customer completion access.") ?? "Requires customer completion access.")}</small></span><button type="button" class="scope-switch ${String(customer.voice_mode && customer.voice_mode !== 'off' ? 'on' : '')}" data-checklist-customer-voice ${String(customer.visible === true && customer.can_complete === true ? '' : 'disabled')}></button></div>
-              ${String(customer.voice_mode && customer.voice_mode !== 'off' ? `<div class="scope-toggle-row"><span><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_b34bc38922c9c5","Voice behavior") ?? "Voice behavior")}</strong><small>${(globalThis.PlatformLanguage?.htmlText("settings","m_ae98c60b8482aa","Editing by voice also requires list editing.") ?? "Editing by voice also requires list editing.")}</small></span><div class="scope-voice-mode"><button type="button" class="${customer.voice_mode !== 'edit' ? 'on' : ''}" data-checklist-voice-mode="complete">${(globalThis.PlatformLanguage?.htmlText("settings","m_ae59d279066e5c","Complete only") ?? "Complete only")}</button><button type="button" class="${customer.voice_mode === 'edit' ? 'on' : ''}" data-checklist-voice-mode="edit" ${customer.can_edit_items === true ? '' : 'disabled'}>${(globalThis.PlatformLanguage?.htmlText("settings","m_9f2ea34fbdb3b1","Complete + edit") ?? "Complete + edit")}</button></div></div>` : '')}
-            </div>
-          </div>`;
-        }).join('')}</div>`;
-      };
-      const scopeIconChoices = (current) => {
-        const choices=[['fa-house-chimney','Home'],['fa-house','House'],['fa-helmet-safety','Construction'],['fa-hammer','Repairs'],['fa-screwdriver-wrench','Service'],['fa-utensils','Kitchen'],['fa-paint-roller','Painting'],['fa-faucet','Plumbing'],['fa-bolt','Electrical'],['fa-solar-panel','Solar'],['fa-door-open','Doors'],['fa-border-all','Windows'],['fa-building','Commercial'],['fa-tree','Landscaping'],['fa-truck','Delivery'],['fa-clipboard-check','Inspection'],['fa-ruler-combined','Measurements'],['fa-calendar-check','Appointment'],['fa-handshake','Sales'],['fa-file-signature','Contract'],['fa-layer-group','Scope'],['fa-diagram-project','Workflow'],['fa-toolbox','Maintenance'],['fa-shield-alt','Warranty']];
-        const icon=iconClass(current);if(!choices.some(c=>c[0]===icon))choices.unshift([icon,'Current icon']);return choices;
-      };
-      const scopeWorkItems = (definition) => {
-        const items=[];
-        const visit=(nodes,path=[]) => (nodes || []).forEach((node,i)=>{const pointer=[...path,i];items.push({node,path:pointer});visit(node.children,[...pointer,'children']);});
-        visit(definition?.work_plan?.root_nodes,['work_plan','root_nodes']);return items;
-      };
-      const workflowNodeOptions = (selected, empty='Whole scope') => {
-        const items=scopeWorkItems(draftDefinition || {});
-        return `<option value="">${escapeHtml(empty)}</option>${selected && !items.some(item=>item.node.id===selected) ? ("<option selected value=\"" + String(escapeHtml(selected)) + "\">" + ((v1) => globalThis.PlatformLanguage?.htmlText("settings","m_5f36f44b828492",`Unavailable work item (${v1})`,{v1}) ?? `Unavailable work item (${v1})`)(escapeHtml(selected)) + "</option>") : ''}${items.map(({node})=>`<option value="${escapeHtml(node.id)}" ${node.id===selected?'selected':''}>${escapeHtml(node.title || node.id)}</option>`).join('')}`;
-      };
-      const boardStructureMarkup = (definition) => {
-        const plan=definition.work_plan || {},root=plan.root_nodes?.[0] || {};
-        const items=scopeWorkItems(definition), titles=new Map(items.map(({node})=>[node.id,node.title || node.id]));
-        const columns=(root.children || []).filter(node=>String(node.terminology_key || '').endsWith('stage'));
-        const canceled=plan.metadata?.canceled_column;
-        const columnCount=columns.length + (canceled?.id && !columns.some(n=>n.id===canceled.id)?1:0);
-        const color=safeColor(definition.color || plan.metadata?.board_color);
-        // A sales board may show new leads (projects with no scope yet) as its first column.
-        const salesBoard=Array.isArray(definition.category_ids) && definition.category_ids.includes('sales');
-        const newLeadsColumn=salesBoard && !!plan.metadata?.new_leads_column;
-        const newLeadsOption=salesBoard?`<label class="scope-board-option"><input type="checkbox" data-board-new-leads ${newLeadsColumn?'checked':''}> ${(globalThis.PlatformLanguage?.htmlText("settings","board_new_leads","Show new leads (no scope yet) as a first New lead column. Dropping one on a stage starts this scope.") ?? "Show new leads (no scope yet) as a first New lead column. Dropping one on a stage starts this scope.")}</label>`:'';
-        const newLeadsPreview=newLeadsColumn?`<section class="scope-board-column" style="--column-color:#667085"><header><strong>${(globalThis.PlatformLanguage?.htmlText("settings","board_new_leads_title","New lead") ?? "New lead")}</strong></header><p>${(globalThis.PlatformLanguage?.htmlText("settings","board_new_leads_sub","Leads without a scope yet, from every board that shows them.") ?? "Leads without a scope yet, from every board that shows them.")}</p></section>`:'';
-        const card=({node,path})=>{
-          const isTodo=node.actionable===true || node.show_in_todo_list===true;
-          const event=node.external_triggers?.find(trigger=>trigger.event)?.event;
-          const target=isTodo?`data-board-artifact="todos:${escapeHtml(path.join('/'))}"`:event?`data-board-event="${escapeHtml(event)}"`:'data-scope-section-link="developer"';
-          return `<button type="button" class="scope-board-task" ${target}><i class="fas ${isTodo?'fa-list-check':'fa-circle-check'}" aria-hidden="true"></i><span>${escapeHtml(node.title || node.id)}${isTodo?'':`<small>${(globalThis.PlatformLanguage?.htmlText("settings","m_2a3b74748b9335","Workflow milestone") ?? "Workflow milestone")}</small>`}</span><i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></button>`;
-        };
-        const column=node=>{
-          const entry=items.find(item=>item.node===node);
-          const work=items.filter(item=>entry && item.path.length>=entry.path.length && entry.path.every((part,i)=>item.path[i]===part) && (item.node.actionable===true || item.node.show_in_todo_list===true || (item.path.length>entry.path.length && !item.node.children?.length)));
-          return `<section class="scope-board-column" style="--column-color:${escapeHtml(safeColor(node.color || node.metadata?.color || color))}"><header><strong>${escapeHtml(node.title || node.id)}</strong><span>${work.length}</span></header>${node.description?`<p>${escapeHtml(node.description)}</p>`:''}${node.depends_on?.length?`<div class="scope-board-after">After ${node.depends_on.map(id=>escapeHtml(titles.get(id)||id)).join(', ')}</div>`:''}<div class="scope-board-work">${work.map(card).join('') || `<span class="scope-board-empty">${(globalThis.PlatformLanguage?.htmlText("settings","m_24d48cd76307bc","No preset work or milestones") ?? "No preset work or milestones")}</span>`}</div></section>`;
-        };
-        return `<div class="scope-data-bar"><strong>${String(escapeHtml(definition.name))}</strong><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_2fd6a81ab9cbd7","1 board") ?? "1 board")}</span><span>${String(columnCount)} ${String(columnCount===1?'column':'columns')}</span><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_8b9dca4e5a1a18","Configuration preview") ?? "Configuration preview")}</span></div><p class="scope-editor-card-intro">${(globalThis.PlatformLanguage?.htmlText("settings","m_48b0d3789ce295","Projects appear as cards in these stage columns. Each column shows its preset work and workflow milestones.") ?? "Projects appear as cards in these stage columns. Each column shows its preset work and workflow milestones.")}</p>${newLeadsOption}<div class="scope-board-preview">${newLeadsPreview}${String(columns.map(column).join(''))}${String(canceled?.id && !columns.some(n=>n.id===canceled.id)?`<section class="scope-board-column" style="--column-color:${escapeHtml(safeColor(canceled.color))}"><header><strong>${escapeHtml(canceled.title || (globalThis.PlatformLanguage?.text("settings","m_9863f11d60b2fa","Cancelled") ?? "Cancelled"))}</strong></header><p>${escapeHtml(canceled.description || 'Cancelled projects appear here.')}</p></section>`:'')}${String(!columns.length?`<div class="scope-empty">${(globalThis.PlatformLanguage?.htmlText("settings","m_b0f8e6e3f8102d","No board columns are configured. Stage nodes under the first work-plan root define the columns.") ?? "No board columns are configured. Stage nodes under the first work-plan root define the columns.")}</div>`:'')}</div><div class="scope-board-links"><button class="cs-btn ghost" type="button" data-scope-section-link="todos">${(globalThis.PlatformLanguage?.htmlText("settings","m_b21c9d45067b73","All work items") ?? "All work items")}</button><button class="cs-btn ghost" type="button" data-scope-section-link="automations">${(globalThis.PlatformLanguage?.htmlText("settings","m_e3f53b6cfc3225","Stage transition rules") ?? "Stage transition rules")}</button><button class="cs-btn ghost" type="button" data-scope-section-link="developer">${(globalThis.PlatformLanguage?.htmlText("settings","m_05e0c5c240e16f","Board configuration") ?? "Board configuration")}</button></div>`;
-      };
-      const setScopeSaveStatus = (message) => {
-        scopeSaveStatus = message;
-        const status = paneScopeTemplates.querySelector('[data-scope-status]');
-        if (status) status.textContent = message;
-      };
-      const saveScopeDraft = async () => {
-        clearTimeout(scopeSaveTimer);
-        if (scopeSavePromise) { if (!await scopeSavePromise) return false; return !dirty || saveScopeDraft(); }
-        if (!dirty) return true;
-        const template = templates.find(item => item.id === selectedId);
-        if (!template) return false;
-        let nextDefinition;
-        try {
-          nextDefinition = structuredClone(draftDefinition || definitionFor(template));
-          const jsonInput = paneScopeTemplates.querySelector('[data-scope-json]');
-          if (jsonInput) nextDefinition = JSON.parse(jsonInput.value);
-          nextDefinition.id = template.id;
-          if (!String(nextDefinition.name || '').trim()) throw new Error('Name is required.');
-        } catch (error) { setScopeSaveStatus(`Not saved: ${error.message || 'Check your changes.'}`); return false; }
-        const draftSnapshot = scopeEditRevision;
-        const savingId = template.id;
-        setScopeSaveStatus('Saving…');
-        scopeSavePromise = (async () => {
-          try {
-            const result = await window.PlatformAPI.scopes.save(orgId, branchId, savingId, { ...nextDefinition, expected_version:Number(template.version || template.current_version || 1) });
-            const saved = result?.template;
-            if (!saved) throw new Error('The server did not confirm the save.');
-            templates = templates.map(item => item.id === saved.id ? saved : item);
-            if (selectedId === savingId) {
-              if (scopeEditRevision === draftSnapshot) { draftDefinition = definitionFor(saved); dirty = false; }
-              const subtitle = paneScopeTemplates.querySelector('.scope-editor-title p');
-              if (subtitle) subtitle.textContent = ((v0,v1) => globalThis.PlatformLanguage?.text("settings","m_175cd749906902",`${v0} · Version ${v1}`,{v0,v1}) ?? `${v0} · Version ${v1}`)(saved.id,saved.version);
-              const title = paneScopeTemplates.querySelector('.scope-editor-title h3');
-              if (title) title.textContent = draftDefinition?.name || saved.name;
-              setScopeSaveStatus(dirty ? 'Saving changes…' : 'All changes saved');
-            }
-            window.dispatchEvent(new CustomEvent('fm:scope-templates:updated', { detail:{ template:saved } }));
-            return true;
-          } catch (error) { setScopeSaveStatus(`Not saved: ${error?.message || 'Could not save. Edit again to retry.'}`); return false; }
-          finally { scopeSavePromise = null; }
-        })();
-        const saved = await scopeSavePromise;
-        if (saved && dirty && selectedId === savingId) return saveScopeDraft();
-        return saved;
-      };
-      const drawEditor = (statusText = '') => {
-        const template = templates.find((item) => item.id === selectedId);
-        if (!template) { drawList(); return; }
-        const definition = draftDefinition || definitionFor(template);
-        const stats = templateStats(template);
-        const version = Number(template.version || template.current_version || 1);
-        const scopeScheduling = definition.customer_scheduling && typeof definition.customer_scheduling === 'object' ? definition.customer_scheduling : {};
-        const scopeSchedulingFeature = window.Portal?.can?.('scheduling.customer_rescheduling') === true;
-        paneScopeTemplates.innerHTML = `<div class="scope-templates-page scope-template-editor">
-          <header class="scope-editor-head"><div class="scope-editor-title"><button class="scope-editor-back" type="button" data-scope-back aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_659a1740710975","Back to project scopes") ?? "Back to project scopes")}"><i class="fas fa-arrow-left"></i></button><div><h3>${String(escapeHtml(template.name || template.id))}</h3><p>${((v1,v2) => globalThis.PlatformLanguage?.htmlText("settings","m_1660f1905eb85b",`${v1} &middot; Version ${v2}`,{v1,v2}) ?? `${v1} &middot; Version ${v2}`)(escapeHtml(template.id),version)}</p></div></div><div class="scope-editor-controls"><span class="scope-editor-status" data-scope-status role="status" aria-live="polite">${String(escapeHtml(scopeSaveStatus))}</span><button class="cs-btn ghost" type="button" data-scope-disable><i class="fas fa-toggle-off"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_a0dc1e7b9e6e25"," Disable scope") ?? " Disable scope")}</button></div></header>
-          <nav class="scope-editor-nav" role="tablist" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_71efbd50182ef7","Project scope settings") ?? "Project scope settings")}">${String([
-            ['details','Details','fa-sliders'],['boards','Boards','fa-table-columns'],['scheduling','Customer Scheduling','fa-calendar-check'],['automations','Automations','fa-bolt'],
-            ...Object.entries(window.FirstMateScopeArtifacts?.TYPES || {}).map(([id, info]) => [id, info[0], info[1]]),
-            ['developer','Developer','fa-code'],...(canAutomations ? [['assistant','Assistant','fa-wand-magic-sparkles']] : [])
-          ].map(([id,label,icon]) => `<button type="button" id="scope-editor-tab-${id}" role="tab" aria-controls="scope-editor-panel-${id}" aria-selected="${editorSection === id}" data-scope-editor-section="${id}" class="${editorSection === id ? 'active' : ''}"><i class="fas ${icon}"></i> ${escapeHtml(label)}<span data-scope-artifact-count="${id}"></span></button>`).join(''))}</nav>
-          <div class="scope-editor-layout automation"><main class="scope-editor-main">${String(editorSection === 'details' ? `<div id="scope-editor-panel-details" role="tabpanel" aria-labelledby="scope-editor-tab-details" data-scope-details class="scope-basics">
-            <div class="scope-editor-grid">
-              <label class="wide">${(globalThis.PlatformLanguage?.htmlText("settings","m_92e98ae6a8fe9b","Scope name") ?? "Scope name")}<input data-scope-field="name" value="${escapeHtml(definition.name || '')}"></label>
-              ${scopeDepartments.length > 1 ? `<fieldset class="wide scope-icon-field"><legend>${escapeHtml(scopeDepartmentLabel)}</legend><p class="scope-editor-card-intro">Responsible ${escapeHtml(scopeDepartmentLabel.toLowerCase())} for this workflow. Leave unselected for shared work. Stage choices can override this default.</p>${departmentChecks(definition.work_plan?.department_ids ?? definition.department_ids, 'data-scope-department')}</fieldset><fieldset class="wide scope-icon-field"><legend>Stage ${escapeHtml(scopeDepartmentLabel.toLowerCase())}</legend>${(definition.work_plan?.root_nodes || []).flatMap(root => root.children || []).filter(node => String(node.terminology_key || '').endsWith('stage')).map(node => `<details><summary>${escapeHtml(node.title)}</summary><label style="display:flex;gap:8px"><input type="checkbox" data-stage-department-inherit="${escapeHtml(node.id)}" ${node.department_ids === undefined ? 'checked' : ''}>Use workflow ${escapeHtml(scopeDepartmentLabel.toLowerCase())}</label>${departmentChecks(node.department_ids ?? definition.work_plan?.department_ids ?? definition.department_ids, `data-stage-department="${escapeHtml(node.id)}"`)}</details>`).join('')}</fieldset>` : ''}
-              <label class="wide">${(globalThis.PlatformLanguage?.htmlText("settings","m_931f0950e047a8","Short description") ?? "Short description")}<input data-scope-field="description" value="${escapeHtml(definition.description || '')}"></label>
-              <label class="wide">${(globalThis.PlatformLanguage?.htmlText("settings","m_d85a941de2dd2c","Instructions & notes") ?? "Instructions & notes")}<textarea data-scope-field="details" rows="4">${escapeHtml(definition.details || '')}</textarea></label>
-              <label>${(globalThis.PlatformLanguage?.htmlText("settings","m_db7002926d9977","Color") ?? "Color")}<span class="scope-color-field"><input type="color" value="${escapeHtml(safeColor(definition.color))}" data-scope-color><input data-scope-field="color" value="${escapeHtml(definition.color || '')}" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_2d60b0c7f80b48","Scope color") ?? "Scope color")}"></span></label>
-            </div>
-            <fieldset class="scope-icon-field"><legend>${(globalThis.PlatformLanguage?.htmlText("settings","m_3e4ee0ace818e7","Icon") ?? "Icon")}</legend><div class="scope-icon-grid" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_c495752f4558ae","Scope icon") ?? "Scope icon")}">${scopeIconChoices(definition.icon).map(([icon,label])=>`<button type="button" data-scope-icon="${escapeHtml(icon)}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}" aria-pressed="${iconClass(definition.icon)===icon}"><i class="fas ${escapeHtml(icon)}" aria-hidden="true"></i><span>${escapeHtml(label)}</span></button>`).join('')}</div></fieldset>
-          </div>` : editorSection === 'scheduling' ? `<div id="scope-editor-panel-scheduling" role="tabpanel" aria-labelledby="scope-editor-tab-scheduling" class="scope-scheduling-settings"><section class="scope-editor-card ${scopeSchedulingFeature ? '' : 'ss-disabled'}"><p class="scope-editor-card-intro">${(globalThis.PlatformLanguage?.htmlText("settings","m_1e5a266eb26011","Let customers reschedule their appointments. Individual appointments can override these defaults.") ?? "Let customers reschedule their appointments. Individual appointments can override these defaults.")}</p>
-              ${scopeSchedulingFeature ? '' : `<div class="scope-editor-note" style="margin-bottom:12px"><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_0380f01d8a8266","Feature disabled") ?? "Feature disabled")}</strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_73b0c8c3bf826d","Enable Customer Self-Scheduling in Features before this scope default takes effect.") ?? "Enable Customer Self-Scheduling in Features before this scope default takes effect.")}</div>`}
-              <div class="scope-toggle-row"><span><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_47efc69cb47f31","Customer can reschedule by default") ?? "Customer can reschedule by default")}</strong><small>${(globalThis.PlatformLanguage?.htmlText("settings","m_50b01da4e1a5de","Applies live availability, assignment, capacity, buffer, and travel rules.") ?? "Applies live availability, assignment, capacity, buffer, and travel rules.")}</small></span><button type="button" class="scope-switch ${scopeScheduling.enabled === true ? 'on' : ''}" data-scope-scheduling-enabled aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_47efc69cb47f31","Customer can reschedule by default") ?? "Customer can reschedule by default")}" aria-pressed="${scopeScheduling.enabled === true}"></button></div>
-              <div class="scope-editor-grid" style="margin-top:12px">
-                <label>${(globalThis.PlatformLanguage?.htmlText("settings","m_21532e44a7c420","Minimum notice (minutes)") ?? "Minimum notice (minutes)")}<input type="number" min="0" step="15" data-scope-scheduling-field="min_notice_minutes" value="${escapeHtml(String(scopeScheduling.min_notice_minutes ?? 120))}"></label>
-                <label>${(globalThis.PlatformLanguage?.htmlText("settings","m_14300528593037","Booking horizon (days)") ?? "Booking horizon (days)")}<input type="number" min="1" max="365" data-scope-scheduling-field="booking_horizon_days" value="${escapeHtml(String(scopeScheduling.booking_horizon_days ?? 45))}"></label>
-                <label>${(globalThis.PlatformLanguage?.htmlText("settings","m_0c5d84545b19af","Maximum customer changes") ?? "Maximum customer changes")}<input type="number" min="0" max="20" data-scope-scheduling-field="max_reschedules" value="${escapeHtml(String(scopeScheduling.max_reschedules ?? 3))}"></label>
-                <label>${(globalThis.PlatformLanguage?.htmlText("settings","m_8619503856a0ce","Assignment behavior") ?? "Assignment behavior")}<select data-scope-scheduling-field="assignment_mode"><option value="best_available" ${scopeScheduling.assignment_mode !== 'preserve' && scopeScheduling.assignment_mode !== 'customer_choice' ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("settings","m_daeed1c0def75c","Best available") ?? "Best available")}</option><option value="preserve" ${scopeScheduling.assignment_mode === 'preserve' ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("settings","m_92c96961d02fca","Keep current assignment") ?? "Keep current assignment")}</option><option value="customer_choice" ${scopeScheduling.assignment_mode === 'customer_choice' ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("settings","m_7b14070e3b44d2","Customer chooses resource") ?? "Customer chooses resource")}</option></select></label>
-                <label>${(globalThis.PlatformLanguage?.htmlText("settings","m_d404ebcd52b855","Change review") ?? "Change review")}<select data-scope-scheduling-field="reschedule_approval"><option value="automatic" ${scopeScheduling.reschedule_approval !== 'required' ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("settings","m_18cf443d1817db","Apply immediately") ?? "Apply immediately")}</option><option value="required" ${scopeScheduling.reschedule_approval === 'required' ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("settings","m_d7948ea88e21e1","Require staff approval") ?? "Require staff approval")}</option></select></label>
-                <label>${(globalThis.PlatformLanguage?.htmlText("settings","m_c81e87da4442c7","Customer decision update") ?? "Customer decision update")}<select data-scope-scheduling-field="reschedule_customer_notification"><option value="none" ${!scopeScheduling.reschedule_customer_notification || scopeScheduling.reschedule_customer_notification === 'none' ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("settings","m_c397a240c1f8c1","Portal only") ?? "Portal only")}</option><option value="sms" ${scopeScheduling.reschedule_customer_notification === 'sms' ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("settings","m_def279b4381c15","Text message") ?? "Text message")}</option><option value="email" ${scopeScheduling.reschedule_customer_notification === 'email' ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("settings","m_5d2b9327181e33","Email") ?? "Email")}</option><option value="both" ${scopeScheduling.reschedule_customer_notification === 'both' ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("settings","m_9543ea7e37ff8d","Text and email") ?? "Text and email")}</option></select></label>
-                <div class="wide scope-editor-card-intro">${scopeScheduling.reschedule_review_role_ids?.length ? `${scopeScheduling.reschedule_review_role_ids.length} configured staff roles can review requests.` : 'All eligible staff can review requests.'} <button type="button" class="cs-btn ghost" data-scope-section-link="developer">${(globalThis.PlatformLanguage?.htmlText("settings","m_b3c55cbce7a7de","Review configuration") ?? "Review configuration")}</button></div>
-                <label class="wide"><span class="wf-check"><input type="checkbox" data-scope-scheduling-field="reschedule_staff_notification" ${scopeScheduling.reschedule_staff_notification === true ? 'checked' : ''}>${(globalThis.PlatformLanguage?.htmlText("settings","m_b83ec893c3ca17"," Notify staff whenever a customer reschedules") ?? " Notify staff whenever a customer reschedules")}</span></label>
-                <label class="wide"><span class="wf-check"><input type="checkbox" data-scope-scheduling-field="reschedule_review_todo" ${scopeScheduling.reschedule_review_todo !== false ? 'checked' : ''}>${(globalThis.PlatformLanguage?.htmlText("settings","m_0c00990fe70135"," Add a project to-do when approval is required") ?? " Add a project to-do when approval is required")}</span></label>
-              </div>
-            </section></div>` : editorSection === 'developer' ? `<div id="scope-editor-panel-developer" role="tabpanel" aria-labelledby="scope-editor-tab-developer">
-            <div class="scope-data-bar"><span>${((v0) => globalThis.PlatformLanguage?.htmlText("settings","m_93359c06cccfee",`${v0} work nodes`,{v0}) ?? `${v0} work nodes`)(stats.nodes)}</span><span>${((v1) => globalThis.PlatformLanguage?.htmlText("settings","m_f361e1c250ff11",`${v1} proposal inputs`,{v1}) ?? `${v1} proposal inputs`)(stats.fields)}</span><span>${((v2) => globalThis.PlatformLanguage?.htmlText("settings","m_023342e9dffd00",`${v2} resource lists`,{v2}) ?? `${v2} resource lists`)(stats.resourceLists)}</span><span>${((v3) => globalThis.PlatformLanguage?.htmlText("settings","m_29c733afb70414",`Version ${v3}`,{v3}) ?? `Version ${v3}`)(version)}</span></div>
-            <div class="scope-json-wrap"><label for="scope-definition-json">${(globalThis.PlatformLanguage?.htmlText("settings","m_4fe20dd434f3aa","Scope definition") ?? "Scope definition")}</label><p class="scope-editor-card-intro">${(globalThis.PlatformLanguage?.htmlText("settings","m_2847bce37ce3cc","Stable IDs, custom functions, metadata, and configuration. Valid changes auto-save.") ?? "Stable IDs, custom functions, metadata, and configuration. Valid changes auto-save.")}</p><textarea id="scope-definition-json" spellcheck="false" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_e28c52ce582afc","Scope definition JSON") ?? "Scope definition JSON")}" data-scope-json>${escapeHtml(JSON.stringify(definition, null, 2))}</textarea><div class="scope-json-state" data-scope-json-state role="status">${(globalThis.PlatformLanguage?.htmlText("settings","m_b56f31932be2d3","Valid JSON") ?? "Valid JSON")}</div></div>
-          </div>` : editorSection === 'boards' ? `<div id="scope-editor-panel-boards" role="tabpanel" aria-labelledby="scope-editor-tab-boards">${boardStructureMarkup(definition)}</div>` : editorSection === 'automations' ? `<div id="scope-editor-panel-automations" role="tabpanel" aria-labelledby="scope-editor-tab-automations" data-scope-events-host></div>` : editorSection === 'assistant' ? `<div id="scope-editor-panel-assistant" role="tabpanel" aria-labelledby="scope-editor-tab-assistant" class="scope-automation-host" data-scope-automation-host></div>` : window.FirstMateScopeArtifacts?.TYPES?.[editorSection] ? `<div id="scope-editor-panel-${editorSection}" role="tabpanel" aria-labelledby="scope-editor-tab-${editorSection}" data-scope-artifacts-host></div>` : '')}</main></div>
-        </div>`;
-        const scopeNav = paneScopeTemplates.querySelector('.scope-editor-nav');
-        const activeScopeTab = scopeNav?.querySelector('[aria-selected="true"]');
-        if (scopeNav && activeScopeTab && scopeNav.scrollWidth > scopeNav.clientWidth) scopeNav.scrollLeft=Math.max(0,activeScopeTab.offsetLeft-scopeNav.offsetLeft-12);
-        const navigateArtifact = async (section, focus = {}) => {
-          if (!await saveScopeDraft()) return;
-          if (artifactHandle && !await artifactHandle.canLeave()) return;
-          editorSection = section;
-          if (!window.Portal?.navigation?.applying) writeSettingsRoute({ sub:'project_scopes', settingsView:'editor', settingsEntity:`scope:${selectedId}`, scopeTemplateView:section, scopeArtifact:focus.artifact || null, scopeArtifactFilter:'all', scopeEventFilter:'all', scopeAutomation:focus.rule || null, scopeEventFocus:focus.event || null }, { history:'push', source:'scope-artifact-link', ownedKeys:['scopeTemplateView','scopeArtifact','scopeAutomation','scopeEventFocus'] });
-          drawEditor();
-        };
-        artifactHandle = null;
-        const artifactHost = paneScopeTemplates.querySelector('[data-scope-artifacts-host]');
-        if (artifactHost && window.FirstMateScopeArtifacts?.mount) artifactHandle = window.FirstMateScopeArtifacts.mount(artifactHost, {
-          orgId, branchId, departments:scopeDepartments, departmentsLabel:scopeDepartmentLabel, templateId:template.id, type:editorSection, dirty,
-          selected:window.Portal?.navigation?.read?.().scopeArtifact || '',
-          filter:window.Portal?.navigation?.read?.().scopeArtifactFilter || 'all',
-          onNavigate:navigateArtifact,
-          onSaving:()=>setScopeSaveStatus('Saving…'),
-          onSaveError:(error)=>setScopeSaveStatus(`Not saved: ${error?.message || 'Check the artifact.'}`),
-          onSelect:(id) => { if (!window.Portal?.navigation?.applying) writeSettingsRoute({ scopeArtifact:id }, { history:'replace', source:'scope-artifact-selection', ownedKeys:['scopeArtifact'] }); },
-          onFilter:(filter) => { if (!window.Portal?.navigation?.applying) writeSettingsRoute({ scopeArtifactFilter:filter }, { history:'replace', source:'scope-artifact-filter', ownedKeys:['scopeArtifactFilter'] }); },
-          onCounts:(counts) => paneScopeTemplates.querySelectorAll('[data-scope-artifact-count]').forEach(el => { if (counts[el.dataset.scopeArtifactCount] != null) el.textContent = ` ${counts[el.dataset.scopeArtifactCount]}`; }),
-          onSaved:(saved) => { if (!saved) return; templates = templates.map(item => item.id === saved.id ? saved : item); draftDefinition = definitionFor(saved); dirty = false; const subtitle = paneScopeTemplates.querySelector('.scope-editor-title p'); if (subtitle) subtitle.textContent = ((v0,v1) => globalThis.PlatformLanguage?.text("settings","m_175cd749906902",`${v0} · Version ${v1}`,{v0,v1}) ?? `${v0} · Version ${v1}`)(saved.id,saved.version); window.dispatchEvent(new CustomEvent('fm:scope-templates:updated', { detail:{ template:saved } })); setScopeSaveStatus('All changes saved'); }
-        });
-        const eventsHost = paneScopeTemplates.querySelector('[data-scope-events-host]');
-        if (eventsHost) {
-          if (window.FirstMateScopeEvents?.mount) window.FirstMateScopeEvents.mount(eventsHost, {
-            orgId, branchId, templateId:template.id, dirty,
-            selected:window.Portal?.navigation?.read?.().scopeEventFocus || '',
-            rule:window.Portal?.navigation?.read?.().scopeAutomation || '',
-            onArtifact:(artifact) => navigateArtifact(artifact.type, { artifact:artifact.id }),
-            filter:window.Portal?.navigation?.read?.().scopeEventFilter || 'all',
-            onFilter:({ filter }) => { if (!window.Portal?.navigation?.applying) writeSettingsRoute({ sub:'project_scopes', settingsView:'editor', settingsEntity:`scope:${selectedId}`, scopeTemplateView:'automations', scopeEventFilter:filter }, { history:'replace', source:'scope-events-filter', ownedKeys:['scopeEventFilter'] }); }
-          });
-          else eventsHost.innerHTML = `<div class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_e89034651fe2ee","Scope events failed to load. Refresh to try again.") ?? "Scope events failed to load. Refresh to try again.")}</div>`;
-        }
-        const automationHost = paneScopeTemplates.querySelector('[data-scope-automation-host]');
-        if (automationHost) {
-          if (window.FirstMateAutomationsSettings?.mount) window.FirstMateAutomationsSettings.mount(automationHost, { orgId, branchId, templateId:template.id, routeSub:'project_scopes', showToast });
-          else automationHost.innerHTML = `<div class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_27b2d1395677a6","Automation settings failed to load.") ?? "Automation settings failed to load.")}</div>`;
-        }
-        const markDirty = () => { dirty = true; scopeEditRevision++; setScopeSaveStatus('Saving changes…'); clearTimeout(scopeSaveTimer); scopeSaveTimer = setTimeout(() => void saveScopeDraft(), 700); };
-        paneScopeTemplates.querySelectorAll('[data-scope-editor-section]').forEach((button) => button.addEventListener('click', async () => {
-          if (!await saveScopeDraft()) return;
-          if (artifactHandle && !await artifactHandle.canLeave()) return;
-          editorSection = ['boards', 'scheduling', 'developer', 'automations', 'todos', 'checklists', 'documents', 'materials', 'events', 'notifications', 'communications', 'resources', 'fields', 'calls', 'transitions', 'workflows', 'portal', 'payments', 'other', 'assistant'].includes(button.dataset.scopeEditorSection) ? button.dataset.scopeEditorSection : 'details';
-          if (!window.Portal?.navigation?.applying) writeSettingsRoute({ sub:'project_scopes', settingsView:'editor', settingsEntity:`scope:${selectedId}`, scopeTemplateView:editorSection, scopeArtifact:null, scopeAutomation:null, scopeEventFocus:null }, { history:'push', source:'project-scope-section', ownedKeys:['scopeTemplateView','scopeArtifact','scopeAutomation','scopeEventFocus'] });
-          drawEditor(statusText);
-        }));
-        paneScopeTemplates.querySelector('[data-board-new-leads]')?.addEventListener('change', (event) => {
-          draftDefinition ||= structuredClone(definition);
-          const plan = draftDefinition.work_plan = { ...(draftDefinition.work_plan || {}) };
-          const metadata = plan.metadata = { ...(plan.metadata || {}) };
-          if (event.currentTarget.checked) metadata.new_leads_column = true; else delete metadata.new_leads_column;
-          markDirty();
-          drawEditor('Saving changes…');
-        });
-        paneScopeTemplates.querySelectorAll('[data-scope-department]').forEach(input => input.addEventListener('change', () => {
-          const ids = [...paneScopeTemplates.querySelectorAll('[data-scope-department]:checked')].map(el => el.value);
-          draftDefinition = { ...(draftDefinition || definition), department_ids:ids, work_plan:{ ...(draftDefinition || definition).work_plan, department_ids:ids } }; markDirty();
-        }));
-        paneScopeTemplates.querySelectorAll('[data-stage-department], [data-stage-department-inherit]').forEach(input => input.addEventListener('change', () => {
-          draftDefinition ||= structuredClone(definition);
-          const id = input.dataset.stageDepartment || input.dataset.stageDepartmentInherit;
-          const node = (draftDefinition.work_plan?.root_nodes || []).flatMap(root => root.children || []).find(node => node.id === id);
-          if (!node) return;
-          const inherit = [...paneScopeTemplates.querySelectorAll('[data-stage-department-inherit]')].find(el => el.dataset.stageDepartmentInherit === id);
-          if (input.dataset.stageDepartment) inherit.checked = false;
-          if (inherit.checked) delete node.department_ids;
-          else node.department_ids = [...paneScopeTemplates.querySelectorAll('[data-stage-department]:checked')].filter(el => el.dataset.stageDepartment === id).map(el => el.value);
-          markDirty();
-        }));
-        paneScopeTemplates.querySelectorAll('[data-scope-field]').forEach((input) => {
-          const updateDraft = () => { draftDefinition = { ...(draftDefinition || definition), [input.dataset.scopeField]:input.value }; markDirty(); };
-          input.addEventListener('input', updateDraft); input.addEventListener('change', updateDraft);
-        });
-        paneScopeTemplates.querySelectorAll('[data-scope-icon]').forEach(button=>button.addEventListener('click',()=>{
-          draftDefinition={...(draftDefinition || definition),icon:button.dataset.scopeIcon};
-          paneScopeTemplates.querySelectorAll('[data-scope-icon]').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));
-          markDirty();
-        }));
-        paneScopeTemplates.querySelectorAll('[data-board-event]').forEach(button=>button.addEventListener('click',()=>navigateArtifact('automations',{event:button.dataset.boardEvent})));
-        paneScopeTemplates.querySelectorAll('[data-board-artifact]').forEach(button=>button.addEventListener('click',()=>navigateArtifact('todos',{artifact:button.dataset.boardArtifact})));
-        paneScopeTemplates.querySelectorAll('[data-scope-section-link]').forEach(button=>button.addEventListener('click',()=>navigateArtifact(button.dataset.scopeSectionLink)));
-        const colorPicker = paneScopeTemplates.querySelector('[data-scope-color]');
-        colorPicker?.addEventListener('input', () => { const colorText = paneScopeTemplates.querySelector('[data-scope-field="color"]'); if (colorText) colorText.value = colorPicker.value; draftDefinition = { ...(draftDefinition || definition), color:colorPicker.value }; markDirty(); });
-        paneScopeTemplates.querySelector('[data-scope-field="color"]')?.addEventListener('input', (event) => { if (/^#[0-9a-f]{6}$/i.test(event.currentTarget.value.trim()) && colorPicker) colorPicker.value = event.currentTarget.value.trim(); });
-        const updateScopeScheduling = (patch, redraw = false) => {
-          const currentDefinition = draftDefinition || definition;
-          draftDefinition = { ...currentDefinition, customer_scheduling:{ ...(currentDefinition.customer_scheduling || {}), actions:['reschedule'], ...patch } };
-          markDirty();
-          if (redraw) drawEditor(statusText);
-        };
-        paneScopeTemplates.querySelector('[data-scope-scheduling-enabled]')?.addEventListener('click', () => updateScopeScheduling({ enabled:scopeScheduling.enabled !== true }, true));
-        paneScopeTemplates.querySelectorAll('[data-scope-scheduling-field]').forEach((input) => input.addEventListener('change', () => {
-          const key = input.dataset.scopeSchedulingField;
-          const numeric = ['min_notice_minutes','booking_horizon_days','max_reschedules'].includes(key);
-          const value = input.type === 'checkbox'
-            ? input.checked === true
-            : key === 'reschedule_review_role_ids'
-              ? input.value.split(',').map((entry) => entry.trim()).filter(Boolean)
-              : numeric ? Math.max(0, Number(input.value) || 0) : input.value;
-          updateScopeScheduling({ [key]:value });
-        }));
-        paneScopeTemplates.querySelectorAll('[data-scope-checklist-assignment]').forEach((card) => {
-          const updateAssignment = () => {
-            const index = Number(card.dataset.scopeChecklistAssignment);
-            const currentDefinition = draftDefinition || definition;
-            const checklists = [...(Array.isArray(currentDefinition.checklists) ? currentDefinition.checklists : [])];
-            const checklist = { ...(checklists[index] || {}) };
-            const existingPolicy = checklist.assignment_policy && typeof checklist.assignment_policy === 'object' ? checklist.assignment_policy : {};
-            const preset = card.querySelector('[data-checklist-assignment-preset]')?.value || 'everyone';
-            const required = card.querySelector('[data-checklist-assignment-required]')?.classList.contains('on') === true;
-            checklist.assignment_policy = {
-              ...existingPolicy,
-              schema_version:1,
-              mode:'any',
-              allow_unassigned:!required,
-              rules:checklistAssignmentRules(preset, Array.isArray(existingPolicy.rules) ? existingPolicy.rules : [])
-            };
-            checklists[index] = checklist;
-            draftDefinition = { ...currentDefinition, checklists };
-            markDirty();
-          };
-          card.querySelector('[data-checklist-assignment-preset]')?.addEventListener('change', updateAssignment);
-          card.querySelector('[data-checklist-assignment-required]')?.addEventListener('click', (event) => {
-            event.currentTarget.classList.toggle('on');
-            updateAssignment();
-          });
-          const updateCustomer = (patch) => {
-            const index = Number(card.dataset.scopeChecklistAssignment);
-            const currentDefinition = draftDefinition || definition;
-            const checklists = [...(Array.isArray(currentDefinition.checklists) ? currentDefinition.checklists : [])];
-            const checklist = { ...(checklists[index] || {}) };
-            let access = { schema_version:1, visible:false, can_complete:false, can_edit_items:false, voice_mode:'off', ...(checklist.customer_access || {}), ...patch };
-            if (!access.visible) access = { schema_version:1, visible:false, can_complete:false, can_edit_items:false, voice_mode:'off' };
-            if (!access.can_complete) access.voice_mode = 'off';
-            if (!access.can_edit_items && access.voice_mode === 'edit') access.voice_mode = 'complete';
-            checklist.customer_access = access;
-            checklists[index] = checklist;
-            draftDefinition = { ...currentDefinition, checklists };
-            markDirty();
-            drawEditor(statusText);
-          };
-          const renderedChecklist = (Array.isArray((draftDefinition || definition).checklists) ? (draftDefinition || definition).checklists : [])[Number(card.dataset.scopeChecklistAssignment)] || {};
-          const customer = renderedChecklist.customer_access && typeof renderedChecklist.customer_access === 'object' ? renderedChecklist.customer_access : {};
-          card.querySelector('[data-checklist-customer-visible]')?.addEventListener('click', () => updateCustomer({ visible:customer.visible !== true }));
-          card.querySelector('[data-checklist-customer-complete]')?.addEventListener('click', () => updateCustomer({ can_complete:customer.can_complete !== true }));
-          card.querySelector('[data-checklist-customer-edit]')?.addEventListener('click', () => updateCustomer({ can_edit_items:customer.can_edit_items !== true }));
-          card.querySelector('[data-checklist-customer-voice]')?.addEventListener('click', () => updateCustomer({ voice_mode:customer.voice_mode && customer.voice_mode !== 'off' ? 'off' : 'complete' }));
-          card.querySelectorAll('[data-checklist-voice-mode]').forEach((button) => button.addEventListener('click', () => {
-            if (!button.disabled) updateCustomer({ voice_mode:button.dataset.checklistVoiceMode });
-          }));
-        });
-        const goBack = async () => {
-          if (!await saveScopeDraft()) return;
-          if (artifactHandle && !await artifactHandle.canLeave()) return;
-          if (!window.Portal?.navigation?.applying) window.Portal?.navigation?.backOrClose?.(['settingsEntity'], { settingsView:'', settingsEntity:null, scopeTemplateView:null }, { source:'scope-template-close' });
-          drawList();
-        };
-        paneScopeTemplates.querySelector('[data-scope-back]')?.addEventListener('click', goBack);
-        paneScopeTemplates.querySelector('[data-scope-disable]')?.addEventListener('click', async (event) => {
-          const button = event.currentTarget;
-          if (!await saveScopeDraft() || artifactHandle && !await artifactHandle.canLeave()) return;
-          if (!window.confirm(((v0) => globalThis.PlatformLanguage?.text("settings","m_00162184bb2cf4",`Disable "${v0}"? Existing projects and history will be preserved.`,{v0}) ?? `Disable "${v0}"? Existing projects and history will be preserved.`)(template.name || template.id))) return;
-          button.disabled = true;
-          try { await saveScopeAvailability(template.id, false); showToast((globalThis.PlatformLanguage?.text("settings","m_ae41b594b9f4cf","Project scope disabled") ?? "Project scope disabled"), (globalThis.PlatformLanguage?.text("settings","m_9845efc72b7e4b","It is now available in the scope library.") ?? "It is now available in the scope library."), true); drawList(); }
-          catch (error) { button.disabled = false; showToast((globalThis.PlatformLanguage?.text("settings","m_fb38136de4f8a2","Could not disable scope") ?? "Could not disable scope"), error?.message || 'Please try again.', false); }
-        });
-        const jsonInput = paneScopeTemplates.querySelector('[data-scope-json]');
-        jsonInput?.addEventListener('input', () => {
-          markDirty();
-          const state = paneScopeTemplates.querySelector('[data-scope-json-state]');
-          try { draftDefinition = JSON.parse(jsonInput.value); state.textContent = (globalThis.PlatformLanguage?.text("settings","m_b56f31932be2d3","Valid JSON") ?? "Valid JSON"); state.classList.remove('bad'); }
-          catch (error) { state.textContent = error?.message || 'Invalid JSON'; state.classList.add('bad'); }
-        });
-
-      };
-      const load = async (showMessage = false) => {
-        paneScopeTemplates.innerHTML = `<div class="cs-note"><i class="fas fa-spinner fa-spin"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_ab25d3ca922f21"," Loading project scopes...") ?? " Loading project scopes...")}</div>`;
-        try {
-          const [result, flagsResult, routingResult, libraryResult, categoriesResult] = await Promise.all([
-            window.PlatformAPI.scopes.list(orgId, branchId, { include_disabled:true, includeDisabled:true, include_archived:true, includeArchived:true }),
-            window.PlatformAPI.scopes.flags ? window.PlatformAPI.scopes.flags(orgId, branchId).catch(() => null) : Promise.resolve(null),
-            window.PlatformAPI.scopes.routing ? window.PlatformAPI.scopes.routing(orgId, branchId).catch(() => null) : Promise.resolve(null),
-            window.PlatformAPI.scopes.library ? window.PlatformAPI.scopes.library(orgId, branchId).catch(() => null) : Promise.resolve(null),
-            window.PlatformAPI.scopes.categories(orgId).catch(() => null)
-          ]);
-          scopeCategories = { categories:workforceArray(categoriesResult?.categories) };
-          templates = Array.isArray(result?.templates) ? result.templates : [];
-          libraryTemplates = Array.isArray(libraryResult?.templates) ? libraryResult.templates : templates.filter((template) => template?.definition?.metadata?.preset === true).map((template) => { const launch = workforceObject(template?.definition?.metadata?.field_launch); return { ...template, category_ids:templateCategories(template), category:workforceText(launch.category, templateCategories(template).includes('sales') ? 'Sales' : 'Production'), keywords:workforceArray(launch.keywords), suggested:launch.frequent === true, installed_count:1, enabled_count:enabledScope(template) ? 1 : 0, definition:definitionFor(template) }; });
-          scopeFlagsRevision = Number(flagsResult?.revision ?? flagsResult?.configuration?.revision ?? 0) || 0;
-          scopeFlags = workforceObject(flagsResult?.flags || flagsResult?.configuration?.flags || flagsResult?.scope_flags);
-          routingConfig = normalizeRoutingConfig(routingResult);
-          routingRevision = Number(routingResult?.routing?.revision ?? routingResult?.revision ?? 0) || 0;
-          if (routingConfig.default_template_id !== UNSCOPED_ENTRY && !templates.some((template) => enabledScope(template) && template.id === routingConfig.default_template_id)) {
-            routingConfig.default_template_id = templates.find((template) => enabledScope(template) && template.id === 'sales_pipeline')?.id || templates.find(enabledScope)?.id || routingConfig.default_template_id;
-          }
-          const routed = readSettingsRoute();
-          selectedId = routed.settingsEntity.replace(/^scope:/, '') || selectedId;
-          editorSection = ['details', 'boards', 'scheduling', 'developer', 'automations', 'todos', 'checklists', 'documents', 'materials', 'events', 'notifications', 'communications', 'resources', 'fields', 'calls', 'transitions', 'workflows', 'portal', 'payments', 'other', 'assistant'].includes(routed.scopeTemplateView) ? routed.scopeTemplateView : 'details';
-          const selected = templates.find((item) => item.id === selectedId);
-          if (selected && routed.settingsView === 'editor') { draftDefinition = definitionFor(selected); drawEditor(); }
-          else if (routed.settingsView === 'library') drawAddScope();
-          else if (routed.settingsView === 'create') beginScopeCreation(routed.settingsEntity.replace(/^library:/, '') || 'scratch', 'replace');
-          else if (routed.settingsView === 'advanced') drawAdvanced();
-          else drawList();
-          if (showMessage) showToast((globalThis.PlatformLanguage?.text("settings","m_1c5bcbffd3fe03","Reloaded") ?? "Reloaded"), (globalThis.PlatformLanguage?.text("settings","m_466e8688f24c19","Project scopes refreshed.") ?? "Project scopes refreshed."), true);
-        } catch (error) { paneScopeTemplates.innerHTML = `<div class="cs-note">${((v0) => globalThis.PlatformLanguage?.htmlText("settings","m_0f75e9e98b3921",`Could not load project scopes. ${v0}`,{v0}) ?? `Could not load project scopes. ${v0}`)(escapeHtml(error?.message || ''))}</div>`; }
-      };
-      await load();
-    }
-    async function renderScopeFlags(){
-      if (!paneScopeFlags) return;
-      const orgId = currentOrgId();
-      const branchId = currentBranchId();
-      injectCSS('company_scope_flags', `
-        .scope-flags-page{max-width:1040px;margin:0 auto;display:grid;gap:16px;padding-top:8px}
-        .scope-flags-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
-        .scope-flags-head h3{margin:0 0 4px;font-size:22px;font-weight:1000;color:#101828}
-        .scope-flags-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
-        .scope-flags-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
-        .scope-flag-card{position:relative;display:grid;grid-template-columns:5px minmax(0,1fr) auto;gap:12px;align-items:center;border:1px solid #e4e7ec;border-radius:14px;padding:14px;background:#fff;cursor:pointer;transition:border-color .15s ease,box-shadow .15s ease,opacity .15s ease}
-        .scope-flag-card:hover{border-color:#cfd4dc;box-shadow:0 8px 22px rgba(16,24,40,.06)}
-        .scope-flag-card.off{opacity:.66;background:#f9fafb}
-        .scope-flag-color{align-self:stretch;border-radius:999px;background:var(--scope-color,#98a2b3)}
-        .scope-flag-copy{display:grid;gap:4px;min-width:0}.scope-flag-copy strong{font-size:14px;color:#101828}.scope-flag-copy span{font-size:11px;line-height:1.4;color:#667085;font-weight:750}
-        .scope-flag-switch{width:44px;height:25px;border-radius:999px;background:#d0d5dd;padding:3px;display:flex;align-items:center;transition:.15s ease}.scope-flag-switch:after{content:"";width:19px;height:19px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.22);transition:.15s ease}.scope-flag-card.on .scope-flag-switch{background:var(--primary,#d93025)}.scope-flag-card.on .scope-flag-switch:after{transform:translateX(19px)}
-        @media(max-width:720px){.scope-flags-head{flex-direction:column}.scope-flags-actions{justify-content:flex-start}.scope-flags-grid{grid-template-columns:1fr}}
-      `);
-      paneScopeFlags.innerHTML = `<div class="cs-note"><i class="fas fa-spinner fa-spin"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_071e2ad2425d1e"," Loading scope flags...") ?? " Loading scope flags...")}</div>`;
-      if (!orgId || !window.PlatformAPI?.scopes?.flags || !window.PlatformAPI?.scopes?.list) {
-        paneScopeFlags.innerHTML = `<div class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_8491c36f8037f0","Scope Flags API is unavailable.") ?? "Scope Flags API is unavailable.")}</div>`;
-        return;
-      }
-      try {
-        const [flagsResult, templatesResult] = await Promise.all([
-          window.PlatformAPI.scopes.flags(orgId, branchId),
-          window.PlatformAPI.scopes.list(orgId, branchId, { include_disabled:true, includeDisabled:true })
-        ]);
-        let revision = Number(flagsResult?.revision ?? flagsResult?.configuration?.revision ?? 0) || 0;
-        let flags = workforceObject(flagsResult?.flags || flagsResult?.configuration?.flags || flagsResult?.scope_flags);
-        const catalogSource = flagsResult?.catalog || flagsResult?.scope_catalog || flagsResult?.templates;
-        const catalogRecords = Array.isArray(catalogSource) ? catalogSource : (catalogSource && typeof catalogSource === 'object' ? Object.values(catalogSource) : []);
-        const templates = (catalogRecords.length ? catalogRecords : workforceArray(templatesResult?.templates || templatesResult?.documents)).map((entry) => {
-          const definition = workforceObject(entry?.definition || entry?.data);
-          return { ...definition, ...entry, id: workforceText(entry?.id, definition.id), name: workforceText(entry?.name, definition.name, entry?.id) };
-        }).filter((template) => template.id);
-        const enabledFor = (id) => {
-          const value = flags[id];
-          if (typeof value === 'boolean') return value;
-          if (value && typeof value === 'object') return value.enabled !== false;
-          const catalogEntry = templates.find((template) => workforceText(template.id) === workforceText(id));
-          if (catalogEntry && typeof catalogEntry.enabled === 'boolean') return catalogEntry.enabled;
-          return true;
-        };
-        const draw = (statusText = '') => {
-          paneScopeFlags.innerHTML = `<div class="scope-flags-page">
-            <header class="scope-flags-head">
-              <div><h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_f6edb5f58a75dd","Scope Flags") ?? "Scope Flags")}</h3><div class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_803aa694692948","Choose the work templates this company offers. These choices control new proposals and resource capabilities without changing the underlying template definitions.") ?? "Choose the work templates this company offers. These choices control new proposals and resource capabilities without changing the underlying template definitions.")}</div></div>
-              <div class="scope-flags-actions"><button type="button" class="cs-btn ghost" data-scope-flags-all>${(globalThis.PlatformLanguage?.htmlText("settings","m_f33bc3906ee6be","Enable all") ?? "Enable all")}</button><button type="button" class="cs-btn primary" data-scope-flags-save><i class="fas fa-save"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_3eea248894145b"," Save Scope Flags") ?? " Save Scope Flags")}</button></div>
-            </header>
-            <div class="scope-flags-grid">${String(templates.map((template) => {
-              const enabled = enabledFor(template.id);
-              return `<label class="scope-flag-card ${enabled ? 'on' : 'off'}" style="--scope-color:${escapeHtml(template.color || '#98a2b3')}">
-                <span class="scope-flag-color"></span><span class="scope-flag-copy"><strong>${escapeHtml(template.name || template.id)}</strong><span>${escapeHtml(template.description || 'Available project scope template')}</span></span>
-                <input type="checkbox" data-scope-flag="${escapeHtml(template.id)}" ${enabled ? 'checked' : ''} hidden><span class="scope-flag-switch" aria-hidden="true"></span>
-              </label>`;
-            }).join('') || `<div class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_9fcd284c27613f","No scope templates are configured for this branch.") ?? "No scope templates are configured for this branch.")}</div>`)}</div>
-            <div class="cs-note" data-scope-flags-status>${String(escapeHtml(statusText))}</div>
-          </div>`;
-          paneScopeFlags.querySelectorAll('.scope-flag-card').forEach((card) => {
-            const input = card.querySelector('[data-scope-flag]');
-            input?.addEventListener('change', () => {
-              card.classList.toggle('on', input.checked);
-              card.classList.toggle('off', !input.checked);
-            });
-          });
-          paneScopeFlags.querySelector('[data-scope-flags-all]')?.addEventListener('click', () => {
-            paneScopeFlags.querySelectorAll('[data-scope-flag]').forEach((input) => {
-              input.checked = true;
-              input.dispatchEvent(new Event('change'));
-            });
-          });
-          paneScopeFlags.querySelector('[data-scope-flags-save]')?.addEventListener('click', async (event) => {
-            const button = event.currentTarget;
-            const status = paneScopeFlags.querySelector('[data-scope-flags-status]');
-            const nextFlags = {};
-            paneScopeFlags.querySelectorAll('[data-scope-flag]').forEach((input) => { nextFlags[input.dataset.scopeFlag] = !!input.checked; });
-            button.disabled = true;
-            if (status) status.textContent = (globalThis.PlatformLanguage?.text("settings","m_b82c4e12389843","Saving...") ?? "Saving...");
-            try {
-              const result = await window.PlatformAPI.scopes.saveFlags(orgId, branchId, { expected_revision:revision, flags:nextFlags });
-              revision = Number(result?.revision ?? result?.configuration?.revision ?? revision + 1) || revision + 1;
-              flags = workforceObject(result?.flags || result?.configuration?.flags || nextFlags);
-              window.dispatchEvent(new CustomEvent('fm:scope-flags:updated', { detail:{ revision, flags } }));
-              window.dispatchEvent(new CustomEvent('fm:scope-templates:updated', { detail:{ scope_flags:flags } }));
-              showToast((globalThis.PlatformLanguage?.text("settings","m_4bb4688766e904","Saved") ?? "Saved"), (globalThis.PlatformLanguage?.text("settings","m_9a58c3655b2a3b","Scope availability updated.") ?? "Scope availability updated."), true);
-              draw('Saved.');
-            } catch (error) {
-              button.disabled = false;
-              if (status) status.textContent = error?.message || 'Could not save scope flags.';
-              showToast((globalThis.PlatformLanguage?.text("settings","m_c8b7bd7ca69f49","Save failed") ?? "Save failed"), error?.message || 'Could not save scope flags.', false);
-            }
-          });
-        };
-        draw();
-      } catch (error) {
-        paneScopeFlags.innerHTML = `<div class="cs-note">${((v0) => globalThis.PlatformLanguage?.htmlText("settings","m_36ad658d7e23ac",`Could not load scope flags. ${v0}`,{v0}) ?? `Could not load scope flags. ${v0}`)(escapeHtml(error?.message || ''))}</div>`;
-      }
-    }
-    // ------------------------------------------------------------------
-    // Developer Settings (capability registry) tab
-    // ------------------------------------------------------------------
-    function ensureCapabilityStyles(){
-      injectCSS('company_capabilities', `
-        .cap-wrap{display:flex;flex-direction:column;gap:14px}
-        .cap-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
-        .cap-views{display:flex;gap:4px;background:#f2f4f7;border-radius:10px;padding:4px}
-        .cap-views button{border:0;background:transparent;border-radius:8px;padding:7px 14px;font-weight:850;font-size:13px;color:#475467;cursor:pointer;white-space:nowrap}
-        .cap-views button.active{background:#fff;color:#1d2939;box-shadow:0 1px 2px rgba(16,24,40,.12)}
-        .cap-search{flex:1;min-width:180px;max-width:340px}
-        .cap-sections{display:flex;flex-direction:column;gap:16px}
-        .cap-section-title{font-size:12px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;color:#667085;margin:2px 0 0}
-        .cap-grid{columns:340px 3;column-gap:12px}
-        .cap-grid>.cap-node{break-inside:avoid;-webkit-column-break-inside:avoid;page-break-inside:avoid;width:100%;margin:0 0 12px}
-        .cap-grid.cap-grid-single{columns:1}
-        .cap-grid.cap-grid-single .cap-children{columns:300px;column-gap:14px;display:block}
-        .cap-grid.cap-grid-single .cap-children>.cap-node{break-inside:avoid;-webkit-column-break-inside:avoid;width:100%;margin:0 0 8px}
-        .cap-node{border:1px solid #e4e7ec;border-radius:12px;background:#fff;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
-        .cap-node.cap-off{background:#fcfcfd}
-        .cap-node-head{display:flex;align-items:flex-start;gap:10px}
-        .cap-node-head .cap-info{flex:1;min-width:0}
-        .cap-node-title{font-weight:900;font-size:14px;color:#1d2939;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-        .cap-node-desc{font-size:12px;color:#667085;font-weight:700;margin-top:2px}
-        .cap-badge{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:900;letter-spacing:.04em;text-transform:uppercase;border-radius:999px;padding:2px 8px}
-        .cap-badge.on{background:#ecfdf3;color:#067647}
-        .cap-badge.off{background:#f2f4f7;color:#667085}
-        .cap-badge.blocked{background:#fffaeb;color:#b54708}
-        .cap-badge.dirty{background:#eff8ff;color:#175cd8}
-        .cap-badge.kind{background:#f9f5ff;color:#6941c6}
-        .cap-badge.read{background:#f0f9ff;color:#026aa2}
-        .cap-badge.write{background:#fef3f2;color:#b42318}
-        .cap-req{display:flex;flex-wrap:wrap;gap:6px}
-        .cap-req button{border:1px solid #e4e7ec;background:#f9fafb;border-radius:999px;font-size:11px;font-weight:800;color:#475467;padding:2px 10px;cursor:pointer}
-        .cap-req button:hover{border-color:#98a2b3}
-        .cap-children{display:flex;flex-direction:column;gap:8px;border-left:2px solid #eaecf0;margin-left:6px;padding-left:12px}
-        .cap-children .cap-node{border-style:dashed;padding:10px 12px}
-        .cap-inactive-note{font-size:11px;color:#b54708;font-weight:800}
-        .cap-toggle{position:relative;flex:none;width:40px;height:22px;border-radius:999px;background:#d0d5dd;border:0;cursor:pointer;transition:background .15s}
-        .cap-toggle::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.2);transition:left .15s}
-        .cap-toggle.on{background:#12b76a}
-        .cap-toggle.on::after{left:20px}
-        .cap-toggle:disabled{opacity:.5;cursor:not-allowed}
-        .cap-value-input{display:flex;align-items:center;gap:8px}
-        .cap-value-input .cs-in{max-width:180px}
-        .cap-multi{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-        .cap-multi-option{display:inline-flex;align-items:center;gap:6px;border:1px solid #e4e7ec;background:#f9fafb;border-radius:999px;font-size:11px;font-weight:800;color:#475467;padding:4px 11px;cursor:pointer}
-        .cap-multi-option i{font-size:9px;opacity:0}
-        .cap-multi-option.on{border-color:#12b76a;background:#ecfdf3;color:#027a48}
-        .cap-multi-option.on i{opacity:1}
-        .cap-multi-option:hover{border-color:#98a2b3}
-        .cap-savebar{position:sticky;bottom:0;display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:#1d2939;color:#fff;border-radius:12px;padding:10px 14px;box-shadow:0 8px 24px rgba(16,24,40,.25);z-index:5}
-        .cap-savebar .cap-savebar-note{font-weight:850;font-size:13px;flex:1;min-width:140px}
-        .cap-savebar .cs-btn.ghost{background:transparent;color:#fff;border:1px solid #98a2b3}
-        .cap-savebar .cs-btn.ghost:hover{background:#344054;color:#fff;border-color:#fff}
-        .cap-savebar .cs-btn.primary{background:#fff;color:#1d2939;border:1px solid #fff;box-shadow:none}
-        .cap-savebar .cs-btn.primary:hover{background:#f2f4f7;color:#1d2939}
-        .cap-violations{width:100%;display:flex;flex-direction:column;gap:4px}
-        .cap-violations div{font-size:12px;font-weight:750;color:#fec84b}
-        .cap-cards{columns:320px 3;column-gap:12px}
-        .cap-cards>.cap-card{break-inside:avoid;-webkit-column-break-inside:avoid;page-break-inside:avoid;width:100%;margin:0 0 12px}
-        .cap-card{border:1px solid #e4e7ec;border-radius:12px;background:#fff;padding:14px;display:flex;flex-direction:column;gap:8px}
-        .cap-card h4{margin:0;font-size:14px;font-weight:900;color:#1d2939;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-        .cap-card .cap-card-desc{font-size:12px;color:#667085;font-weight:700}
-        .cap-card-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto}
-        .cap-card-actions .cs-btn{padding:6px 10px;font-size:12px}
-        .cap-diff{border-top:1px dashed #e4e7ec;padding-top:8px;display:flex;flex-direction:column;gap:6px}
-        .cap-diff-list{font-size:12px;font-weight:750;color:#475467;display:flex;flex-direction:column;gap:2px;max-height:160px;overflow:auto}
-        .cap-form{display:flex;flex-direction:column;gap:8px;border:1px dashed #d0d5dd;border-radius:12px;padding:12px;background:#f9fafb}
-        .cap-form .cap-form-row{display:flex;flex-wrap:wrap;gap:8px}
-        .cap-form .cs-in{flex:1;min-width:160px}
-        .cap-perm-list{display:flex;flex-direction:column;gap:6px;max-height:280px;overflow:auto;padding-right:4px}
-        .cap-perm-row{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800;color:#344054}
-        .cap-perm-row input{width:16px;height:16px}
-        .cap-perm-row .cap-perm-desc{font-size:11px;color:#98a2b3;font-weight:700}
-        .cap-empty{padding:18px;text-align:center;color:#667085;font-weight:800;border:1px dashed #d0d5dd;border-radius:12px}
-        .cap-loading{padding:20px;color:#666;font-weight:850}
-        .cap-myperm-groups{columns:280px 4;column-gap:12px}
-        .cap-myperm-groups>.cap-card{break-inside:avoid;-webkit-column-break-inside:avoid;page-break-inside:avoid;width:100%;margin:0 0 12px}
-        .cap-modal-overlay{position:fixed;inset:0;background:rgba(16,24,40,.55);z-index:2400;display:flex;align-items:center;justify-content:center;padding:20px}
-        .cap-modal{background:#fff;border-radius:14px;box-shadow:0 20px 60px rgba(16,24,40,.35);width:100%;max-width:600px;max-height:min(84vh,760px);display:flex;flex-direction:column;overflow:hidden}
-        .cap-modal-head{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid #e4e7ec}
-        .cap-modal-head h4{margin:0;font-size:15px;font-weight:900;color:#1d2939;flex:1}
-        .cap-modal-close{border:0;background:#f2f4f7;border-radius:8px;width:30px;height:30px;font-weight:900;color:#475467;cursor:pointer}
-        .cap-modal-body{padding:16px 18px;overflow:auto;display:flex;flex-direction:column;gap:10px}
-        .cap-modal-foot{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;padding:12px 18px;border-top:1px solid #e4e7ec;background:#f9fafb}
-        .cap-diff-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
-        .cap-diff-columns h5{margin:0 0 6px;font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:.05em;color:#667085}
-        .cap-diff-columns ul{margin:0;padding:0;list-style:none;font-size:12px;font-weight:750;color:#475467;display:flex;flex-direction:column;gap:3px}
-        @media (max-width:640px){
-          .cap-grid,.cap-cards,.cap-myperm-groups{columns:1}
-          .cap-search{max-width:none}
-          .cap-modal-overlay{padding:0;align-items:stretch}
-          .cap-modal{max-width:none;max-height:none;border-radius:0}
-        }
-      `);
-    }
-    function closeCapModal(){
-      document.getElementById('capModalOverlay')?.remove();
-      document.removeEventListener('keydown', capModalEscHandler);
-    }
-    function capModalEscHandler(event){
-      if (event.key === 'Escape') closeCapModal();
-    }
-    /**
-     * Overlay modal for capability flows (preset diffs, set editors). Content
-     * never expands in-grid, so cards around it keep their place.
-     */
-    function capModal(title, bodyHtml, footHtml = ''){
-      closeCapModal();
-      const overlay = document.createElement('div');
-      overlay.className = 'cap-modal-overlay';
-      overlay.id = 'capModalOverlay';
-      overlay.innerHTML = `
-        <div class="cap-modal" role="dialog" aria-modal="true" aria-label="${String(escapeHtml(title))}">
-          <div class="cap-modal-head">
-            <h4>${String(escapeHtml(title))}</h4>
-            <button type="button" class="cap-modal-close" data-cap-modal-close aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_3742924668fb10","Close") ?? "Close")}">${(globalThis.PlatformLanguage?.htmlText("settings","m_dd0c616953d455","&times;") ?? "&times;")}</button>
-          </div>
-          <div class="cap-modal-body">${String(bodyHtml)}</div>
-          ${String(footHtml ? `<div class="cap-modal-foot">${footHtml}</div>` : '')}
-        </div>
-      `;
-      overlay.addEventListener('click', (event) => { if (event.target === overlay) closeCapModal(); });
-      overlay.querySelector('[data-cap-modal-close]')?.addEventListener('click', closeCapModal);
-      document.addEventListener('keydown', capModalEscHandler);
-      document.body.appendChild(overlay);
-      return overlay;
-    }
-    function capValueNodes(capState){
-      return (capState.definitions || []).filter((node) => node.stores_value !== false && node.kind !== 'permission' && !String(node.key || '').startsWith('equipment.'));
-    }
-    function capPermissionNodes(capState){
-      return (capState.definitions || []).filter((node) => node.kind === 'permission');
-    }
-    function capNodeByKey(capState, key){
-      return capState.definitions_by_key?.[key] || null;
-    }
-    function capDraftValues(capState){
-      return { ...(capState.raw || {}), ...(capabilityUi.draft || {}) };
-    }
-    function capDraftValue(capState, key){
-      if (Object.prototype.hasOwnProperty.call(capabilityUi.draft, key)) return capabilityUi.draft[key];
-      return capState.raw?.[key];
-    }
-    function capSetDraft(capState, key, value){
-      const rawValue = capState.raw?.[key];
-      const same = typeof value === 'number' ? Number(rawValue) === value : rawValue === value;
-      if (same) delete capabilityUi.draft[key];
-      else capabilityUi.draft[key] = value;
-    }
-    function capTopAppLabel(capState, node){
-      const rootKey = (node.ancestors || [])[0] || (node.parent ? node.parent : '');
-      const root = rootKey ? capNodeByKey(capState, rootKey) : null;
-      return root ? root.label : 'General';
-    }
-    function capMatchesSearch(node, query){
-      if (!query) return true;
-      const haystack = `${node.key} ${node.label} ${node.description}`.toLowerCase();
-      return haystack.includes(query);
-    }
-    function capNodeVisible(capState, node, query, childrenIndex){
-      if (capMatchesSearch(node, query)) return true;
-      return (childrenIndex[node.key] || []).some((child) => capNodeVisible(capState, child, query, childrenIndex));
-    }
-    function appLocationCatalog(){
-      const runtime = window.FirstMateEmbeddableApps;
-      if (!runtime?.listApps) return [];
-      const seen = new Set();
-      return runtime.listApps({ surface:'portal_tab', source:'app-locations', chrome:'tab' })
-        .filter((meta) => {
-          const app = meta?.app || {};
-          const id = String(meta?.id || app.id || '').trim();
-          if (!id || id === 'portal.company_settings' || seen.has(id)) return false;
-          if (!(app.kind === 'portal_tab' || meta?.surfaces?.includes?.('portal_tab'))) return false;
-          seen.add(id);
-          return true;
-        })
-        .map((meta) => {
-          const app = meta.app || {};
-          return {
-            id:String(meta.id || app.id || '').trim(),
-            title:String(meta.title || meta.label || app.title || app.label || meta.id || '').trim(),
-            icon:String(meta.icon || app.icon || 'fa-circle').trim(),
-            order:Number.isFinite(meta.order) ? meta.order : (Number.isFinite(app.order) ? app.order : 1000),
-            settingsTabId:String(app.settingsTabId || '').trim()
-          };
-        })
-        .sort((a, b) => a.order - b.order || a.title.localeCompare(b.title));
-    }
-    // The full-size counterpart of the More Apps menu: every discoverable app
-    // (on or off) rendered from Portal.appCatalog. Cards open the shared app
-    // detail modal, which handles Add / Turn Off.
-    function renderManageApps(target){
-      if (!target) return;
-      const catalog = window.Portal?.appCatalog?.list?.() || [];
-      injectCSS('manage_apps', `
-        .manage-apps{display:grid;gap:16px}.manage-apps-head h3{margin:0;font-size:18px;color:#101828}.manage-apps-head p{margin:5px 0 0;color:#667085;font-size:12px;font-weight:750;line-height:1.45}
-        .manage-apps-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
-        .manage-app-card{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:12px;align-items:start;padding:14px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;cursor:pointer;transition:.14s ease;text-align:left}
-        .manage-app-card:hover,.manage-app-card:focus-visible{border-color:#d0d5dd;box-shadow:0 2px 8px rgba(16,24,40,.06);outline:none}
-        .manage-app-icon{width:52px;height:52px;border-radius:13px;background:#f1f3f5;display:grid;place-items:center;font-size:22px;color:#667085}
-        .manage-app-copy strong{display:block;color:#344054;font-size:13px}
-        .manage-app-status{display:inline-block;margin-top:4px;padding:2px 7px;border-radius:999px;background:#f2f4f7;color:#667085;font-size:9px;font-weight:900;text-transform:uppercase;letter-spacing:.04em}
-        .manage-app-status.on{background:#ecfdf3;color:#067647}
-        .manage-app-status.setup-required{background:#fef3f2;color:#b42318}.manage-app-status.setup-progress{background:#fffaeb;color:#b54708}.manage-app-status.setup-optional{background:#eff8ff;color:#175cd3}
-        .manage-app-copy p{margin:7px 0 0;color:#98a2b3;font-size:11px;font-weight:700;line-height:1.45;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-      `);
-      target.innerHTML = `
-        <section class="manage-apps">
-          <header class="manage-apps-head"><h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_4d4f031a019ad9","Manage My Apps") ?? "Manage My Apps")}</h3><p>${(globalThis.PlatformLanguage?.htmlText("settings","m_5c531e1977f96a","Everything available to your organization. Add apps to start using them, or turn off the ones you don't need.") ?? "Everything available to your organization. Add apps to start using them, or turn off the ones you don't need.")}</p></header>
-          <div class="manage-apps-grid">${String(catalog.map((entry) => {
-            const setup = entry.setup || {};
-            const setupIncomplete = entry.enabled && setup.mode !== 'none' && setup.status !== 'complete' && setup.launchable;
-            const statusLabel = !entry.enabled ? 'Available'
-              : (setup.mode === 'required' && setup.status !== 'complete' ? (setup.status === 'in_progress' ? 'Setup in progress' : 'Setup required')
-                : (setup.mode === 'optional' && setup.status !== 'complete' ? 'Optional setup' : 'On'));
-            const statusClass = !entry.enabled ? '' : (setup.mode === 'required' && setup.status !== 'complete' ? (setup.status === 'in_progress' ? 'setup-progress' : 'setup-required') : (setup.mode === 'optional' && setup.status !== 'complete' ? 'setup-optional' : 'on'));
-            const actionLabel = !entry.enabled ? 'Add' : (setupIncomplete ? (setup.status === 'in_progress' ? 'Continue Setup' : 'Set Up') : (setup.status === 'complete' && setup.launchable ? 'Review Setup' : 'Turn Off'));
-            const action = entry.enabled && setup.launchable && (setupIncomplete || setup.status === 'complete') ? 'setup' : (entry.enabled ? 'remove' : 'add');
-            return `
-            <article class="manage-app-card" data-manage-app="${escapeHtml(entry.key)}" role="button" tabindex="0" aria-label="${escapeHtml(entry.label)}">
-              <span class="manage-app-icon"><i class="fas ${escapeHtml(entry.icon)}" aria-hidden="true"></i></span>
-              <div class="manage-app-copy">
-                <strong>${escapeHtml(entry.label)}</strong>
-                <span class="manage-app-status ${statusClass}">${statusLabel}</span>
-                <p>${escapeHtml(entry.description)}</p>
-              </div>
-              <button type="button" class="cs-btn ${entry.enabled ? 'ghost' : ''}" data-manage-app-action="${action}" data-manage-app-key="${escapeHtml(entry.key)}" tabindex="-1">${actionLabel}</button>
-            </article>`;
-          }).join('') || `<div class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_39239cb31c7b5e","No apps are available for this organization.") ?? "No apps are available for this organization.")}</div>`)}</div>
-        </section>`;
-      const openAppModal = (key) => window.Portal?.appCatalog?.open?.(key, { source:'manage-apps', onChange: () => renderAppFlags() });
-      target.querySelectorAll('[data-manage-app]').forEach((card) => {
-        card.addEventListener('click', () => openAppModal(card.dataset.manageApp));
-        card.addEventListener('keydown', (event) => {
-          if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openAppModal(card.dataset.manageApp); }
-        });
-      });
-      target.querySelectorAll('[data-manage-app-action="setup"]').forEach((button) => button.addEventListener('click', (event) => {
-        event.stopPropagation();
-        window.Portal?.appSetup?.run?.(button.dataset.manageAppKey, { mode:'manage', source:'manage-apps' }).catch((error) => window.PlatformUI?.showToast?.(error?.message || 'Could not open setup.'));
-      }));
-      if (!renderManageApps.setupListenerBound) {
-        renderManageApps.setupListenerBound = true;
-        window.addEventListener('fm:app-setup:updated', () => {
-          if (capabilityUi.view === 'manage_apps' && paneAppFlags?.isConnected) renderAppFlags();
-        });
-      }
-    }
-    function renderAppLocations(target){
-      if (!target) return;
-      const flagState = window.Portal?.appFlags?.current?.();
-      if (!flagState) {
-        target.innerHTML = `<div class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_10076ff4561396","Loading app locations...") ?? "Loading app locations...")}</div>`;
-        window.Portal?.appFlags?.load?.().then(() => renderAppLocations(target)).catch(() => {
-          target.innerHTML = `<div class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_b0b3889ea8996d","Could not load app locations.") ?? "Could not load app locations.")}</div>`;
-        });
-        return;
-      }
-      const placements = flagState.app_placements || {};
-      const apps = appLocationCatalog();
-      injectCSS('app_locations', `
-        .app-locations{display:grid;gap:16px}.app-locations-head h3{margin:0;font-size:18px;color:#101828}.app-locations-head p{margin:5px 0 0;color:#667085;font-size:12px;font-weight:750;line-height:1.45}
-        .app-location-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.app-location-row{display:grid;gap:12px;align-content:start;padding:14px;border:1px solid #e4e7ec;border-radius:12px;background:#fff}
-        .app-location-app{display:flex;align-items:center;gap:10px;min-width:0}.app-location-app>i{width:28px;color:#667085;text-align:center}.app-location-app strong{display:block;color:#344054;font-size:12px}.app-location-app small{display:block;margin-top:2px;color:#98a2b3;font-size:9px;font-weight:750}
-        .app-location-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;padding:3px;border:1px solid #d0d5dd;border-radius:9px;background:#f9fafb}.app-location-option{min-width:0;height:32px;border:0;border-radius:6px;background:transparent;padding:0 6px;color:#667085;font:850 10px/1.1 inherit;cursor:pointer;white-space:nowrap}.app-location-option:hover:not(:disabled){background:#fff;color:#344054}.app-location-option.active{background:#fff;color:#101828;box-shadow:0 1px 3px rgba(16,24,40,.14)}.app-location-option:disabled{cursor:default;opacity:.42}.app-location-status{min-height:16px;color:#667085;font-size:10px;font-weight:800}
-        @media(max-width:900px){.app-location-list{grid-template-columns:1fr}}
-      `);
-      target.innerHTML = `
-        <section class="app-locations">
-          <header class="app-locations-head"><h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_536d6b65f599fc","App Locations") ?? "App Locations")}</h3><p>${(globalThis.PlatformLanguage?.htmlText("settings","m_0407c7a762a186","Choose where each full app appears for this organization.") ?? "Choose where each full app appears for this organization.")}</p></header>
-          <div class="app-location-list">${String(apps.map((app) => {
-            const configured = placements[app.id] || 'sidebar';
-            // 'more' is a legacy placement (the More Apps menu is now the
-            // add-apps catalog); it projects onto the sidebar.
-            const current = configured === 'more' ? 'sidebar' : configured;
-            const locationButton = (placement, label, available = true) => `<button type="button" class="app-location-option ${current === placement ? 'active' : ''}" data-app-location="${escapeHtml(app.id)}" data-placement="${placement}" aria-pressed="${current === placement ? 'true' : 'false'}" ${available ? '' : 'data-unavailable disabled'}>${label}</button>`;
-            return `<article class="app-location-row">
-              <span class="app-location-app"><i class="fas ${escapeHtml(app.icon)}" aria-hidden="true"></i><span><strong>${escapeHtml(app.title)}</strong><small>${escapeHtml(app.id)}</small></span></span>
-              <span class="app-location-options" role="group" aria-label="${((v3) => globalThis.PlatformLanguage?.htmlText("settings","m_cf464174e488f8",`Location for ${v3}`,{v3}) ?? `Location for ${v3}`)(escapeHtml(app.title))}">
-                ${locationButton('sidebar', 'Left column')}
-                ${locationButton('settings', 'Settings', !!app.settingsTabId)}
-              </span>
-            </article>`;
-          }).join('') || `<div class="cs-note" style="padding:14px">${(globalThis.PlatformLanguage?.htmlText("settings","m_0e0816cc65cb74","No full apps are available for this organization.") ?? "No full apps are available for this organization.")}</div>`)}</div>
-          <div class="app-location-status" data-app-location-status></div>
-        </section>`;
-      target.querySelectorAll('[data-app-location][data-placement]').forEach((button) => {
-        button.addEventListener('click', async () => {
-          if (button.disabled || button.classList.contains('active')) return;
-          const status = target.querySelector('[data-app-location-status]');
-          const next = { ...(window.Portal?.appFlags?.current?.()?.app_placements || {}) };
-          const appId = button.dataset.appLocation;
-          const rowButtons = [...target.querySelectorAll(`[data-app-location="${CSS.escape(appId)}"]`)];
-          const previous = rowButtons.find((control) => control.classList.contains('active'))?.dataset.placement || '';
-          next[appId] = button.dataset.placement;
-          rowButtons.forEach((control) => {
-            const active = control === button;
-            control.classList.toggle('active', active);
-            control.setAttribute('aria-pressed', String(active));
-          });
-          target.querySelectorAll('[data-app-location]').forEach((control) => { control.disabled = true; });
-          if (status) status.textContent = (globalThis.PlatformLanguage?.text("settings","m_b82c4e12389843","Saving...") ?? "Saving...");
-          try {
-            await window.Portal?.appFlags?.updatePlacements?.(next);
-            if (status) status.textContent = (globalThis.PlatformLanguage?.text("settings","m_47bbabb50774cf","Saved.") ?? "Saved.");
-          } catch (error) {
-            if (status) status.textContent = error?.message || 'Could not save app locations.';
-            rowButtons.forEach((control) => {
-              const active = control.dataset.placement === previous;
-              control.classList.toggle('active', active);
-              control.setAttribute('aria-pressed', String(active));
-            });
-          } finally {
-            target.querySelectorAll('[data-app-location]').forEach((control) => { control.disabled = control.hasAttribute('data-unavailable'); });
-          }
-        });
-      });
-    }
-    function renderAppFlags(){
-      if (!paneAppFlags) return;
-      ensureCapabilityStyles();
-      const capState = window.Portal?.capabilities?.current?.();
-      if (!capState) {
-        paneAppFlags.innerHTML = `<div class="cap-loading">${(globalThis.PlatformLanguage?.htmlText("settings","m_fd5e232ee96d03","Loading features…") ?? "Loading features…")}</div>`;
-        window.Portal?.capabilities?.load?.()
-          .then(() => renderAppFlags())
-          .catch((error) => {
-            paneAppFlags.innerHTML = `<div class="cs-note">${((v0) => globalThis.PlatformLanguage?.htmlText("settings","m_58a7fbfbf6ef58",`Could not load features. ${v0}`,{v0}) ?? `Could not load features. ${v0}`)(escapeHtml(error?.message || ''))}</div>`;
-          });
-        return;
-      }
-      const routedCapView = readSettingsRoute().settingsView;
-      if (['features', 'manage_apps', 'app_locations', 'presets', 'permissions'].includes(routedCapView)) capabilityUi.view = routedCapView;
-      const view = capabilityUi.view;
-      paneAppFlags.innerHTML = `
-        <div class="cs-section cap-wrap">
-          <div>
-            <h3>${(globalThis.PlatformLanguage?.htmlText("settings","developer_settings_title","Developer Settings") ?? "Developer Settings")}</h3>
-            <p class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_fafd60cc144cf8","Apps, features, and settings for this organization. Dependencies resolve automatically: anything whose requirements are off stays off until they are met.") ?? "Apps, features, and settings for this organization. Dependencies resolve automatically: anything whose requirements are off stays off until they are met.")}</p>
-          </div>
-          <div class="cap-toolbar">
-            <div class="cap-views">
-              <button type="button" data-cap-view="features" class="${String(view === 'features' ? 'active' : '')}">${(globalThis.PlatformLanguage?.htmlText("settings","developer_settings_title","Developer Settings") ?? "Developer Settings")}</button>
-              <button type="button" data-cap-view="manage_apps" class="${String(view === 'manage_apps' ? 'active' : '')}">${(globalThis.PlatformLanguage?.htmlText("settings","m_4d4f031a019ad9","Manage My Apps") ?? "Manage My Apps")}</button>
-              <button type="button" data-cap-view="app_locations" class="${String(view === 'app_locations' ? 'active' : '')}">${(globalThis.PlatformLanguage?.htmlText("settings","m_536d6b65f599fc","App Locations") ?? "App Locations")}</button>
-              <button type="button" data-cap-view="presets" class="${String(view === 'presets' ? 'active' : '')}">${(globalThis.PlatformLanguage?.htmlText("settings","m_2b261343a7bbd4","Presets") ?? "Presets")}</button>
-              <button type="button" data-cap-view="permissions" class="${String(view === 'permissions' ? 'active' : '')}">${(globalThis.PlatformLanguage?.htmlText("settings","m_9864b866a47464","Permission Sets") ?? "Permission Sets")}</button>
-            </div>
-            ${String(view === 'features' ? `<input class="cs-in cap-search" type="search" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_05ab2afef176e7","Search features…") ?? "Search features…")}" value="${escapeHtml(capabilityUi.search)}" data-cap-search>` : '')}
-            <button class="cs-btn ghost" type="button" data-cap-reload><i class="fas fa-rotate"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_99dd7eb1fa4719"," Reload") ?? " Reload")}</button>
-          </div>
-          <div data-cap-body></div>
-        </div>
-      `;
-      paneAppFlags.querySelectorAll('[data-cap-view]').forEach((button) => button.addEventListener('click', () => {
-        capabilityUi.view = button.dataset.capView;
-        if (!window.Portal?.navigation?.applying) writeSettingsRoute({ sub:'app_flags', settingsView:button.dataset.capView === 'features' ? '' : button.dataset.capView, settingsEntity:'' }, { history:'push', source:'capability-view', ownedKeys:['settingsView'] });
-        renderAppFlags();
-      }));
-      paneAppFlags.querySelector('[data-cap-reload]')?.addEventListener('click', async () => {
-        capabilityUi.access = null;
-        if (capabilityUi.view === 'app_locations') await window.Portal?.appFlags?.load?.({ refresh: true }).catch(() => null);
-        else await window.Portal?.capabilities?.load?.({ refresh: true }).catch(() => null);
-        renderAppFlags();
-      });
-      const searchInput = paneAppFlags.querySelector('[data-cap-search]');
-      if (searchInput) {
-        searchInput.addEventListener('input', () => {
-          capabilityUi.search = String(searchInput.value || '');
-          renderCapabilityBody();
-        });
-      }
-      renderCapabilityBody();
-      function renderCapabilityBody(){
-        const body = paneAppFlags.querySelector('[data-cap-body]');
-        if (!body) return;
-        if (capabilityUi.view === 'manage_apps') return renderManageApps(body);
-        if (capabilityUi.view === 'app_locations') return renderAppLocations(body);
-        if (capabilityUi.view === 'presets') return renderCapabilityPresets(body, capState);
-        if (capabilityUi.view === 'permissions') return renderCapabilityPermissions(body, capState);
-        return renderCapabilityFeatures(body, capState);
-      }
-    }
-    function renderCapabilityFeatures(body, capState){
-      const query = capabilityUi.search.trim().toLowerCase();
-      const valueNodes = capValueNodes(capState);
-      const childrenIndex = {};
-      valueNodes.forEach((node) => {
-        if (!node.parent) return;
-        if (!childrenIndex[node.parent]) childrenIndex[node.parent] = [];
-        childrenIndex[node.parent].push(node);
-      });
-      const draftValues = capDraftValues(capState);
-      const resolution = window.Portal?.capabilities?.resolveDraft?.(capState.definitions, draftValues) || { effective_by_key: {}, reasons: {} };
-      const dirtyKeys = Object.keys(capabilityUi.draft);
-      const topLevel = valueNodes.filter((node) => !node.parent || !valueNodes.some((candidate) => candidate.key === node.parent));
-      // Sections come from the registry (node.category); section display order
-      // follows registration order of each section's first node, so future
-      // nodes slot in without any UI edits.
-      const sections = [];
-      const sectionIndex = {};
-      topLevel.forEach((node) => {
-        const title = node.category || (node.kind === 'app' ? 'More Apps' : 'Other Settings');
-        if (!(title in sectionIndex)) {
-          sectionIndex[title] = sections.length;
-          sections.push({ title, nodes: [] });
-        }
-        sections[sectionIndex[title]].nodes.push(node);
-      });
-      const labelFor = (key) => capNodeByKey(capState, key)?.label || key;
-      const renderNode = (node, depth) => {
-        if (!capNodeVisible(capState, node, query, childrenIndex)) return '';
-        const draftValue = capDraftValue(capState, node.key);
-        const type = node.type || 'boolean';
-        const effectiveOn = resolution.effective_by_key[node.key] === true;
-        const reason = resolution.reasons[node.key] || '';
-        const dirty = Object.prototype.hasOwnProperty.call(capabilityUi.draft, node.key);
-        const rawOn = type === 'boolean' ? draftValue !== false : true;
-        const blocked = rawOn && !effectiveOn && reason && reason !== 'flag_disabled';
-        const blockedDep = reason.startsWith('requires ') ? reason.slice(9) : '';
-        const crossRequires = (node.requires || []).filter((requirement) => requirement !== node.parent);
-        const children = (childrenIndex[node.key] || []);
-        let control = '';
-        let multiControl = '';
-        if (type === 'boolean') {
-          control = ("<button type=\"button\" class=\"cap-toggle " + String(rawOn ? 'on' : '') + "\" data-cap-toggle=\"" + String(escapeHtml(node.key)) + "\" aria-label=\"" + ((v2) => globalThis.PlatformLanguage?.text("settings","m_c0271fee4e315c",`Toggle ${v2}`,{v2}) ?? `Toggle ${v2}`)(escapeHtml(node.label)) + "\" aria-pressed=\"" + String(rawOn ? 'true' : 'false') + "\"></button>");
-        } else if (type === 'number') {
-          control = `<span class="cap-value-input"><input class="cs-in" type="number" data-cap-number="${escapeHtml(node.key)}" min="${escapeHtml(node.min ?? '')}" step="${escapeHtml(node.step ?? '1')}" value="${escapeHtml(draftValue ?? node.default ?? 0)}"></span>`;
-        } else if (type === 'multi_select') {
-          // Comma-separated string of option values, toggled as chips.
-          const options = Array.isArray(node.options) ? node.options : [];
-          const selected = new Set(String(draftValue ?? node.default ?? '').split(',').map((part) => part.trim()).filter(Boolean));
-          multiControl = `<div class="cap-multi" data-cap-multi="${escapeHtml(node.key)}">${options.map((option) => {
-            const optionValue = Array.isArray(option) ? option[0] : option;
-            const optionLabel = Array.isArray(option) ? option[1] : option;
-            const on = selected.has(String(optionValue));
-            return `<button type="button" class="cap-multi-option ${on ? 'on' : ''}" data-cap-multi-option="${escapeHtml(optionValue)}" aria-pressed="${on ? 'true' : 'false'}"><i class="fas fa-check"></i>${escapeHtml(optionLabel)}</button>`;
-          }).join('')}</div>`;
-        } else {
-          const options = Array.isArray(node.options) ? node.options : [];
-          control = `<span class="cap-value-input"><select class="cs-in" data-cap-select="${escapeHtml(node.key)}">${options.map((option) => {
-            const optionValue = Array.isArray(option) ? option[0] : option;
-            const optionLabel = Array.isArray(option) ? option[1] : option;
-            return `<option value="${escapeHtml(optionValue)}" ${String(draftValue ?? node.default) === String(optionValue) ? 'selected' : ''}>${escapeHtml(optionLabel)}</option>`;
-          }).join('')}</select></span>`;
-        }
-        const badges = [
-          type === 'boolean' ? `<span class="cap-badge ${effectiveOn ? 'on' : 'off'}">${effectiveOn ? 'On' : 'Off'}</span>` : '',
-          blocked ? ("<span class=\"cap-badge blocked\" title=\"" + String(escapeHtml(reason)) + "\">" + ((v1) => globalThis.PlatformLanguage?.text("settings","m_626b83b215aa4e",`Waiting on ${v1}`,{v1}) ?? `Waiting on ${v1}`)(escapeHtml(labelFor(blockedDep) || reason)) + "</span>") : '',
-          dirty ? `<span class="cap-badge dirty">${(globalThis.PlatformLanguage?.htmlText("settings","m_0d897f67e96343","Unsaved") ?? "Unsaved")}</span>` : '',
-          depth === 0 && node.kind === 'app' ? `<span class="cap-badge kind">${(globalThis.PlatformLanguage?.htmlText("settings","m_cf04168685f1aa","App") ?? "App")}</span>` : ''
-        ].filter(Boolean).join('');
-        return `
-          <div class="cap-node ${effectiveOn ? '' : 'cap-off'}" data-cap-node="${escapeHtml(node.key)}">
-            <div class="cap-node-head">
-              <div class="cap-info">
-                <div class="cap-node-title">${escapeHtml(node.label)} ${badges}</div>
-                ${node.description ? `<div class="cap-node-desc">${escapeHtml(node.description)}</div>` : ''}
-              </div>
-              ${control}
-            </div>
-            ${multiControl}
-            ${crossRequires.length ? `<div class="cap-req">${crossRequires.map((requirement) => `<button type="button" data-cap-focus="${String(escapeHtml(requirement))}"><i class="fas fa-link"></i>${((v1) => globalThis.PlatformLanguage?.htmlText("settings","m_f91a3ed884be7a",` Requires ${v1}`,{v1}) ?? ` Requires ${v1}`)(escapeHtml(labelFor(requirement)))}</button>`).join('')}</div>` : ''}
-            ${children.length ? `
-              ${!effectiveOn && type === 'boolean' ? `<div class="cap-inactive-note">${((v0) => globalThis.PlatformLanguage?.htmlText("settings","m_34a728220e520e",`Sub-features stay inactive while ${v0} is off.`,{v0}) ?? `Sub-features stay inactive while ${v0} is off.`)(escapeHtml(node.label))}</div>` : ''}
-              <div class="cap-children">${children.map((child) => renderNode(child, depth + 1)).join('')}</div>
-            ` : ''}
-          </div>
-        `;
-      };
-      const sectionsHtml = sections.map((section) => {
-        const rendered = section.nodes.map((node) => renderNode(node, 0)).filter(Boolean);
-        if (!rendered.length) return '';
-        // A lone card gets the full row so its nested children can flow into
-        // columns instead of leaving the rest of the row empty.
-        return `
-          <div class="cap-section-title">${escapeHtml(section.title)}</div>
-          <div class="cap-grid ${rendered.length === 1 ? 'cap-grid-single' : ''}">${rendered.join('')}</div>
-        `;
-      }).filter(Boolean).join('');
-      body.innerHTML = `
-        <div class="cap-sections" data-settings-autosave="off">
-          ${sectionsHtml}
-          ${!sectionsHtml ? `<div class="cap-empty">${((v0) => globalThis.PlatformLanguage?.htmlText("settings","m_140b21df39aab8",`No features match "${v0}".`,{v0}) ?? `No features match "${v0}".`)(escapeHtml(capabilityUi.search))}</div>` : ''}
-          ${dirtyKeys.length ? `
-            <div class="cap-savebar">
-              <span class="cap-savebar-note">${((v0,v1) => globalThis.PlatformLanguage?.htmlText("settings","m_6493550710bc40",`${v0} unsaved ${v1}`,{v0,v1}) ?? `${v0} unsaved ${v1}`)(dirtyKeys.length,dirtyKeys.length === 1 ? 'change' : 'changes')}</span>
-              <button class="cs-btn ghost" type="button" data-cap-discard>${(globalThis.PlatformLanguage?.htmlText("settings","m_4ab5419992b0f7","Discard") ?? "Discard")}</button>
-              <button class="cs-btn primary" type="button" data-cap-save><i class="fas fa-save"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_7a98b2e4a838fe"," Save Changes") ?? " Save Changes")}</button>
-              <div class="cap-violations" data-cap-violations></div>
-            </div>
-          ` : ''}
-        </div>
-      `;
-      body.querySelectorAll('[data-cap-toggle]').forEach((button) => button.addEventListener('click', () => {
-        const key = button.dataset.capToggle;
-        const current = capDraftValue(capState, key);
-        capSetDraft(capState, key, current === false);
-        renderCapabilityFeatures(body, capState);
-      }));
-      body.querySelectorAll('[data-cap-number]').forEach((input) => input.addEventListener('change', () => {
-        capSetDraft(capState, input.dataset.capNumber, Number(input.value || 0));
-        renderCapabilityFeatures(body, capState);
-      }));
-      body.querySelectorAll('[data-cap-select]').forEach((select) => select.addEventListener('change', () => {
-        capSetDraft(capState, select.dataset.capSelect, String(select.value || ''));
-        renderCapabilityFeatures(body, capState);
-      }));
-      body.querySelectorAll('[data-cap-multi] [data-cap-multi-option]').forEach((button) => button.addEventListener('click', () => {
-        const key = button.closest('[data-cap-multi]')?.dataset.capMulti || '';
-        const node = capNodeByKey(capState, key) || {};
-        const current = String(capDraftValue(capState, key) ?? node.default ?? '');
-        const parts = new Set(current.split(',').map((part) => part.trim()).filter(Boolean));
-        const value = button.dataset.capMultiOption;
-        if (parts.has(value)) parts.delete(value);
-        else parts.add(value);
-        capSetDraft(capState, key, [...parts].join(','));
-        renderCapabilityFeatures(body, capState);
-      }));
-      body.querySelectorAll('[data-cap-focus]').forEach((button) => button.addEventListener('click', () => {
-        const target = body.querySelector(`[data-cap-node="${CSS.escape(button.dataset.capFocus)}"]`);
-        if (!target) return;
-        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        target.style.outline = '2px solid #2e90fa';
-        setTimeout(() => { target.style.outline = ''; }, 1600);
-      }));
-      body.querySelector('[data-cap-discard]')?.addEventListener('click', () => {
-        capabilityUi.draft = {};
-        renderCapabilityFeatures(body, capState);
-      });
-      body.querySelector('[data-cap-save]')?.addEventListener('click', async () => {
-        const saveButton = body.querySelector('[data-cap-save]');
-        const violationsEl = body.querySelector('[data-cap-violations]');
-        try {
-          saveButton.disabled = true;
-          saveButton.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving…';
-          const result = await window.Portal.capabilities.update({ ...capabilityUi.draft });
-          capabilityUi.draft = {};
-          const violations = result?.violations || [];
-          if (violations.length && violationsEl) {
-            violationsEl.innerHTML = violations.map((violation) => `<div>${escapeHtml(violation.message)}</div>`).join('');
-          }
-          showToast((globalThis.PlatformLanguage?.text("settings","m_4bb4688766e904","Saved") ?? "Saved"), (globalThis.PlatformLanguage?.text("settings","m_3ede38b33c7caa","Features updated.") ?? "Features updated."), true);
-          renderAppFlags();
-        } catch (error) {
-          saveButton.disabled = false;
-          saveButton.innerHTML = '<i class="fas fa-save"></i> Save Changes';
-          if (violationsEl) violationsEl.innerHTML = `<div>${escapeHtml(error?.message || 'Could not save features.')}</div>`;
-          showToast((globalThis.PlatformLanguage?.text("settings","m_c8b7bd7ca69f49","Save failed") ?? "Save failed"), error?.message || 'Could not save features.', false);
-        }
-      });
-    }
-    function capPresetTargetValues(capState, preset){
-      const target = {};
-      capValueNodes(capState).forEach((node) => {
-        const type = node.type || 'boolean';
-        if (Object.prototype.hasOwnProperty.call(preset.values || {}, node.key)) target[node.key] = preset.values[node.key];
-        else target[node.key] = type === 'boolean' ? false : node.default;
-      });
-      return target;
-    }
-    function capPresetDiff(capState, preset){
-      const target = capPresetTargetValues(capState, preset);
-      const raw = capState.raw || {};
-      const enable = [];
-      const disable = [];
-      const change = [];
-      capValueNodes(capState).forEach((node) => {
-        const current = Object.prototype.hasOwnProperty.call(raw, node.key) ? raw[node.key] : node.default;
-        const next = target[node.key];
-        if ((node.type || 'boolean') === 'boolean') {
-          if (current !== false && next === false) disable.push(node);
-          if (current === false && next !== false) enable.push(node);
-        } else if (String(current) !== String(next)) {
-          change.push({ node, from: current, to: next });
-        }
-      });
-      return { enable, disable, change, target };
-    }
-    function openPresetApplyModal(capState, preset){
-      const diff = capPresetDiff(capState, preset);
-      const changed = diff.enable.length + diff.disable.length + diff.change.length;
-      const column = (title, items) => items.length ? `
-        <div>
-          <h5>${escapeHtml(title)} (${items.length})</h5>
-          <ul>${items.join('')}</ul>
-        </div>
-      ` : '';
-      const overlay = capModal(
-        `Apply "${preset.name}"`,
-        `
-          <div class="cap-card-desc">${((v0,v1) => globalThis.PlatformLanguage?.htmlText("settings","m_649a46a7377444",`${v0} ${v1} to this organization's features. Nothing is saved until you confirm.`,{v0,v1}) ?? `${v0} ${v1} to this organization's features. Nothing is saved until you confirm.`)(changed,changed === 1 ? 'change' : 'changes')}</div>
-          <div class="cap-diff-columns">
-            ${String(column('Turning on', diff.enable.map((node) => `<li style="color:#067647">+ ${escapeHtml(node.label)}</li>`)))}
-            ${String(column('Turning off', diff.disable.map((node) => `<li style="color:#b42318">− ${escapeHtml(node.label)}</li>`)))}
-            ${String(column('Value changes', diff.change.map((entry) => `<li>${escapeHtml(entry.node.label)}: ${escapeHtml(entry.from)} → ${escapeHtml(entry.to)}</li>`)))}
-          </div>
-        `,
-        `
-          <button class="cs-btn ghost" type="button" data-cap-modal-cancel>${(globalThis.PlatformLanguage?.htmlText("settings","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button>
-          <button class="cs-btn primary" type="button" data-cap-modal-apply><i class="fas fa-wand-magic-sparkles"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_5b225f1281ed82"," Confirm &amp; Apply") ?? " Confirm &amp; Apply")}</button>
-        `
-      );
-      overlay.querySelector('[data-cap-modal-cancel]')?.addEventListener('click', closeCapModal);
-      overlay.querySelector('[data-cap-modal-apply]')?.addEventListener('click', async (event) => {
-        const button = event.currentTarget;
-        try {
-          button.disabled = true;
-          button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Applying…';
-          const result = await window.Portal.capabilities.presets.apply(preset.id);
-          capabilityUi.draft = {};
-          closeCapModal();
-          const violations = result?.violations || [];
-          showToast((globalThis.PlatformLanguage?.text("settings","m_faddb6e6924caf","Preset applied") ?? "Preset applied"), violations.length ? `Applied with ${violations.length} dependency warning(s).` : 'Organization features updated.', true);
-          renderAppFlags();
-        } catch (error) {
-          button.disabled = false;
-          button.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> Confirm &amp; Apply';
-          showToast((globalThis.PlatformLanguage?.text("settings","m_1973845e1a668d","Apply failed") ?? "Apply failed"), error?.message || 'Could not apply the preset.', false);
-        }
-      });
-    }
-    function openPresetCreateModal(){
-      const overlay = capModal(
-        'New preset from current configuration',
-        `
-          <div class="cap-card-desc">${(globalThis.PlatformLanguage?.htmlText("settings","m_15fffb85f07437","Captures every feature, app, and setting value as a reusable set you can apply here or hand to new organizations at signup.") ?? "Captures every feature, app, and setting value as a reusable set you can apply here or hand to new organizations at signup.")}</div>
-          <input class="cs-in" type="text" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_0d5150f680542b","Preset name") ?? "Preset name")}" data-cap-preset-name>
-          <input class="cs-in" type="text" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_696f7079a6c3c9","Description (optional)") ?? "Description (optional)")}" data-cap-preset-desc>
-        `,
-        `
-          <button class="cs-btn ghost" type="button" data-cap-modal-cancel>${(globalThis.PlatformLanguage?.htmlText("settings","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button>
-          <button class="cs-btn primary" type="button" data-cap-modal-save><i class="fas fa-save"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_6a3f466b1ac429"," Save Preset") ?? " Save Preset")}</button>
-        `
-      );
-      overlay.querySelector('[data-cap-preset-name]')?.focus();
-      overlay.querySelector('[data-cap-modal-cancel]')?.addEventListener('click', closeCapModal);
-      overlay.querySelector('[data-cap-modal-save]')?.addEventListener('click', async (event) => {
-        const button = event.currentTarget;
-        const name = String(overlay.querySelector('[data-cap-preset-name]')?.value || '').trim();
-        const description = String(overlay.querySelector('[data-cap-preset-desc]')?.value || '').trim();
-        if (!name) { showToast((globalThis.PlatformLanguage?.text("settings","m_a70f7baf0bf79c","Name required") ?? "Name required"), (globalThis.PlatformLanguage?.text("settings","m_d9e8403f386c5e","Give the preset a name first.") ?? "Give the preset a name first."), false); return; }
-        try {
-          button.disabled = true;
-          await window.Portal.capabilities.presets.create({ name, description, from_current: true });
-          await window.Portal.capabilities.load({ refresh: true });
-          closeCapModal();
-          showToast((globalThis.PlatformLanguage?.text("settings","m_071bea52af59d9","Preset saved") ?? "Preset saved"), ((v0) => globalThis.PlatformLanguage?.text("settings","m_e574c3573d625b",`"${v0}" was created from the current configuration.`,{v0}) ?? `"${v0}" was created from the current configuration.`)(name), true);
-          renderAppFlags();
-        } catch (error) {
-          button.disabled = false;
-          showToast((globalThis.PlatformLanguage?.text("settings","m_6de264981a1376","Could not save preset") ?? "Could not save preset"), error?.message || 'Preset creation failed.', false);
-        }
-      });
-    }
-    function renderCapabilityPresets(body, capState){
-      const presets = capState.presets || [];
-      const presetCard = (preset) => {
-        const diff = capPresetDiff(capState, preset);
-        const changed = diff.enable.length + diff.disable.length + diff.change.length;
-        const onCount = Object.values(preset.values || {}).filter((value) => value === true).length;
-        const isSignup = capState.signup_preset_id === preset.id;
-        return `
-          <div class="cap-card" data-cap-preset="${String(escapeHtml(preset.id))}">
-            <h4>${String(escapeHtml(preset.name))}
-              ${String(preset.builtin ? `<span class="cap-badge kind">${(globalThis.PlatformLanguage?.htmlText("settings","m_2f10650fabf493","Built-in") ?? "Built-in")}</span>` : `<span class="cap-badge dirty">${(globalThis.PlatformLanguage?.htmlText("settings","m_6edcf7d7d41112","Custom") ?? "Custom")}</span>`)}
-              ${String(isSignup ? `<span class="cap-badge on">${(globalThis.PlatformLanguage?.htmlText("settings","m_8982ea068adaf1","Signup default") ?? "Signup default")}</span>` : '')}
-              ${String(changed === 0 ? `<span class="cap-badge on">${(globalThis.PlatformLanguage?.htmlText("settings","m_46e47f1706df0c","Active") ?? "Active")}</span>` : '')}
-            </h4>
-            ${String(preset.description ? `<div class="cap-card-desc">${escapeHtml(preset.description)}</div>` : '')}
-            <div class="cap-card-desc">${((v6,v7) => globalThis.PlatformLanguage?.htmlText("settings","m_66582881d8b086",`${v6} features on · ${v7}`,{v6,v7}) ?? `${v6} features on · ${v7}`)(onCount,changed === 0 ? 'matches current configuration' : `${changed} ${changed === 1 ? 'change' : 'changes'} from current`)}</div>
-            <div class="cap-card-actions">
-              <button class="cs-btn primary" type="button" data-cap-preset-apply="${String(escapeHtml(preset.id))}" ${String(changed === 0 ? 'disabled' : '')}><i class="fas fa-wand-magic-sparkles"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_e3454aac557316"," Apply") ?? " Apply")}</button>
-              <button class="cs-btn ghost" type="button" data-cap-preset-load="${String(escapeHtml(preset.id))}">${(globalThis.PlatformLanguage?.htmlText("settings","m_90c1cbad9013ee","Load into editor") ?? "Load into editor")}</button>
-              ${String(!isSignup ? `<button class="cs-btn ghost" type="button" data-cap-preset-signup="${escapeHtml(preset.id)}">${(globalThis.PlatformLanguage?.htmlText("settings","m_4b9ac6e109db0a","Use at signup") ?? "Use at signup")}</button>` : '')}
-              ${String(!preset.builtin ? `
-                <button class="cs-btn ghost" type="button" data-cap-preset-update="${escapeHtml(preset.id)}">${(globalThis.PlatformLanguage?.htmlText("settings","m_deb10a9a4158b1","Update from current") ?? "Update from current")}</button>
-                <button class="cs-btn ghost" type="button" data-cap-preset-delete="${escapeHtml(preset.id)}" style="color:#b42318">${(globalThis.PlatformLanguage?.htmlText("settings","m_4fc60207629a44","Delete") ?? "Delete")}</button>
-              ` : '')}
-            </div>
-          </div>
-        `;
-      };
-      body.innerHTML = `
-        <div class="cap-sections">
-          <div class="cap-toolbar">
-            <button class="cs-btn primary" type="button" data-cap-preset-form-open><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_14ce6410516ce5"," New Preset from Current") ?? " New Preset from Current")}</button>
-          </div>
-          <div class="cap-cards">${String(presets.map(presetCard).join(''))}</div>
-        </div>
-      `;
-      body.querySelector('[data-cap-preset-form-open]')?.addEventListener('click', () => openPresetCreateModal());
-      body.querySelectorAll('[data-cap-preset-apply]').forEach((button) => button.addEventListener('click', () => {
-        const preset = presets.find((entry) => entry.id === button.dataset.capPresetApply);
-        if (preset) openPresetApplyModal(capState, preset);
-      }));
-      body.querySelectorAll('[data-cap-preset-load]').forEach((button) => button.addEventListener('click', () => {
-        const preset = (capState.presets || []).find((entry) => entry.id === button.dataset.capPresetLoad);
-        if (!preset) return;
-        const target = capPresetTargetValues(capState, preset);
-        capabilityUi.draft = {};
-        Object.entries(target).forEach(([key, value]) => capSetDraft(capState, key, value));
-        capabilityUi.view = 'features';
-        showToast((globalThis.PlatformLanguage?.text("settings","m_da588d88602e4f","Preset loaded") ?? "Preset loaded"), ((v0) => globalThis.PlatformLanguage?.text("settings","m_53b8fc72f43b20",`"${v0}" is loaded as unsaved changes. Review and save to apply.`,{v0}) ?? `"${v0}" is loaded as unsaved changes. Review and save to apply.`)(preset.name), true);
-        renderAppFlags();
-      }));
-      body.querySelectorAll('[data-cap-preset-signup]').forEach((button) => button.addEventListener('click', async () => {
-        try {
-          await window.Portal.capabilities.presets.setSignup(button.dataset.capPresetSignup);
-          await window.Portal.capabilities.load({ refresh: true });
-          showToast((globalThis.PlatformLanguage?.text("settings","m_27201869a0e8b2","Signup default set") ?? "Signup default set"), (globalThis.PlatformLanguage?.text("settings","m_6888b41c11a0ac","New organizations will start from this preset.") ?? "New organizations will start from this preset."), true);
-          renderAppFlags();
-        } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("settings","m_ceb1ce5fea822d","Could not set signup default") ?? "Could not set signup default"), error?.message || 'Request failed.', false);
-        }
-      }));
-      body.querySelectorAll('[data-cap-preset-update]').forEach((button) => button.addEventListener('click', async () => {
-        try {
-          await window.Portal.capabilities.presets.update(button.dataset.capPresetUpdate, { values: capState.raw || {} });
-          await window.Portal.capabilities.load({ refresh: true });
-          showToast((globalThis.PlatformLanguage?.text("settings","m_7c66764b8a3ad1","Preset updated") ?? "Preset updated"), (globalThis.PlatformLanguage?.text("settings","m_24ba9d9f79e861","Preset now matches the current configuration.") ?? "Preset now matches the current configuration."), true);
-          renderAppFlags();
-        } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("settings","m_370b6f2614ddd4","Could not update preset") ?? "Could not update preset"), error?.message || 'Request failed.', false);
-        }
-      }));
-      body.querySelectorAll('[data-cap-preset-delete]').forEach((button) => button.addEventListener('click', async () => {
-        const preset = (capState.presets || []).find((entry) => entry.id === button.dataset.capPresetDelete);
-        if (!preset) return;
-        if (!window.confirm(((v0) => globalThis.PlatformLanguage?.text("settings","m_70584fc31c27f1",`Delete the "${v0}" preset? Organizations already using its configuration keep their settings.`,{v0}) ?? `Delete the "${v0}" preset? Organizations already using its configuration keep their settings.`)(preset.name))) return;
-        try {
-          await window.Portal.capabilities.presets.remove(preset.id);
-          await window.Portal.capabilities.load({ refresh: true });
-          showToast((globalThis.PlatformLanguage?.text("settings","m_14c26395b52d72","Preset deleted") ?? "Preset deleted"), ((v0) => globalThis.PlatformLanguage?.text("settings","m_9c1e7a42ffbe65",`"${v0}" was removed.`,{v0}) ?? `"${v0}" was removed.`)(preset.name), true);
-          renderAppFlags();
-        } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("settings","m_e2b3c7e4c99a2d","Could not delete preset") ?? "Could not delete preset"), error?.message || 'Request failed.', false);
-        }
-      }));
-    }
-    function capUserPermissionGranted(permissions, key){
-      const items = permissions && typeof permissions === 'object' ? permissions : {};
-      if (items[key] === true) return true;
-      return items[key] !== false && items['*'] === true;
-    }
-    function renderCapabilityPermissions(body, capState){
-      const orgId = currentOrgId();
-      if (!capabilityUi.access) {
-        if (!capabilityUi.accessLoading) {
-          capabilityUi.accessLoading = true;
-          Promise.all([
-            window.PlatformAPI.workforce.accessRoles(orgId),
-            window.PlatformAPI.workforce.accessMe(orgId).catch(() => null)
-          ]).then(([rolesResult, meResult]) => {
-            capabilityUi.access = {
-              roles: Array.isArray(rolesResult?.roles) ? rolesResult.roles : [],
-              me: meResult?.access_profile || null
-            };
-          }).catch((error) => {
-            capabilityUi.access = { roles: [], me: null, error: error?.message || 'Could not load permission sets.' };
-          }).finally(() => {
-            capabilityUi.accessLoading = false;
-            if (capabilityUi.view === 'permissions') renderAppFlags();
-          });
-        }
-        body.innerHTML = `<div class="cap-loading">${(globalThis.PlatformLanguage?.htmlText("settings","m_39badf982585b4","Loading permission sets…") ?? "Loading permission sets…")}</div>`;
-        return;
-      }
-      const { roles, me, error } = capabilityUi.access;
-      const permissionNodes = capPermissionNodes(capState);
-      const myPermissions = me?.effective_permissions || window.Portal?.currentUser?.permissions || {};
-      const myRoleIds = Array.isArray(me?.access_role_ids) ? me.access_role_ids : [];
-      const activeRoles = roles.filter((role) => role.status !== 'archived');
-      const roleName = (id) => activeRoles.find((role) => role.id === id)?.name || id;
-      const permissionGroups = {};
-      permissionNodes.forEach((node) => {
-        const groupLabel = capTopAppLabel(capState, node);
-        if (!permissionGroups[groupLabel]) permissionGroups[groupLabel] = [];
-        permissionGroups[groupLabel].push(node);
-      });
-      const knownPermissionKeys = new Set(permissionNodes.map((node) => node.permission_key));
-      const extraRoleKeys = new Set();
-      activeRoles.forEach((role) => Object.keys(role.permissions || {}).forEach((key) => {
-        if (!knownPermissionKeys.has(key) && key !== '*') extraRoleKeys.add(key);
-      }));
-      const permissionOptions = () => {
-        const options = permissionNodes
-          .map((node) => ({ key: node.permission_key, label: node.label, description: node.description, access: node.access }));
-        extraRoleKeys.forEach((key) => options.push({ key, label: key, description: '', access: '' }));
-        return options;
-      };
-      const permissionChecklist = (options, selected, attr) => `
-        <div class="cap-perm-list">
-          ${options.map((option) => `
-            <label class="cap-perm-row">
-              <input type="checkbox" data-${attr}="${escapeHtml(option.key)}" ${selected[option.key] === true ? 'checked' : ''}>
-              <span>${escapeHtml(option.label)}</span>
-              ${option.access ? `<span class="cap-badge ${escapeHtml(option.access)}">${escapeHtml(option.access)}</span>` : ''}
-              ${option.description ? `<span class="cap-perm-desc">${escapeHtml(option.description)}</span>` : ''}
-            </label>
-          `).join('')}
-        </div>
-      `;
-      const roleCard = (role) => {
-        const isMine = myRoleIds.includes(role.id);
-        const grantCount = Object.values(role.permissions || {}).filter((value) => value === true).length;
-        return `
-          <div class="cap-card" data-cap-role="${String(escapeHtml(role.id))}">
-            <h4>${String(escapeHtml(role.name))}
-              ${String(role.is_system ? `<span class="cap-badge kind">${(globalThis.PlatformLanguage?.htmlText("settings","m_9df9882cf648fb","System") ?? "System")}</span>` : `<span class="cap-badge dirty">${(globalThis.PlatformLanguage?.htmlText("settings","m_6edcf7d7d41112","Custom") ?? "Custom")}</span>`)}
-              ${String(isMine ? `<span class="cap-badge on">${(globalThis.PlatformLanguage?.htmlText("settings","m_24bfd239048801","Your set") ?? "Your set")}</span>` : '')}
-            </h4>
-            ${String(role.description ? `<div class="cap-card-desc">${escapeHtml(role.description)}</div>` : '')}
-            <div class="cap-card-desc">${String(role.permissions?.['*'] === true ? 'Full access' : `${grantCount} ${grantCount === 1 ? 'grant' : 'grants'}`)}</div>
-            <div class="cap-card-actions">
-              ${String(!isMine ? `<button class="cs-btn primary" type="button" data-cap-role-switch="${escapeHtml(role.id)}">${(globalThis.PlatformLanguage?.htmlText("settings","m_446edd2609d8ee","Switch to this set") ?? "Switch to this set")}</button>` : '')}
-              <button class="cs-btn ghost" type="button" data-cap-role-view="${String(escapeHtml(role.id))}">${String(role.is_system ? 'View' : 'Edit')}</button>
-              <button class="cs-btn ghost" type="button" data-cap-role-duplicate="${String(escapeHtml(role.id))}">${(globalThis.PlatformLanguage?.htmlText("settings","m_24fc1d3519ef6a","Duplicate") ?? "Duplicate")}</button>
-              ${String(!role.is_system ? `<button class="cs-btn ghost" type="button" data-cap-role-archive="${escapeHtml(role.id)}" style="color:#b42318">${(globalThis.PlatformLanguage?.htmlText("settings","m_5546a92389e386","Archive") ?? "Archive")}</button>` : '')}
-            </div>
-          </div>
-        `;
-      };
-      /**
-       * One modal serves create, edit, and read-only viewing of a permission
-       * set, so long checklists never stretch the card grid.
-       */
-      const openRoleModal = (mode, role = null) => {
-        const editable = mode !== 'view';
-        const selected = { ...(role?.permissions || {}) };
-        const draw = () => {
-          const options = permissionOptions();
-          const overlay = capModal(
-            mode === 'create' ? 'Create a permission set' : mode === 'edit' ? `Edit "${role.name}"` : `"${role.name}" permissions`,
-            `
-              ${mode === 'create' ? `
-                <div class="cap-card-desc">${(globalThis.PlatformLanguage?.htmlText("settings","m_fcda8b2158981c","Sets are reusable groups of permissions. Assign users to a set for mass management; per-user overrides always take precedence.") ?? "Sets are reusable groups of permissions. Assign users to a set for mass management; per-user overrides always take precedence.")}</div>
-                <div class="cap-form-row" style="display:flex;gap:8px;flex-wrap:wrap">
-                  <input class="cs-in" type="text" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_4ab899aa9e2850","Set name") ?? "Set name")}" data-cap-role-name style="flex:1;min-width:160px">
-                </div>
-              ` : ''}
-              ${permissionChecklist(options, selected, 'cap-role-perm')}
-            `,
-            editable ? `
-              <button class="cs-btn ghost" type="button" data-cap-modal-cancel>${(globalThis.PlatformLanguage?.htmlText("settings","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button>
-              <button class="cs-btn primary" type="button" data-cap-modal-save><i class="fas fa-save"></i> ${String(mode === 'create' ? 'Create Set' : 'Save Set')}</button>
-            ` : `<button class="cs-btn ghost" type="button" data-cap-modal-cancel>${(globalThis.PlatformLanguage?.htmlText("settings","m_3742924668fb10","Close") ?? "Close")}</button>`
-          );
-          overlay.querySelectorAll('[data-cap-role-perm]').forEach((input) => {
-            if (!editable) input.disabled = true;
-            input.addEventListener('change', () => {
-              if (input.checked) selected[input.dataset.capRolePerm] = true;
-              else delete selected[input.dataset.capRolePerm];
-            });
-          });
-          overlay.querySelector('[data-cap-modal-cancel]')?.addEventListener('click', closeCapModal);
-          overlay.querySelector('[data-cap-modal-save]')?.addEventListener('click', async (event) => {
-            const button = event.currentTarget;
-            try {
-              button.disabled = true;
-              if (mode === 'create') {
-                const name = String(overlay.querySelector('[data-cap-role-name]')?.value || '').trim();
-                if (!name) { showToast((globalThis.PlatformLanguage?.text("settings","m_a70f7baf0bf79c","Name required") ?? "Name required"), (globalThis.PlatformLanguage?.text("settings","m_f93a983be6ab00","Give the permission set a name first.") ?? "Give the permission set a name first."), false); button.disabled = false; return; }
-                await window.PlatformAPI.workforce.createAccessRole(orgId, { name, permissions: selected });
-                showToast((globalThis.PlatformLanguage?.text("settings","m_8193b4aa8d04e8","Permission set created") ?? "Permission set created"), ((v0) => globalThis.PlatformLanguage?.text("settings","m_dc5a4a352d5073",`"${v0}" is ready to assign.`,{v0}) ?? `"${v0}" is ready to assign.`)(name), true);
-              } else {
-                await window.PlatformAPI.workforce.updateAccessRole(orgId, role.id, { permissions: selected, expected_revision: role.revision });
-                showToast((globalThis.PlatformLanguage?.text("settings","m_a2c4c75a4efe53","Permission set saved") ?? "Permission set saved"), ((v0) => globalThis.PlatformLanguage?.text("settings","m_8a0e10ebf439a8",`"${v0}" was updated.`,{v0}) ?? `"${v0}" was updated.`)(role.name), true);
-              }
-              closeCapModal();
-              capabilityUi.access = null;
-              renderAppFlags();
-            } catch (error) {
-              button.disabled = false;
-              showToast((globalThis.PlatformLanguage?.text("settings","m_c45cece78e8013","Could not save set") ?? "Could not save set"), error?.message || 'Request failed.', false);
-            }
-          });
-          if (mode === 'create') overlay.querySelector('[data-cap-role-name]')?.focus();
-        };
-        draw();
-      };
-      const myPermissionGroupsHtml = Object.entries(permissionGroups).map(([groupLabel, nodes]) => `
-        <div class="cap-card">
-          <h4>${escapeHtml(groupLabel)}</h4>
-          ${nodes.map((node) => {
-            const orgAvailable = capState.effective_by_key?.[node.key] !== false;
-            const granted = capUserPermissionGranted(myPermissions, node.permission_key);
-            return `
-              <div class="cap-perm-row">
-                <span class="cap-badge ${!orgAvailable ? 'off' : granted ? 'on' : 'off'}">${!orgAvailable ? 'App off' : granted ? 'Yes' : 'No'}</span>
-                <span>${escapeHtml(node.label)}</span>
-                <span class="cap-badge ${escapeHtml(node.access || 'read')}">${escapeHtml(node.access || 'read')}</span>
-              </div>
-            `;
-          }).join('')}
-        </div>
-      `).join('');
-      body.innerHTML = `
-        <div class="cap-sections">
-          ${String(error ? `<div class="cs-note">${escapeHtml(error)}</div>` : '')}
-          <div class="cap-section-title">${(globalThis.PlatformLanguage?.htmlText("settings","m_42eb81f5ccdead","Your Access") ?? "Your Access")}</div>
-          <div class="cap-card" style="border-style:dashed">
-            <div class="cap-card-desc">${(globalThis.PlatformLanguage?.htmlText("settings","m_214c1d1cb8dec6","Signed in as ") ?? "Signed in as ")}<b>${String(escapeHtml(window.Portal?.currentUser?.name || window.Portal?.currentUser?.email || 'you'))}</b>${String(myRoleIds.length ? ` · permission ${myRoleIds.length === 1 ? 'set' : 'sets'}: ${myRoleIds.map((id) => escapeHtml(roleName(id))).join(', ')}` : ' · no explicit permission set (legacy role defaults apply)')}</div>
-            <div class="cap-card-desc">${(globalThis.PlatformLanguage?.htmlText("settings","m_1f5a6ae6ee6696","Switching sets below changes what you can see and do. Individual overrides set by an admin still win over the set.") ?? "Switching sets below changes what you can see and do. Individual overrides set by an admin still win over the set.")}</div>
-          </div>
-          <div class="cap-myperm-groups">${String(myPermissionGroupsHtml)}</div>
-          <div class="cap-toolbar" style="margin-top:4px">
-            <div class="cap-section-title" style="flex:1">${(globalThis.PlatformLanguage?.htmlText("settings","m_9864b866a47464","Permission Sets") ?? "Permission Sets")}</div>
-            <button class="cs-btn primary" type="button" data-cap-role-form-open><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_9f813ee3470349"," New Permission Set") ?? " New Permission Set")}</button>
-          </div>
-          ${String(activeRoles.length ? `<div class="cap-cards">${activeRoles.map(roleCard).join('')}</div>` : '')}
-        </div>
-      `;
-      body.querySelector('[data-cap-role-form-open]')?.addEventListener('click', () => openRoleModal('create'));
-      body.querySelectorAll('[data-cap-role-view]').forEach((button) => button.addEventListener('click', () => {
-        const role = activeRoles.find((entry) => entry.id === button.dataset.capRoleView);
-        if (role) openRoleModal(role.is_system ? 'view' : 'edit', role);
-      }));
-      body.querySelectorAll('[data-cap-role-switch]').forEach((button) => button.addEventListener('click', async () => {
-        const role = activeRoles.find((entry) => entry.id === button.dataset.capRoleSwitch);
-        if (!role) return;
-        if (!window.confirm(((v0,v1) => globalThis.PlatformLanguage?.text("settings","m_776b9a8c19b92b",`Switch your ${v0} permission set to "${v1}"? This changes what you can access immediately.`,{v0,v1}) ?? `Switch your ${v0} permission set to "${v1}"? This changes what you can access immediately.`)('current',role.name))) return;
-        const userId = String(window.__APP?.userId || window.Portal?.currentUser?.id || '');
-        const nextRoleIds = [role.id];
-        try {
-          await window.PlatformAPI.workforce.saveUserProfile(orgId, userId, { access_role_ids: nextRoleIds });
-          capabilityUi.access = null;
-          showToast((globalThis.PlatformLanguage?.text("settings","m_946d69b4f02c49","Permission set switched") ?? "Permission set switched"), ((v0) => globalThis.PlatformLanguage?.text("settings","m_9216e6bdd3a8a3",`You are now on "${v0}". Reload to apply everywhere.`,{v0}) ?? `You are now on "${v0}". Reload to apply everywhere.`)(role.name), true);
-          window.dispatchEvent(new CustomEvent('fm:perms:updated'));
-          renderAppFlags();
-        } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("settings","m_fea9960629ef0d","Could not switch set") ?? "Could not switch set"), error?.message || 'Request failed.', false);
-        }
-      }));
-      body.querySelectorAll('[data-cap-role-duplicate]').forEach((button) => button.addEventListener('click', async () => {
-        const role = activeRoles.find((entry) => entry.id === button.dataset.capRoleDuplicate);
-        if (!role) return;
-        const name = window.prompt((globalThis.PlatformLanguage?.text("settings","m_1810b444e49a37","Name for the duplicated permission set:") ?? "Name for the duplicated permission set:"), `${role.name} Copy`);
-        if (!name) return;
-        try {
-          await window.PlatformAPI.workforce.createAccessRole(orgId, {
-            name,
-            description: role.description || '',
-            permissions: { ...(role.permissions || {}) }
-          });
-          capabilityUi.access = null;
-          showToast((globalThis.PlatformLanguage?.text("settings","m_17cb5d6cfca591","Set duplicated") ?? "Set duplicated"), ((v0) => globalThis.PlatformLanguage?.text("settings","m_40f1ab177bcf70",`"${v0}" was created.`,{v0}) ?? `"${v0}" was created.`)(name), true);
-          renderAppFlags();
-        } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("settings","m_15b54c79ff72d7","Could not duplicate set") ?? "Could not duplicate set"), error?.message || 'Request failed.', false);
-        }
-      }));
-      body.querySelectorAll('[data-cap-role-archive]').forEach((button) => button.addEventListener('click', async () => {
-        const role = activeRoles.find((entry) => entry.id === button.dataset.capRoleArchive);
-        if (!role) return;
-        if (!window.confirm(((v0) => globalThis.PlatformLanguage?.text("settings","m_a8d1e4783952ec",`Archive the "${v0}" permission set? Users assigned to it fall back to their other sets.`,{v0}) ?? `Archive the "${v0}" permission set? Users assigned to it fall back to their other sets.`)(role.name))) return;
-        try {
-          await window.PlatformAPI.workforce.archiveAccessRole(orgId, role.id, role.revision);
-          capabilityUi.access = null;
-          showToast((globalThis.PlatformLanguage?.text("settings","m_1e6778130f9d61","Set archived") ?? "Set archived"), ((v0) => globalThis.PlatformLanguage?.text("settings","m_5d3ebb5180bbcd",`"${v0}" was archived.`,{v0}) ?? `"${v0}" was archived.`)(role.name), true);
-          renderAppFlags();
-        } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("settings","m_8a338d69893d29","Could not archive set") ?? "Could not archive set"), error?.message || 'Request failed.', false);
-        }
-      }));
-    }
     async function renderDomainsSettings(){
       if (!paneDomains) return;
       if (!window.FirstMateDomainsSettings?.mount || !window.DomainsAPI) {
@@ -7164,32 +5015,24 @@
       panel.querySelectorAll('[data-settings-pane]').forEach((pane) => pane.classList.toggle('active', pane.dataset.settingsPane === which));
       markActivePane();
       syncSettingsSubtabs();
+      if (KIT_FILES[which]) void openKitFile(which);
       if (which === 'my_settings' && canMySettings) renderMySettings();
       if (which === 'notifications') renderNotificationSettings();
       if (which === 'app_download') window.FirstMeasureAppDownload?.mount($('#csPaneAppDownload',panel), {orgId:currentOrgId()});
       if (which === 'offline') mountOfflineSettings();
       if (which === 'money' && canPayments) renderMoneySettings();
       if (which === 'calls' && canCallWorkflows) renderCallsSettings();
-      if (which === 'contacts' && canContacts) renderContactsSettings();
       if (which === 'connections' && canCompany) renderConnectionsSettings();
-      if (which === 'equipment' && canEquipment) renderEquipmentSettings();
       if (which === 'comms' && canComms) renderCommsSettings();
       if (which === 'assistant' && canAssistant) renderAssistantSettings();
       if (which === 'api_access') void renderApiAccessSettings();
-      if (which === 'channels' && canChannels) renderChannelsSettings();
-      if (which === 'feed' && canFeed) void renderFeedSettings();
       if (which === 'payroll' && canPayroll) renderPayrollSettings();
-      if (which === 'reports' && canReports) renderReports();
-      if (which === 'documents' && canDocuments) renderDocumentSettings();
+      if (APP_SETTINGS.has(which)) void renderAppSettings(which);
       if (which === 'configuration' && canConfiguration) renderConfiguration({ view:options.settingsView });
       if (which === 'scheduling' && canScheduling) renderSchedulingSettings();
-      if (which === 'project_scopes' && canScopeTemplates) renderScopeTemplates();
       if (which === 'storage' && canStorage) renderStorage();
       if (which === 'sms' && canSmsSettings) renderSmsSettings();
       if (which === 'domains' && canDomains) renderDomainsSettings();
-      if (which === 'app_flags' && canAppFlags) renderAppFlags();
-      if (which === 'pricebook' && canPricebook) renderPricebook();
-      if (which === 'materials' && canMaterials) renderMaterialsSettings();
       if (which === 'automations' && canCompany) void renderAutomationsApp();
       if (which === 'lead_import' && canLeadImport) renderLeadImport();
       if (which === 'billing' && canBilling) renderBilling();
@@ -7351,19 +5194,6 @@
       scheduleSettingsSubtabsSync();
     }
 
-    function renderContactsSettings(){
-      if (!paneContacts || paneContacts.dataset.contactsMounted === '1') return;
-      if (!window.FirstMateContactsSettings?.mount) {
-        paneContacts.innerHTML = `<div style="padding:24px;color:#b42318;font-weight:850">${(globalThis.PlatformLanguage?.htmlText("settings","m_c4d1f243ee3e79","Contacts settings failed to load.") ?? "Contacts settings failed to load.")}</div>`;
-        return;
-      }
-      window.FirstMateContactsSettings.mount(paneContacts, {
-        orgId: currentOrgId(),
-        branchId: currentBranchId(),
-        showToast
-      });
-    }
-
     function renderAutomationsSettings(){
       if (!paneAutomations || paneAutomations.dataset.automationsMounted === '1') return;
       if (!window.FirstMateAutomationsSettings?.mount) {
@@ -7371,20 +5201,6 @@
         return;
       }
       window.FirstMateAutomationsSettings.mount(paneAutomations, {
-        orgId: currentOrgId(),
-        branchId: currentBranchId(),
-        showToast
-      });
-    }
-
-    function renderEquipmentSettings(){
-      if (!paneEquipment || paneEquipment.dataset.equipmentMounted === '1') return;
-      if (!window.FirstMateEquipmentSettings?.mount) {
-        paneEquipment.innerHTML = `<div style="padding:24px;color:#b42318;font-weight:850">${(globalThis.PlatformLanguage?.htmlText("settings","m_6442436a311e15","Equipment settings failed to load.") ?? "Equipment settings failed to load.")}</div>`;
-        return;
-      }
-      paneEquipment.dataset.equipmentMounted = '1';
-      window.FirstMateEquipmentSettings.mount(paneEquipment, {
         orgId: currentOrgId(),
         branchId: currentBranchId(),
         showToast
@@ -7435,37 +5251,6 @@
         host.innerHTML = `<div class="cs-note">${escapeHtml(error?.message || '')}</div>`;
       }
     }
-    // Settings › Material calculations: its Operations settings sub-tabs, mounted once into the page (materials/settings.js).
-    let materialsSettingsHandle = null;
-    function renderMaterialsSettings(){
-      const host = panel.querySelector('#csPaneMaterials');
-      if (!host) return;
-      if (materialsSettingsHandle && host.firstElementChild) { materialsSettingsHandle.refit?.(); return; }
-      materialsSettingsHandle = window.FirstMateMaterialsSettings?.mountInline?.(host, { orgId:() => currentOrgId(), toast:typeof showToast === 'function' ? showToast : undefined }) || null;
-      if (!materialsSettingsHandle) host.innerHTML = `<div class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","materials_settings_unavailable","Materials settings are unavailable.") ?? "Materials settings are unavailable.")}</div>`;
-    }
-    // Settings › Team posts: the page behind the gear of the Team view (apps/settings/feed.js), in this page.
-    const renderFeedSettings = () => hostKitSettings('feed', paneFeed, async () => {
-      const files = window.FirstMateEmbeddableApps;
-      await files.ensureFiles(['/libraries/settings-kit/kit.js', '/libraries/channels-api/channels-api.js']);
-      await Promise.all([window.FirstMateSettingsKit.styled(), files.ensureFiles(['/libraries/apps/settings/feed.js'])]);
-      return window.FirstMateTeamSettings;
-    }, settingsText('team_failed', 'Team posts settings failed to load.'));
-
-    function renderChannelsSettings(){
-      if (!paneChannels || paneChannels.dataset.channelsMounted === '1') return;
-      if (!window.FirstMateChannelsSettings?.mount) {
-        paneChannels.innerHTML = `<div style="padding:24px;color:#b42318;font-weight:850">${(globalThis.PlatformLanguage?.htmlText("settings","m_b756c17d5cd088","Channels settings failed to load.") ?? "Channels settings failed to load.")}</div>`;
-        return;
-      }
-      paneChannels.dataset.channelsMounted = '1';
-      window.FirstMateChannelsSettings.mount(paneChannels, {
-        orgId: currentOrgId(),
-        branchId: currentBranchId(),
-        showToast
-      });
-    }
-
     function renderCustomFields(){
       if (!paneCustomFields || paneCustomFields.dataset.customFieldsMounted === '1') return;
       paneCustomFields.dataset.customFieldsMounted = '1';
@@ -7617,52 +5402,6 @@ ${String(window.PlatformAPI?.appFlags?.has?.('firstmeasure', 'report_localizatio
           </section>
         </div>
       `;
-    }
-    // **** Reports pane ----
-    if (canReports && paneReports) {
-      paneReports.innerHTML = `${canReportDefaults ? `
-        <div class="rp-subtabs" role="tablist" aria-label="${escapeHtml(settingsText("rp_subtabs", "Report settings"))}" style="display:flex;gap:6px;margin:0 0 12px">
-          <button type="button" class="cs-btn" role="tab" data-rp-subtab="report" aria-selected="true">${escapeHtml(settingsText("rp_subtab_report_settings", "Report settings"))}</button>
-          <button type="button" class="cs-btn ghost" role="tab" data-rp-subtab="defaults" aria-selected="false">${escapeHtml(settingsText("rp_subtab_defaults", "Default materials and labor"))}</button>
-        </div>
-        <div data-rp-subpane="defaults" hidden></div>` : ''}
-        <div class="rp-wrap rp-layout" data-rp-subpane="report">
-          <div class="rp-card">
-            <header class="rp-head">
-              <h3 class="rp-h">${(globalThis.PlatformLanguage?.htmlText("settings","rp_title_report_settings","Report Settings") ?? "Report Settings")} <span class="fm-ui-help" tabindex="0" role="img" aria-label="${escapeHtml(settingsText("fm_report_settings_future_only", "Changing report settings only applies to future measurement reports. It does not change reports that have already been ordered."))}" data-fm-tooltip="${escapeHtml(settingsText("fm_report_settings_future_only", "Changing report settings only applies to future measurement reports. It does not change reports that have already been ordered."))}">?</span></h3>
-              <div class="cs-actions">
-                <button class="cs-btn ghost" id="rpReset"><i class="fas fa-rotate-left"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_f915937425dda7"," Reset") ?? " Reset")}</button>
-                <button class="cs-btn primary" id="rpSave"><i class="fas fa-save"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_13fcb6ceae139c"," Save") ?? " Save")}</button>
-              </div>
-            </header>
-            <div class="cs-note" id="rpStatus"></div>
-            <div class="rp-sections" id="rpToggles"></div>
-          </div>
-          <aside class="rp-preview" id="rpPreview" aria-label="${escapeHtml(settingsText("fm_report_preview", "Report preview"))}"></aside>
-        </div>
-      `;
-      // Default materials and labor from a measurement report: its own script, loaded the first time its tab is opened.
-      let defaultsRequested = false;
-      const defaultsPane = paneReports.querySelector('[data-rp-subpane="defaults"]');
-      const openDefaults = () => {
-        if (defaultsRequested || !defaultsPane) return;
-        defaultsRequested = true;
-        const start = () => window.FirstMateMeasurementDefaults.mount(defaultsPane, { orgId:() => currentOrgId(), toast:typeof showToast === 'function' ? showToast : null });
-        if (window.FirstMateMeasurementDefaults) { start(); return; }
-        defaultsPane.textContent = settingsText("rp_defaults_loading", "Loading default materials and labor…");
-        const base = document.querySelector('script[src*="apps/settings/company.js"]')?.src || `${location.origin}/libraries/apps/settings/company.js`;
-        const script = document.createElement('script');
-        script.src = new URL('./measurement-defaults.js?v=20261128-gp310', base).href;
-        script.onload = start;
-        script.onerror = () => { defaultsRequested = false; defaultsPane.textContent = settingsText("rp_defaults_failed", "Default materials and labor could not load."); };
-        document.head.append(script);
-      };
-      paneReports.querySelectorAll('[data-rp-subtab]').forEach((button) => button.addEventListener('click', () => {
-        const which = button.dataset.rpSubtab;
-        paneReports.querySelectorAll('[data-rp-subtab]').forEach((tab) => { const on = tab === button; tab.setAttribute('aria-selected', on ? 'true' : 'false'); tab.classList.toggle('ghost', !on); });
-        paneReports.querySelectorAll('[data-rp-subpane]').forEach((pane) => { pane.hidden = pane.dataset.rpSubpane !== which; pane.style.display = pane.hidden ? 'none' : ''; });
-        if (which === 'defaults') openDefaults();
-      }));
     }
     // **** Billing pane ----
     if (canBilling && paneBilling) {
@@ -7884,7 +5623,7 @@ ${String(window.PlatformAPI?.appFlags?.has?.('firstmeasure', 'report_localizatio
       setImgSmart(img, key, { forceBust: force, bustKey: Date.now() });
     }
     function updatePreviewLogoIfNeeded(force){
-      const images = [paneCompany, paneReports].filter(Boolean).flatMap((pane) => Array.from(pane.querySelectorAll('[data-company-logo-preview]')));
+      const images = [paneCompany].filter(Boolean).flatMap((pane) => Array.from(pane.querySelectorAll('[data-company-logo-preview]')));
       if (!images.length) return;
       const customerLogo = logoKey(state.logo);
       if (!customerLogo) {
@@ -8053,158 +5792,6 @@ ${String(window.PlatformAPI?.appFlags?.has?.('firstmeasure', 'report_localizatio
         updateSidebarLogoIfNeeded(forceLogo);
       }
       updatePreviewLogoIfNeeded(forceLogo);
-    }
-    function renderReports(){
-      if (!canReports) return;
-      // General report settings first, then what the customer PDF includes as well.
-      const REPORT_ORIENTATIONS = [['portrait', settingsText('rp_portrait', 'Portrait')], ['landscape', settingsText('rp_landscape', 'Landscape')]];
-      const sections = [
-        {
-          // FM-401: how new reports write roof pitch, a report preference (not company localization).
-          pitch: true,
-          title: settingsText('rp_section_units', 'Units'),
-          subtitle: settingsText('rp_section_units_sub', 'How new reports write measurements.'),
-          items: [
-            { key:'pitch_notation', label:settingsText('pitch_notation_label', 'Roof pitch'), tip:settingsText('rp_tip_pitch_notation', 'Rise over a 12 run (6/12), as US roofers write it, or degrees (26.6°), as roofers elsewhere do. Reports already ordered keep theirs.'),
-              choices:[['rise_12', settingsText('pitch_notation_rise', 'Rise over 12 (6/12)')], ['degrees', settingsText('pitch_notation_degrees', 'Degrees (26.6°)')]],
-              value:() => state.report_preferences?.pitch_notation || defaultReportPitchNotation(state.report_preferences) }
-          ]
-        },
-        {
-          title: (globalThis.PlatformLanguage?.text("settings","rp_section_layout","Layout") ?? "Layout"),
-          subtitle: (globalThis.PlatformLanguage?.text("settings","rp_section_layout_sub_choice","Portrait or landscape pages for each kind of report, in both the customer and the internal PDF.") ?? "Portrait or landscape pages for each kind of report, in both the customer and the internal PDF."),
-          items: [
-            { key:'report_orientation', choices:REPORT_ORIENTATIONS, label:(globalThis.PlatformLanguage?.text("settings","rp_layout_roof","Roof reports") ?? "Roof reports"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_layout_roof","Page orientation of roof-only reports.") ?? "Page orientation of roof-only reports.") },
-            { key:'exterior_report_orientation', exteriors:true, choices:REPORT_ORIENTATIONS, label:(globalThis.PlatformLanguage?.text("settings","rp_layout_exterior","Full Exterior reports") ?? "Full Exterior reports"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_layout_exterior","Page orientation of Full Exterior reports. Landscape unless you choose portrait.") ?? "Page orientation of Full Exterior reports. Landscape unless you choose portrait.") }
-          ]
-        },
-        {
-          exteriors: true,
-          title: (globalThis.PlatformLanguage?.text("settings","rp_section_exterior","Exterior report") ?? "Exterior report"),
-          subtitle: (globalThis.PlatformLanguage?.text("settings","rp_section_exterior_sub_drawings","Choices for the drawings in Full Exterior reports.") ?? "Choices for the drawings in Full Exterior reports."),
-          items: [
-            { key:'exterior_dimension_context', label:(globalThis.PlatformLanguage?.text("settings","rp_house_context","House context") ?? "House context"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_exterior_dimension_context","Each wall dimension drawing shows the rest of the house, dimmed, behind the measured face. Off draws the face alone.") ?? "Each wall dimension drawing shows the rest of the house, dimmed, behind the measured face. Off draws the face alone.") }
-          ]
-        },
-        {
-          customerStart: true,
-          title: (globalThis.PlatformLanguage?.text("settings","m_03779727637975","Cover") ?? "Cover"),
-          subtitle: (globalThis.PlatformLanguage?.text("settings","m_9f3adb9d3cb55b","Choose which measurement variables and customer details appear on the cover page.") ?? "Choose which measurement variables and customer details appear on the cover page."),
-          items: [
-            { key:'cover_show_customer',  label:(globalThis.PlatformLanguage?.text("settings","m_729ae4136f53a3","Customer info") ?? "Customer info"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_cover_show_customer","Print the customer's name and the property address on the cover.") ?? "Print the customer's name and the property address on the cover.") },
-            { key:'cover_show_squares',   label:(globalThis.PlatformLanguage?.text("settings","m_26a6b32c66317b","Total squares") ?? "Total squares"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_cover_show_squares","Show the total roof area in squares (100 sq ft each). With Waste on, the total includes waste.") ?? "Show the total roof area in squares (100 sq ft each). With Waste on, the total includes waste.") },
-            { key:'cover_show_waste',     label:(globalThis.PlatformLanguage?.text("settings","m_c9111123c18496","Waste") ?? "Waste"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_cover_show_waste","Show the suggested waste percentage and count it in the squares total.") ?? "Show the suggested waste percentage and count it in the squares total.") },
-            { key:'cover_show_breakdown', label:(globalThis.PlatformLanguage?.text("settings","m_a6b5da8bcb27c3","Breakdown") ?? "Breakdown"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_cover_show_breakdown","Show line lengths (eave, ridge, valley and the rest) on the cover.") ?? "Show line lengths (eave, ridge, valley and the rest) on the cover.") },
-            { key:'cover_show_pitch',     label:(globalThis.PlatformLanguage?.text("settings","m_e6d66a2503e9d0","Pitch") ?? "Pitch"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_cover_show_pitch","Show the predominant roof pitch.") ?? "Show the predominant roof pitch.") },
-            { key:'cover_show_facets',    label:(globalThis.PlatformLanguage?.text("settings","m_6ee7ce9a8c79e2","Facet count") ?? "Facet count"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_cover_show_facets","Show how many roof facets were measured.") ?? "Show how many roof facets were measured.") }
-          ]
-        },
-        {
-          title: (globalThis.PlatformLanguage?.text("settings","m_a6c13e38e7e96e","Pages") ?? "Pages"),
-          subtitle: (globalThis.PlatformLanguage?.text("settings","m_2aeb2a60757c0f","Choose the standard report pages included in every future customer PDF.") ?? "Choose the standard report pages included in every future customer PDF."),
-          items: [
-            { key:'page_top_view',     label:(globalThis.PlatformLanguage?.text("settings","m_e8117eba7f9b47","Top View Page") ?? "Top View Page"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_page_top_view","The roof imagery and the top-down roof outline.") ?? "The roof imagery and the top-down roof outline.") },
-            { key:'page_3d',           label:(globalThis.PlatformLanguage?.text("settings","m_a9e9bc27c47d0d","3D Page") ?? "3D Page"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_page_3d","A 3D model of the roof.") ?? "A 3D model of the roof.") },
-            { key:'page_pitch',        label:(globalThis.PlatformLanguage?.text("settings","m_1d44898cb67354","Pitch Page") ?? "Pitch Page"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_page_pitch","The roof outline with every facet labeled by pitch.") ?? "The roof outline with every facet labeled by pitch.") },
-            { key:'page_area',         label:(globalThis.PlatformLanguage?.text("settings","m_93bdeee9cd7ae9","Area Page") ?? "Area Page"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_page_area","The roof outline with every facet labeled by area.") ?? "The roof outline with every facet labeled by area.") },
-            { key:'page_layers',       label:(globalThis.PlatformLanguage?.text("settings","m_432bc7ebc20bc1","Layers Page") ?? "Layers Page"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_page_layers","One page per drawing layer, for roofs measured in layers.") ?? "One page per drawing layer, for roofs measured in layers.") },
-            { key:'page_summary',      label:(globalThis.PlatformLanguage?.text("settings","m_fc219f2d0ecfc3","Summary Page") ?? "Summary Page"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_page_summary","Totals for area, squares, pitch and line lengths.") ?? "Totals for area, squares, pitch and line lengths.") },
-            { key:'page_materials',    label:(globalThis.PlatformLanguage?.text("settings","m_e9ee0bad870418","Materials Page") ?? "Materials Page"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_page_materials","Material quantities, split between steep and low-slope areas. Not included in commercial reports.") ?? "Material quantities, split between steep and low-slope areas. Not included in commercial reports.") },
-            { key:'page_ventilation',  label:(globalThis.PlatformLanguage?.text("settings","m_88f92e585f73ad","Ventilation Page") ?? "Ventilation Page"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_page_ventilation","An attic ventilation estimate. Not included in commercial reports.") ?? "An attic ventilation estimate. Not included in commercial reports.") },
-            { key:'page_notes',        label:(globalThis.PlatformLanguage?.text("settings","m_759a7d617116ef","Customer Notes Page") ?? "Customer Notes Page"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_page_notes","The roof outline with the customer-facing notes.") ?? "The roof outline with the customer-facing notes.") }
-          ]
-        },
-        {
-          title: (globalThis.PlatformLanguage?.text("settings","m_18983950eaed3f","Add-ons") ?? "Add-ons"),
-          subtitle: (globalThis.PlatformLanguage?.text("settings","m_8b4821f78477b0","When add-ons are ordered, choose whether their pages should be included in the customer PDF.") ?? "When add-ons are ordered, choose whether their pages should be included in the customer PDF."),
-          items: [
-            { key:'page_gutters', short:(globalThis.PlatformLanguage?.text("settings","rp_short_gutters","Gutters (when ordered)") ?? "Gutters (when ordered)"), label:(globalThis.PlatformLanguage?.text("settings","m_8d9d09be0b319b","Include gutters page when gutters are ordered") ?? "Include gutters page when gutters are ordered"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_page_gutters","Adds the gutters page to the customer PDF whenever gutters were ordered with the report.") ?? "Adds the gutters page to the customer PDF whenever gutters were ordered with the report.") }
-          ]
-        },
-        {
-          exteriors: true,
-          title: (globalThis.PlatformLanguage?.text("settings","rp_section_exterior_pages","Full Exterior pages") ?? "Full Exterior pages"),
-          subtitle: (globalThis.PlatformLanguage?.text("settings","rp_section_exterior_pages_sub","Choose the Full Exterior pages included in every future customer PDF of a Full Exterior report. The internal PDF keeps every page.") ?? "Choose the Full Exterior pages included in every future customer PDF of a Full Exterior report. The internal PDF keeps every page."),
-          items: [
-            { key:'ext_page_summary', label:(globalThis.PlatformLanguage?.text("settings","rp_ext_page_summary","Exterior Summary Page") ?? "Exterior Summary Page"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_ext_page_summary","Wall area, openings and the other exterior totals.") ?? "Wall area, openings and the other exterior totals.") },
-            { key:'ext_page_elevations', label:(globalThis.PlatformLanguage?.text("settings","rp_ext_page_elevations","Elevation Pages") ?? "Elevation Pages"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_ext_page_elevations","The front, back, left and right elevations with every wall face, and faces hidden behind other walls.") ?? "The front, back, left and right elevations with every wall face, and faces hidden behind other walls.") },
-            { key:'ext_page_dimensions', label:(globalThis.PlatformLanguage?.text("settings","rp_ext_page_dimensions","Wall Dimension Pages") ?? "Wall Dimension Pages"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_ext_page_dimensions","Each wall face and trim face drawn with its dimensions.") ?? "Each wall face and trim face drawn with its dimensions.") },
-            { key:'ext_page_openings', label:(globalThis.PlatformLanguage?.text("settings","rp_ext_page_openings","Opening Schedule") ?? "Opening Schedule"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_ext_page_openings","Every window, door and garage door with its size and trim.") ?? "Every window, door and garage door with its size and trim.") },
-            { key:'ext_page_quantities', label:(globalThis.PlatformLanguage?.text("settings","rp_ext_page_quantities","Exterior Quantities") ?? "Exterior Quantities"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_ext_page_quantities","Measured lengths, trim by kind and net wall area by material.") ?? "Measured lengths, trim by kind and net wall area by material.") },
-            { key:'ext_page_allowances', label:(globalThis.PlatformLanguage?.text("settings","rp_ext_page_allowances","Material Allowances") ?? "Material Allowances"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_ext_page_allowances","Wall material areas and squares with waste allowances.") ?? "Wall material areas and squares with waste allowances.") },
-            { key:'ext_page_notes', label:(globalThis.PlatformLanguage?.text("settings","rp_ext_page_notes","Wall Notes Page") ?? "Wall Notes Page"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_ext_page_notes","The elevations with the report's wall notes.") ?? "The elevations with the report's wall notes.") }
-          ]
-        }
-      ];
-      // Exterior sections show only to organizations with Full Exterior reports.
-      for (let i = sections.length - 1; i >= 0; i--) {
-        if (sections[i].exteriors && !exteriorReportsEnabled()) { sections.splice(i, 1); continue; }
-        if (sections[i].pitch && !reportPitchEnabled()) { sections.splice(i, 1); continue; }
-        sections[i].items = sections[i].items.filter(item => !item.exteriors || exteriorReportsEnabled());
-      }
-      const reportToggleTarget = key => key === 'pitch_notation' ? (state.report_preferences ||= {}) : GENERAL_REPORT_TOGGLES.has(key) ? (state.report_general ||= mergeGeneralReportSettings(null)) : state.report_customer;
-      const wrap = $('#rpToggles', paneReports);
-      // The live report preview: every page of the customer and internal PDFs for the sample report.
-      const renderSample = () => {
-        const host = $('#rpPreview', paneReports);
-        if (!host) return;
-        // Organizations with Full Exterior reports can switch the sample between a roof-only and a Full Exterior report.
-        const general = state.report_general || {};
-        const draw = () => window.FirstMateReportPreview?.render(host, { settings:state.report_customer, general, logo:logoKey(state.logo), primary:state.primary, secondary:state.secondary, exteriors:exteriorReportsEnabled(), orientation:general.report_orientation === 'landscape' ? 'landscape' : 'portrait', exteriorOrientation:general.exterior_report_orientation === 'portrait' ? 'portrait' : 'landscape' });
-        if (window.FirstMateReportPreview) { draw(); return; }
-        if (!window.__fmReportPreviewLoading) window.__fmReportPreviewLoading = new Promise((resolve, reject) => { const script = document.createElement('script'); script.src = '/libraries/apps/settings/report-preview.js?v=20261102-exterior-sample'; script.onload = resolve; script.onerror = reject; document.head.append(script); });
-        window.__fmReportPreviewLoading.then(draw).catch(() => { window.__fmReportPreviewLoading = null; host.textContent = settingsText("fm_report_preview_failed", "The report preview could not load."); });
-      };
-      renderSample();
-      if (wrap) {
-        // A setting with `choices` is one of its values (Portrait / Landscape); the rest are on/off toggles.
-        const makeChoice = (it) => {
-          const value = it.value ? it.value() : reportToggleTarget(it.key)[it.key];
-          return `<div class="rp-choice"${it.tip ? ` data-fm-tooltip="${escapeHtml(it.tip)}"` : ''}><span class="rp-label">${escapeHtml(it.label)}</span><span class="rp-seg" role="group" aria-label="${escapeHtml(it.label)}">${it.choices.map(([v, l]) => `<button type="button" class="rp-seg-btn${value === v ? ' on' : ''}" data-choice="${escapeHtml(it.key)}" data-value="${escapeHtml(v)}" aria-pressed="${value === v}">${escapeHtml(l)}</button>`).join('')}</span></div>`;
-        };
-        wrap.innerHTML = sections.map(section => `${section.customerStart ? `
-          <div class="rp-group">
-            <div class="rp-groupTitle">${escapeHtml(settingsText('rp_group_customer', 'Customer PDF'))}</div>
-            <p class="rp-groupNote">${escapeHtml(settingsText('rp_group_customer_note', 'Choose what the customer PDF includes as well. The internal PDF always has every page.'))}</p>
-          </div>` : ''}
-          <section class="rp-section">
-            <div class="rp-sectionHead">
-              <div class="rp-sectionTitle">${escapeHtml(section.title)} <span class="fm-ui-help" tabindex="0" role="img" aria-label="${escapeHtml(section.subtitle)}" data-fm-tooltip="${escapeHtml(section.subtitle)}">?</span></div>
-            </div>
-            <div class="rp-tgrid">
-              ${section.items.map(it => it.choices ? makeChoice(it) : makeToggleBtn({
-                key: it.key,
-                label: it.label,
-                tip: it.tip,
-                value: reportToggleOn(reportToggleTarget(it.key), it.key)
-              })).join('')}
-            </div>
-          </section>
-        `).join('');
-        wrap.querySelectorAll('[data-choice]').forEach(btn => {
-          btn.addEventListener('click', () => {
-            const key = btn.getAttribute('data-choice'), value = btn.getAttribute('data-value');
-            reportToggleTarget(key)[key] = value;
-            btn.parentElement.querySelectorAll('[data-choice]').forEach(other => { const on = other === btn; other.classList.toggle('on', on); other.setAttribute('aria-pressed', String(on)); });
-            renderSample();
-          });
-        });
-        wrap.querySelectorAll('.rp-toggle').forEach(btn=>{
-          btn.addEventListener('click', ()=>{
-            const k = btn.getAttribute('data-key');
-            if (!k) return;
-            const target = reportToggleTarget(k), next = !reportToggleOn(target, k);
-            target[k] = REPORT_TOGGLE_VALUES[k] ? REPORT_TOGGLE_VALUES[k][next ? 0 : 1] : next;
-            btn.classList.toggle('on', next);
-            btn.classList.toggle('off', !next);
-            btn.setAttribute('data-val', next ? '1' : '0');
-            btn.setAttribute('aria-pressed', next ? 'true' : 'false');
-            const st = btn.querySelector('.rp-state');
-            if (st) st.textContent = next ? settingsText("fm_on", "On") : settingsText("fm_off", "Off");
-            renderSample();
-          });
-        });
-      }
     }
     // =========================================================================
     //  MONTHLY STATEMENT
@@ -9684,40 +7271,6 @@ ${String(window.PlatformAPI?.appFlags?.has?.('firstmeasure', 'report_localizatio
         showToast((globalThis.PlatformLanguage?.text("settings","m_c6c7eed729ff3b","Logo updated") ?? "Logo updated"), (globalThis.PlatformLanguage?.text("settings","m_ceff1646327934","Saved to your company profile.") ?? "Saved to your company profile."), true);
       });
     }
-    // **** Reports bindings ----
-    if (canReports && paneReports) {
-      const rpStatus = $('#rpStatus', paneReports);
-      const rRes = $('#rpReset', paneReports);
-      if(rRes) {
-        rRes.addEventListener('click', ()=>{
-          state.report_general = mergeGeneralReportSettings(null);
-          state.report_customer = mergeCustomerReportSettings(null);
-          renderReports();
-          showToast((globalThis.PlatformLanguage?.text("settings","m_700e5596b375de","Reset") ?? "Reset"), (globalThis.PlatformLanguage?.text("settings","m_72e0c5ac6b1649","Report settings reset (not saved yet).") ?? "Report settings reset (not saved yet)."), true);
-        });
-      }
-      const rSav = $('#rpSave', paneReports);
-      if(rSav) {
-        rSav.addEventListener('click', async ()=>{
-          rpStatus.textContent = (globalThis.PlatformLanguage?.text("settings","m_b82c4e12389843","Saving...") ?? "Saving...");
-          const ret = await saveReportSettings({ general: state.report_general, customer: state.report_customer, pitch_notation: state.report_preferences?.pitch_notation });
-          if (!ret.ok){
-            rpStatus.textContent = '';
-            showToast((globalThis.PlatformLanguage?.text("settings","m_c8b7bd7ca69f49","Save failed") ?? "Save failed"), ret.error || '-', false);
-            return;
-          }
-          rpStatus.textContent = '';
-          showToast((globalThis.PlatformLanguage?.text("settings","m_4bb4688766e904","Saved") ?? "Saved"), (globalThis.PlatformLanguage?.text("settings","m_1f054a814a97bb","Report defaults updated.") ?? "Report defaults updated."), true);
-          const o = await fetchOrg();
-          if (o){
-            state = o;
-            renderCompany({ writeInputs:true, forceLogo:false });
-            renderReports();
-            if (canBilling) renderBilling();
-          }
-        });
-      }
-    }
     // **** Boot: cached -> server ----
     (async ()=>{
       const cached = readCachedTheme();
@@ -9744,38 +7297,26 @@ ${String(window.PlatformAPI?.appFlags?.has?.('firstmeasure', 'report_localizatio
         if (o){
           state = o;
           renderCompany({ writeInputs:true, forceLogo:false });
-        } else {
-          state.report_general = mergeGeneralReportSettings(state.report_general);
-          state.report_customer = mergeCustomerReportSettings(state.report_customer);
         }
-      } else {
-        state.report_general = mergeGeneralReportSettings(state.report_general);
-        state.report_customer = mergeCustomerReportSettings(state.report_customer);
       }
-      if (canReports) renderReports();
+      if (KIT_FILES[activeTab] && tabAllowed(activeTab)) void openKitFile(activeTab);
       if (canMySettings && activeTab === 'my_settings') renderMySettings();
       if (activeTab === 'app_download') window.FirstMeasureAppDownload?.mount($('#csPaneAppDownload',panel), {orgId:currentOrgId()});
       if (activeTab === 'offline') mountOfflineSettings();
+      if (KIT_FILES[activeTab]) void openKitFile(activeTab);
       if (canPayments && activeTab === 'money') renderMoneySettings();
-      if (canDocuments && activeTab === 'documents') renderDocumentSettings();
+      if (APP_SETTINGS.has(activeTab)) void renderAppSettings(activeTab);
       if (canCallWorkflows && activeTab === 'calls') renderCallsSettings();
-      if (canContacts && activeTab === 'contacts') renderContactsSettings();
       if (canCompany && activeTab === 'connections') renderConnectionsSettings();
-      if (canFeed && activeTab === 'feed') void renderFeedSettings();
-      if (canEquipment && activeTab === 'equipment') renderEquipmentSettings();
       if (canAssistant && activeTab === 'assistant') renderAssistantSettings();
       if (activeTab === 'api_access') void renderApiAccessSettings();
       if (canComms && activeTab === 'comms') renderCommsSettings();
       if (canPayroll && activeTab === 'payroll') renderPayrollSettings();
       if (canConfiguration && activeTab === 'configuration') renderConfiguration();
       if (canScheduling && activeTab === 'scheduling') renderSchedulingSettings();
-      if (canScopeTemplates && activeTab === 'project_scopes') renderScopeTemplates();
       if (canStorage && activeTab === 'storage') renderStorage();
       if (canSmsSettings && activeTab === 'sms') renderSmsSettings();
       if (canDomains && activeTab === 'domains') renderDomainsSettings();
-      if (canAppFlags && activeTab === 'app_flags') renderAppFlags();
-      if (canPricebook && activeTab === 'pricebook') renderPricebook();
-      if (canMaterials && activeTab === 'materials') renderMaterialsSettings();
       if (canCompany && activeTab === 'automations') void renderAutomationsApp();
       if (canLeadImport && activeTab === 'lead_import') renderLeadImport();
       if (canBilling) renderBilling();
@@ -9796,7 +7337,6 @@ ${String(window.PlatformAPI?.appFlags?.has?.('firstmeasure', 'report_localizatio
     const canConfiguration = canCompany && appFlag('platform', 'configuration');
     const canScheduling = canCompany && appFlag('platform', 'scheduling');
     const canCrews = canCompany && appFlag('apps', 'crew');
-    const canScopeFlags = canCompany;
     const canStorage = canCompany && storageLimitsEnabled();
     const canAppFlags = canCompany && window.Portal?.appFlags?.current?.()?.test_admin === true;
     const any = true; // Every authenticated user can reach harmless personal settings.
