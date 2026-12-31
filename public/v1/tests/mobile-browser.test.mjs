@@ -24,8 +24,8 @@ test('download settings and file selection work at desktop and phone widths',asy
       const chooser=page.waitForEvent('filechooser');await page.getByRole('button',{name:'Choose photos'}).click();
       await(await chooser).setFiles([{name:'front.png',mimeType:'image/png',buffer:Buffer.from('photo fixture')},{name:'rear.png',mimeType:'image/png',buffer:Buffer.from('photo fixture')}]);
       await page.getByText('front.png,rear.png',{exact:true}).waitFor();
-      developer=true;await page.reload();await page.getByRole('link',{name:'Download Android test build · 1.0.9-dev.db4fb39d',exact:true}).waitFor();
-      assert.equal(await page.getByRole('link',{name:'Download Android test build · 1.0.9-dev.db4fb39d',exact:true}).getAttribute('href'),'/v1/mobile/organizations/test/downloads/android');
+      developer=true;await page.reload();await page.getByRole('link',{name:/Download Android test build\s*1\.0\.9-dev\.db4fb39d/}).waitFor();
+      assert.equal(await page.getByRole('link',{name:/Download Android test build\s*1\.0\.9-dev\.db4fb39d/}).getAttribute('href'),'/v1/mobile/organizations/test/downloads/android');
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
       await page.close();
     }

@@ -1,4 +1,5 @@
 import { initializeUserNotifications, assertNotificationChange, preferencesForNote } from './notifications/configuration.js';
+import { notificationSettingsChanged } from "./notifications/store.js";
 import { createHash, createPrivateKey, sign } from "node:crypto";
 import { connect } from "node:http2";
 import { GoogleAuth } from "google-auth-library";
@@ -97,6 +98,7 @@ export async function saveNotificationPreferences(orgId: string, userId: string,
     }
   }
   await upsertDocument(orgId, "users", { id: userId, data: { ...data, notification_preferences: { ...object(data.notification_preferences), ...current, ...(Array.isArray(patch.custom_keys) ? {custom_keys: [...new Set([...strings(object(data.notification_preferences).custom_keys), ...strings(patch.custom_keys).filter(k=>allowed.has(k))])]} : {}) } }, metadata: doc.metadata, expected_revision: doc.revision }, { replace: true });
+  notificationSettingsChanged(orgId, userId);
   return current;
 }
 
