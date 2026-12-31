@@ -499,7 +499,7 @@ export async function organizationLogoUrl(orgId: string, branding: JsonObject, o
  * the media picker get a concrete url (data URI for static/PDF renders) so
  * FMDocRenderer.resolveMediaUrl always has something loadable.
  */
-async function attachImageMediaUrls(orgId: string, definition: JsonObject, staticTarget: boolean) {
+export async function attachImageMediaUrls(orgId: string, definition: JsonObject, staticTarget: boolean) {
   const attachRef = async (ref: JsonObject) => {
     const mediaId = cleanText(ref.media_id || ref.mediaId || ref.id);
     if (mediaId && !cleanText(ref.url)) {

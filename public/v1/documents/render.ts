@@ -114,8 +114,9 @@ export function escapeJsonPayload(value: unknown) {
 }
 
 /** What the harness renders: the resolved document and what its widgets and theme need. */
-export function renderHarnessPayload(input: { resolved_definition: JsonObject; theme: JsonObject; themeContext: JsonObject; widgetData: Record<string, unknown>; scope: JsonObject }) {
+export function renderHarnessPayload(input: { resolved_definition: JsonObject; theme: JsonObject; themeContext: JsonObject; widgetData: Record<string, unknown>; scope: JsonObject; slide?: { over?: string; column?: { width: number; minHeight: number; zoom: number } } }) {
   return {
+    ...(input.slide ? { slide: input.slide } : {}),
     document: input.resolved_definition,
     theme: input.theme || {},
     themeContext: input.themeContext || {},
@@ -158,7 +159,16 @@ export async function buildRenderHarnessHtml(input: {
 (function () {
   window.__fmdocReady = false;
   var container = document.getElementById("fmdoc-root");
-  function done() { window.__fmdocReady = true; }
+  // A slide as it was shown (payload.slide): laid out as one column when it was, with what was drawn over it.
+  var handle = null, slide = null;
+  function done() {
+    try {
+      if (slide && slide.column && handle) handle.layoutSlides(slide.column);
+      var sheet = slide && slide.over ? container.querySelector(".fmdoc-page") : null;
+      if (sheet && !sheet.querySelector("[data-over]")) { var over = document.createElement("div"); over.setAttribute("data-over", ""); over.style.cssText = "position:absolute;inset:0;z-index:99;pointer-events:none"; over.innerHTML = slide.over; if (getComputedStyle(sheet).position === "static") sheet.style.position = "relative"; sheet.appendChild(over); }
+    } catch (error) { window.__fmdocError = String(error); }
+    window.__fmdocReady = true;
+  }
   function start(read) {
   var payload;
   try {
@@ -170,7 +180,8 @@ export async function buildRenderHarnessHtml(input: {
   }
   try {
     container.addEventListener("fmdoc:ready", done, { once: true });
-    FMDocRenderer.render(container, {
+    slide = payload.slide || null;
+    handle = FMDocRenderer.render(container, {
       document: payload.document,
       theme: payload.theme,
       themeContext: payload.themeContext,

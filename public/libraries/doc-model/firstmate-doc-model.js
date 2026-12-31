@@ -359,6 +359,109 @@
     return { mode: "stack", rows: row - 1, items };
   }
 
+  // ---------------------------------------------------------------------------------------------------------
+  // A slide on a phone (docs/architecture/presentation-visuals.md, "On a phone")
+  // ---------------------------------------------------------------------------------------------------------
+
+  /** The size a slide's words are drawn at on a phone: small print becomes readable, headings come down. */
+  function slideTextSizePt(sizePt, longestWord) {
+    const size = Number(sizePt) > 0 ? Number(sizePt) : 11;
+    return size < 9 ? 9.5 : size <= 14 ? Math.max(11.5, size) : phoneTextSizePt(size, longestWord);
+  }
+
+  const hasPart = (node) => !!(node && ((node.props && node.props.part) || (node.children || []).some(hasPart)));
+  const hasWords = (node) => !!node && (node.type === "text" || (node.children || []).some(hasWords));
+  const actionOf = (node) => String((node && node.props && node.props.action && node.props.action.type) || "");
+
+  /**
+   * A slide, or a panel on one, as one column: `phoneStackPlan` with what only slides have worked out first. Same shape,
+   * and these roles more:
+   *   away    not needed there: the slide's own Next and Back (the player's are under the thumb), leaders and their dots
+   *   decor   artwork that runs off the slide: stays behind, at its corner
+   *   drawing pieces that overlap (the layers of a roof): one picture. `box` is the whole of it, `dx`, `dy` this piece
+   *   card    made as a card already (a choice, a price): as it was drawn, as wide as the screen
+   *   same    takes turns with another item in the same place
+   * `grow` is how much of the room left over on a tall screen goes above the item: the share it has on the slide.
+   */
+  function slidePhonePlan(frameNode, widthPt, options) {
+    const opts = options || {};
+    const W = Number(frameNode && frameNode.frame && frameNode.frame.w) || Number(widthPt) || 960, H = Number(frameNode && frameNode.frame && frameNode.frame.h) || 540;
+    const all = (Array.isArray(frameNode && frameNode.children) ? frameNode.children : []).filter((node) => node && node.visible !== false && isObject(node.frame) && node.anchor !== "inline" && !isObject(node.anchor));
+    const box = (node) => ({ x: Number(node.frame.x) || 0, y: Number(node.frame.y) || 0, w: typeof node.frame.w === "number" ? node.frame.w : W, h: typeof node.frame.h === "number" ? node.frame.h : 0 });
+    const boxes = new Map(all.map((node) => [node, box(node)]));
+    const overlap = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+    const near = (a, b, by) => a.x - by <= b.x + b.w && b.x - by <= a.x + a.w && a.y - by <= b.y + b.h && b.y - by <= a.y + a.h;
+    const plain = (node) => node.type === "shape" || (node.type === "frame" && !(node.children || []).length);
+    const extra = [];
+    const take = (node, role, more) => { extra.push(Object.assign({ id: node.id, role, w: boxes.get(node).w, h: boxes.get(node).h, x: boxes.get(node).x, y: boxes.get(node).y }, more)); left.delete(node); };
+    const left = new Set(all);
+
+    // The slide's own way on and back, and the lines that point from one thing to another beside it.
+    for (const node of all) if (opts.page && (actionOf(node) === "next" || actionOf(node) === "back")) take(node, "away");
+    const lines = all.filter((node) => left.has(node) && plain(node) && Math.min(boxes.get(node).w, boxes.get(node).h) <= 2.5 && Math.max(boxes.get(node).w, boxes.get(node).h) >= 24);
+    const dots = all.filter((node) => left.has(node) && plain(node) && boxes.get(node).w <= 14 && boxes.get(node).h <= 14);
+    for (const line of lines) {
+      const ends = dots.filter((dot) => near(boxes.get(line), boxes.get(dot), 3));
+      if (ends.length) { take(line, "away"); ends.forEach((dot) => { if (left.has(dot)) take(dot, "away"); }); }
+    }
+    // Artwork that runs off the slide.
+    for (const node of all) {
+      const b = boxes.get(node);
+      if (!left.has(node) || hasWords(node) || hasPart(node) || node.type === "widget" || actionOf(node)) continue;
+      const out = b.w * b.h - overlap(b, { x: 0, y: 0, w: W, h: H });
+      if (opts.page && out > b.w * b.h * 0.12 && overlap(b, { x: 0, y: 0, w: W, h: H }) < W * H * 0.9) take(node, "decor");
+    }
+    // Two things in the same place take turns (a total and the details that open over it).
+    const same = [];
+    const rest = all.filter((node) => left.has(node));
+    rest.forEach((node, index) => {
+      const b = boxes.get(node);
+      if (node.type === "text" || plain(node)) return;
+      const first = rest.slice(0, index).find((other) => left.has(other) && other.type !== "text" && !plain(other) && overlap(boxes.get(other), b) >= Math.max(boxes.get(other).w * boxes.get(other).h, b.w * b.h) * 0.85);
+      if (first) { left.delete(node); same.push([node, first]); }
+    });
+    // Pieces that lie partly over each other are one drawing.
+    const pieces = all.filter((node) => left.has(node) && node.type !== "text" && node.type !== "widget" && !hasPart(node) && !(node.frame.layout === "flow"));
+    const groups = new Map(pieces.map((node) => [node, node]));
+    const rootOf = (node) => { while (groups.get(node) !== node) node = groups.get(node); return node; };
+    pieces.forEach((a, i) => pieces.slice(i + 1).forEach((b) => {
+      const p = boxes.get(a), q = boxes.get(b), over = overlap(p, q), small = Math.min(p.w * p.h, q.w * q.h);
+      if (over > small * 0.12 && over < small * 0.9 && p.w * p.h < W * H * 0.6 && q.w * q.h < W * H * 0.6) groups.set(rootOf(a), rootOf(b));
+    }));
+    const drawings = new Map();
+    pieces.forEach((node) => { const root = rootOf(node); if (!drawings.has(root)) drawings.set(root, []); drawings.get(root).push(node); });
+    const stand = new Map(); // a stand-in for each drawing, laid out like one picture
+    const children = all.filter((node) => left.has(node)).flatMap((node) => {
+      const set = groups.has(node) ? drawings.get(rootOf(node)) : null;
+      if (!set || set.length < 2) return [node];
+      if (set[0] !== node) return [];
+      const x = Math.min(...set.map((item) => boxes.get(item).x)), y = Math.min(...set.map((item) => boxes.get(item).y));
+      const whole = { x, y, w: Math.max(...set.map((item) => boxes.get(item).x + boxes.get(item).w)) - x, h: Math.max(...set.map((item) => boxes.get(item).y + boxes.get(item).h)) - y };
+      const id = "drawing:" + node.id;
+      stand.set(id, { set, whole });
+      return [{ id, type: "widget", frame: Object.assign({ z: Number(node.frame.z) || 0 }, whole) }];
+    });
+
+    const plan = phoneStackPlan(Object.assign({}, frameNode, { frame: Object.assign({}, frameNode.frame, { w: W, h: H }), children }), W);
+    const byId = new Map(all.map((node) => [String(node.id), node]));
+    const items = [];
+    for (const item of plan.items) {
+      const drawing = stand.get(String(item.id));
+      if (drawing) { drawing.set.forEach((node) => items.push(Object.assign({}, item, { id: node.id, role: "drawing", box: { w: drawing.whole.w, h: drawing.whole.h }, dx: round2(boxes.get(node).x - drawing.whole.x), dy: round2(boxes.get(node).y - drawing.whole.y), w: boxes.get(node).w, h: boxes.get(node).h }))); continue; }
+      const node = byId.get(String(item.id));
+      // Choices, prices and anything else live keeps the card it was drawn as.
+      if (node && item.role === "panel" && hasPart(node) && item.w <= 350) item.role = "card";
+      items.push(item);
+    }
+    const last = plan.rows;
+    for (const [node, first] of same) {
+      const at = items.find((item) => item.id === first.id);
+      if (at) items.push(Object.assign({}, at, { id: node.id, role: at.role === "panel" || at.role === "card" ? (hasPart(node) && at.w <= 350 ? "card" : at.role) : at.role, same: true, w: boxes.get(node).w, h: boxes.get(node).h }));
+    }
+    for (const item of items) item.grow = opts.page && item.role !== "backdrop" && item.gap >= 48 && !item.first ? item.gap : 0;
+    return { mode: opts.page ? "stack" : plan.mode, rows: last, items: items.concat(extra) };
+  }
+
   function isMobileViewSection(section) {
     return !!(section && section.type === "frame" && section.props && section.props.view_variant === "mobile" && section.props.variant_of);
   }
@@ -3509,6 +3612,8 @@
     normalizeResponsiveResize,
     responsiveAutoRows,
     phoneStackPlan,
+    slidePhonePlan,
+    slideTextSizePt,
     phoneTextSizePt,
     isMobileViewSection,
     desktopViewSection,

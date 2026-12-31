@@ -436,7 +436,9 @@
       addons: arr(offered.optional).map(option),
       variants: arr(offered.variants),
       totals: { subtotal_cents: Number(totals.subtotal_cents) || 0, tax_cents: Number(totals.tax_cents) || 0, total_cents: total, deposit_cents: deposit, balance_cents: total - deposit },
-      values: {}
+      values: {},
+      // Chosen with no signal: these are the last prices the server gave, for what was chosen before.
+      ...(p.prices_waiting === true ? { prices_waiting: true } : {})
     };
   }
   /** The server write for a part's input: the body of PATCH .../inputs (without expectedRevision). */

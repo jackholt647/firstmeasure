@@ -11,8 +11,9 @@
  *     onBack         // back to the presentation, before anything is signed
  *   }) -> { close }
  *
- * The contract on the left is the retained review PDF the engine signs (the
- * exact bytes its content hash covers), drawn page by page. The right side is
+ * The contract (on the left; above on a phone, where one tap gives it the whole
+ * screen) is the retained review PDF the engine signs (the
+ * exact bytes its content hash covers), drawn page by page. Beside it is
  * the one consent checkbox with the disclosure beside it, the adopted
  * signature and Adopt & sign. Signing runs through the documents signing
  * engine's presenter route: the presenter attested before handing the screen
@@ -103,10 +104,30 @@
 .fmps-steps li i{flex:none;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:800;background:#ecfdf3;color:#067647}
 .fmps-steps li.wait i{background:#f2f4f7;color:#667085;animation:fmps-pulse 1.2s ease-in-out infinite}
 @keyframes fmps-pulse{50%{opacity:.4}}
-@media (max-width:820px),(orientation:portrait) and (max-width:1024px){
-  .fmps{grid-template-columns:1fr;grid-template-rows:minmax(0,46%) minmax(0,1fr)}
-  .fmps-side{box-shadow:0 -12px 30px rgba(0,0,0,.25);padding:20px 18px}
-}`;
+.fmps-read{display:none;flex:none;border:0;border-radius:10px;background:rgba(255,255,255,.14);color:#fff;font:700 13px/1 inherit;padding:0 14px;height:40px;cursor:pointer}
+.fmps button:focus-visible,.fmps-pages:focus-visible{outline:2.5px solid var(--fm-primary,#d93025);outline-offset:2px}
+/* held upright: the agreement above, and one tap gives it the whole screen */
+@media (max-width:700px),(orientation:portrait) and (max-width:1100px){
+  .fmps{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,38fr) minmax(0,62fr);transition:grid-template-rows .3s cubic-bezier(.2,.8,.2,1)}
+  .fmps[data-reading]{grid-template-rows:minmax(0,100fr) minmax(0,0fr)}
+  .fmps[data-reading] .fmps-side{visibility:hidden;transition:visibility 0s .3s}
+  .fmps-read{display:block}
+  .fmps-doc-head{padding:calc(8px + env(safe-area-inset-top,0px)) 10px 8px 16px}
+  .fmps-pages{padding:4px 10px 20px}
+  .fmps-side{position:relative;box-shadow:0 -12px 30px rgba(0,0,0,.25);padding:20px 18px calc(18px + env(safe-area-inset-bottom,0px));overscroll-behavior:contain}
+  .fmps-side>*{width:100%;max-width:560px;margin-inline:auto;box-sizing:border-box}
+  .fmps-side>.fmps-back{width:auto;min-height:44px;margin-inline:0}
+  .fmps-pad{height:150px}
+  .fmps-disclosure-head{padding:12px 16px}.fmps-disclosure-text{padding:14px 18px 24px}
+}
+/* a phone on its side */
+@media (max-height:480px) and (orientation:landscape){
+  .fmps{grid-template-columns:minmax(0,1fr) minmax(320px,46%)}
+  .fmps-side{padding:14px 16px}
+  .fmps-doc-head{padding:8px 14px}
+}
+@media (prefers-reduced-motion:reduce){.fmps,.fmps-disclosure{transition:none}}
+`;
 
   function open(container, options) {
     const opts = Object.assign({}, options || {});
@@ -117,10 +138,11 @@
     const el = document.createElement('div');
     el.className = 'fmps';
     el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
     el.setAttribute('aria-label', t('sign_dialog', 'Sign the agreement'));
     el.innerHTML = `
       <section class="fmps-doc" aria-label="${esc(t('sign_contract', 'The agreement'))}">
-        <div class="fmps-doc-head"><strong>${esc(opts.title || t('sign_contract', 'The agreement'))}</strong><span data-pages></span></div>
+        <div class="fmps-doc-head"><strong>${esc(opts.title || t('sign_contract', 'The agreement'))}</strong><span data-pages></span><button type="button" class="fmps-read" data-read aria-expanded="false">${esc(t('sign_read', 'Read'))}</button></div>
         <div class="fmps-pages" data-doc tabindex="0"><div class="fmps-wait"><div class="fmps-spin"></div>${esc(t('sign_preparing', 'Preparing your agreement…'))}</div></div>
         <aside class="fmps-disclosure" aria-label="${esc(t('sign_disclosure_title', 'Electronic records and signature disclosure'))}">
           <div class="fmps-disclosure-head">${esc(t('sign_disclosure_title', 'Electronic records and signature disclosure'))}<button type="button" class="fmps-link" data-disclosure-close>${esc(t('sign_disclosure_close', 'Back to the agreement'))}</button></div>
@@ -133,11 +155,39 @@
     const docEl = el.querySelector('[data-doc]');
     let review = null;
     let closed = false;
-    const close = () => { closed = true; el.remove(); };
-    const setDisclosure = (on) => el.classList.toggle('disclosure-open', on);
+    const still = () => !!root.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const motion = [{ opacity: 0, transform: 'translateY(28px)' }, { opacity: 1, transform: 'none' }];
+    const back = document.activeElement;
+    if (!still()) el.animate?.(motion, { duration: 280, easing: 'cubic-bezier(.2,.7,.2,1)' });
+    /** It goes the way it came. */
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      el.style.pointerEvents = 'none';
+      const animation = still() ? null : el.animate?.(motion.slice().reverse(), { duration: 200, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'forwards' });
+      const done = () => { el.remove(); if (back?.isConnected) back.focus?.({ preventScroll: true }); };
+      if (animation) animation.finished.then(done, done); else done();
+    };
+    /** On a phone: the agreement over the whole screen, and back to signing. */
+    const reading = (on) => {
+      const button = el.querySelector('[data-read]');
+      el.toggleAttribute('data-reading', on);
+      button.textContent = on ? t('sign_read_done', 'Sign') : t('sign_read', 'Read');
+      button.setAttribute('aria-expanded', String(on));
+    };
+    el.querySelector('[data-read]').addEventListener('click', () => reading(!el.hasAttribute('data-reading')));
+    // Keys here are for signing, not for the slides under it; Tab stays inside.
+    el.addEventListener('keydown', (event) => {
+      event.stopPropagation();
+      if (event.key === 'Escape' && el.classList.contains('disclosure-open')) { event.preventDefault(); setDisclosure(false); return; }
+      if (event.key !== 'Tab') return;
+      const stops = Array.from(el.querySelectorAll('button,input,[tabindex="0"]')).filter((node) => !node.disabled && node.offsetParent !== null && getComputedStyle(node).visibility !== 'hidden'), at = stops.indexOf(document.activeElement);
+      if (stops.length && (event.shiftKey ? at <= 0 : at === stops.length - 1)) { event.preventDefault(); stops[event.shiftKey ? stops.length - 1 : 0].focus(); }
+    });
+    const setDisclosure = (on) => { el.classList.toggle('disclosure-open', on); if (on && root.matchMedia?.('(max-width:700px),(orientation:portrait) and (max-width:1100px)').matches) reading(true); else if (!on) reading(false); };
     el.querySelector('[data-disclosure-close]').addEventListener('click', () => setDisclosure(false));
 
-    /** The pages of a PDF, drawn to the width of the left side. */
+    /** The pages of a PDF, drawn to the width there is. */
     async function showPdf(bytes) {
       const pages = el.querySelector('[data-pages]');
       try {
@@ -184,7 +234,7 @@
       const fingerprint = clean(review.content_hash);
       side.innerHTML = `
         <h2>${esc(t('sign_title', 'Review and sign'))}</h2>
-        <p class="fmps-sub">${esc(opts.company ? t('sign_intro_company', `Your agreement with ${opts.company}${opts.total ? `, ${opts.total}` : ''}. The full agreement is on the left.`, { company: opts.company, total: opts.total || '' }) : t('sign_intro', 'The full agreement is on the left.'))}</p>
+        <p class="fmps-sub">${esc(opts.company ? t('sign_intro_company_read', `Your agreement with ${opts.company}${opts.total ? `, ${opts.total}` : ''}. Read all of it, then sign.`, { company: opts.company, total: opts.total || '' }) : t('sign_intro_read', 'Read all of it, then sign.'))}</p>
         <div class="fmps-who"><span class="fmps-avatar">${esc((signer.name || signer.email || '?').trim().charAt(0).toUpperCase())}</span><span><strong>${esc(signer.name || signer.email)}</strong><small>${esc(t('sign_copy_to', `Signing as the customer · a sealed copy goes to ${signer.email}`, { email: signer.email }))}</small></span></div>
         <label class="fmps-consent" data-consent-row><input type="checkbox" data-consent><span>${esc(t('sign_consent', 'I agree to sign and receive records electronically.'))} <button type="button" class="fmps-link" data-disclosure-open>${esc(t('sign_disclosure', 'Disclosure'))}</button></span></label>
         <label class="fmps-label" for="fmps-name">${esc(t('sign_full_name', 'Full name'))}</label>
@@ -272,7 +322,7 @@
         <button type="button" class="fmps-go" data-finish>${esc(t('sign_finish', 'Done'))}</button>`;
       let sealed = false;
       side.querySelector('[data-finish]').addEventListener('click', () => { close(); opts.onDone?.({ signed: true, sealed }); });
-      // The left side now shows the executed copy, signature in place.
+      // The agreement beside it now shows the executed copy, signature in place.
       loadPdf().then(showPdf).catch(() => {});
       const started = Date.now();
       const poll = async () => {
