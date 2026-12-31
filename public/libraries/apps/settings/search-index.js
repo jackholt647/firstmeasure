@@ -4,11 +4,7 @@ window.FirstMateSettingsIndex = {
   "inputs": [
     [
       "libraries/apps/settings/company.js",
-      "a087543b1d25c71edab268408ee936546b0a314be71daf5f1d03b4999afe6df8"
-    ],
-    [
-      "libraries/appointment-booking/settings.js",
-      "6702d695ef082506f796f9e1361c84584c812d06f92c4d46a44182df6a249d2a"
+      "a0027bc1747415775a98b91507fd18caaf5583540df64827b3b24799edcf843b"
     ],
     [
       "libraries/apps/people/app-grid.js",
@@ -191,8 +187,16 @@ window.FirstMateSettingsIndex = {
       "1543e88542c9c06c1bc5685aad8afba9fcdc5aa807d6f1a23491260c3ac335de"
     ],
     [
+      "libraries/apps/scheduling/settings.js",
+      "57272cc4a423717082dafb797ffcd97ffd7d6b36591b4c972879edb30b6437f0"
+    ],
+    [
       "libraries/apps/settings/personal.js",
       "bcb0d16d1c23d27f914d3bc0a65cf1333eaa95fb0a7aae9f39493ee670c2f090"
+    ],
+    [
+      "libraries/platform-weather/settings.js",
+      "89ff30c40cb8fe70d44a5f0a439ae4e565d49fa4642929f53b152b215fd3b777"
     ],
     [
       "libraries/apps/finance/settings.js",
@@ -10252,362 +10256,561 @@ window.FirstMateSettingsIndex = {
     {
       "section": "scheduling",
       "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "–",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "A move",
       "description": "",
       "kind": "control",
-      "selector": "[id=\"liSalesStart\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Always visible to these permission sets",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/appointment-booking/settings.js",
-      "title": "Appointment presets",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "types",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Appointment types",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-settings-subtab=\"scheduling\\:types\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "availability",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Appointments",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Approval",
-      "description": "",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Ask customers to confirm",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"csApptConfirmEnabled\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Assign to",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-ss-assignment=\"\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "assignment",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Assignment",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-settings-subtab=\"scheduling\\:assignment\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "At",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"csApptConfirmTimeValue\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "availability",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Availability",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-settings-subtab=\"scheduling\\:availability\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Changes per appointment",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-ss-max=\"\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/appointment-booking/settings.js",
-      "title": "Color",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-department-color=\"\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "confirmations",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Confirmations",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-settings-subtab=\"scheduling\\:confirmations\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Days",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "days ahead",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-ss-horizon=\"\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Days before",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"csApptConfirmDaysValue\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/appointment-booking/settings.js",
-      "title": "Department",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-department-edit=\"\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/appointment-booking/settings.js",
-      "title": "Departments",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Different hours by day",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"liUseDaySpecificHours\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Email",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"csApptConfirmEmail\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "hours",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"csApptConfirmWindow\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Hours before",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"csApptConfirmOffsetValue\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "If there is no confirmation",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"csApptConfirmNoResponse\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Messages",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "availability",
-      "source": "libraries/apps/settings/company.js",
-      "title": "min",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"liSalesDuration\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "min",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-ss-min-notice=\"\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "min before",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"csApptConfirmDeadline\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Monday",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-li-day-start=\"\\31 \"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/appointment-booking/settings.js",
-      "title": "Name",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-department-name=\"\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Notify staff when a customer reschedules",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-ss-staff-notification=\"\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Portal link",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"csApptConfirmPortal\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/appointment-booking/settings.js",
-      "title": "Preset name",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-preset-label=\"\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Required on new appointments",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"csApptConfirmDefault\"]"
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_a_move",
+        "A move"
+      ]
     },
     {
       "section": "scheduling",
       "tab": "Scheduling",
       "view": "rescheduling",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "AI agents move visits",
       "description": "",
-      "kind": "view",
-      "selector": "[data-settings-subtab=\"scheduling\\:rescheduling\"]"
+      "kind": "control",
+      "selector": "[data-path=\"agent_write\"]",
+      "translation": [
+        "scheduling",
+        "set_agent_write",
+        "AI agents move visits"
+      ]
     },
     {
       "section": "scheduling",
       "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Review to-do when approval is required",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "AI agents see open times",
       "description": "",
       "kind": "control",
-      "selector": "[data-ss-review-todo=\"\"]"
+      "selector": "[data-path=\"agent_read\"]",
+      "translation": [
+        "scheduling",
+        "set_agent_read",
+        "AI agents see open times"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "types",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Appointment types",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "length colour icon staff online booking arrival window delivery repeat",
+      "translation": [
+        "scheduling",
+        "set_types",
+        "Appointment types"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "types",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Archived",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_archived",
+        "Archived"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "messages",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Ask to confirm",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_ask_confirm",
+        "Ask to confirm"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Average speed",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_speed",
+        "Average speed"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "messages",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Booked",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_booked",
+        "Booked"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Booking rules",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "hours availability buffer notice travel drive double booking overlap capacity daily limit assignment",
+      "translation": [
+        "scheduling",
+        "set_rules",
+        "Booking rules"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "By answering a text or email",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"replies\"]",
+      "translation": [
+        "scheduling",
+        "set_by_reply",
+        "By answering a text or email"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Cancel a visit",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"can_cancel\"]",
+      "translation": [
+        "scheduling",
+        "set_can_cancel",
+        "Cancel a visit"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "messages",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Customer messages",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "confirmation reminder on the way follow-up text email no reply",
+      "translation": [
+        "scheduling",
+        "set_messages",
+        "Customer messages"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Customers can",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_customers_can",
+        "Customers can"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Different hours on some days",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"different_by_day\"]",
+      "translation": [
+        "scheduling",
+        "set_by_day",
+        "Different hours on some days"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Double booking",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_double",
+        "Double booking"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "messages",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Email isn’t set up",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_email_off",
+        "Email isn’t set up"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "messages",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Follow-up",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_follow_up",
+        "Follow-up"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Hold a chosen time for",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_hold",
+        "Hold a chosen time for"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "How",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_how",
+        "How"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "How visits fit",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_fit",
+        "How visits fit"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "In their portal",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"portal\"]",
+      "translation": [
+        "scheduling",
+        "set_in_portal",
+        "In their portal"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Keep openings back for your team",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_back",
+        "Keep openings back for your team"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Kept back at each time",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_back_each",
+        "Kept back at each time"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Leave time to drive",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"travel.enabled\"]",
+      "translation": [
+        "scheduling",
+        "set_travel",
+        "Leave time to drive"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Limit visits in a day",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"limited\"]",
+      "translation": [
+        "scheduling",
+        "set_daily",
+        "Limit visits in a day"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Make a to-do",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"review_todo\"]",
+      "translation": [
+        "scheduling",
+        "set_todo",
+        "Make a to-do"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Most in a day",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_daily_most",
+        "Most in a day"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Move a visit",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"can_move\"]",
+      "translation": [
+        "scheduling",
+        "set_can_move",
+        "Move a visit"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "No later than",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_until_when",
+        "No later than"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "No longer here",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_gone",
+        "No longer here"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "No sooner than",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_soonest",
+        "No sooner than"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Offer times every",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_offered_every",
+        "Offer times every"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "messages",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "On the way",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_msg_way",
+        "On the way"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "People and groups with their own rules",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_own_rules",
+        "People and groups with their own rules"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "messages",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Reminder",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_msg_reminder",
+        "Reminder"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Rescheduling",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "move cancel customer change approve portal",
+      "translation": [
+        "scheduling",
+        "set_rescheduling",
+        "Rescheduling"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Roads are longer than a straight line",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_road",
+        "Roads are longer than a straight line"
+      ]
     },
     {
       "section": "scheduling",
@@ -10621,92 +10824,258 @@ window.FirstMateSettingsIndex = {
     {
       "section": "scheduling",
       "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/appointment-booking/settings.js",
-      "title": "Scheduling group",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Shortest drive",
       "description": "",
       "kind": "control",
-      "selector": "[data-department-group=\"\"]"
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_drive_least",
+        "Shortest drive"
+      ]
     },
     {
       "section": "scheduling",
       "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Send",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Spare time on each drive",
       "description": "",
       "kind": "control",
-      "selector": "[id=\"csApptConfirmMode\"]"
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_drive_spare",
+        "Spare time on each drive"
+      ]
     },
     {
       "section": "scheduling",
       "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Sending",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Tell the customer by",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_tell_customer",
+        "Tell the customer by"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Tell the team",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"tell_team\"]",
+      "translation": [
+        "scheduling",
+        "set_tell_team",
+        "Tell the team"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "messages",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Texting is waiting for approval",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_text_waiting",
+        "Texting is waiting for approval"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "messages",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "The visit",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_the_visit",
+        "The visit"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Times one visit can move",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_times",
+        "Times one visit can move"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Until",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_until",
+        "Until"
+      ]
     },
     {
       "section": "scheduling",
       "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Sunday",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Up to",
       "description": "",
       "kind": "control",
-      "selector": "[data-li-day-start=\"\\30 \"]"
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_furthest",
+        "Up to"
+      ]
     },
     {
       "section": "scheduling",
       "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Tell the customer the decision by",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Visits are between",
       "description": "",
       "kind": "control",
-      "selector": "[data-ss-customer-notification=\"\"]"
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_visits_from",
+        "Visits are between"
+      ]
     },
     {
       "section": "scheduling",
       "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Text message",
+      "view": "weather",
+      "source": "libraries/platform-weather/settings.js",
+      "title": "Weather",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "rain wind gusts cold heat temperature forecast work limits stop",
+      "translation": [
+        "weather",
+        "settings_title",
+        "Weather"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "What customers read",
       "description": "",
       "kind": "control",
-      "selector": "[id=\"csApptConfirmSms\"]"
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_words",
+        "What customers read"
+      ]
     },
     {
       "section": "scheduling",
       "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Visible to",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"csApptConfirmVisibility\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "When an assignee is already booked",
-      "description": "How many jobs an assignee can hold at once comes from its units.",
-      "kind": "control",
-      "selector": "[data-ss-assignee-overlap=\"\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Who sees confirmation status",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "What happens",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_then_what",
+        "What happens"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "When an address is missing",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_drive_unknown",
+        "When an address is missing"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "When customers book",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_when_customers",
+        "When customers book"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Who can be assigned",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_who_assigned",
+        "Who can be assigned"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Your team’s bookings follow these rules too",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"limits_team\"]",
+      "translation": [
+        "scheduling",
+        "set_limits_team",
+        "Your team’s bookings follow these rules too"
+      ]
     },
     {
       "section": "sms",

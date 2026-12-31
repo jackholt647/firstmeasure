@@ -1120,7 +1120,6 @@ test('customer rescheduling is feature gated and uses the canonical live-slot wo
   assert.match(schedulingSource, /data-event-self-schedule/);
   assert.match(schedulingSource, /Customer can reschedule/);
   assert.match(schedulingSettingsSource, /toggle\('can_move', t\('set_can_move', 'Move a visit'\)/);
-  assert.match(companySettingsSource, /Customers can reschedule online/);
   assert.match(scopesSettingsSource, /const S = \(key\) => `rescheduling\.\$\{key\}`/);
   assert.match(customerPortalSource, /function openReschedule\(eventId\)/);
   assert.match(customerPortalSource, /publicAppointmentAvailability/);

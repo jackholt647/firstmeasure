@@ -54,8 +54,7 @@
    "FirstMateFlowEditor"
   ],
   "libraries/apps/settings/company.js": [
-   "FirstMateAutomations",
-   "FirstMateMessageEditor"
+   "FirstMateAutomations"
   ],
   "libraries/platform-widgets/automations-widgets.js": [
    "FirstMateAutomations"
@@ -362,10 +361,10 @@
   "libraries/apps/proposals/project.js",
   "libraries/apps/referrals/app.js",
   "libraries/apps/sales/app.js",
-  "libraries/apps/scheduling/waiting-column.js",
-  "libraries/apps/scheduling/placement.js",
-  "libraries/apps/scheduling/event-editor.js",
   "libraries/apps/scheduling/app.js",
+  "libraries/apps/scheduling/event-editor.js",
+  "libraries/apps/scheduling/placement.js",
+  "libraries/apps/scheduling/waiting-column.js",
   "libraries/apps/settings/company.js",
   "libraries/apps/settings/domains.js",
   "libraries/apps/settings/feedback.js",
