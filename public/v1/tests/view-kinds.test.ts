@@ -140,8 +140,12 @@ async function sentences() {
 }
 
 test("activity: every type in the event catalog, and every other one that can be a line, has a sentence", async () => {
-  const { listWorkEventDefinitions } = await import("../work/events.js"), { activityTypes, ACTIVITY_LEFT_OUT, ACTIVITY_UNREGISTERED } = await import("../crm/kinds/activity-events.js");
+  const { listWorkEventDefinitions } = await import("../work/events.js"), { activityTypes, ACTIVITY_LEFT_OUT, ACTIVITY_NAMES, ACTIVITY_UNREGISTERED } = await import("../crm/kinds/activity-events.js");
   const { say, types } = await sentences(), catalog = listWorkEventDefinitions().filter(event => event.visibility === "activity").map(event => event.name);
+  assert.deepEqual(activityTypes().filter(({ type }) => !ACTIVITY_NAMES[type]).map(({ type }) => type), [], "give these a short name in ACTIVITY_NAMES (crm/kinds/activity-events.ts)");
+  const under = (id: string) => activityTypes().filter(({ category }) => category === id).map(({ type }) => type);
+  for (const type of ["lead.received", "opportunity.won", "contact.created"]) assert.ok(under("leads").includes(type), `${type} is under Leads`);
+  for (const type of ["communication.received", "customer.upload.added", "portal.visited"]) assert.ok(under("customers").includes(type), `${type} is under Customers`);
   const said = new Set(types()), needed = [...new Set([...catalog, ...activityTypes().map(({ type }) => type)])];
   assert.deepEqual(needed.filter(type => !said.has(type)), [], "give these a sentence in SAYS (libraries/view-kinds/activity.js), or a reason in ACTIVITY_LEFT_OUT and a sentence");
   for (const type of Object.keys(ACTIVITY_LEFT_OUT)) assert.ok(catalog.includes(type), `${type} is left out but no longer exists`);

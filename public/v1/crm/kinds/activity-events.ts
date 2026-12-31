@@ -32,6 +32,7 @@ export const ACTIVITY_LEFT_OUT: Record<string, string> = {
   "payroll.earnings.changed": "Bookkeeping: the pay run is the line.",
   "labor.list.delivered": "Follows labor.list.committed.",
   "chat.ai.handoff": "Part of a chat, whose start is the line.", "chat.conversation.linked": "Part of a chat, whose start is the line.", "chat.conversation.closed": "Part of a chat, whose start is the line.",
+  "note.created": "Nothing records it: a note is project.note.created.",
   "project.note.edited": "Tidying a note, which is its own line.", "project.note.deleted": "Tidying a note, which is its own line.", "project.note.restored": "Tidying a note, which is its own line.",
   "project.note.pinned": "Tidying a note, which is its own line.", "project.note.unpinned": "Tidying a note, which is its own line."
 };
@@ -44,7 +45,33 @@ export const ACTIVITY_UNREGISTERED: Record<string, { category: string; label: st
   "appointment.confirmed": { category: "schedule", label: "The customer confirmed an appointment." },
   "appointment.confirmation.declined": { category: "schedule", label: "The customer cannot make an appointment." }
 };
-const CATEGORY: Record<string, string> = { "crew.change_order.created": "documents", "project.completion.signed": "work" };
+/** Types whose catalog group is not where someone would look for them. */
+const CATEGORY: Record<string, string> = {
+  "crew.change_order.created": "documents", "project.completion.signed": "work",
+  "lead.received": "leads", "lead.conversation": "leads", "opportunity.won": "leads", "opportunity.lost": "leads", "opportunity.reopened": "leads", "crm.disposition.recorded": "leads",
+  "customer.upload.added": "customers", "customer.upload.withdrawn": "customers"
+};
+/** What the What filter calls each type: short, and in the words of the people who use it. The catalog's own description is for whoever writes automations. */
+export const ACTIVITY_NAMES: Record<string, string> = {
+  "lead.received": "New lead", "lead.conversation": "Lead got in touch", "lead.instant_estimate.generated": "Instant estimate", "opportunity.won": "Sale won", "opportunity.lost": "Sale lost", "opportunity.reopened": "Sale reopened",
+  "crm.disposition.recorded": "Result written down", "canvassing.door.promoted": "Door became a lead", "canvassing.knock.recorded": "Door knocked", "canvassing.territory.assigned": "Area handed out", "weather.storm.hit": "Hailstorm",
+  "contact.created": "Contact added", "contact.merged": "Contacts merged", "contact.tagged": "Contact tagged",
+  "call.completed": "Call made", "communication.sent": "Message sent", "communication.received": "Message received", "communication.auto_replied": "Automatic reply", "chat.conversation.started": "Website chat", "chat.offline.message": "Website message",
+  "portal.visited": "Portal opened", "customer.comment.added": "Customer comment", "customer.upload.added": "Customer sent a file", "customer.upload.withdrawn": "Customer took back a file",
+  "feedback.request.sent": "Review asked for", "feedback.rating.recorded": "Rating", "feedback.review.link_clicked": "Went to write a review",
+  "payment.received": "Payment received", "payment.failed": "Payment failed", "payment.refunded": "Refund", "proposal.payment.pay_later": "Chose to pay later", "invoice.created": "Invoice made", "invoice.sent": "Invoice sent", "invoice.voided": "Invoice voided",
+  "invoice.production_hold_changed": "Work held for an invoice", "expense.recorded": "Expense", "receipt.uploaded": "Receipt", "payroll.batch.run": "Payroll run", "payroll.batch.paid": "Payroll paid",
+  "document.created": "Document made", "document.ingested": "Document added", "document.sent": "Document sent", "document.viewed": "Document opened", "document.signed": "Document signed", "document.declined": "Document declined", "document.signing.expired": "Signing time ran out", "document.voided": "Document voided",
+  "proposal.created": "Proposal made", "proposal.sent": "Proposal sent", "proposal.viewed": "Proposal opened", "proposal.choice.selected": "Option chosen in a proposal", "proposal.archived": "Proposal archived", "crew.change_order.created": "Change order",
+  "project.event_scheduled": "Appointment booked", "project.event.started": "Appointment started", "project.event.completed": "Appointment finished", "appointment.confirmed": "Appointment confirmed", "appointment.confirmation.declined": "Customer cannot make it",
+  "recurrence.series.created": "Repeating visit set up", "recurrence.series.canceled": "Repeating visit canceled", "recurrence.occurrence.completed": "Repeating visit finished", "recurrence.occurrence.skipped": "Repeating visit skipped", "crew.clock.in": "Clocked in", "crew.clock.out": "Clocked out",
+  "work.node.completed": "Step finished", "work.plan.completed": "Scope finished", "work.plan.stage_manually_set": "Stage changed by hand", "crew.checklist.completed": "Checklist finished", "project.created": "Project made", "project.deleted": "Project deleted", "project.contact.attached": "Contact added to a project",
+  "project.completion.requested": "Sign-off asked for", "project.completion.signed": "Customer signed off", "punch_list.requested": "Punch list asked for", "punch_list.submitted": "Punch list sent", "punch_list.reopened": "Punch list reopened", "punch_list.work_completed": "Punch list finished", "punch_list.accepted": "Punch list accepted",
+  "material.lines.created": "Material list made", "material.order.placed": "Materials ordered", "material.delivery.completed": "Materials delivered", "measurement.report.ordered": "Measurements ordered", "measurement.report.completed": "Measurements ready",
+  "media.uploaded": "Photo or video added", "media.shared": "Photo or video shared", "project.note.created": "Note written", "project.note.shared": "Note shared",
+  "labor.list.committed": "Work order given out", "labor.list.released": "Work order taken back", "labor.list.finalized": "Work order finished", "labor.list.reopened": "Work order reopened", "project.closeout.completed": "Project closed out", "project.closeout.reopened": "Closeout reopened",
+  "organization.created": "Company started", "organization.user.invited": "Person invited", "organization.user.joined": "Person joined", "tagging.mentioned": "Person mentioned"
+};
 
 export const categoryOf = (type: string) => {
   const own = CATEGORY[type] || ACTIVITY_UNREGISTERED[type]?.category; if (own) return own;
@@ -59,7 +86,7 @@ export function activityTypes() {
     counted = catalog.length;
     const names = new Map(Object.entries(ACTIVITY_UNREGISTERED).map(([type, { label }]) => [type, label]));
     for (const event of catalog) if (event.visibility === "activity" && !ACTIVITY_LEFT_OUT[event.name]) names.set(event.name, str(event.description).split(/(?<=\.)\s|\s[(—]/)[0]!);
-    shown = [...names].map(([type, label]) => ({ type, label, category: categoryOf(type) }));
+    shown = [...names].map(([type, label]) => ({ type, label: ACTIVITY_NAMES[type] || label, category: categoryOf(type) })).sort((a, b) => a.label.localeCompare(b.label));
   }
   return shown;
 }

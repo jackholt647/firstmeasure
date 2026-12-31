@@ -85,7 +85,9 @@ Read from `work_events`. Two tables decide everything, and each has one job:
 - **Which events are a line** is the server's: `public/v1/crm/kinds/activity-events.ts`. `ACTIVITY_LEFT_OUT` names the types
   that are never a line and why (another line says it, or nobody did anything); `saysNothing` leaves out single events by what
   they carry (a step that finished because its parts did, a project made by the lead that follows, an appointment whose time
-  simply came). `ACTIVITY_UNREGISTERED` names the types writers record without the event catalog. The query asks only for types
+  simply came). `ACTIVITY_UNREGISTERED` names the types writers record without the event catalog. `ACTIVITY_NAMES` is the short name
+  each type has in the What filter (a test asks for it), and `CATEGORY` places a type whose catalog group is not where someone
+  would look for it. The query asks only for types
   that can be a line, so any other never leaves the server.
 - **What a line says** is the browser's: `SAYS` in `public/libraries/view-kinds/activity.js`, event type to icon, whole sentence
   (`L('activity_…')`, by a person, by FirstMate, or by nobody it can name; one and several) and where a press goes. A new event
