@@ -1552,7 +1552,6 @@
       @media(prefers-reduced-motion:reduce){.cs-request>span,.cs-request b{transition:none}}
       #csPaneAutomationsApp>.fmau-shell{flex:1 1 auto;min-height:0}
       #csPanePricebook.active{overflow:hidden}
-      .cs-wrap #csPaneNotifications.active{box-sizing:border-box;padding:6px 26px 20px}.cs-wrap[data-size=small] #csPaneNotifications.active{padding:6px 14px 14px}
       .cs-wrap #csPanePricebook .cs-pb-tabs{flex:0 0 auto;margin:12px 14px}
       .cs-wrap #csPanePricebook [data-pb-pane="generate"]{padding:0 14px 14px;overflow:auto}
       .cs-pb-tabs{display:flex;gap:6px;margin-bottom:14px;padding:5px;border:1px solid rgba(15,23,42,.08);border-radius:12px;background:#f7f8fa;width:max-content}
@@ -1570,7 +1569,6 @@
       .cs-pb-empty{padding:44px 20px;text-align:center;border:1px dashed rgba(15,23,42,.14);border-radius:12px;color:#667085;font-size:12px}.cs-pb-warning{margin-top:10px;padding:9px 11px;border-radius:9px;background:#fffaeb;color:#7a4d00;font-size:11px;line-height:1.45}
       @media(max-width:900px){.cs-pb-generator{grid-template-columns:1fr}.cs-pb-result{grid-template-columns:24px minmax(0,1fr);}.cs-pb-result input[type=number],.cs-pb-result select{grid-column:2}}
       [data-settings-subtabs-source]{display:none!important}
-      .my-settings-shell{width:100%;max-width:none;display:grid;gap:16px}.my-settings-hero{display:flex;align-items:center;gap:13px;padding:4px 0 10px}.my-settings-icon{width:42px;height:42px;border-radius:12px;background:var(--ch-accent-soft,rgba(var(--primary-rgb,217,48,37),.08));color:var(--primary-readable,var(--primary,#d93025));display:grid;place-items:center;font-size:17px}.my-settings-hero h3{margin:0;font-size:18px}.my-settings-hero p{margin:3px 0 0;color:#667085;font-size:12px;font-weight:750}.my-settings-group{width:100%;border:1px solid #e4e7ec;border-radius:13px;padding:15px;display:grid;gap:14px}.my-settings-group h4{margin:0;font-size:13px}.my-settings-row{display:grid;grid-template-columns:minmax(0,1fr) 280px;column-gap:32px;align-items:center}.my-settings-row>span:first-child{text-align:left}.my-settings-row>.cs-in,.my-settings-row>span:last-child{width:280px;justify-self:end}.my-settings-row strong{display:block;font-size:12px;color:#344054}.my-settings-row small{display:block;margin-top:3px;color:#667085;font-size:10.5px;line-height:1.4;font-weight:700}.my-settings-range{display:grid;grid-template-columns:minmax(0,1fr) 48px;gap:10px;align-items:center}.my-settings-range input{width:100%;accent-color:var(--primary-readable,var(--primary,#d93025));cursor:pointer}.my-settings-range output{color:#475467;font-size:11px;font-weight:950;text-align:right;font-variant-numeric:tabular-nums}.my-settings-status{min-height:18px;color:#667085;font-size:11px;font-weight:800}@media(max-width:700px){.my-settings-row{grid-template-columns:1fr;row-gap:10px}.my-settings-row>.cs-in,.my-settings-row>span:last-child{width:100%}}
       .cs-settings-search>i{position:absolute;left:11px;top:50%;transform:translateY(-50%);font-size:12px;color:#98a2b3;pointer-events:none}
       .cs-settings-search input{width:100%;height:36px;box-sizing:border-box;border:1px solid #d0d5dd;border-radius:10px;background:#fff;padding:0 32px 0 32px;color:#101828;font:850 12px/1 inherit;outline:none}
       .cs-settings-search input:focus{border-color:rgba(var(--primary-rgb,217,48,37),.42);box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.09)}
@@ -1818,7 +1816,7 @@
       .fm-settings-subtab-badge{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:#eaecf0;color:#475467;font-size:9px;font-weight:950}
       /* The shared shell owns page titles. Keep controls in legacy headers,
          but remove their duplicate category/view heading copy. */
-      .my-settings-hero,.fb-head-copy,.lc-head-copy,.chs-head-copy,.eqs-head-copy,.crm-settings .crm-head>div:first-child,.crm-call-top>div:first-child,.cti-head>div:first-child,.au-picker-head>div:first-child,.pycfg-head>div:first-child,.dm-page>.dm-hero>div:first-child,.cap-wrap>div:first-child{display:none!important}
+      .fb-head-copy,.lc-head-copy,.chs-head-copy,.eqs-head-copy,.crm-settings .crm-head>div:first-child,.crm-call-top>div:first-child,.cti-head>div:first-child,.au-picker-head>div:first-child,.pycfg-head>div:first-child,.dm-page>.dm-hero>div:first-child,.cap-wrap>div:first-child{display:none!important}
       .cs-section-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:12px}
       .cs-section-head h3{margin:0;font-size:18px;font-weight:1000;color:#101828;letter-spacing:0}
       .cs-section-head p{margin:4px 0 0;color:#667085;font-size:13px;font-weight:800;line-height:1.4}
@@ -1960,59 +1958,9 @@
       .cs-btn.danger{ background:#111; color:#fff; }
       .cs-note{ font-size:12px; font-weight:800; color:#777; line-height:1.4; margin-top:8px; }
       .cs-file input[type="file"]{ display:none; }
-      .company-settings{display:grid;gap:12px;max-width:1180px;margin:0 auto}
-      .company-settings-head{display:flex;align-items:center;justify-content:space-between;gap:16px}
-      .company-settings-title h3{margin:0;color:#101828;font-size:20px;font-weight:1000}
-      .company-settings-head .cs-actions{margin:0;flex-wrap:nowrap}
-      .company-settings-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px;align-items:start}
-      .company-settings-grid.without-report-preview{grid-template-columns:minmax(0,1fr)}
-      .company-settings-left{display:grid;gap:10px}
-      .company-brand-heading{border-top:1px solid #e4e7ec;padding-top:12px;color:#101828;font-size:13px;font-weight:1000}
-      .company-font-card{max-width:calc(50% - 5px)}
-      @media(max-width:700px){.company-font-card{max-width:none}}
-      .company-brand-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch}
-      .company-brand-heading{border-top:1px solid #e4e7ec;padding-top:12px;color:#101828;font-size:13px;font-weight:1000}
-      .company-font-card{max-width:calc(50% - 5px)}
-      @media(max-width:700px){.company-font-card{max-width:none}}
-      .company-brand-row>.company-settings-card{min-width:0}
-      .company-settings-card{border:1px solid #e4e7ec;border-radius:16px;background:#fff;overflow:hidden}
-      .company-settings-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:10px 12px;border-bottom:1px solid #edf0f4;background:#fbfcfe}
-      .company-settings-card-head strong{display:block;color:#101828;font-size:13px;font-weight:1000}
-      .company-settings-card-head span{display:block;margin-top:2px;color:#667085;font-size:10px;font-weight:800;line-height:1.35}
-      .company-settings-card-help{color:#98a2b3;font-size:11px;cursor:help}
-      .company-settings-card-body{padding:10px 12px}
-      .company-info-card .company-settings-card-body{padding:11px 12px}
-      .company-info-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(120px,.8fr);gap:9px}
-      .company-info-grid .wide{grid-column:1/-1}
-      .company-localization-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
-      .company-localization-grid .cs-note{grid-column:1/-1}
-      @media(max-width:620px){.company-localization-grid{grid-template-columns:1fr}}
-      .company-info-grid .address{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(100px,.6fr);gap:8px}
-      .company-info-grid .address .wide{grid-column:1/-1}
-      .company-settings .cs-field{gap:4px}
-      .company-settings .cs-field input{height:34px}
-      .company-phone-row{display:flex;gap:6px;min-width:0;color:#101828;font-size:13px;font-weight:400;letter-spacing:0;text-transform:none}
-      .company-phone-row input{flex:1 1 auto;min-width:0}
-      .company-phone-row .fm-select-list-trigger{min-height:0;border-radius:10px;font-size:13px}
-      .company-settings .cs-note{margin-top:5px;font-size:10px}
-      .company-document-preview{position:sticky;top:12px;min-width:0}
-      .company-document-preview-head{display:flex;align-items:center;gap:10px;margin-bottom:7px;color:#667085;font-size:10px;font-weight:1000;text-transform:uppercase;letter-spacing:.04em}
-      .company-document-preview-head span{display:flex;align-items:center;gap:6px}
-      .company-document-preview .cs-previewWrap{padding:0;border-style:solid;background:#fff;overflow:hidden}
-      .company-document-preview .cs-page{max-height:none;border-radius:15px;box-shadow:none}
-      .company-brand-row .company-settings-card-head span{max-width:220px}
+      .company-address-fields{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:8px;width:min(100%,380px)}
+      .company-address-fields .fmst-input{width:100%}.company-address-fields .wide{grid-column:1/-1}
       #csStatus:empty{display:none}
-      @media(max-width:1100px){.company-settings-grid{grid-template-columns:1fr}.company-document-preview{position:static}}
-      @media(max-width:700px){.company-brand-row{grid-template-columns:1fr}}
-      @media(max-width:620px){.company-settings-head{align-items:stretch;flex-direction:column}.company-settings-head .cs-actions{display:grid;grid-template-columns:1fr auto}.company-info-grid{grid-template-columns:1fr}.company-info-grid .address{grid-template-columns:1fr}.company-info-grid .address>*{grid-column:auto!important}}
-      @media(max-width:820px){
-        .company-settings .company-info-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-        .company-contact-name{grid-column:1;grid-row:1}
-        .company-contact-phone{grid-column:2;grid-row:1}
-        .company-contact-email{grid-column:1 / -1;grid-row:2}
-      }
-      /* FM-576: on a phone the calling code and the number need the full width. */
-      @media(max-width:520px){.company-settings .company-info-grid>.company-contact-name,.company-settings .company-info-grid>.company-contact-phone,.company-settings .company-info-grid>.company-contact-email{grid-column:1 / -1;grid-row:auto}}
       /* Reports: compact settings on the left, the sample report on the right. */
       .rp-wrap{ max-width:1120px; margin:0 auto; }
       .rp-layout{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; align-items:start; }
@@ -3837,8 +3785,9 @@
       const next = wide < 640 ? 'small' : wide < 900 ? 'medium' : 'large', before = settingsWrap.dataset.size;
       if (before === next) return;
       settingsWrap.dataset.size = next;
+      panel.querySelectorAll('.fmst.is-pane').forEach((one) => { one.dataset.size = next; });
       if (settingsWrap.dataset.sized === undefined) { settingsWrap.dataset.sized = ''; if (next === 'small' && !readSettingsRoute().sub) settingsWrap.dataset.at = 'list'; else if (next === 'small' && embeddedSettings && !readSettingsRoute().settingsView) settingsWrap.dataset.at = 'list'; }
-      if (next !== 'small') settingsWrap.dataset.at = 'page';
+      if (next !== 'small' || !settingsWrap.dataset.at) settingsWrap.dataset.at = 'page';
       drawRail();
     };
     panel.__settingsSizeObserver?.disconnect?.();
@@ -3859,7 +3808,7 @@
         try {
           const app = await load();
           if (!host.isConnected || kitFrames.has(which)) return kitFrames.get(which) || null;
-          frame = app.mount(host, { orgId:currentOrgId(), branchId:currentBranchId(), rail:false, section:at.settingsView, page:entity, ...more,
+          frame = app.mount(host, { orgId:currentOrgId(), branchId:currentBranchId(), rail:false, section:at.settingsView, page:entity, ...(typeof more === 'function' ? more() : more),
             onBack:showSettingsList,
             onPages(handle){ kitFrames.set(which, handle); if (activeTab === which) { kitPages = handle.pages(); drawRail(); } },
             onView(view, id){ if (!window.Portal?.navigation?.applying) writeSettingsRoute({ sub:which, settingsView:view, settingsEntity:id }, { history:'push', source:`${which}-settings-view`, ownedKeys:['settingsView', 'settingsEntity'] }); } });
@@ -3873,16 +3822,25 @@
       } else if (at.settingsView && (frame.section !== at.settingsView || frame.page !== entity)) frame.go(at.settingsView, entity, { quiet:true });
       return frame;
     }
-    const KIT_SECTIONS = new Set(['comms', 'money', 'feed', 'scheduling']);
+    const KIT_SECTIONS = new Set(['comms', 'money', 'feed', 'my_settings', 'notifications', 'assistant', 'scheduling']);
+    /** A category whose pane shows how to turn it on (data-setup) has none of its pages yet. */
+    const inKit = (id) => KIT_SECTIONS.has(id) && panel.querySelector(`[data-settings-pane="${id}"]`)?.dataset.setup === undefined;
+    /** The settings kit, its look and an app's pages, the first time they are needed. */
+    async function kitFiles(...files){
+      const runtime = window.FirstMateEmbeddableApps;
+      await runtime.ensureFiles(['/libraries/settings-kit/kit.js']);
+      await window.FirstMateSettingsKit.styled();
+      await runtime.ensureFiles(files);
+    }
     /** Pages that fill the space under the title and scroll in their own parts. */
-    const FILL_SECTIONS = new Set(['pricebook', 'materials', 'notifications', 'automations', 'connections', 'lead_import', 'payroll']);
+    const FILL_SECTIONS = new Set(['pricebook', 'materials', 'automations', 'connections', 'lead_import', 'payroll']);
     const syncSettingsSubtabs = () => {
       settingsSubtabsSyncQueued = false;
-      settingsWrap.toggleAttribute('data-kit', KIT_SECTIONS.has(activeTab));
+      settingsWrap.toggleAttribute('data-kit', inKit(activeTab));
       settingsWrap.toggleAttribute('data-fill', FILL_SECTIONS.has(activeTab) || (activeTab === 'billing' && panel.classList.contains('cs-credit-fit')));
       // An editor in Payroll has a bar of its own: Back, its name and Save.
       settingsWrap.toggleAttribute('data-editing', activeTab === 'payroll' && !!panePayroll?.querySelector('.fmp-slide.under'));
-      if (KIT_SECTIONS.has(activeTab)) { kitPages = kitFrames.get(activeTab)?.pages?.() || []; drawRail(); return; }
+      if (inKit(activeTab)) { kitPages = kitFrames.get(activeTab)?.pages?.() || []; drawRail(); return; }
       kitPages = null;
       const activePane = panel.querySelector('[data-settings-pane].active');
       const nestedIn = sectionFor(activeTab)?.parent;
@@ -4576,47 +4534,20 @@
       if (!summary || viewState.billingView === 'storage') { strip.hidden = true; return; }
       const usedText = storageText('bst_strip_used', `${formatStorageBytes(summary.used_bytes)} of ${formatStorageBytes(summary.allowance_bytes)} used`, { used:formatStorageBytes(summary.used_bytes), limit:formatStorageBytes(summary.allowance_bytes) });
       strip.hidden = false;
-      strip.innerHTML = `<div class="sto-strip"><div class="sto-strip-text"><strong>${storageHtml('bst_storage', 'Storage')}</strong><span>${escapeHtml(usedText)} · ${escapeHtml(storageCostText(summary))}</span></div>${storageBar(summary)}<button class="sto-btn" type="button" data-open-storage>${storageHtml('bst_view_storage', 'View storage')} <i class="fas fa-chevron-right"></i></button></div>`;
+      strip.innerHTML = `<div class="fmst is-pane" data-size="${escapeHtml(settingsWrap.dataset.size || 'large')}"><button class="fmst-card sto-strip" type="button" data-open-storage><span class="fmst-row-icon"><i class="fa-solid fa-hard-drive" aria-hidden="true"></i></span><b>${storageHtml('bst_storage', 'Storage')}</b>${storageBar(summary)}<span class="fmst-value">${escapeHtml(usedText)} · ${escapeHtml(storageCostText(summary))}</span><span class="fmst-go"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></span></button></div>`;
       strip.querySelector('[data-open-storage]')?.addEventListener('click', () => showBillingView('storage', { route:true }));
     }
     function storageStyles(){
-      // Same look as the newer Settings tabs (Notifications): rectangular 34px buttons, 10px cards, no pills (GP-224).
+      // Rows and groups are the settings kit's (settings-kit/kit.css); this is the bar and the list of kinds.
       injectCSS('billing_storage_view', `
-    .sto{display:grid;gap:16px;max-width:980px;color:#101828;font-size:13px}
-    .sto-head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}.sto-head h3{margin:0;font-size:16px;font-weight:700}.sto-head p{margin:2px 0 0;color:#667085;font-size:13px}
-    .sto-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-    .sto-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:34px;box-sizing:border-box;padding:0 12px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#344054;font:inherit;font-size:13px;font-weight:600;line-height:1;white-space:nowrap;cursor:pointer;box-shadow:0 1px 2px rgba(16,24,40,.05)}
-    .sto-btn:hover{background:#f9fafb}.sto-btn:disabled{opacity:.5;cursor:default}.sto-btn:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}.sto-btn i{font-size:12px}
-    .sto-btn.primary{background:var(--primary-readable,var(--primary,#d93025));border-color:transparent;color:var(--on-primary,#fff)}.sto-btn.primary:hover{filter:brightness(.94)}
-    .sto-btn.danger{color:#b42318}.sto-btn.danger:hover:not(:disabled){background:#fef3f2;border-color:#fda29b}
-    .sto-link{border:0;background:none;padding:0;font:inherit;font-weight:600;color:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
-    .sto-card{border:1px solid #e4e7ec;border-radius:10px;background:#fff;min-width:0}
-    .sto-usage{display:grid;gap:10px;padding:16px}
-    .sto-usage-top{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
-    .sto-total{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}.sto-total strong{font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.1}.sto-total span{color:#667085;font-size:13px;font-weight:600}
-    .sto-bar{position:relative;display:flex;height:8px;border-radius:4px;background:#f2f4f7;overflow:hidden;min-width:120px}.sto-bar>span{display:block;height:100%}.sto-bar>span+span{box-shadow:inset 1px 0 0 rgba(255,255,255,.7)}
-    .sto-bar-limit{position:absolute;top:0;bottom:0;width:2px;background:#101828}
-    .sto-meta{display:flex;gap:6px;color:#667085;font-size:12px;font-weight:600;flex-wrap:wrap}.sto-over{color:#b42318}
-    .sto-cost{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:6px -16px -16px;border-top:1px solid #eaecf0}
-    .sto-cost>div{padding:12px 16px;border-left:1px solid #eaecf0;display:grid;gap:2px;min-width:0}.sto-cost>div:first-child{border-left:0}
-    .sto-cost small{color:#667085;font-size:12px}.sto-cost strong{font-size:15px;font-weight:700;overflow-wrap:anywhere}.sto-cost span{color:#667085;font-size:12px}
-    .sto-card-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid #eaecf0}
-    .sto-card-head h4{margin:0;font-size:14px;font-weight:700}
-    .sto-breakdown>ul{list-style:none;margin:0;padding:0 16px;display:grid}
-    .sto-breakdown>ul>li{display:grid;grid-template-columns:10px minmax(130px,1.2fr) minmax(80px,2fr) 84px 44px;align-items:center;gap:12px;min-height:44px;padding:6px 0;border-bottom:1px solid #f2f4f7}
-    .sto-breakdown>ul>li:last-child{border-bottom:0}
-    .sto-swatch{width:10px;height:10px;border-radius:3px}
-    .sto-cat{display:grid;min-width:0}.sto-cat strong{font-size:13px;font-weight:600}.sto-cat small{color:#667085;font-size:11px}
-    .sto-cat-bar{height:6px;border-radius:3px;background:#f2f4f7;overflow:hidden}.sto-cat-bar>span{display:block;height:100%;border-radius:3px}
-    .sto-cat-size{text-align:right;font-weight:600;font-size:13px;font-variant-numeric:tabular-nums}.sto-cat-pct{text-align:right;color:#667085;font-size:12px;font-variant-numeric:tabular-nums}
-    .sto-sources{padding:10px 16px;border-top:1px solid #eaecf0}.sto-sources summary{cursor:pointer;font-size:12px;font-weight:600;color:#475467}
-    .sto-sources ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:2px}.sto-sources li{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:#475467;padding:3px 0}
-    .sto-warn{margin:0;padding:10px 16px;border-top:1px solid #eaecf0;background:#fffaeb;color:#b54708;font-size:12px;font-weight:600}.sto-note{color:#98a2b3;font-size:12px}
-    .sto-error{color:#b42318;font-weight:600;font-size:13px}
-    .sto-trash{padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.sto-trash strong{display:block;font-size:14px;font-weight:700}.sto-trash span{display:block;margin-top:2px;color:#667085;font-size:12px}
-    .sto-strip{display:grid;grid-template-columns:minmax(0,auto) minmax(120px,1fr) auto;align-items:center;gap:16px;border:1px solid #e4e7ec;border-radius:10px;background:#fff;padding:10px 12px 10px 16px;margin:0 0 16px}
-    .sto-strip-text{display:grid;gap:1px}.sto-strip-text strong{font-size:13px;font-weight:700}.sto-strip-text span{font-size:12px;color:#667085}
-    @container (max-width:640px){.sto-cost{grid-template-columns:1fr}.sto-cost>div{border-left:0;border-top:1px solid #eaecf0}.sto-cost>div:first-child{border-top:0}.sto-breakdown>ul>li{grid-template-columns:10px minmax(0,1fr) 76px 40px}.sto-cat-bar{display:none}.sto-strip{grid-template-columns:1fr}.sto-head .sto-btn{width:100%}.sto-trash .sto-actions{width:100%}.sto-trash .sto-btn{flex:1}}
+    .sto-bar{position:relative;display:flex;height:8px;border-radius:4px;background:var(--fmst-chip);overflow:hidden;min-width:80px}.sto-bar>span{display:block;height:100%}.sto-bar>span+span{box-shadow:inset 1px 0 0 rgba(255,255,255,.7)}
+    .sto-bar-limit{position:absolute;top:0;bottom:0;width:2px;background:var(--fmst-text)}
+    .fmst .sto-strip{display:grid;grid-template-columns:20px auto minmax(80px,1fr) auto auto;align-items:center;gap:12px;width:100%;margin:0 0 14px;padding:12px 14px;text-align:left;cursor:pointer;transition:background .12s}.fmst .sto-strip:hover{background:var(--fmst-hover)}.fmst .sto-strip>*{border:0}.sto-strip b{font-weight:550}
+    .fmst .sto-usage>.sto-bar{margin:0 14px 14px;border-top:0}.sto-total{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px;padding:12px 14px 10px}.sto-total .fmst-btn{margin-left:8px}.sto-total strong{font-size:21px;font-weight:650;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.sto-total span{color:var(--fmst-muted)}.sto-total span+span{margin-left:auto}.sto-total .sto-over{color:var(--fmst-danger)}
+    .sto-swatch{width:10px;height:10px;border-radius:3px}.sto-part{flex:0 1 180px;height:6px;border-radius:3px;background:var(--fmst-chip);overflow:hidden}.sto-part>span{display:block;height:100%;border-radius:3px}
+    .sto-breakdown .fmst-value{min-width:74px;text-align:right}.sto-breakdown .fmst-value+.fmst-value{min-width:44px}
+    .sto-sources{padding:11px 14px;color:var(--fmst-muted)}.sto-sources summary{cursor:pointer;font-weight:550}.sto-sources ul{display:grid;gap:5px;margin:8px 0 0;padding:0;list-style:none}.sto-sources li{display:flex;justify-content:space-between;gap:12px}
+    @container (max-width:560px){.fmst .sto-strip{grid-template-columns:20px 1fr auto}.sto-strip>.sto-bar{grid-column:1/-1;grid-row:2}.sto-strip>.fmst-value{grid-column:1/-1;grid-row:3;white-space:normal}.sto-part{display:none}.sto-total span+span{margin-left:0}}
     #csPaneBilling{container-type:inline-size}
   `);
     }
@@ -4628,11 +4559,11 @@
       if (!paneStorage) return;
       storageStyles();
       const purchasableFlag = purchasableStorageEnabled() || window.FirstMatePlatformBilling?.configured('platform','purchasable_storage');
-      if (!paneStorage.querySelector('.sto')) paneStorage.innerHTML = `<div class="sto"><p class="cs-note">${storageHtml('bst_loading', 'Measuring storage…')}</p></div>`;
+      if (!paneStorage.querySelector('.sto')) paneStorage.innerHTML = `<div class="fmst is-pane sto"><div class="fmst-wait" role="status" aria-label="${storageHtml('bst_loading', 'Measuring storage…')}"><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i></div></div>`;
       let summary = null;
       try { summary = await loadStorageSummary(options.fresh === true); }
       catch (error) {
-        paneStorage.innerHTML = `<div class="sto"><div class="sto-error">${storageHtml('bst_load_error', 'Storage could not be measured.')} ${escapeHtml(error?.message || '')}</div><div><button class="sto-btn" type="button" data-storage-retry><i class="fas fa-rotate"></i> ${storageHtml('bst_retry', 'Try again')}</button></div></div>`;
+        paneStorage.innerHTML = `<div class="fmst is-pane sto"><div class="fmst-empty"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><b>${storageHtml('bst_load_error', 'Storage could not be measured.')} ${escapeHtml(error?.message || '')}</b><button class="fmst-btn" type="button" data-storage-retry>${storageHtml('bst_retry', 'Try again')}</button></div></div>`;
         paneStorage.querySelector('[data-storage-retry]')?.addEventListener('click', () => renderStorage({ fresh:true }));
         return;
       }
@@ -4656,40 +4587,27 @@
       const rows = categories.map((c) => {
         const pct = share(c.bytes);
         const items = c.count ? storageText('bst_items', `${c.count.toLocaleString()} items`, { count:c.count.toLocaleString() }) : '';
-        return `<li><span class="sto-swatch" style="background:${color(c.id)}"></span><span class="sto-cat"><strong>${storageHtml('bst_cat_' + c.id, c.label)}</strong><small>${escapeHtml(items)}</small></span><span class="sto-cat-bar"><span style="width:${String(pct)}%;background:${color(c.id)}"></span></span><span class="sto-cat-size">${escapeHtml(formatStorageBytes(c.bytes))}</span><span class="sto-cat-pct">${escapeHtml(`${pct.toFixed(pct >= 10 || pct === 0 ? 0 : 1)}%`)}</span></li>`;
+        return `<div class="fmst-row"><span class="fmst-row-icon"><i class="sto-swatch" style="background:${color(c.id)}"></i></span><span class="fmst-row-text"${items ? ` data-fm-tooltip="${escapeHtml(items)}"` : ''}><b>${storageHtml('bst_cat_' + c.id, c.label)}</b></span><span class="sto-part"><span style="width:${String(pct)}%;background:${color(c.id)}"></span></span><span class="fmst-value">${escapeHtml(formatStorageBytes(c.bytes))}</span><span class="fmst-value">${escapeHtml(`${pct.toFixed(pct >= 10 || pct === 0 ? 0 : 1)}%`)}</span></div>`;
       }).join('');
       const sources = summary.sources.map((source) => `<li><span>${escapeHtml(source.label)}</span><span>${source.error ? `<em>${storageHtml('bst_not_measured', 'Not measured')}</em>` : escapeHtml(formatStorageBytes(source.bytes))}</span></li>`).join('');
+      const fact = (icon, label, value, tip = '') => `<div class="fmst-row"><span class="fmst-row-icon"><i class="fa-solid ${icon}" aria-hidden="true"></i></span><span class="fmst-row-text"${tip ? ` data-fm-tooltip="${escapeHtml(tip)}"` : ''}><b>${label}</b></span><span class="fmst-value">${escapeHtml(value)}</span></div>`;
       paneStorage.innerHTML = `
-        <div class="sto">
-          <header class="sto-head">
-            <div><h3>${storageHtml('bst_storage', 'Storage')}</h3><p>${storageHtml('bst_intro', 'Everything your organization stores: photos, videos, recordings, documents and records.')}</p></div>
-            ${purchasable ? `<button class="sto-btn primary" id="storageBuy" type="button"><i class="fas fa-plus"></i> ${storageHtml('bst_get_more', 'Get more storage')}</button>` : ''}
-          </header>
-          <section class="sto-card sto-usage">
-            <div class="sto-usage-top">
-              <div class="sto-total"><strong>${escapeHtml(formatStorageBytes(used))}</strong><span>${escapeHtml(storageText('bst_of_limit', `of ${formatStorageBytes(limit)}`, { limit:formatStorageBytes(limit) }))}</span></div>
-              <div class="sto-meta"><span>${escapeHtml(storageText('bst_pct_used', `${pctText}% used`, { pct:pctText }))}</span><span aria-hidden="true">·</span>${remaining}</div>
-            </div>
-            ${storageBar(summary)}
-            <div class="sto-cost" role="group" aria-label="${storageHtml('bst_cost_label', 'What storage costs')}">
-              <div><small>${storageHtml('bst_free_included', 'Free storage')}</small><strong>${escapeHtml(formatStorageBytes(summary.free_bytes))}</strong><span>${storageHtml('bst_included_every', 'Included with your account')}</span></div>
-              <div><small>${storageHtml('bst_plan', 'Storage plan')}</small><strong>${plan ? escapeHtml(plan.name) : storageHtml('bst_no_plan', 'None')}</strong><span>${escapeHtml(planDetail)}</span></div>
-              <div><small>${storageHtml('bst_paying', 'You pay for storage')}</small><strong>${escapeHtml(storageCostText(summary))}</strong><span>${summary.monthly_cents > 0 ? storageHtml('bst_billed_monthly', 'Billed monthly') : storageHtml('bst_within_free', 'Within your free storage')}</span></div>
+        <div class="fmst is-pane sto" data-size="${escapeHtml(settingsWrap.dataset.size || 'large')}">
+          <section class="fmst-group">
+            <div class="fmst-card">
+              <div class="sto-usage"><div class="sto-total"><strong>${escapeHtml(formatStorageBytes(used))}</strong><span>${escapeHtml(storageText('bst_of_limit', `of ${formatStorageBytes(limit)}`, { limit:formatStorageBytes(limit) }))}</span>${remaining}${purchasable ? `<button class="fmst-btn primary" id="storageBuy" type="button"><i class="fa-solid fa-plus" aria-hidden="true"></i>${storageHtml('bst_get_more', 'Get more storage')}</button>` : ''}</div>${storageBar(summary)}</div>
+              ${fact('fa-gift', storageHtml('bst_free_included', 'Free storage'), formatStorageBytes(summary.free_bytes))}
+              ${plan ? fact('fa-layer-group', escapeHtml(plan.name), planDetail) : ''}
             </div>
           </section>
-          <section class="sto-card sto-breakdown">
-            <div class="sto-card-head"><h4>${storageHtml('bst_breakdown', 'What is using your storage')}</h4><span class="sto-note">${escapeHtml(storageText('bst_measured', `Measured ${new Date(summary.measured_at).toLocaleString()}`, { at:new Date(summary.measured_at).toLocaleString() }))}</span></div>
-            <ul>${rows}</ul>
-            ${failed.length ? `<p class="sto-warn">${storageHtml('bst_incomplete_retry', 'Some storage could not be measured just now, so the total may be low.')} <button class="sto-link" type="button" data-storage-retry>${storageHtml('bst_retry', 'Try again')}</button></p>` : ''}
-            <details class="sto-sources"><summary>${storageHtml('bst_where', 'Where it is stored')}</summary><ul>${sources}</ul></details>
-          </section>
-          <section class="sto-card sto-trash">
-            <div><strong>${storageHtml('bst_trash', 'Trash')}</strong><span data-storage-trash>${storageHtml('bst_trash_checking', 'Checking…')}</span></div>
-            <div class="sto-actions">
-              <button class="sto-btn" id="storageOpenTrash" type="button"><i class="fas fa-trash"></i> ${storageHtml('bst_go_trash', 'Go to Trash')}</button>
-              <button class="sto-btn danger" id="storageEmptyTrash" type="button" disabled><i class="fas fa-trash-can"></i> ${storageHtml('bst_empty_trash', 'Empty Trash')}</button>
+          <section class="fmst-group sto-breakdown">
+            <header><h3 data-fm-tooltip="${escapeHtml(storageText('bst_measured', `Measured ${new Date(summary.measured_at).toLocaleString()}`, { at:new Date(summary.measured_at).toLocaleString() }))}">${storageHtml('bst_breakdown', 'What is using your storage')}</h3></header>
+            <div class="fmst-card">${rows}
+              ${failed.length ? `<div class="fmst-row"><span class="fmst-row-text"><b>${storageHtml('bst_incomplete_retry', 'Some storage could not be measured just now, so the total may be low.')}</b></span><button class="fmst-btn" type="button" data-storage-retry>${storageHtml('bst_retry', 'Try again')}</button></div>` : ''}
+              <details class="sto-sources"><summary>${storageHtml('bst_where', 'Where it is stored')}</summary><ul>${sources}</ul></details>
             </div>
           </section>
+          <section class="fmst-group"><div class="fmst-card"><div class="fmst-row sto-trash"><span class="fmst-row-icon"><i class="fa-solid fa-trash" aria-hidden="true"></i></span><span class="fmst-row-text"><b>${storageHtml('bst_trash', 'Trash')}</b><small data-storage-trash>${storageHtml('bst_trash_checking', 'Checking…')}</small></span><button class="fmst-btn" id="storageOpenTrash" type="button">${storageHtml('bst_go_trash', 'Go to Trash')}</button><button class="fmst-btn danger" id="storageEmptyTrash" type="button" disabled>${storageHtml('bst_empty_trash', 'Empty Trash')}</button></div></div></section>
         </div>
       `;
       paneStorage.querySelector('[data-storage-retry]')?.addEventListener('click', () => renderStorage({ fresh:true }));
@@ -6523,7 +6441,7 @@
         catch (_) { const status=host.querySelector('[data-status]');if(status)status.textContent='Could not refresh connection status.'; }
         return;
       }
-      host.dataset.connectionsMounted='1';host.textContent='Loading connections…';
+      host.dataset.connectionsMounted='1';host.innerHTML='<div class="fmst is-pane"><div class="fmst-wait" role="status"><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i></div></div>';
       try {if(!window.FirstMateConnections)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/libraries/apps/settings/connections.js?v=20261227-gp744b';script.onload=resolve;script.onerror=reject;document.head.append(script);});
         host.connectionPanel=await window.FirstMateConnections.mount(host,{orgId:currentOrgId()});
       }catch(error){host.textContent=error.message||'Could not load connections.';delete host.dataset.connectionsMounted;}
@@ -6535,7 +6453,6 @@
       viewState.activeTab = which;
       if (options.updateRoute !== false && !window.Portal?.navigation?.applying) writeSettingsRoute({ sub:which, settingsView:'', settingsEntity:'', scopeTemplateView:'', terminologyQuery:'', terminologySection:'', terminologyStatus:'', workflow:'', workflow_step:'' }, { history:options.history || 'push', source:'settings-tab' });
       railNow.folded = false; legacyPages = [];
-      if (which !== 'notifications') paneNotifications?.__notificationAgent?.close();
       panel.querySelectorAll('[data-settings-pane]').forEach((pane) => pane.classList.toggle('active', pane.dataset.settingsPane === which));
       markActivePane();
       syncSettingsSubtabs();
@@ -6579,394 +6496,14 @@
       stopOfflineSettings = window.PlatformOfflineUI?.mountSettings?.($('#csPaneOffline',panel)) || null;
     }
 
-    /** GP-680: the agentic flow player when the assistant is on here and the flow `notifications` plays; null otherwise. */
-    const NOTIFICATION_FLOW='notifications';
-    async function notificationAgentPlayer(orgId){
-      try {
-        // The assistant's capability, as the top bar reads it (topbar.js assistantAllowed): the agentic conversation needs it.
-        if(window.Portal?.can&&window.Portal?.capabilities?.can&&window.Portal.can('apps.assistant')===false)return null;
-      } catch (_) {}
-      try {
-        // The assistant's file waits until something needs it (docs/architecture/lazy-apps.md).
-        if(!window.PlatformAssistant?.workspace)await window.FirstMateEmbeddableApps?.need?.('PlatformAssistant');
-        if(!window.PlatformAssistant?.workspace)return null;
-        if(!window.FirstMateAgenticFlow?.open)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/libraries/flows/agentic.js';script.onload=resolve;script.onerror=reject;document.head.appendChild(script);});
-        if(!window.FirstMateAgenticFlow?.open)return null;
-        const base=(String(window.PlatformAPI?.baseUrl?.()||'').trim()||`${location.origin}/v1/platform`).replace(/\/platform\/?$/,'/flows');
-        const url=`${base}/organizations/${encodeURIComponent(orgId)}/flows/${NOTIFICATION_FLOW}`;
-        const answer=window.PlatformAPI?.request?await window.PlatformAPI.request(url):await fetch(url,{credentials:'include'}).then(response=>response.ok?response.json():null);
-        return answer?.flow?.definition?.kind==='agentic'&&answer.flow.definition.agent?.subject==='person'?window.FirstMateAgenticFlow:null;
-      } catch (_) { return null; }
-    }
-    async function renderNotificationSettings(){
-      if (!paneNotifications) return;
-      paneNotifications.__notificationResize?.disconnect();
-      paneNotifications.__notificationAgent?.close();
-      paneNotifications.innerHTML=`<div class="my-settings-status" role="status">${(globalThis.PlatformLanguage?.htmlText("settings","m_09f5582d192f36","Loading notification preferences…") ?? "Loading notification preferences…")}</div>`;
-      const notificationOrgId=currentOrgId(),notificationBranchId=currentBranchId();
-      try {
-        await window.PlatformAPI.notifications.initialize?.(notificationOrgId);
-        const result=await window.PlatformAPI.notifications.preferences(notificationOrgId,notificationBranchId);
-        // Settings describe reusable notifications; template values belong to each delivery.
-        const notificationLabel=value=>String(value||'').replace(/\{\{\s*([^{}]+?)\s*\}\}/g,(_,field)=>{
-          const name=field.trim().split('.').pop().replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[_-]+/g,' ');
-          return name.replace(/\bname$/i,'').trim()||'item';
-        }).replace(/\s+/g,' ').trim().replace(/^./,letter=>letter.toUpperCase());
-        const buildGroups=result=>{
-          const grouped=new Map(),customKeys=new Set(result.custom_keys||[]);
-          for(const group of result.catalog||[])for(const original of group.definitions||[]){
-            if(original.personal_removed)continue;
-            const d={...original,label:notificationLabel(original.label),description:notificationLabel(original.description)};
-            if(group.kind==='app'&&d.event&&!customKeys.has(d.key)&&!['in_app','push','email','sms','celebration','toast','audio'].some(method=>result.preferences?.[method]?.[d.key]===true))continue;
-            const custom=group.kind==='custom'||d.key.startsWith('event.');
-            const kind=custom?'custom':group.id.startsWith('scope.')||group.kind==='workflow'||['flows','scopes'].includes(d.tab)?'workflows':d.tab||(['messages','mentions'].includes(d.key)?'messaging':'general');
-            const id=kind+':'+(custom?(d.group_id||'miscellaneous'):group.id),label=custom?(d.group_label||'Miscellaneous'):group.label;
-            if(group.id==='custom-automations')d.legacy_custom=true;
-            if(!grouped.has(id))grouped.set(id,{id,label,kind,disabled:group.disabled,definitions:[]});
-            grouped.get(id).definitions.push(d);
-          }
-          return [...grouped.values()];
-        };
-        let groups=buildGroups(result);
-        const preferences=result.preferences||{in_app:{},push:{}};
-        const surfaces=['in_app','push','email','sms','celebration','toast','audio','in_app_sound','in_app_badge','in_app_bell'];
-        for(const surface of surfaces)preferences[surface]??={};
-        const collapsed=new Set(),advanced=new Set(),pending=Object.fromEntries(surfaces.map(surface=>[surface,{}]));
-        let section='all',query='',saving=false,columns=1,sort='default',registration;
-        paneNotifications.innerHTML=`<style>
-          #csPaneNotifications{height:100%;min-height:0}
-          #csPaneNotifications .nc-shell{container-type:inline-size;display:flex;flex-direction:column;height:100%;min-height:0;gap:12px;color:#182230}
-          #csPaneNotifications .nc-body{display:grid;grid-template-columns:minmax(0,1fr) clamp(350px,32%,420px);gap:12px;flex:1;min-height:0}
-          #csPaneNotifications .nc-results{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:6px}
-          #csPaneNotifications .nc-section-title{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#667085;margin:8px 0 0}
-          #csPaneNotifications .nc-assistant{min-height:0;display:flex;flex-direction:column;border:1px solid #e4e7ec;border-radius:12px;background:#fff;overflow:hidden}
-          #csPaneNotifications .nc-assistant header{padding:12px 14px;border-bottom:1px solid #e4e7ec;display:flex;gap:10px;align-items:center;font-size:14px}
-          #csPaneNotifications .nc-assistant header strong{flex:1;min-width:0}
-          #csPaneNotifications .nc-logo{display:inline-block;flex-shrink:0;width:24px;height:24px;background:var(--primary-readable,var(--primary,#175cd3));-webkit-mask:url('/images/logo_square.png') center/contain no-repeat;mask:url('/images/logo_square.png') center/contain no-repeat}
-          #csPaneNotifications .nc-assistant header button{width:32px;height:32px;border:1px solid #e4e7ec;border-radius:9px;background:#fff;color:#667085;font:inherit;cursor:pointer}
-          #csPaneNotifications .nc-conversation{flex:1;min-height:0;overflow:auto;padding:14px;overscroll-behavior:contain;display:flex;flex-direction:column;gap:10px}
-          #csPaneNotifications .nc-conversation>*{flex:0 0 auto}
-          #csPaneNotifications .nc-msg{max-width:92%;padding:9px 12px;margin:0;border-radius:12px;overflow-wrap:anywhere;font-size:13.5px;line-height:1.45}
-          #csPaneNotifications .nc-msg.user{align-self:flex-end;background:var(--primary-readable,var(--primary,#175cd3));color:#fff;border-bottom-right-radius:4px;white-space:pre-wrap}
-          #csPaneNotifications .nc-msg.assistant{align-self:flex-start;background:#f2f4f7;color:#101828;border:0;border-bottom-left-radius:4px}
-          #csPaneNotifications .nc-welcome{text-align:center;color:#667085;padding:44px 18px 10px;font-size:12.5px;line-height:1.5}
-          #csPaneNotifications .nc-welcome .nc-logo{width:34px;height:34px;margin-bottom:10px}
-          #csPaneNotifications .nc-welcome strong{display:block;color:#101828;font-size:14px;margin-bottom:4px}
-          #csPaneNotifications .nc-compose{flex:0 0 auto;padding:11px 13px;border-top:1px solid #e4e7ec;display:flex;flex-direction:column;gap:7px}
-          #csPaneNotifications .nc-compose-shell{display:flex;align-items:flex-end;gap:5px;min-height:54px;padding:5px 7px 5px 12px;border:1px solid #e4e7ec;border-radius:28px;background:#fff;box-shadow:0 3px 14px #10182812}
-          #csPaneNotifications .nc-compose-shell:focus-within{border-color:var(--primary-readable,var(--primary,#175cd3))}
-          #csPaneNotifications .nc-compose textarea{flex:1;min-width:0;box-sizing:border-box;resize:none;border:0;background:transparent;padding:9px 5px;font:inherit;font-size:13px;line-height:22px;height:40px;min-height:40px;max-height:170px;outline:none}
-          #csPaneNotifications .nc-send{flex:0 0 auto;align-self:flex-end;width:40px;height:40px;border-radius:50%;border:0;cursor:pointer;background:var(--primary-readable,var(--primary,#175cd3));color:#fff;display:inline-flex;align-items:center;justify-content:center}
-          #csPaneNotifications .nc-send:disabled{opacity:.5;cursor:default}
-          #csPaneNotifications .nc-chat-status{font-size:11px;color:#667085;overflow-wrap:anywhere}
-          #csPaneNotifications .nc-chat-status:empty{display:none}
-          #csPaneNotifications .nc-toolbar select,#csPaneNotifications [data-nc-add]{height:38px;box-sizing:border-box;border:1px solid #d0d5dd;border-radius:8px;padding:0 12px;font:inherit;font-size:12px;background:#fff;color:#344054;white-space:nowrap;cursor:pointer}
-          #csPaneNotifications .nc-toolbar{flex-shrink:0}
-          @container(max-width:740px){#csPaneNotifications .nc-body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(200px,1fr) minmax(240px,.7fr);overflow:auto}#csPaneNotifications .nc-assistant{display:flex}}
-          #csPaneNotifications .nc-agentic{flex:1;min-height:0;display:flex}
-          #csPaneNotifications .nc-agentic>.fmaf{flex:1;min-width:0;height:auto}
-          #csPaneNotifications .nc-agentic .fmaf-cardhead{display:none}
-          #csPaneNotifications .nc-widget{display:flex;flex-direction:column;gap:12px;height:100%;min-height:0;box-sizing:border-box}
-          #csPaneNotifications .nc-shell.is-agentic .nc-body{grid-template-columns:minmax(0,1fr)}
-
-          #csPaneNotifications .nc-body[hidden],#csPaneNotifications .nc-settings[hidden],#csPaneNotifications .nc-search[hidden]{display:none}
-          #csPaneNotifications [data-nc-settings]{margin-left:auto;white-space:nowrap;height:38px;border-radius:9px}
-          #csPaneNotifications [data-nc-settings][aria-pressed=true]{background:var(--primary-readable,#18794e);color:white;border-color:transparent}
-          #csPaneNotifications .nc-settings{overflow:auto;min-height:0;display:grid;gap:16px;align-content:start;padding-bottom:20px;max-width:100%}
-          #csPaneNotifications .nc-settings-header h2{font-size:20px;margin:0 0 6px}#csPaneNotifications .nc-settings p{color:#667085;font-size:12px;line-height:1.6;margin:6px 0 14px}
-          #csPaneNotifications .nc-settings-card{background:white;border:1px solid #e4e7ec;border-radius:14px;padding:20px;max-width:900px;box-sizing:border-box;width:100%}
-          #csPaneNotifications .nc-settings-card h3{font-size:14px;margin:0 0 5px}#csPaneNotifications .nc-settings-card h4{font-size:12px;margin:20px 0 8px;color:#344054}
-          #csPaneNotifications .nc-setting-toggle{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:40px;font-size:12px;color:#344054}
-          #csPaneNotifications .nc-setting-toggle>span:first-child{min-width:0;overflow-wrap:anywhere}#csPaneNotifications .nc-setting-toggle small{display:block;font-size:11px;color:#667085;margin-top:4px}
-          #csPaneNotifications .nc-method-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:4px 30px}
-          #csPaneNotifications .nc-quiet-times{display:grid;grid-template-columns:1fr 1fr 2fr;gap:14px;margin-top:14px}
-          #csPaneNotifications .nc-quiet-times label{display:grid;gap:7px;font-size:12px;color:#475467;min-width:0}
-          #csPaneNotifications .nc-quiet-times input{min-width:0;width:100%;box-sizing:border-box;height:38px;border:1px solid #d0d5dd;border-radius:8px;padding:8px 10px;font:inherit;color:#344054;background:white}
-          #csPaneNotifications .nc-settings-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:20px;font-size:12px;color:#667085}
-          #csPaneNotifications .nc-rule-toggle{padding:12px 0;border-bottom:1px solid #f2f4f7}#csPaneNotifications .nc-history-entry{padding:10px 0;border-bottom:1px solid #f2f4f7;overflow-wrap:anywhere}
-          @container(max-width:500px){#csPaneNotifications .nc-settings-card{padding:15px}#csPaneNotifications .nc-quiet-times{grid-template-columns:1fr 1fr}#csPaneNotifications .nc-quiet-times label:last-child{grid-column:1/-1}}
-          #csPaneNotifications .nc-toolbar :is([data-nc-add],[data-nc-settings],[data-nc-sort],.nc-search input){height:34px;min-height:34px;max-height:34px;box-sizing:border-box;line-height:1;padding-top:0;padding-bottom:0}
-          #csPaneNotifications [data-nc-add]{align-self:center;padding:0 10px!important;font-size:12px!important;min-height:34px!important;height:34px!important;box-sizing:border-box!important}
-          #csPaneNotifications .nc-settings-title{display:flex;align-items:center;justify-content:space-between;gap:12px}
-          #csPaneNotifications .nc-settings-title h3{margin:0}
-          #csPaneNotifications .nc-settings-card{padding:16px}
-          #csPaneNotifications .nc-method-grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 12px;max-width:720px}
-          #csPaneNotifications .nc-setting-toggle{min-height:30px;gap:8px;justify-content:flex-start}
-          #csPaneNotifications .nc-method-grid .nc-switch{order:-1;min-height:30px}
-          #csPaneNotifications .nc-quiet-times{gap:10px;margin-top:10px}
-          #csPaneNotifications .nc-quiet-times select{height:34px;min-width:0;width:100%;font:inherit;color:inherit;border:1px solid #d0d5dd;border-radius:8px;background:white;padding:0 8px}
-          #csPaneNotifications .nc-quiet-times input{height:34px}
-          #csPaneNotifications .nc-settings-actions{margin-top:8px;min-height:16px}
-          #csPaneNotifications .nc-help{display:inline-grid;place-items:center;padding:0;width:16px;height:16px;border:1px solid #98a2b3;border-radius:50%;background:none;color:#667085;font:italic 11px Georgia;cursor:help;vertical-align:middle}
-          #csPaneNotifications .nc-rule-summary{grid-column:1/-1;margin:0;padding:0 0 7px;color:#667085;font-size:11px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-          #csPaneNotifications .nc-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-          #csPaneNotifications [data-nc-add]{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:var(--primary-readable,#18794e);border-color:transparent;color:white;font-weight:600;box-shadow:0 1px 2px #10182818}
-          #csPaneNotifications [data-nc-add] span{font-size:20px;font-weight:400;line-height:1}
-          #csPaneNotifications [data-nc-add]:hover{filter:brightness(.94)}
-          #csPaneNotifications [data-nc-settings]{display:grid;place-items:center;flex:0 0 36px;width:36px;height:36px;padding:0;border:1px solid #d0d5dd;border-radius:9px;background:white;color:#475467;cursor:pointer}
-          #csPaneNotifications [data-nc-settings][aria-pressed=true]{color:var(--primary-readable,#18794e);background:#f2f4f7}
-          #csPaneNotifications .nc-toolbar select{max-width:130px;padding:0 6px}
-          #csPaneNotifications .nc-tabs{max-width:100%;overflow-x:auto;flex-shrink:1;display:flex;gap:4px;padding:3px;border-radius:9px;background:#f2f4f7}
-          #csPaneNotifications .nc-tabs button{border:0;background:transparent;color:#667085;border-radius:6px;padding:8px 8px;font:600 12px inherit;cursor:pointer}
-          #csPaneNotifications .nc-tabs button[aria-pressed=true]{background:#fff;color:var(--primary-readable,#18794e);box-shadow:0 1px 3px #10182815}
-          #csPaneNotifications .nc-search{flex:1;min-width:130px;position:relative}
-          #csPaneNotifications .nc-search i{position:absolute;left:12px;top:12px;color:#98a2b3;font-size:12px}
-          #csPaneNotifications .nc-search input{width:100%;height:38px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;padding:8px 12px 8px 34px;font:inherit;font-size:12px;box-sizing:border-box}
-          #csPaneNotifications .nc-list{display:grid;gap:12px;align-content:start}
-          #csPaneNotifications .nc-card{border:1px solid #e4e7ec;border-radius:12px;background:#fff}
-          #csPaneNotifications .nc-heading{width:100%;display:flex;align-items:center;gap:9px;padding:13px 16px;border:0;border-radius:12px;background:#f8fafb;color:#182230;text-align:left;font:inherit;cursor:pointer}
-          #csPaneNotifications .nc-heading strong{font-size:13px;font-weight:650;flex:1}
-          #csPaneNotifications .nc-heading small{font-size:11px;color:#667085}
-          #csPaneNotifications .nc-heading i{font-size:10px;color:#667085;transition:transform .15s}
-          #csPaneNotifications .nc-heading[aria-expanded=false] i{transform:rotate(-90deg)}
-          #csPaneNotifications .nc-grid{display:grid;grid-template-columns:repeat(var(--nc-columns,1),minmax(0,1fr));padding:0 0 8px}
-          #csPaneNotifications .nc-col{min-width:0;padding:0 12px}
-          #csPaneNotifications .nc-col+.nc-col{border-left:1px solid #d0d5dd}
-          #csPaneNotifications .nc-colhead,#csPaneNotifications .nc-row{display:grid;grid-template-columns:minmax(0,1fr) 76px 36px 24px;align-items:center;gap:4px}
-          #csPaneNotifications .nc-colhead{height:30px;color:#667085;font-size:10px;border-bottom:1px solid #eaecf0}
-          #csPaneNotifications .nc-colhead span:not(:first-child){text-align:center}
-          #csPaneNotifications .nc-row{min-height:44px;border-bottom:1px solid #f2f4f7}
-          #csPaneNotifications .nc-mode{display:flex;align-items:center;gap:1px;padding:1px;height:18px;box-sizing:border-box;border-radius:10px;background:#edf0f3}
-          #csPaneNotifications .nc-mode button{flex:1;min-width:0;border:0;border-radius:9px;background:transparent;color:#667085;padding:0 3px;height:16px;display:flex;align-items:center;justify-content:center;line-height:1;font-family:inherit;font-size:11px;cursor:pointer}
-          #csPaneNotifications .nc-mode button[aria-pressed=true]{background:#fff;color:var(--primary-readable,#18794e);box-shadow:0 1px 3px #10182820}
-          #csPaneNotifications .nc-mode button:focus-visible,#csPaneNotifications .nc-expand:focus-visible{outline:2px solid var(--primary-readable,#18794e);outline-offset:2px}
-          #csPaneNotifications .nc-info .nc-expand{display:grid;place-items:center;width:24px;height:32px;padding:0;cursor:pointer;color:#667085;border-radius:6px}
-          #csPaneNotifications .nc-expand svg{transition:transform .15s}
-          #csPaneNotifications .nc-expand[aria-expanded=true] svg{transform:rotate(180deg)}
-          #csPaneNotifications .nc-advanced{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:12px;padding:2px 4px 6px;font-size:11px;color:#667085}
-          #csPaneNotifications .nc-option{display:flex;align-items:center;gap:5px}
-          #csPaneNotifications .nc-option .nc-switch{min-height:28px;min-width:32px}
-          #csPaneNotifications .nc-switch input:disabled{cursor:default}
-          #csPaneNotifications .nc-switch input:disabled+.nc-track{opacity:.4}
-          #csPaneNotifications .nc-row:last-child{border-bottom:0}
-          #csPaneNotifications .nc-label{display:flex;gap:6px;padding-right:8px;align-items:center;min-width:0;font-size:12px;line-height:1.4}
-          #csPaneNotifications .nc-label>span:first-child{min-width:0;overflow-wrap:anywhere}
-          #csPaneNotifications .nc-info{position:relative;display:inline-flex;flex-shrink:0}
-          #csPaneNotifications .nc-info button{border:0;background:none;color:#98a2b3;padding:10px 5px;cursor:help;font-size:12px}
-          #csPaneNotifications .nc-info button i{display:inline-grid;place-items:center;width:13px;height:13px;border:1px solid currentColor;border-radius:50%;font:italic 10px Georgia,serif}
-          #csPaneNotifications .nc-info button i:before{content:'i';font:italic 10px Georgia,serif}
-          #csPaneNotifications .nc-tip{position:fixed;z-index:1000;display:none;width:max-content;max-width:min(240px,calc(100vw - 24px));padding:6px 8px;border:1px solid #e4e7ec;border-radius:8px;background:#182230;color:#fff;font-size:12px;line-height:1.5;box-shadow:0 4px 12px #10182820}
-          #csPaneNotifications .nc-tip{pointer-events:none}
-          #csPaneNotifications .nc-tip:after{content:'';position:absolute;left:var(--arrow-left,50%);bottom:-5px;width:8px;height:8px;background:#182230;transform:translateX(-50%) rotate(45deg)}
-          #csPaneNotifications .nc-tip[data-below=true]:after{bottom:auto;top:-5px}
-          #csPaneNotifications .nc-info:hover .nc-tip,#csPaneNotifications .nc-info:focus-within .nc-tip{display:block}
-          #csPaneNotifications .nc-switch{display:flex;justify-content:center;align-items:center;position:relative;min-height:40px;min-width:32px;margin:0;cursor:pointer}
-          #csPaneNotifications .nc-switch input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer;z-index:1}
-          #csPaneNotifications .nc-track{width:30px;height:18px;border-radius:12px;background:#d0d5dd;position:relative;transition:background .15s}
-          #csPaneNotifications .nc-track:after{content:'';position:absolute;top:3px;left:3px;width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #10182820;transition:transform .15s}
-          #csPaneNotifications input:checked+.nc-track{background:var(--primary-readable,#18794e)}
-          #csPaneNotifications input:checked+.nc-track:after{transform:translateX(12px)}
-          #csPaneNotifications input:focus-visible+.nc-track{outline:2px solid var(--primary-readable,#18794e);outline-offset:3px}
-          #csPaneNotifications .nc-empty{font-size:12px;line-height:1.6;color:#667085;padding:14px 16px}
-          #csPaneNotifications .nc-status{font-size:12px;min-height:18px;color:#667085}
-          #csPaneNotifications .nc-status[data-error=true]{color:#b42318}
-          #csPaneNotifications [hidden]{display:none!important}
-          @media(prefers-reduced-motion:reduce){#csPaneNotifications .nc-track,#csPaneNotifications .nc-track:after{transition:none}}
-        </style><div class="nc-shell" data-settings-autosave="off">
-          <div class="nc-toolbar"><div class="nc-tabs" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_17663ddda6cb68","Notification groups") ?? "Notification groups")}">${[['all','All'],['general','General'],['messaging','Messaging'],['workflows','Workflows'],['documents','Documents'],['custom','Custom']].map(([key,label])=>`<button type="button" data-nc-tab="${key}" aria-pressed="${key==='all'}">${label}</button>`).join('')}</div><label class="nc-search"><i class="fas fa-search" aria-hidden="true"></i><input type="search" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_6cf855fe25eb63","Search notifications…") ?? "Search notifications…")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_9a4e62cc36b0a5","Search notifications and categories") ?? "Search notifications and categories")}"></label><select data-nc-sort aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_b61a549dc0bd64","Sort notifications") ?? "Sort notifications")}"><option value="default">${(globalThis.PlatformLanguage?.htmlText("settings","m_234080acc28117","Default order") ?? "Default order")}</option><option value="name">${(globalThis.PlatformLanguage?.htmlText("settings","m_bc2e8c60e0a22b","Name A–Z") ?? "Name A–Z")}</option><option value="enabled">${(globalThis.PlatformLanguage?.htmlText("settings","m_3c1fce6ec7289b","Enabled first") ?? "Enabled first")}</option></select><button type="button" class="cs-btn" data-nc-add><span aria-hidden="true">+</span> Add notification</button><button type="button" class="cs-btn" data-nc-settings aria-label="Notification settings" title="Notification settings" aria-pressed="false" aria-controls="nc-settings-panel"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.43 12.98c.04-.32.07-.65.07-.98s-.03-.66-.08-.98l2.11-1.65a.5.5 0 0 0 .12-.64l-2-3.46a.5.5 0 0 0-.61-.22l-2.49 1a7.3 7.3 0 0 0-1.69-.98L14.48 2.4a.49.49 0 0 0-.49-.4h-4c-.25 0-.45.18-.49.42l-.38 2.65c-.61.25-1.17.59-1.69.98l-2.49-1a.49.49 0 0 0-.61.22l-2 3.46a.49.49 0 0 0 .12.64l2.11 1.65c-.04.32-.07.66-.07.98s.03.66.08.98l-2.11 1.65a.5.5 0 0 0-.12.64l2 3.46c.12.22.38.3.61.22l2.49-1c.52.4 1.08.73 1.69.98l.38 2.65c.04.24.24.42.49.42h4c.25 0 .45-.18.49-.42l.38-2.65a7.3 7.3 0 0 0 1.69-.98l2.49 1c.23.09.49 0 .61-.22l2-3.46a.49.49 0 0 0-.12-.64l-2.11-1.65ZM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z"/></svg></button></div>
-          <div class="nc-body"><div class="nc-results"><div class="nc-list"></div></div><aside class="nc-assistant" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_5b25a812504adc","Notification assistant") ?? "Notification assistant")}"><header><span class="nc-logo" aria-hidden="true"></span><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_675cdc60e59266","FirstMate assistant") ?? "FirstMate assistant")}</strong><button type="button" data-nc-new title="${(globalThis.PlatformLanguage?.htmlText("settings","m_84e4d3109d655d","New conversation") ?? "New conversation")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_84e4d3109d655d","New conversation") ?? "New conversation")}">+</button></header><div class="nc-conversation" role="log" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_92897a3e307a52","Notification conversation") ?? "Notification conversation")}" aria-live="polite"></div><form class="nc-compose"><div class="nc-compose-shell"><textarea id="nc-prompt" rows="1" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_40ecd11f3f31cb","Describe your custom notification") ?? "Describe your custom notification")}" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_79e509d3cc58f8","Describe your notification…") ?? "Describe your notification…")}" required maxlength="4000"></textarea><button type="submit" class="nc-send" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_c23a056552a09f","Send") ?? "Send")}" title="${(globalThis.PlatformLanguage?.htmlText("settings","m_c23a056552a09f","Send") ?? "Send")}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button></div><div class="nc-chat-status" role="status"></div></form></aside></div>
-          <div class="nc-status" role="status" aria-live="polite"></div><button type="button" class="cs-btn" data-nc-retry hidden>${(globalThis.PlatformLanguage?.htmlText("settings","m_5ede774dc3f22a","Retry saving") ?? "Retry saving")}</button>
-          ${window.PlatformPush?.available?.()?`<div class="li-actions"><button class="cs-btn" type="button" data-nc-enable>${(globalThis.PlatformLanguage?.htmlText("settings","m_c7fc7c3f3d684d","Enable push on this phone") ?? "Enable push on this phone")}</button><button class="cs-btn" type="button" data-nc-disable>${(globalThis.PlatformLanguage?.htmlText("settings","m_d93434462ad831","Disable on this phone") ?? "Disable on this phone")}</button></div>`:''}
-        </div>`;
-        const shell=paneNotifications.querySelector('.nc-shell'),list=shell.querySelector('.nc-list'),status=shell.querySelector('.nc-status'),retry=shell.querySelector('[data-nc-retry]');
-        const deliveryPanel=document.createElement('section');
-        deliveryPanel.id='nc-settings-panel';deliveryPanel.className='nc-settings';deliveryPanel.hidden=true;
-        const toggle=(label,name,value='')=>`<label class="nc-setting-toggle"><span>${label}</span><span class="nc-switch"><input type="checkbox" role="switch" name="${name}" ${value?`value="${value}"`:''}><span class="nc-track" aria-hidden="true"></span></span></label>`;
-        const info=(label,description)=>`<button type="button" class="nc-help" aria-label="${escapeHtml(label)}" title="${escapeHtml(description)}" data-fm-tooltip="${escapeHtml(description)}">i</button>`;
-        deliveryPanel.innerHTML=`<header class="nc-settings-header"><h2>Notification settings</h2></header><section class="nc-settings-card"><form data-quiet-form><div class="nc-settings-title"><h3>Quiet Hours</h3>${toggle('Use Quiet Hours','enabled')}</div><div class="nc-quiet-times"><label>From<input name="start" type="time" required></label><label>Until<input name="end" type="time" required></label><label>Time zone<select name="timezone" required></select></label></div><h4>Pause these delivery methods</h4><div class="nc-method-grid">${[['push','Push notifications'],['sms','Text messages'],['email','Email'],['audio','Audio'],['toast','Toasts'],['celebration','Celebrations'],['in_app','In-app notifications']].map(([key,label])=>toggle(label,'method',key)).join('')}</div><div class="nc-settings-actions"><span data-quiet-status role="status" aria-live="polite"></span><button type="button" class="cs-btn" data-quiet-retry hidden>Retry</button></div></form></section><section class="nc-settings-card" data-rule-history></section><div data-notification-org-settings></div>`;
-        shell.querySelector('.nc-body').after(deliveryPanel);
-        const showNotificationSettings=visible=>{
-          deliveryPanel.hidden=!visible;shell.querySelector('.nc-body').hidden=visible;
-          shell.querySelector('[data-nc-settings]').setAttribute('aria-pressed',String(visible));
-          shell.querySelectorAll('[data-nc-tab]').forEach(button=>button.setAttribute('aria-pressed',String(!visible&&button.dataset.ncTab===section)));
-          shell.querySelector('[data-nc-add]').hidden=visible;shell.querySelector('.nc-search').hidden=visible;shell.querySelector('[data-nc-sort]').hidden=visible;
-        };
-        shell.querySelector('[data-nc-settings]').addEventListener('click',()=>showNotificationSettings(deliveryPanel.hidden));
-        let personalEditable=result.permissions?.personal!==false;
-        const quietForm=deliveryPanel.querySelector('form'),quiet=result.quiet_hours||{enabled:false,start:'22:00',end:'08:00',timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,methods:['push','sms','audio']};
-        const zones=[...new Set([quiet.timezone,Intl.DateTimeFormat().resolvedOptions().timeZone,'UTC',...(Intl.supportedValuesOf?.('timeZone')||['America/Los_Angeles','America/Denver','America/Chicago','America/New_York','Europe/London','Europe/Paris','Asia/Tokyo','Australia/Sydney'])])].sort();
-        quietForm.elements.timezone.innerHTML=zones.map(zone=>`<option value="${escapeHtml(zone)}">${escapeHtml(zone.replaceAll('_',' ').replaceAll('/',' / '))}</option>`).join('');
-        quietForm.elements.enabled.checked=!!quiet.enabled;for(const key of ['start','end','timezone'])quietForm.elements[key].value=quiet[key];
-        quietForm.querySelectorAll('[name=method]').forEach(el=>el.checked=quiet.methods.includes(el.value));
-        const applyQuietPermission=()=>{quietForm.querySelectorAll('input,select,button').forEach(el=>el.disabled=!personalEditable);if(!personalEditable)quietForm.querySelector('[data-quiet-status]').textContent='Your organization manages these settings.';};applyQuietPermission();
-        let quietQueue=Promise.resolve(),quietTimer,quietVersion=0;
-        const saveQuiet=()=>{
-          clearTimeout(quietTimer);if(!personalEditable||!quietForm.reportValidity())return;
-          const version=++quietVersion,payload={enabled:quietForm.elements.enabled.checked,start:quietForm.elements.start.value,end:quietForm.elements.end.value,timezone:quietForm.elements.timezone.value,methods:[...quietForm.querySelectorAll('[name=method]:checked')].map(el=>el.value)},status=quietForm.querySelector('[data-quiet-status]'),retry=quietForm.querySelector('[data-quiet-retry]');
-          status.textContent='Saving…';retry.hidden=true;
-          quietQueue=quietQueue.catch(()=>{}).then(async()=>{try{await window.PlatformAPI.notifications.saveQuietHours(notificationOrgId,payload);result.quiet_hours=payload;if(version===quietVersion)status.textContent='Saved';}catch(error){if(version===quietVersion){status.textContent=error.message||'Could not save quiet hours.';retry.hidden=false;}}});
-        };
-        quietForm.addEventListener('submit',event=>{event.preventDefault();saveQuiet();});
-        quietForm.addEventListener('change',saveQuiet);
-        quietForm.addEventListener('input',event=>{if(event.target.type==='time'){clearTimeout(quietTimer);quietTimer=setTimeout(saveQuiet,450);}});
-        quietForm.querySelector('[data-quiet-retry]').addEventListener('click',saveQuiet);
-        const loadDeliverySettings=()=>window.PlatformAPI.notifications.rules(notificationOrgId).then(data=>{
-          personalEditable=personalEditable&&data.permissions?.personal!==false;applyQuietPermission();
-          const history=deliveryPanel.querySelector('[data-rule-history]');history.innerHTML='<h3>Rule change history '+info('About rule change history','Updates made by you and the notification assistant.')+'</h3>';
-          for(const item of data.history||[]){const line=document.createElement('p');line.className='nc-history-entry';line.textContent=`${item.created_at} · ${item.rule_id} v${item.revision} · ${item.reason}`;history.append(line);}if(!data.history?.length)history.insertAdjacentHTML('beforeend','<p class="nc-settings-empty">No changes recorded yet.</p>');
-        }).catch(error=>{deliveryPanel.querySelector('[data-rule-history]').textContent=error.message||'Could not load rule history.';});
-        void loadDeliverySettings();
-        const draw=()=>{
-          const shown=groups.filter(g=>query||section==='all'||g.kind===section).map(g=>({...g,visible:g.definitions.filter(d=>`${g.label} ${d.label} ${d.description}`.toLowerCase().includes(query))})).filter(g=>!query||g.visible.length||g.label.toLowerCase().includes(query));
-          if(sort!=='default')for(const group of shown)group.visible.sort((a,b)=>sort==='enabled'?(Number(!!(preferences.in_app[b.key]||preferences.push[b.key]))-Number(!!(preferences.in_app[a.key]||preferences.push[a.key]))||a.label.localeCompare(b.label)):a.label.localeCompare(b.label));
-          const sectionNames={general:'General',messaging:'Messaging',workflows:'Workflows',documents:'Documents',custom:'Custom'};
-          shown.sort((a,b)=>Object.keys(sectionNames).indexOf(a.kind)-Object.keys(sectionNames).indexOf(b.kind));
-          list.innerHTML=shown.map((g,index)=>{
-            const open=query||!collapsed.has(g.id),count=g.visible.length,n=columns,size=Math.floor(count/n),extra=count%n;
-            return `${(section==='all'||query)&&(index===0||shown[index-1].kind!==g.kind)?`<h3 class="nc-section-title">${sectionNames[g.kind]}</h3>`:''}<section class="nc-card"><button class="nc-heading" type="button" data-nc-group="${escapeHtml(g.id)}" aria-expanded="${!!open}" aria-controls="nc-group-${index}"><i class="fas fa-chevron-down" aria-hidden="true"></i><strong>${escapeHtml(g.label)}</strong><small>${g.disabled?'Archived · ':''}${g.definitions.length}</small></button><div id="nc-group-${index}" ${open?'':'hidden'}>${count?`<div class="nc-grid" style="--nc-columns:${n}">${Array.from({length:n},(_,col)=>`<div class="nc-col"><div class="nc-colhead" aria-hidden="true"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_8afbfeae955a57","Notification") ?? "Notification")}</span><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_ac1052388993fc","In app") ?? "In app")}</span><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_beeb4b3fee68a1","Push") ?? "Push")}</span><span></span></div>${g.visible.slice(col*size+Math.min(col,extra),(col+1)*size+Math.min(col+1,extra)).map(d=>`<div class="nc-row"><div class="nc-label"><span>${escapeHtml(d.label)}</span><span class="nc-info"><button type="button" aria-label="${((v1) => globalThis.PlatformLanguage?.htmlText("settings","m_ad67aa00bf8277",`About ${v1}`,{v1}) ?? `About ${v1}`)(escapeHtml(d.label))}" aria-describedby="nc-info-${escapeHtml(d.key)}"><i class="far fa-circle-info fas fa-info-circle" aria-hidden="true"></i></button><span class="nc-tip" role="tooltip" id="nc-info-${escapeHtml(d.key)}">${escapeHtml(d.description)}</span></span></div><div class="nc-mode" role="group" aria-label="${escapeHtml(d.label)} - In app">${[['off','−','Disabled'],['silent','○','In app'],['alerting','♪','In app with sound']].map(([value,label,title])=>`<button type="button" title="${title}" aria-label="${escapeHtml(d.label)} - ${title}" data-nc-mode="${value}" data-notification-key="${escapeHtml(d.key)}" aria-pressed="${value===(!preferences.in_app[d.key]?'off':preferences.in_app_sound[d.key]===false?'silent':'alerting')}">${value==='off'?'−':`<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="display:block;flex:none">${value==='silent'?'<path d="M4 6a4 4 0 0 1 8 0v4l1 2H3l1-2V6Zm2 8h4"/>':'<path d="m2 6 3 0 4-3v10l-4-3H2V6Zm9-1c2 2 2 4 0 6m2-8c3 3 3 7 0 10"/>'}</svg>`}</button>`).join('')}</div><label class="nc-switch"><input type="checkbox" role="switch" aria-label="${escapeHtml(d.label)} - Push" data-notification-key="${escapeHtml(d.key)}" data-notification-surface="push" ${preferences.push[d.key]?'checked':''}><span class="nc-track" aria-hidden="true"></span></label><span class="nc-info"><button type="button" class="nc-expand" data-nc-advanced="${escapeHtml(d.key)}" aria-label="Advanced - ${escapeHtml(d.label)}" aria-expanded="${advanced.has(d.key)}" aria-controls="nc-advanced-${escapeHtml(d.key)}" aria-describedby="nc-advanced-tip-${escapeHtml(d.key)}"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button><span class="nc-tip" role="tooltip" id="nc-advanced-tip-${escapeHtml(d.key)}">Advanced</span></span><div class="nc-advanced" id="nc-advanced-${escapeHtml(d.key)}" ${advanced.has(d.key)?'':'hidden'}>${[['in_app_bell','Bell','Show in the notification bell.'],['in_app_badge','Badge','Count unread notifications in the bell badge.'],['email','Email','Email delivery.'],['sms','SMS','Text message delivery.'],['celebration','Confetti','Show a celebration in the app.'],['toast','Toast','Show a brief message in the app.'],['audio','Audio','Play a notification sound.']].map(([surface,label,tip])=>`<span class="nc-option nc-info"><span>${label}</span><label class="nc-switch"><input type="checkbox" role="switch" aria-label="${escapeHtml(d.label)} - ${label}" aria-describedby="nc-tip-${surface}-${escapeHtml(d.key)}" data-notification-key="${escapeHtml(d.key)}" data-notification-surface="${surface}" ${preferences[surface][d.key]?'checked':''} ${surface.startsWith('in_app_')&&!preferences.in_app[d.key]?'disabled':''}><span class="nc-track" aria-hidden="true"></span></label><span class="nc-tip" role="tooltip" id="nc-tip-${surface}-${escapeHtml(d.key)}">${tip}</span></span>`).join('')}${registration?.advanced(d)||''}</div></div>`).join('')}</div>`).join('')}</div>`:`<div class="nc-empty">${(globalThis.PlatformLanguage?.htmlText("settings","m_72b107c03a2294","No notifications declared in this workflow yet.") ?? "No notifications declared in this workflow yet.")}</div>`}</div></section>`;
-          }).join('')||`<div class="nc-empty">${(globalThis.PlatformLanguage?.htmlText("settings","m_d88f1fd665ce8e","No notifications here yet. Describe what you need to the FirstMate assistant to add one.") ?? "No notifications here yet. Describe what you need to the FirstMate assistant to add one.")}</div>`;
-          registration?.decorate();
-        };
-        const save=async()=>{
-          if(saving)return;saving=true;retry.hidden=true;
-          try{
-            while(surfaces.some(surface=>Object.keys(pending[surface]).length)){
-              const patch={...Object.fromEntries(surfaces.map(surface=>[surface,{...pending[surface]}])),custom_keys:[...new Set([...Object.keys(pending.in_app),...Object.keys(pending.push)].filter(key=>key.startsWith('event.')))]};
-              for(const surface of surfaces)Object.keys(patch[surface]).forEach(k=>delete pending[surface][k]);
-              status.textContent=(globalThis.PlatformLanguage?.text("settings","m_ea600c018fb36c","Saving…") ?? "Saving…");status.dataset.error='false';
-              try{await window.PlatformAPI.notifications.savePreferences(notificationOrgId,patch,notificationBranchId);}
-              catch(error){for(const surface of surfaces)pending[surface]={...patch[surface],...pending[surface]};throw error;}
-            }
-            status.textContent=(globalThis.PlatformLanguage?.text("settings","m_4bb4688766e904","Saved") ?? "Saved");
-            window.PlatformNotifications?.load?.(currentOrgId(),{branchId:currentBranchId(),includeDismissed:true,silent:true})?.catch?.(()=>{});
-          }catch(error){status.textContent=error?.message||'Could not save notification preferences.';status.dataset.error='true';retry.hidden=false;}
-          finally{saving=false;}
-        };
-        shell.addEventListener('click',event=>{
-          const mode=event.target.closest('[data-nc-mode]'),expander=event.target.closest('[data-nc-advanced]');
-          if(expander){
-            const key=expander.dataset.ncAdvanced,open=!advanced.has(key);
-            open?advanced.add(key):advanced.delete(key);
-            expander.setAttribute('aria-expanded',String(open));
-            document.getElementById(expander.getAttribute('aria-controls')).hidden=!open;
-          }
-          if(!mode)return;
-          const key=mode.dataset.notificationKey,value=mode.dataset.ncMode;
-          preferences.in_app[key]=pending.in_app[key]=value!=='off';
-          if(value!=='off'){preferences.in_app_sound[key]=pending.in_app_sound[key]=value==='alerting';preferences.audio[key]=pending.audio[key]=value==='alerting';}
-          if(value!=='off'){const audio=mode.closest('.nc-row').querySelector('input[data-notification-surface=audio]');if(audio)audio.checked=value==='alerting';}
-          mode.parentElement.querySelectorAll('button').forEach(button=>button.setAttribute('aria-pressed',String(button===mode)));
-          mode.closest('.nc-row').querySelectorAll('.nc-advanced input[data-notification-surface^=in_app_]').forEach(control=>control.disabled=value==='off');
-          void save();
-        });
-        shell.addEventListener('change',event=>{
-          const input=event.target.closest('input[data-notification-key]');if(!input)return;
-          const key=input.dataset.notificationKey,surface=input.dataset.notificationSurface;
-          preferences[surface][key]=pending[surface][key]=input.checked;
-          if(surface==='audio'){preferences.in_app_sound[key]=pending.in_app_sound[key]=input.checked;input.closest('.nc-row').querySelectorAll('[data-nc-mode]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.ncMode===(!preferences.in_app[key]?'off':input.checked?'alerting':'silent'))));}
-          void save();
-        });
-        shell.addEventListener('click',event=>{const tab=event.target.closest('[data-nc-tab]'),group=event.target.closest('[data-nc-group]');if(tab){section=tab.dataset.ncTab;showNotificationSettings(false);shell.querySelectorAll('[data-nc-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b===tab)));draw();}if(group){const id=group.dataset.ncGroup;collapsed.has(id)?collapsed.delete(id):collapsed.add(id);draw();}});
-        shell.querySelector('input[type=search]').addEventListener('input',event=>{query=event.target.value.trim().toLowerCase();draw();});
-        const positionTip=event=>{const info=event.target.closest('.nc-info');if(!info)return;requestAnimationFrame(()=>{const tip=info.querySelector('.nc-tip');if(!tip)return;const rect=info.getBoundingClientRect();if(info.querySelector('.nc-expand')){rect.x+=(rect.width-12)/2;rect.y+=(rect.height-12)/2;rect.width=rect.height=12;}const size=tip.getBoundingClientRect(),left=Math.max(8,Math.min(rect.left+rect.width/2-size.width/2,innerWidth-size.width-8)),below=rect.top<size.height+15;tip.style.left=left+'px';tip.style.top=(below?rect.bottom+7:rect.top-size.height-7)+'px';tip.dataset.below=String(below);tip.style.setProperty('--arrow-left',Math.max(8,Math.min(size.width-8,rect.left+rect.width/2-left))+'px');});};
-        shell.addEventListener('mouseover',positionTip);shell.addEventListener('focusin',positionTip);shell.addEventListener('click',positionTip);
-        retry.addEventListener('click',save);
-        for(const action of ['enable','disable'])shell.querySelector(`[data-nc-${action}]`)?.addEventListener('click',async event=>{event.currentTarget.disabled=true;try{const result=await window.PlatformPush[action]();status.textContent=action==='disable'?'Push disabled on this phone.':result?.granted?'Push enabled on this phone.':result?.reason||'Allow notifications in your phone settings.';}catch(error){status.textContent=error?.message||'Could not update phone notifications.';}finally{event.target.disabled=false;}});
-        shell.querySelector('[data-nc-sort]').addEventListener('change',event=>{sort=event.target.value;draw();});
-        const body=shell.querySelector('.nc-body'),prompt=shell.querySelector('#nc-prompt'),chatLog=shell.querySelector('.nc-conversation'),chatStatus=shell.querySelector('.nc-chat-status'),send=shell.querySelector('.nc-compose button');
-        const resizePrompt=()=>{prompt.style.height='40px';prompt.style.height=Math.min(170,Math.max(40,prompt.scrollHeight))+'px';prompt.style.overflowY=prompt.scrollHeight>170?'auto':'hidden';};
-        prompt.addEventListener('input',resizePrompt);
-        prompt.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();shell.querySelector('.nc-compose').requestSubmit();}});
-        const chatKey=`notification-chat-v2:${notificationOrgId}:${notificationBranchId}:${window.Portal?.currentUser?.id||window.__APP?.userId||''}`;
-        const chat=paneNotifications.__notificationChat?.key===chatKey?paneNotifications.__notificationChat:{key:chatKey,threadId:'',messages:[],pending:false,ready:false};
-        paneNotifications.__notificationChat=chat;
-        const renderChat=()=>{
-          if(!shell.isConnected)return;
-          chatLog.innerHTML=chat.messages.length?chat.messages.map(message=>window.FirstMateAgentChat?.messageHtml?.(message,{prefix:'nc'})||`<div class="nc-msg ${message.role==='user'?'user':'assistant'}">${escapeHtml(message.content)}</div>`).join(''):`<div class="nc-welcome"><span class="nc-logo" aria-hidden="true"></span><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_df3c479fb5f083","Describe a notification you&#39;d like to receive") ?? "Describe a notification you&#39;d like to receive")}</strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_cd644ee227567f"," I’ll check what already exists, then help you configure it.") ?? " I’ll check what already exists, then help you configure it.")}</div>`;
-          window.FirstMateAgentChat?.bindActions?.(chatLog,chat.messages);
-          send.disabled=chat.pending||!chat.ready;prompt.disabled=!chat.ready; shell.querySelector('[data-nc-new]').disabled=chat.pending;
-          if(chat.pending)chatStatus.textContent=(globalThis.PlatformLanguage?.text("settings","m_b683b7eadfeb6e","FirstMate is working…") ?? "FirstMate is working…");
-          chatLog.scrollTop=chatLog.scrollHeight;
-        };
-        chat.render=renderChat;window.FirstMateAgentChat?.injectBaseCss?.('nc');renderChat();
-        shell.querySelector('[data-nc-add]').addEventListener('click',()=>registration?.open().catch(error=>{status.textContent=error.message;status.dataset.error='true';}));
-        shell.querySelector('[data-nc-new]').addEventListener('click',()=>{if(chat.pending)return;chat.threadId='';chat.messages=[];try{sessionStorage.removeItem(chatKey);}catch{}chatStatus.textContent='';renderChat();prompt.focus();});
-        const refreshNotifications=async()=>{
-          const fresh=await window.PlatformAPI.notifications.preferences(notificationOrgId,notificationBranchId);
-          if(!shell.isConnected)return;
-          Object.assign(result,fresh);groups=buildGroups(fresh);for(const surface of surfaces)Object.assign(preferences[surface],fresh.preferences?.[surface]||{});await registration?.reload();await loadDeliverySettings();draw();
-        };
-        const {notificationRegistration}=await import('/libraries/apps/settings/notification-registration.js');
-        registration=await notificationRegistration({shell,orgId:notificationOrgId,api:window.PlatformAPI.notifications,escapeHtml,refresh:refreshNotifications,getDefinitions:()=>groups.flatMap(g=>g.definitions),getSettings:()=>result});
-        shell.querySelector('.nc-compose').addEventListener('submit',async event=>{
-          event.preventDefault();const message=prompt.value.trim();if(!message||chat.pending||!chat.ready)return;
-          if(saving){chatStatus.textContent=(globalThis.PlatformLanguage?.text("settings","m_249d1f14fb2a4d","Wait for your notification choices to finish saving, then send.") ?? "Wait for your notification choices to finish saving, then send.");return;}
-          chat.pending=true;prompt.value='';resizePrompt();chat.messages.push({id:'local-'+Date.now(),role:'user',content:message});renderChat();
-          try{
-            if(!chat.threadId){const created=await window.PlatformAPI.notificationAssistant.createThread(notificationOrgId,{branch_id:notificationBranchId,subject_id:'notifications'});chat.threadId=created.thread.id;try{sessionStorage.setItem(chatKey,chat.threadId);}catch{}}
-            const reply=await window.PlatformAPI.notificationAssistant.send(notificationOrgId,chat.threadId,{message,branch_id:notificationBranchId},{signal:AbortSignal.timeout(300000)});
-            if(reply.assistant_message)chat.messages.push(reply.assistant_message);
-            chatStatus.textContent=reply.status==='failed'?'The assistant could not finish. You can continue the conversation.':'';
-            await refreshNotifications();
-          }catch(error){
-            chatStatus.textContent=error?.message||'Could not reach the assistant. Your conversation is kept.';
-            // Refresh durable history after an uncertain response before the user retries.
-            if(chat.threadId)try{const saved=await window.PlatformAPI.notificationAssistant.thread(notificationOrgId,chat.threadId);chat.messages=saved.messages||chat.messages;}catch{}
-            prompt.value=message;resizePrompt();
-          }finally{chat.pending=false;chat.render?.();}
-        });
-        const startClassicChat=()=>void (async()=>{
-          if(chat.ready){renderChat();return;}
-          try{
-            // Basic portal pages do not preload the expanded assistant assets.
-            for(const [globalName,path] of [['FirstMateAgentChat','agent-chat/agent-chat.js']]){
-              if(window[globalName])continue;
-              await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/libraries/'+path;script.onload=resolve;script.onerror=()=>reject(Error('Could not load the assistant. Reload the page to try again.'));document.head.appendChild(script);});
-            }
-            window.FirstMateAgentChat.injectBaseCss('nc');
-            const context=await window.PlatformAPI.notificationAssistant.context(notificationOrgId);
-            if(context.settings?.enabled===false)throw Error('The FirstMate assistant is disabled in company settings.');
-            try{chat.threadId=sessionStorage.getItem(chatKey)||'';}catch{}
-            if(chat.threadId){try{const saved=await window.PlatformAPI.notificationAssistant.thread(notificationOrgId,chat.threadId);chat.messages=saved.messages||[];}catch(error){if(error?.status===404||error?.status===403){chat.threadId='';try{sessionStorage.removeItem(chatKey);}catch{}}else throw error;}}
-            chat.ready=true;chatStatus.textContent='';
-          }catch(error){chatStatus.textContent=error?.message||'The assistant is unavailable for this account.';}
-          renderChat();
-        })();
-        const resize=()=>{const next=Math.max(1,Math.min(3,Math.floor(shell.querySelector('.nc-results').clientWidth/440)));if(next!==columns){columns=next;draw();}};
-        paneNotifications.__notificationResize=new ResizeObserver(resize);paneNotifications.__notificationResize.observe(shell);draw();resize();
-        // GP-680: the assistant is the agentic workspace (FirstMateAgenticFlow's card, the flow `notifications`): the
-        // conversation floats on the left on the page's own background, with no panel or divider, and the notifications sit
-        // in a card beside it. It is the person's own conversation (agent.subject `person`) and the top bar's assistant
-        // button opens and closes it. Without the assistant app or that flow, the panel on the right as before.
-        const player=await notificationAgentPlayer(notificationOrgId);
-        if(!player||paneNotifications.querySelector('.nc-shell')!==shell){if(shell.isConnected)startClassicChat();return;}
-        const toolbar=shell.querySelector('.nc-toolbar'),host=document.createElement('div');
-        host.className='nc-agentic';host.hidden=true;
-        toolbar.before(host);
-        let handle=null,releaseDock=null,mounted=false,closed=false;
-        const closeAgent=()=>{
-          if(closed)return;closed=true;
-          if(paneNotifications.__notificationAgent===agent)delete paneNotifications.__notificationAgent;
-          releaseDock?.();releaseDock=null;
-          try{handle?.close({quiet:true});}catch{}
-          window.PlatformAssistant?.dock?.syncButton?.();
-        };
-        const agent={close:closeAgent};
-        paneNotifications.__notificationAgent=agent;
-        const fallBack=error=>{
-          if(mounted||closed)return;
-          console.warn('[notifications] the agentic workspace could not open; the panel instead',error);
-          closeAgent();host.remove();if(shell.isConnected)startClassicChat();
-        };
-        try{
-          handle=player.open(host,{
-            orgId:notificationOrgId,flowId:NOTIFICATION_FLOW,card:true,style:{chat_side:'left',chat_width:30},tabs:['notifications'],open:'notifications',
-            widgets:{notifications:{mount:el=>{
-              // The toolbar, the list and the delivery settings move into the card, as they are: their listeners are on the shell.
-              const widget=document.createElement('div');widget.className='nc-widget';
-              widget.append(toolbar,body,deliveryPanel);el.append(widget);
-              mounted=true;host.hidden=false;shell.classList.add('is-agentic');shell.querySelector('.nc-assistant')?.remove();
-              resize();
-              return {refresh(){void refreshNotifications().catch(()=>{});}};
-            }}},
-            // What the agent saved shows in the list.
-            onReply:()=>{void refreshNotifications().catch(()=>{});},
-            onError:fallBack
-          });
-          if(closed){handle.close({quiet:true});return;}
-          releaseDock=window.PlatformAssistant?.dock?.host?.(handle.element,{tray:true,isOpen:()=>!handle.chatHidden,toggle:()=>handle.setChatHidden(!handle.chatHidden)})||null;
-        }catch(error){fallBack(error);}
-      }catch(error){paneNotifications.innerHTML=`<div class="my-settings-status" role="alert">${escapeHtml(error?.message||'Notification settings could not be loaded.')}</div>`;}
+    /** Notifications are drawn by apps/settings/notifications.js, on the settings kit. */
+    function renderNotificationSettings(){
+      let read = null;
+      return hostKitSettings('notifications', paneNotifications, async () => {
+        await kitFiles('/libraries/apps/settings/notifications.js');
+        read = await window.FirstMateNotificationSettings.read(currentOrgId(), currentBranchId());
+        return window.FirstMateNotificationSettings.app;
+      }, settingsText('nt_failed', 'Notifications could not be loaded.'), () => read);
     }
     window.Portal?.navigation?.registerHandler?.('company-settings', {
       priority:350,
@@ -6983,128 +6520,10 @@
       }
     });
 
-    async function renderMySettings(){
-      if (!paneMySettings || paneMySettings.dataset.mySettingsLoading === '1') return;
-      paneMySettings.dataset.mySettingsLoading = '1';
-      paneMySettings.innerHTML = `<div class="my-settings-status"><i class="fas fa-spinner fa-spin"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_5dfbfde9b4da49"," Loading your settings…") ?? " Loading your settings…")}</div>`;
-      try {
-        const result = await window.PlatformAPI?.preferences?.get?.();
-        const preferences = result?.preferences || { language:null, auto_translate_messages:false, sidebar_width:250 };
-        const leftColumnSwitch = (key, label, description, enabled) => `<label class="my-settings-row"><span><strong>${label}</strong><small>${description}</small></span><span style="display:flex;justify-content:flex-end"><span class="li-switch"><input type="checkbox" data-my-${key} ${enabled ? 'checked' : ''}><span class="li-slider"></span></span></span></label>`;
-        const sidebarWidthApi = window.Portal?.sidebarWidth;
-        const sidebarWidth = sidebarWidthApi?.normalize?.(preferences.sidebar_width) || 250;
-        paneMySettings.innerHTML = `
-          <div class="my-settings-shell">
-            <div class="my-settings-hero">
-              <div class="my-settings-icon"><i class="fas fa-user-gear"></i></div>
-              <div><h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_6e5a74a20b5ea1","My Settings") ?? "My Settings")}</h3><p>${(globalThis.PlatformLanguage?.htmlText("settings","m_e7887f91707b25","Personal preferences for your account. These do not change settings for anyone else.") ?? "Personal preferences for your account. These do not change settings for anyone else.")}</p></div>
-            </div>
-            <div class="my-settings-group">
-              <h4>${(globalThis.PlatformLanguage?.htmlText("settings","m_7be4e66b6de94c","Language &amp; translation") ?? "Language &amp; translation")}</h4>
-              <label class="my-settings-row"><span><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_6a345cd0072503","Interface language") ?? "Interface language")}</strong><small>${(globalThis.PlatformLanguage?.htmlText("settings","m_338ca4c4d53ee1","Use the company language or choose your own. Reports use the company language.") ?? "Use the company language or choose your own. Reports use the company language.")}</small></span>
-                <select class="cs-in" data-interface-locale>${languageOptions(preferences.interface_locale, {inherit:true, companyLocale:preferences.company_locale})}</select>
-              </label>
-              <label class="my-settings-row" data-my-translation-row>
-                <span><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_1c783adbd1d4a5","Message translation language") ?? "Message translation language")}</strong><small>${(globalThis.PlatformLanguage?.htmlText("settings","m_c7cb58bc75e592","Messages in other detected languages can be translated into this language.") ?? "Messages in other detected languages can be translated into this language.")}</small></span>
-                <select class="cs-in" data-my-language>${languageOptions(preferences.language, {inherit:true, translation:true, companyLocale:preferences.company_locale})}</select>
-              </label>
-              <label class="my-settings-row" data-my-translation-row>
-                <span><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_c4030f56eb495c","Show translations automatically") ?? "Show translations automatically")}</strong><small>${(globalThis.PlatformLanguage?.htmlText("settings","m_4405a3f8c91aac","Foreign-language messages open translated. You can still toggle each message back to its original text.") ?? "Foreign-language messages open translated. You can still toggle each message back to its original text.")}</small></span>
-                <span style="display:flex;justify-content:flex-end"><span class="li-switch"><input type="checkbox" data-my-auto-translate ${String(preferences.auto_translate_messages ? 'checked' : '')}><span class="li-slider"></span></span></span>
-              </label>
-            </div>
-            <div class="my-settings-group" data-my-left-column-group>
-              <h4>${(globalThis.PlatformLanguage?.htmlText("settings","m_2805026f294644","Appearance") ?? "Appearance")}</h4>
-              <label class="my-settings-row">
-                <span><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_7af6be7c241afb","Left column width") ?? "Left column width")}</strong><small>${(globalThis.PlatformLanguage?.htmlText("settings","m_579ea823971e41","Adjust the global navigation column. Changes preview immediately and apply to every portal app.") ?? "Adjust the global navigation column. Changes preview immediately and apply to every portal app.")}</small></span>
-                <span class="my-settings-range">
-                  <input type="range" min="${String(sidebarWidthApi?.min || 220)}" max="${String(sidebarWidthApi?.max || 420)}" step="1" value="${String(sidebarWidth)}" data-my-sidebar-width aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_7af6be7c241afb","Left column width") ?? "Left column width")}">
-                  <output data-my-sidebar-width-output>${((v8) => globalThis.PlatformLanguage?.htmlText("settings","m_ef860388a2f75f",`${v8}px`,{v8}) ?? `${v8}px`)(sidebarWidth)}</output>
-                </span>
-              </label>
-            </div>
-            <div class="my-settings-group" data-my-left-column-group>
-              <h4>${(globalThis.PlatformLanguage?.htmlText("settings","m_292b7ebd649d77","Left column") ?? "Left column")}</h4>
-              <p class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_d14f58ab8ec89a","Choose the tabs and layout you see. These preferences only affect your account.") ?? "Choose the tabs and layout you see. These preferences only affect your account.")}</p>
-              ${leftColumnSwitch('left-column-apps', 'Apps', 'Show your app navigation.', preferences.left_column_apps !== false)}
-              ${leftColumnSwitch('left-column-todo-list', 'To Dos', 'Show your action items.', preferences.left_column_todo_list === true)}
-              ${leftColumnSwitch('left-column-channels', 'Channels', 'Show channel conversations on desktop when Channels is available.', preferences.left_column_channels === true)}
-              ${leftColumnSwitch('left-column-agents', 'Agents', 'Show agent conversations on desktop when the assistant is available.', preferences.left_column_agents === true)}
-              <label class="my-settings-row"><span><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_1a291e7380a4b2","Default tab") ?? "Default tab")}</strong><small>${(globalThis.PlatformLanguage?.htmlText("settings","m_8e6a32a6e55da1","Opens when you enter the portal, if available.") ?? "Opens when you enter the portal, if available.")}</small></span><select class="cs-in" data-my-left-column-default-mode><option value="apps">${(globalThis.PlatformLanguage?.htmlText("settings","m_66652419b041ca","Apps") ?? "Apps")}</option><option value="todo">${(globalThis.PlatformLanguage?.htmlText("settings","m_4bec39f8fa90dd","To Dos") ?? "To Dos")}</option><option value="channels">${(globalThis.PlatformLanguage?.htmlText("settings","m_dc8b4f6c066b30","Channels") ?? "Channels")}</option><option value="agents">${(globalThis.PlatformLanguage?.htmlText("settings","m_4380914ceeac71","Agents") ?? "Agents")}</option></select></label>
-              <label class="my-settings-row"><span><strong>Sidebar behavior</strong><small>Adaptive expands on hover. Instant tooltips keeps the collapsed menu narrow and shows item names immediately; click the edge control to expand. Locked stays where you leave it and toggles on click. Forced modes hide the edge control and keep one size.</small></span><select class="cs-in" data-my-left-column-behavior><option value="adaptive">Adaptive</option><option value="tooltip">Instant tooltips</option><option value="locked">Locked</option><option value="forced_collapsed">Forced shrunk</option><option value="forced_expanded">Forced expanded</option></select></label>
-              <h4>Adaptive tabs</h4>
-              <p class="cs-note">In Adaptive mode, choose which tabs collapse to the narrow rail. Turn a tab off to keep its list expanded.</p>
-              ${[['apps', 'Apps'], ['todo', 'To Dos'], ['channels', 'Channels'], ['agents', 'Agents']].map(([mode, label]) => leftColumnSwitch('collapse-' + mode, label, 'Automatically collapse the ' + label + ' list.', preferences.left_column_auto_collapse?.[mode] ?? (preferences.always_collapsible_left_column === true))).join('')}
-              ${leftColumnSwitch('resizable-left-column', 'Drag to resize', 'Drag the column edge to adjust its width.', preferences.resizable_left_column !== false)}
-              <label class="my-settings-row"><span><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_4c565950971cc1","Temporary expansion") ?? "Temporary expansion")}</strong><small>${(globalThis.PlatformLanguage?.htmlText("settings","m_cc91515ec0ede8","Choose how the compact rail expands on hover.") ?? "Choose how the compact rail expands on hover.")}</small></span><select class="cs-in" data-my-left-column-expansion-mode><option value="resize">${(globalThis.PlatformLanguage?.htmlText("settings","m_2bb9b8e0d8a0ae","Resize page") ?? "Resize page")}</option><option value="overlap">${(globalThis.PlatformLanguage?.htmlText("settings","m_a974f0e4a935ab","Overlap page") ?? "Overlap page")}</option></select></label>
-            </div>
-            <div class="li-actions">
-              <button class="cs-btn primary" type="button" data-my-settings-save><i class="fas fa-check"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_c4dc5a216e70af"," Save my settings") ?? " Save my settings")}</button>
-              <span class="my-settings-status" data-my-settings-status></span>
-            </div>
-          </div>`;
-        if (!canInterfaceLanguage || !window.PlatformLanguage?.enabled?.()) paneMySettings.querySelector('[data-interface-locale]')?.closest('label')?.remove();
-        if (!canMessageTranslation) paneMySettings.querySelectorAll('[data-my-translation-row]').forEach(row => row.remove());
-        if (!canLeftColumnSettings) paneMySettings.querySelectorAll('[data-my-left-column-group]').forEach(group => group.remove());
-        paneMySettings.querySelectorAll('.my-settings-group').forEach(group => { if (!group.querySelector('input, select, button')) group.remove(); });
-        if (canLeftColumnSettings) paneMySettings.querySelector('[data-my-left-column-behavior]').value = preferences.left_column_behavior || 'adaptive';
-        if (canLeftColumnSettings) paneMySettings.querySelector('[data-my-left-column-default-mode]').value = preferences.left_column_default_mode || 'apps';
-        if (canLeftColumnSettings) paneMySettings.querySelector('[data-my-left-column-expansion-mode]').value = preferences.left_column_expansion_mode || 'resize';
-        const sidebarWidthInput = paneMySettings.querySelector('[data-my-sidebar-width]');
-        const sidebarWidthOutput = paneMySettings.querySelector('[data-my-sidebar-width-output]');
-        sidebarWidthInput?.addEventListener('input', () => {
-          const width = sidebarWidthApi?.apply?.(sidebarWidthInput.value) || Number(sidebarWidthInput.value);
-          sidebarWidthOutput.textContent = ((v0) => globalThis.PlatformLanguage?.text("settings","m_0888cfd878af79",`${v0}px`,{v0}) ?? `${v0}px`)(width);
-        });
-        paneMySettings.querySelector('[data-my-settings-save]')?.addEventListener('click', async () => {
-          const button = paneMySettings.querySelector('[data-my-settings-save]');
-          const status = paneMySettings.querySelector('[data-my-settings-status]');
-          try {
-            button.disabled = true;
-            status.textContent = (globalThis.PlatformLanguage?.text("settings","m_ea600c018fb36c","Saving…") ?? "Saving…");
-            const previousLocale = window.PlatformLanguage?.context?.().locale;
-            const saved = await window.PlatformAPI.preferences.patch({
-              ...(paneMySettings.querySelector('[data-interface-locale]') ? { interface_locale: paneMySettings.querySelector('[data-interface-locale]').value || null } : {}),
-              ...(canMessageTranslation ? {
-                language: paneMySettings.querySelector('[data-my-language]').value || null,
-                auto_translate_messages: paneMySettings.querySelector('[data-my-auto-translate]').checked,
-              } : {}),
-              ...(canLeftColumnSettings ? {
-                sidebar_width: Number(sidebarWidthInput?.value || sidebarWidth),
-                left_column_apps: paneMySettings.querySelector('[data-my-left-column-apps]').checked,
-                left_column_todo_list: paneMySettings.querySelector('[data-my-left-column-todo-list]').checked,
-                left_column_channels: paneMySettings.querySelector('[data-my-left-column-channels]').checked,
-                left_column_agents: paneMySettings.querySelector('[data-my-left-column-agents]').checked,
-                left_column_behavior: paneMySettings.querySelector('[data-my-left-column-behavior]').value,
-              ...(paneMySettings.querySelector('[data-my-left-column-behavior]').value === 'locked' && window.Portal?.currentUser?.identity?.preferences?.left_column_behavior !== 'locked'
-                  ? { left_column_locked_expanded: window.Portal?.sidebarMode?.expanded?.() === true } : {}),
-                left_column_default_mode: paneMySettings.querySelector('[data-my-left-column-default-mode]').value,
-                left_column_auto_collapse: Object.fromEntries(['apps', 'todo', 'channels', 'agents'].map(mode => [mode, paneMySettings.querySelector('[data-my-collapse-' + mode + ']').checked])),
-                resizable_left_column: paneMySettings.querySelector('[data-my-resizable-left-column]').checked,
-                left_column_expansion_mode: paneMySettings.querySelector('[data-my-left-column-expansion-mode]').value
-              } : {})
-            });
-            if (window.Portal?.currentUser?.identity) {
-              window.Portal.currentUser.identity.preferences = saved.preferences;
-            }
-            status.textContent = (globalThis.PlatformLanguage?.text("settings","m_4bb4688766e904","Saved") ?? "Saved");
-            showToast((globalThis.PlatformLanguage?.text("settings","m_fc775fed3419bd","Preferences saved") ?? "Preferences saved"), (globalThis.PlatformLanguage?.text("settings","m_97127637690c18","Your personal settings were updated.") ?? "Your personal settings were updated."), true);
-            window.dispatchEvent(new CustomEvent('fm:user-preferences:updated', { detail:{ preferences:saved.preferences } }));
-            await window.PlatformLanguage?.refresh?.();
-            if (previousLocale !== window.PlatformLanguage?.context?.().locale) window.location.reload();
-          } catch (error) {
-            status.textContent = error?.message || 'Could not save.';
-            showToast((globalThis.PlatformLanguage?.text("settings","m_c8b7bd7ca69f49","Save failed") ?? "Save failed"), error?.message || 'Could not save your preferences.', false);
-          } finally {
-            button.disabled = false;
-          }
-        });
-      } catch (error) {
-        paneMySettings.innerHTML = `<div class="my-settings-status" style="color:#b42318">${escapeHtml(error?.message || 'Your settings could not be loaded.')}</div>`;
-      } finally {
-        delete paneMySettings.dataset.mySettingsLoading;
-      }
-    }
+    /** My Settings and AI Agents are drawn by apps/settings/personal.js, on the settings kit. */
+    const personalPages = async () => { await kitFiles('/libraries/apps/settings/personal.js'); return window.FirstMatePersonalSettings; };
+    const renderMySettings = () => hostKitSettings('my_settings', paneMySettings, async () => (await personalPages()).my, settingsText('my_failed', 'Your settings could not be loaded.'),
+      { may:{ language:canInterfaceLanguage && window.PlatformLanguage?.enabled?.() === true, translate:canMessageTranslation, column:canLeftColumnSettings } });
 
     function renderCallsSettings(){
       if (!paneCalls || paneCalls.dataset.crmMounted === '1') return;
@@ -7276,315 +6695,21 @@
     }
 
     // Settings › AI Agents (GP-649). The company assistant cannot be turned off: a company limits what it may do and see.
-    // "About your company" is what the company says about itself; the server keeps a short summary of it for the
-    // assistant's prompt (assistant/personalization.ts), so the full text can be long.
-    const AI_ABOUT_MAX = 50000;
-    // Agents that share the company assistant's own settings (assistant/agent/definition.ts): never their own cards.
-    const AI_COMPANY_ASSISTANT_FACETS = new Set(['assistant', 'notification_assistant', 'terminology_assistant']);
-    function ensureAssistantSettingsStyle(){
-      if (document.getElementById('fm-ai-settings-style')) return;
-      const style = document.createElement('style');
-      style.id = 'fm-ai-settings-style';
-      style.textContent = `
-        #csPaneAssistant .fm-ai{display:grid;gap:16px;max-width:920px;color:var(--fm-text,#101828);font-family:inherit;box-sizing:border-box}
-        #csPaneAssistant .fm-ai *{box-sizing:border-box}
-        #csPaneAssistant .fm-ai+.fm-ai{margin-top:16px}
-        #csPaneAssistant .fm-ai-hero{display:flex;align-items:flex-start;gap:14px;padding:2px 0 4px}
-        #csPaneAssistant .fm-ai-hero-icon{width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:12px;background:var(--fm-brand-soft,rgba(var(--primary-rgb,217,48,37),.1));color:var(--primary-readable,var(--primary,#d93025));font-size:18px}
-        #csPaneAssistant .fm-ai-hero h3{margin:0;font-size:20px;line-height:1.3;font-weight:700;color:var(--fm-text,#101828)}
-        #csPaneAssistant .fm-ai-hero p{margin:4px 0 0;max-width:640px;font-size:13px;line-height:1.55;color:var(--fm-text-3,#667085)}
-        #csPaneAssistant .fm-ai-section{border:1px solid var(--fm-border,#e4e7ec);border-radius:14px;background:var(--fm-surface,#fff);overflow:hidden;min-width:0}
-        #csPaneAssistant .fm-ai-head{display:flex;align-items:flex-start;gap:12px;padding:16px 18px 14px}
-        #csPaneAssistant .fm-ai-head>i{width:32px;height:32px;flex:none;display:grid;place-items:center;border-radius:9px;background:var(--fm-surface-2,#f2f4f7);color:var(--fm-text-2,#475467);font-size:14px}
-        #csPaneAssistant .fm-ai-head h4{margin:0;font-size:14px;line-height:1.4;font-weight:700;color:var(--fm-text,#101828)}
-        #csPaneAssistant .fm-ai-head p{margin:2px 0 0;font-size:12.5px;line-height:1.5;color:var(--fm-text-3,#667085)}
-        #csPaneAssistant .fm-ai-body{display:grid;gap:12px;padding:0 18px 18px}
-        #csPaneAssistant .fm-ai-field{display:grid;gap:6px;min-width:0}
-        #csPaneAssistant .fm-ai-field>span{font-size:12px;font-weight:600;color:var(--fm-text-2,#344054)}
-        #csPaneAssistant .fm-ai input[type=text],#csPaneAssistant .fm-ai textarea{width:100%;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:10px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:13px;line-height:1.5;padding:9px 12px;outline:none;transition:border-color .15s ease,box-shadow .15s ease}
-        #csPaneAssistant .fm-ai input[type=text]{height:40px;max-width:380px}
-        #csPaneAssistant .fm-ai textarea{resize:vertical;min-height:96px}
-        #csPaneAssistant .fm-ai textarea[data-assistant-field=custom_instructions]{min-height:200px}
-        #csPaneAssistant .fm-ai input[type=text]:focus,#csPaneAssistant .fm-ai textarea:focus{border-color:rgba(var(--primary-rgb,217,48,37),.55);box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.12)}
-        #csPaneAssistant .fm-ai textarea[readonly]{background:var(--fm-surface-2,#f9fafb);color:var(--fm-text-2,#475467)}
-        #csPaneAssistant .fm-ai-count{font-size:11.5px;color:var(--fm-text-3,#667085);text-align:right;font-variant-numeric:tabular-nums}
-        #csPaneAssistant .fm-ai-rows{border-top:1px solid var(--fm-border,#e4e7ec)}
-        #csPaneAssistant .fm-ai-row{display:flex;align-items:center;gap:14px;margin:0;padding:13px 18px;cursor:pointer}
-        #csPaneAssistant .fm-ai-row+.fm-ai-row{border-top:1px solid var(--fm-border,#eaecf0)}
-        #csPaneAssistant .fm-ai-row:hover{background:var(--fm-hover,#f9fafb)}
-        #csPaneAssistant .fm-ai-row>i{width:18px;flex:none;text-align:center;color:var(--fm-text-3,#98a2b3);font-size:14px}
-        #csPaneAssistant .fm-ai-row-copy{flex:1;min-width:0;display:grid;gap:2px;overflow-wrap:anywhere}
-        #csPaneAssistant .fm-ai-row-copy strong{font-size:13px;line-height:1.4;font-weight:600;color:var(--fm-text,#101828)}
-        #csPaneAssistant .fm-ai-row-copy small{font-size:12px;line-height:1.45;color:var(--fm-text-3,#667085)}
-        #csPaneAssistant .fm-ai-switch{appearance:none;-webkit-appearance:none;position:relative;flex:none;width:40px;height:22px;margin:0;border:0;border-radius:999px;background:var(--fm-border-strong,#d0d5dd);cursor:pointer;transition:background .15s ease}
-        #csPaneAssistant .fm-ai-switch:before{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.25);transition:transform .15s ease}
-        #csPaneAssistant .fm-ai-switch:checked{background:var(--primary,#d93025)}
-        #csPaneAssistant .fm-ai-switch:checked:before{transform:translateX(18px)}
-        #csPaneAssistant .fm-ai-switch:focus-visible{outline:2px solid var(--primary-readable,var(--primary,#d93025));outline-offset:3px}
-        #csPaneAssistant .fm-ai-savebar{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:12px 0 2px;background:linear-gradient(to bottom,transparent,var(--fm-surface,#fff) 35%)}
-        #csPaneAssistant .fm-ai-status{font-size:12px;color:var(--fm-text-3,#667085)}
-        #csPaneAssistant .fm-ai-status.is-error{color:var(--fm-danger,#b42318)}
-        #csPaneAssistant .fm-ai-status:empty{display:none}
-        #csPaneAssistant .fm-ai-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:8px 16px;border-radius:10px;border:1px solid var(--fm-border-strong,#d0d5dd);background:var(--fm-surface,#fff);color:var(--fm-text-2,#344054);font:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
-        #csPaneAssistant .fm-ai-btn:hover{background:var(--fm-hover,#f9fafb)}
-        #csPaneAssistant .fm-ai-btn.primary{border-color:transparent;background:var(--primary,#d93025);color:var(--on-primary,#fff)}
-        #csPaneAssistant .fm-ai-btn.primary:hover{filter:brightness(.96)}
-        #csPaneAssistant .fm-ai-btn:disabled{opacity:.5;cursor:default;filter:none}
-        #csPaneAssistant .fm-ai-btn:focus-visible{outline:2px solid var(--primary-readable,var(--primary,#d93025));outline-offset:2px}
-        #csPaneAssistant .fm-ai-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-        #csPaneAssistant .fm-ai-memory{display:flex;align-items:center;gap:8px}
-        #csPaneAssistant .fm-ai-memory input[type=text]{flex:1;min-width:0;max-width:none}
-        #csPaneAssistant .fm-ai-empty{margin:0;font-size:12.5px;color:var(--fm-text-3,#667085)}
-        #csPaneAssistant .fm-ai-agent{display:grid;gap:10px;padding:14px 18px}
-        #csPaneAssistant .fm-ai-agent+.fm-ai-agent{border-top:1px solid var(--fm-border,#eaecf0)}
-        #csPaneAssistant .fm-ai-agent-top{display:flex;align-items:center;gap:12px}
-        #csPaneAssistant .fm-ai-agent-top .fm-ai-row-copy{cursor:default}
-        #csPaneAssistant .fm-ai-agent input[type=text]{max-width:none}
-        #csPaneAssistant .fm-ai-agent textarea{min-height:64px}
-        #csPaneAssistant .fm-ai-loading{padding:18px;font-size:13px;color:var(--fm-text-3,#667085)}
-        #csPaneAssistant .fm-ai-error{padding:18px;font-size:13px;font-weight:600;color:var(--fm-danger,#b42318)}
-        @media(max-width:640px){#csPaneAssistant .fm-ai-hero-icon{width:36px;height:36px;font-size:15px}#csPaneAssistant .fm-ai-hero h3{font-size:18px}#csPaneAssistant .fm-ai-head{padding:14px 14px 12px}#csPaneAssistant .fm-ai-body{padding:0 14px 14px}#csPaneAssistant .fm-ai-row{padding:12px 14px}#csPaneAssistant .fm-ai-agent{padding:12px 14px}#csPaneAssistant .fm-ai input[type=text]{max-width:none}#csPaneAssistant .fm-ai-savebar .fm-ai-btn{flex:1}}
-      `;
-      document.head.appendChild(style);
-    }
-    const aiSection = (icon, title, hint, body, extra = '') => `<section class="fm-ai-section" ${extra}><div class="fm-ai-head"><i class="fas ${icon}" aria-hidden="true"></i><div><h4>${title}</h4>${hint ? `<p>${hint}</p>` : ''}</div></div>${body}</section>`;
-    const aiSwitchRow = (attr, icon, label, hint, checked) => `
-      <label class="fm-ai-row">
-        ${icon ? `<i class="fas ${icon}" aria-hidden="true"></i>` : ''}
-        <span class="fm-ai-row-copy"><strong>${escapeHtml(label)}</strong>${hint ? `<small>${escapeHtml(hint)}</small>` : ''}</span>
-        <input type="checkbox" role="switch" class="fm-ai-switch" ${attr} ${checked ? 'checked' : ''} aria-label="${escapeHtml(label)}">
-      </label>`;
-    const aiCount = (value) => `${Number(String(value || '').length).toLocaleString()} / ${AI_ABOUT_MAX.toLocaleString()}`;
-
     async function renderAssistantSettings(){
-      if (!paneAssistant) return;
-      ensureAssistantSettingsStyle();
+      if (!paneAssistant || kitFrames.has('assistant')) return;
+      const failed = settingsText('m_509d484132439c', 'Assistant settings failed to load.');
       try {
-        if (await window.FirstMatePlatformBilling?.setup(paneAssistant, {orgId:currentOrgId(),canView:canPlatformBilling,capabilityKeys:['apps.assistant'],onReady:renderAssistantSettings})) return;
+        const setup = await window.FirstMatePlatformBilling?.setup(paneAssistant, {orgId:currentOrgId(),canView:canPlatformBilling,capabilityKeys:['apps.assistant'],onReady:renderAssistantSettings});
+        if (setup) paneAssistant.dataset.setup = ''; else delete paneAssistant.dataset.setup;
+        scheduleSettingsSubtabsSync();
+        if (setup) return;
       } catch (error) {
-        paneAssistant.innerHTML = `<div class="cs-note">${escapeHtml(error?.message || 'Could not load subscription setup.')}</div>`;
+        console.error(error);
+        paneAssistant.innerHTML = `<div style="padding:24px" role="alert">${escapeHtml(failed)}</div>`;
         return;
       }
-      if (!window.AssistantAPI) {
-        paneAssistant.innerHTML = `<div class="fm-ai-error">${(globalThis.PlatformLanguage?.htmlText("settings","m_509d484132439c","Assistant settings failed to load.") ?? "Assistant settings failed to load.")}</div>`;
-        return;
-      }
-      if (!canCompany) {
-        paneAssistant.innerHTML = '<div class="fm-ai" data-assistant-personal></div>';
-        renderAssistantPersonalization(paneAssistant.querySelector('[data-assistant-personal]'));
-        return;
-      }
-      paneAssistant.innerHTML = `<div class="fm-ai-loading">${(globalThis.PlatformLanguage?.htmlText("settings","m_0637168da6416c","Loading assistant settings...") ?? "Loading assistant settings...")}</div>`;
-      window.AssistantAPI.settings.load(currentOrgId()).then((result) => {
-        const s = result.settings || {};
-        const scope = s.data_scope || {};
-        paneAssistant.innerHTML = `
-          <div class="fm-ai" data-assistant-company>
-            <div class="fm-ai-hero">
-              <span class="fm-ai-hero-icon"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i></span>
-              <div>
-                <h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_90443542c7b175","AI Assistant") ?? "AI Assistant")}</h3>
-                <p>${(globalThis.PlatformLanguage?.htmlText("settings","m_eb8484b9cb0a31","The assistant in the top bar is always there for your team: it answers questions, sets things up and gets work done. What it sees and does follows the permissions of the person using it, within the limits you set here.") ?? "The assistant in the top bar is always there for your team: it answers questions, sets things up and gets work done. What it sees and does follows the permissions of the person using it, within the limits you set here.")}</p>
-              </div>
-            </div>
-            ${aiSection('fa-id-badge', `${(globalThis.PlatformLanguage?.htmlText("settings","m_8cf345002184e5","Name") ?? "Name")}`, `${(globalThis.PlatformLanguage?.htmlText("settings","m_fb0daa881646fa","What your team calls the assistant.") ?? "What your team calls the assistant.")}`, `<div class="fm-ai-body"><label class="fm-ai-field"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_809927621a5934","Assistant name") ?? "Assistant name")}</span><input type="text" data-assistant-field="assistant_name" value="${escapeHtml(s.assistant_name || '')}" maxlength="80"></label></div>`)}
-            ${aiSection('fa-building', `${(globalThis.PlatformLanguage?.htmlText("settings","m_ba07c64e0b34c5","About your company") ?? "About your company")}`, `${(globalThis.PlatformLanguage?.htmlText("settings","m_b6e0df7132f8b7","Tell the assistant about your business: what you do, where you work, who your customers are and what matters to you. It keeps this in mind when it helps your team.") ?? "Tell the assistant about your business: what you do, where you work, who your customers are and what matters to you. It keeps this in mind when it helps your team.")}`, `<div class="fm-ai-body"><textarea data-assistant-field="custom_instructions" rows="9" maxlength="${AI_ABOUT_MAX}" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_ba07c64e0b34c5","About your company") ?? "About your company")}" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_75fed668d02531","For example: We are a family-owned roofing company in Austin, Texas. We do residential replacements and storm repairs, and we care about clean job sites and fast follow-ups.") ?? "For example: We are a family-owned roofing company in Austin, Texas. We do residential replacements and storm repairs, and we care about clean job sites and fast follow-ups.")}">${escapeHtml(s.custom_instructions || '')}</textarea><div class="fm-ai-count" data-assistant-count>${aiCount(s.custom_instructions)}</div></div>`)}
-            ${aiSection('fa-bolt', `${(globalThis.PlatformLanguage?.htmlText("settings","m_bda1d0ed0e9469","What it can do") ?? "What it can do")}`, `${(globalThis.PlatformLanguage?.htmlText("settings","m_1df121aabb23c0","Turn off anything the assistant should not do for your company. It can always answer questions and help with setup.") ?? "Turn off anything the assistant should not do for your company. It can always answer questions and help with setup.")}`, `<div class="fm-ai-rows">
-              ${aiSwitchRow('data-assistant-key="allow_actions"', 'fa-list-check', (globalThis.PlatformLanguage?.text("settings","m_e2b78d5640bd1b","Take actions") ?? "Take actions"), (globalThis.PlatformLanguage?.text("settings","m_e4e3a9645b8bfc","Create and complete to-dos, move pipeline stages, schedule project events and run automations.") ?? "Create and complete to-dos, move pipeline stages, schedule project events and run automations."), s.allow_actions !== false)}
-              ${aiSwitchRow('data-assistant-key="allow_notes"', 'fa-note-sticky', (globalThis.PlatformLanguage?.text("settings","m_4c784a7f6abe71","Post project notes") ?? "Post project notes"), (globalThis.PlatformLanguage?.text("settings","m_7564007a784867","Write internal notes on projects when asked.") ?? "Write internal notes on projects when asked."), s.allow_notes !== false)}
-              ${aiSwitchRow('data-assistant-key="allow_messaging"', 'fa-paper-plane', (globalThis.PlatformLanguage?.text("settings","m_d496c8565dbd28","Send customer messages") ?? "Send customer messages"), (globalThis.PlatformLanguage?.text("settings","m_2b19db68e152ca","Send texts and emails to customers, always confirmed in the chat first. Also needs the Assistant Customer Messaging feature in Developer Settings.") ?? "Send texts and emails to customers, always confirmed in the chat first. Also needs the Assistant Customer Messaging feature in Developer Settings."), s.allow_messaging === true)}
-            </div>`)}
-            ${aiSection('fa-eye', `${(globalThis.PlatformLanguage?.htmlText("settings","m_a4de02818ea054","What it can see") ?? "What it can see")}`, `${(globalThis.PlatformLanguage?.htmlText("settings","m_160e44730df5ce","Limit the data it can read. Each person still sees only what their own permissions allow.") ?? "Limit the data it can read. Each person still sees only what their own permissions allow.")}`, `<div class="fm-ai-rows">
-              ${aiSwitchRow('data-assistant-key="scope.projects"', 'fa-folder-open', (globalThis.PlatformLanguage?.text("settings","m_19156e80fc8a6e","Projects") ?? "Projects"), (globalThis.PlatformLanguage?.text("settings","m_da7bc4f7c3f1bd","Project details, stages and contacts on projects.") ?? "Project details, stages and contacts on projects."), scope.projects !== false)}
-              ${aiSwitchRow('data-assistant-key="scope.contacts"', 'fa-address-book', (globalThis.PlatformLanguage?.text("settings","m_6fe082da60f3b0","Contacts") ?? "Contacts"), (globalThis.PlatformLanguage?.text("settings","m_44a20511ecc14b","Customer and contact search.") ?? "Customer and contact search."), scope.contacts !== false)}
-              ${aiSwitchRow('data-assistant-key="scope.stats"', 'fa-chart-line', (globalThis.PlatformLanguage?.text("settings","m_bd451534def6c4","Stats") ?? "Stats"), (globalThis.PlatformLanguage?.text("settings","m_d3da48b5a73f5b","Business metrics and reports.") ?? "Business metrics and reports."), scope.stats !== false)}
-              ${aiSwitchRow('data-assistant-key="scope.documents"', 'fa-file-lines', (globalThis.PlatformLanguage?.text("settings","m_5d7c7ad6033624","Documents") ?? "Documents"), (globalThis.PlatformLanguage?.text("settings","m_b33ed12aec4935","Proposals, invoices, contracts and reports.") ?? "Proposals, invoices, contracts and reports."), scope.documents !== false)}
-              ${aiSwitchRow('data-assistant-key="scope.schedule"', 'fa-calendar-days', (globalThis.PlatformLanguage?.text("settings","m_fc05a804bd034c","Schedule") ?? "Schedule"), (globalThis.PlatformLanguage?.text("settings","m_195c78100def7d","Calendar and project events.") ?? "Calendar and project events."), scope.schedule !== false)}
-              ${aiSwitchRow('data-assistant-key="scope.activity"', 'fa-clock-rotate-left', (globalThis.PlatformLanguage?.text("settings","m_42bd6990fd0088","Activity feed") ?? "Activity feed"), (globalThis.PlatformLanguage?.text("settings","m_e959f4698dab86","Recent activity across the platform.") ?? "Recent activity across the platform."), scope.activity !== false)}
-            </div>`)}
-            <span class="fm-ai-status is-error" data-assistant-status role="status"></span>
-            <div class="fm-ai-savebar" data-settings-savebar>
-              <button type="button" class="fm-ai-btn primary" data-assistant-save disabled>${(globalThis.PlatformLanguage?.htmlText("settings","m_1d368860f0287e","Save changes") ?? "Save changes")}</button>
-            </div>
-          </div>
-          <div class="fm-ai" data-assistant-global></div>
-          <div class="fm-ai" data-assistant-personal></div>
-          <div class="fm-ai" data-agents-list></div>
-        `;
-        renderAssistantGlobal(paneAssistant.querySelector('[data-assistant-global]'));
-        renderAssistantPersonalization(paneAssistant.querySelector('[data-assistant-personal]'));
-        renderOtherAgents(paneAssistant.querySelector('[data-agents-list]'));
-        const company = paneAssistant.querySelector('[data-assistant-company]');
-        const readSettings = () => {
-          const value = (key) => company.querySelector(`[data-assistant-key="${key}"]`)?.checked === true;
-          return {
-            ...s,
-            assistant_name: company.querySelector('[data-assistant-field="assistant_name"]')?.value || '',
-            custom_instructions: company.querySelector('[data-assistant-field="custom_instructions"]')?.value || '',
-            allow_actions: value('allow_actions'),
-            allow_notes: value('allow_notes'),
-            allow_messaging: value('allow_messaging'),
-            data_scope: {
-              projects: value('scope.projects'),
-              contacts: value('scope.contacts'),
-              stats: value('scope.stats'),
-              documents: value('scope.documents'),
-              schedule: value('scope.schedule'),
-              activity: value('scope.activity')
-            }
-          };
-        };
-        const saveButton = company.querySelector('[data-assistant-save]');
-        const status = company.querySelector('[data-assistant-status]');
-        // Settings autosave (settings-pages) clicks this hidden button after each change; it is enabled only when
-        // something changed, so a pause without edits saves nothing.
-        let saved = JSON.stringify(readSettings());
-        const refreshDirty = () => { saveButton.disabled = JSON.stringify(readSettings()) === saved; };
-        company.addEventListener('input', (event) => {
-          if (event.target?.matches?.('[data-assistant-field="custom_instructions"]')) {
-            const count = company.querySelector('[data-assistant-count]');
-            if (count) count.textContent = aiCount(event.target.value);
-          }
-          refreshDirty();
-        });
-        company.addEventListener('change', refreshDirty);
-        saveButton?.addEventListener('click', async () => {
-          saveButton.disabled = true;
-          const next = readSettings();
-          try {
-            await window.AssistantAPI.settings.save(currentOrgId(), next);
-            saved = JSON.stringify(next);
-            status.textContent = '';
-            showToast?.((globalThis.PlatformLanguage?.text("settings","m_e59808b0fead4d","Assistant settings saved") ?? "Assistant settings saved"));
-          } catch (error) {
-            status.textContent = error?.message || 'Save failed.';
-          }
-          refreshDirty();
-        });
-      }).catch((error) => {
-        paneAssistant.innerHTML = `<div class="fm-ai-error">${escapeHtml(error?.message || 'Assistant settings failed to load.')}</div>`;
-      });
-    }
-
-    // Platform-wide instructions apply in every company; only a platform administrator sees or edits them here.
-    async function renderAssistantGlobal(host){
-      if (!host) return;
-      try {
-        const result = await window.AssistantAPI.globalInstructions.load(currentOrgId());
-        if (!result.can_edit) { host.remove(); return; }
-        host.innerHTML = aiSection('fa-globe', `${(globalThis.PlatformLanguage?.htmlText("settings","m_8bad1d5a384a61","Platform-wide instructions") ?? "Platform-wide instructions")}`, `${(globalThis.PlatformLanguage?.htmlText("settings","m_2f4bc4981e8118","These apply to the assistant in every company. Only platform administrators see and edit them.") ?? "These apply to the assistant in every company. Only platform administrators see and edit them.")}`, `<div class="fm-ai-body"><textarea data-global-instructions rows="4" maxlength="8000">${escapeHtml(result.instructions || '')}</textarea><div class="fm-ai-actions"><button type="button" class="fm-ai-btn primary" data-global-save>${(globalThis.PlatformLanguage?.htmlText("settings","m_384a9ef1063a0c","Save platform instructions") ?? "Save platform instructions")}</button><span class="fm-ai-status" data-global-status role="status"></span></div></div>`);
-        host.querySelector('[data-global-save]')?.addEventListener('click', async (event) => {
-          const button = event.currentTarget;
-          button.disabled = true;
-          try {
-            await window.AssistantAPI.globalInstructions.save(currentOrgId(), host.querySelector('[data-global-instructions]').value);
-            host.querySelector('[data-global-status]').textContent = (globalThis.PlatformLanguage?.text("settings","m_47bbabb50774cf","Saved.") ?? "Saved.");
-          } catch (error) { host.querySelector('[data-global-status]').textContent = error?.message || 'Save failed.'; }
-          finally { button.disabled = false; }
-        });
-      } catch { host.remove(); }
-    }
-
-    async function renderAssistantPersonalization(host){
-      if (!host) return;
-      host.innerHTML = `<div class="fm-ai-loading">${(globalThis.PlatformLanguage?.htmlText("settings","m_15fa0ce01cb4c7","Loading your assistant preferences...") ?? "Loading your assistant preferences...")}</div>`;
-      try {
-        const [profileResult, memoryResult] = await Promise.all([
-          window.AssistantAPI.profile.load(currentOrgId()),
-          window.AssistantAPI.memories.list(currentOrgId())
-        ]);
-        const profile = profileResult.profile || {};
-        const memories = Array.isArray(memoryResult.memories) ? memoryResult.memories : [];
-        host.innerHTML = `
-          ${aiSection('fa-user', `${(globalThis.PlatformLanguage?.htmlText("settings","m_4c585cecbe1b17","Your preferences") ?? "Your preferences")}`, `${(globalThis.PlatformLanguage?.htmlText("settings","m_4fc71f77544788","How the assistant should work with you. These apply only to your own conversations.") ?? "How the assistant should work with you. These apply only to your own conversations.")}`, `<div class="fm-ai-body"><textarea data-user-instructions rows="4" maxlength="4000" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_4c585cecbe1b17","Your preferences") ?? "Your preferences")}" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_3d144e21ed6149","For example: Keep answers short and show money in whole dollars.") ?? "For example: Keep answers short and show money in whole dollars.")}">${escapeHtml(profile.instructions || '')}</textarea></div><div class="fm-ai-rows">${aiSwitchRow('data-memory-enabled', 'fa-brain', (globalThis.PlatformLanguage?.text("settings","m_32a4501990e20e","Use saved memories") ?? "Use saved memories"), (globalThis.PlatformLanguage?.text("settings","m_11ea1bdf3aef78","Bring what the assistant remembers about you into your conversations.") ?? "Bring what the assistant remembers about you into your conversations."), profile.memory_enabled !== false)}</div><div class="fm-ai-body" style="padding-top:14px" data-settings-savebar><div class="fm-ai-actions"><button type="button" class="fm-ai-btn primary" data-profile-save>${(globalThis.PlatformLanguage?.htmlText("settings","m_5fba4c5fcd5a8e","Save my preferences") ?? "Save my preferences")}</button><span class="fm-ai-status" data-profile-status role="status"></span></div></div>`)}
-          ${aiSection('fa-bookmark', `${(globalThis.PlatformLanguage?.htmlText("settings","m_eb56489e082fd9","Saved memories") ?? "Saved memories")}`, `${(globalThis.PlatformLanguage?.htmlText("settings","m_46f9598265937b","You control what the assistant remembers about you. Turning memory off keeps entries stored but leaves them out of conversations.") ?? "You control what the assistant remembers about you. Turning memory off keeps entries stored but leaves them out of conversations.")}`, `<div class="fm-ai-body"><div data-memory-list style="display:grid;gap:8px">${memories.length ? memories.map((m) => `<div class="fm-ai-memory"><input type="text" data-memory-text="${escapeHtml(m.id)}" value="${escapeHtml(m.content)}" maxlength="500"><button type="button" class="fm-ai-btn" data-memory-update="${escapeHtml(m.id)}">${(globalThis.PlatformLanguage?.htmlText("settings","m_5bab3e72de1ebf","Save") ?? "Save")}</button><button type="button" class="fm-ai-btn" data-memory-delete="${escapeHtml(m.id)}">${(globalThis.PlatformLanguage?.htmlText("settings","m_4fc60207629a44","Delete") ?? "Delete")}</button></div>`).join('') : `<p class="fm-ai-empty">${(globalThis.PlatformLanguage?.htmlText("settings","m_06d02b720eb265","No saved memories.") ?? "No saved memories.")}</p>`}</div><div class="fm-ai-memory"><input type="text" data-memory-new maxlength="500" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_0a3f7a80f1c622","Add a memory") ?? "Add a memory")}"><button type="button" class="fm-ai-btn" data-memory-add>${(globalThis.PlatformLanguage?.htmlText("settings","m_c807a71e1c06f5","Add") ?? "Add")}</button>${memories.length ? `<button type="button" class="fm-ai-btn" data-memory-clear>${(globalThis.PlatformLanguage?.htmlText("settings","m_df4c9025f9cc03","Clear all") ?? "Clear all")}</button>` : ''}</div><span class="fm-ai-status" data-memory-status role="status"></span></div>`)}`;
-        host.querySelector('[data-profile-save]')?.addEventListener('click', async () => {
-          const status = host.querySelector('[data-profile-status]');
-          try { await window.AssistantAPI.profile.save(currentOrgId(), { instructions:host.querySelector('[data-user-instructions]').value, memory_enabled:host.querySelector('[data-memory-enabled]').checked }); status.textContent = (globalThis.PlatformLanguage?.text("settings","m_47bbabb50774cf","Saved.") ?? "Saved."); }
-          catch (error) { status.textContent = error?.message || 'Save failed.'; }
-        });
-        host.querySelector('[data-memory-add]')?.addEventListener('click', async () => {
-          const status = host.querySelector('[data-memory-status]');
-          try { await window.AssistantAPI.memories.add(currentOrgId(), host.querySelector('[data-memory-new]').value); renderAssistantPersonalization(host); }
-          catch (error) { status.textContent = error?.message || 'Could not save memory.'; }
-        });
-        host.querySelectorAll('[data-memory-update]').forEach((button) => button.addEventListener('click', async () => {
-          const id = button.dataset.memoryUpdate;
-          try { await window.AssistantAPI.memories.update(currentOrgId(), id, host.querySelector(`[data-memory-text="${id}"]`).value); renderAssistantPersonalization(host); }
-          catch (error) { host.querySelector('[data-memory-status]').textContent = error?.message || 'Could not update memory.'; }
-        }));
-        host.querySelectorAll('[data-memory-delete]').forEach((button) => button.addEventListener('click', async () => {
-          try { await window.AssistantAPI.memories.remove(currentOrgId(), button.dataset.memoryDelete); renderAssistantPersonalization(host); }
-          catch (error) { host.querySelector('[data-memory-status]').textContent = error?.message || 'Could not delete memory.'; }
-        }));
-        host.querySelector('[data-memory-clear]')?.addEventListener('click', async () => {
-          if (!await window.confirm((globalThis.PlatformLanguage?.text("settings","m_6c1b290f1ddee9","Delete all your saved assistant memories?") ?? "Delete all your saved assistant memories?"))) return;
-          try { await window.AssistantAPI.memories.clear(currentOrgId()); renderAssistantPersonalization(host); }
-          catch (error) { host.querySelector('[data-memory-status]').textContent = error?.message || 'Could not clear memories.'; }
-        });
-      } catch (error) { host.innerHTML = `<div class="fm-ai-error">${escapeHtml(error?.message || 'Your assistant preferences could not be loaded.')}</div>`; }
-    }
-
-    // Cards for every OTHER registered agent (stats, scope, comms, live chat,
-    // ...) from the centralized agent framework — common-core settings only;
-    // deep settings stay in each agent's own tab where one exists. The company
-    // assistant and the focused entry points that share its settings are above.
-    function renderOtherAgents(host){
-      if (!host || !window.AgentsAPI) return;
-      const AGENT_META = {
-        insights: null, // customer controls live in Configuration → Insights; prompt details remain developer-owned
-        comms: { hint:'Full settings (sending, scheduling, auto-reply) live in the Communications tab.' },
-        live_chat: { hint:'Knowledge, tone, and tool settings live in the Live Chat tab.' },
-        stats: { hint:'Answers stats questions and edits dashboards from the Stats tab.' },
-        scope: { hint:'The Automations agent in Company Settings → Automations.' }
-      };
-      window.AgentsAPI.catalog(currentOrgId()).then((result) => {
-        const agents = (Array.isArray(result.agents) ? result.agents : []).filter((agent) => AGENT_META[agent.id] !== null && !AI_COMPANY_ASSISTANT_FACETS.has(agent.id));
-        if (!agents.length) { host.remove(); return; }
-        host.innerHTML = aiSection('fa-robot', `${(globalThis.PlatformLanguage?.htmlText("settings","m_5bd16b6a71b083","Other AI agents") ?? "Other AI agents")}`, `${(globalThis.PlatformLanguage?.htmlText("settings","m_1a7e1869146b70","Agents that work inside specific apps. Turn one off, rename it or give it instructions for your company. Their own settings stay in their apps.") ?? "Agents that work inside specific apps. Turn one off, rename it or give it instructions for your company. Their own settings stay in their apps.")}`, `<div class="fm-ai-rows" style="border-top:1px solid var(--fm-border,#e4e7ec)">${agents.map((agent) => {
-          const settings = agent.settings || {};
-          const meta = AGENT_META[agent.id] || {};
-          return `
-            <div class="fm-ai-agent" data-agent-card="${escapeHtml(agent.id)}">
-              <label class="fm-ai-agent-top">
-                <span class="fm-ai-row-copy"><strong>${escapeHtml(agent.title)}</strong><small>${escapeHtml(agent.description || '')}</small></span>
-                <input type="checkbox" role="switch" class="fm-ai-switch" data-agent-enabled ${settings.enabled !== false ? 'checked' : ''} aria-label="${escapeHtml(agent.title)}">
-              </label>
-              <label class="fm-ai-field"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_8cf345002184e5","Name") ?? "Name")}</span><input type="text" data-agent-name value="${escapeHtml(settings.display_name || agent.title)}" maxlength="80"></label>
-              <label class="fm-ai-field"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_5b09ffb455fa80","Instructions") ?? "Instructions")}</span><textarea data-agent-instructions rows="2" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_960f70cf4ed64a","Company instructions for this agent...") ?? "Company instructions for this agent...")}">${escapeHtml(settings.custom_instructions || '')}</textarea></label>
-              ${meta.hint ? `<small class="fm-ai-empty">${escapeHtml(meta.hint)}</small>` : ''}
-              <div class="fm-ai-actions"><button type="button" class="fm-ai-btn" data-agent-save>${(globalThis.PlatformLanguage?.htmlText("settings","m_5bab3e72de1ebf","Save") ?? "Save")}</button><span class="fm-ai-status" data-agent-status role="status"></span></div>
-            </div>
-          `;
-        }).join('')}</div>`);
-        host.querySelectorAll('[data-agent-card]').forEach((card) => {
-          card.querySelector('[data-agent-save]')?.addEventListener('click', async (event) => {
-            const agentId = card.getAttribute('data-agent-card');
-            const status = card.querySelector('[data-agent-status]');
-            const button = event.currentTarget;
-            button.disabled = true;
-            if (status) status.textContent = (globalThis.PlatformLanguage?.text("settings","m_b82c4e12389843","Saving...") ?? "Saving...");
-            try {
-              const existing = agents.find((agent) => agent.id === agentId)?.settings || {};
-              await window.AgentsAPI.settings.save(currentOrgId(), agentId, {
-                ...existing,
-                enabled: card.querySelector('[data-agent-enabled]')?.checked !== false,
-                display_name: card.querySelector('[data-agent-name]')?.value || '',
-                custom_instructions: card.querySelector('[data-agent-instructions]')?.value || ''
-              });
-              if (status) status.textContent = (globalThis.PlatformLanguage?.text("settings","m_47bbabb50774cf","Saved.") ?? "Saved.");
-              showToast?.((globalThis.PlatformLanguage?.text("settings","m_d6b49c985a4b01","Agent settings saved") ?? "Agent settings saved"));
-            } catch (error) {
-              if (status) status.textContent = error?.message || 'Save failed.';
-            } finally {
-              button.disabled = false;
-              setTimeout(() => { if (status) status.textContent = ''; }, 4000);
-            }
-          });
-        });
-      }).catch(() => {
-        host.remove();
-      });
+      let known = {};
+      await hostKitSettings('assistant', paneAssistant, async () => { const pages = await personalPages(); known = await pages.assistant(currentOrgId(), canCompany); return pages.ai; }, failed, () => known);
     }
 
     // Settings › Automations: the Automations app (apps/automations/app.js), mounted once; it waits until first opened.
@@ -7763,49 +6888,25 @@
     // **** Company pane ----
     if (canCompany && paneCompany) {
       paneCompany.innerHTML = `
-        <div class="company-settings">
-          <header class="company-settings-head">
-            <div class="company-settings-title">
-              <h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_ef5b1440dd1a80","Company information") ?? "Company information")}</h3>
-            </div>
-            <div class="cs-actions">
-              <button class="cs-btn primary" id="csSave"><i class="fas fa-save"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_13fcb6ceae139c"," Save") ?? " Save")}</button>
-            </div>
-          </header>
+        <div class="fmst is-pane company-settings">
+          <div class="cs-actions" hidden><button class="cs-btn primary" id="csSave">${(globalThis.PlatformLanguage?.htmlText("settings","m_5bab3e72de1ebf","Save") ?? "Save")}</button></div>
           <div class="cs-note" id="csStatus" role="status"></div>
-          <div class="company-settings-grid without-report-preview">
-            <div class="company-settings-left">
-            <section class="company-settings-card company-info-card">
-              <div class="company-settings-card-body">
-                <div class="company-info-grid">
-                  <label class="cs-field company-contact-name"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_e17c4838e115e8","Company name") ?? "Company name")}</span><input id="csName" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_c23a205ed97c61","Your company name") ?? "Your company name")}"></label>
-                  <label class="cs-field company-contact-email"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_4d7b96eb4bf8b4","Company email") ?? "Company email")}</span><input id="csCompanyEmail" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_4665fb43c24164","billing@company.com") ?? "billing@company.com")}" inputmode="email" autocomplete="email"></label>
-                  <label class="cs-field company-contact-phone" for="csCompanyPhone"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_674849f6668e86","Company phone") ?? "Company phone")}</span><input id="csCompanyPhone" inputmode="tel" autocomplete="tel"></label>
-${String(window.PlatformAPI?.appFlags?.has?.('firstmeasure', 'report_localization') ? `
-                  <div class="company-localization-grid wide">
-                <label class="cs-field"><span>${escapeHtml(window.PlatformLanguage.text('settings','company_language_label','Company language'))}</span><select id="csReportLanguage">${languageOptions(state.report_preferences?.report_language || window.PlatformLanguage?.companyContext?.().locale)}</select></label>
-                <label class="cs-field"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_ae873abaa56707","Measurements") ?? "Measurements")}</span><select id="csMeasurementSystem"><option value="imperial">${(globalThis.PlatformLanguage?.htmlText("settings","m_455c24bfeb9092","Imperial (feet and squares)") ?? "Imperial (feet and squares)")}</option><option value="metric">${(globalThis.PlatformLanguage?.htmlText("settings","m_ef3e6a234d5a73","Metric (metres and square metres)") ?? "Metric (metres and square metres)")}</option></select></label>
-                  </div>` : '')}
-${String(companyBusinessAddress ? `                  <div class="cs-field wide">
-                    <span>${(globalThis.PlatformLanguage?.htmlText("settings","m_6e9ebf535758d8","Business address") ?? "Business address")}</span>
-                    <div class="address">
-                      <input class="wide" id="csCompanyAddress1" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_ac137f394a3447","Street address") ?? "Street address")}" autocomplete="address-line1">
-                      <input class="wide" id="csCompanyAddress2" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_c549239597ab7a","Suite, unit, etc. (optional)") ?? "Suite, unit, etc. (optional)")}" autocomplete="address-line2">
-                      <input id="csCompanyCity" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_38e1463e6f0488","City") ?? "City")}" autocomplete="address-level2">
-                      <input id="csCompanyState" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_841a63c7373720","State / region") ?? "State / region")}" autocomplete="address-level1">
-                      <input id="csCompanyPostalCode" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_3e2f364a929ac7","Postal code") ?? "Postal code")}" autocomplete="postal-code">
-                      <input id="csCompanyCountry" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_a9a13ce3e2d181","Country") ?? "Country")}" autocomplete="country" maxlength="2">
-                    </div>
-                    <div class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_bbe1447b5d3e67","Used to prefill domain registration and 10DLC business verification.") ?? "Used to prefill domain registration and 10DLC business verification.")}</div>
-                  </div>` : '')}
-                </div>
-              </div>
-            </section>
-
-            <div class="company-brand-heading">${(globalThis.PlatformLanguage?.htmlText("settings","branding_title","Branding") ?? "Branding")}</div>
+          <section class="fmst-group"><div class="fmst-card">
+            <label class="fmst-row"><span class="fmst-row-icon"><i class="fa-solid fa-building" aria-hidden="true"></i></span><span class="fmst-row-text"><b>${(globalThis.PlatformLanguage?.htmlText("settings","m_e17c4838e115e8","Company name") ?? "Company name")}</b></span><span class="fmst-input"><input id="csName" autocomplete="organization"></span></label>
+            <label class="fmst-row"><span class="fmst-row-icon"><i class="fa-solid fa-envelope" aria-hidden="true"></i></span><span class="fmst-row-text"><b>${(globalThis.PlatformLanguage?.htmlText("settings","m_4d7b96eb4bf8b4","Company email") ?? "Company email")}</b></span><span class="fmst-input"><input id="csCompanyEmail" inputmode="email" autocomplete="email"></span></label>
+            <label class="fmst-row" for="csCompanyPhone"><span class="fmst-row-icon"><i class="fa-solid fa-phone" aria-hidden="true"></i></span><span class="fmst-row-text"><b>${(globalThis.PlatformLanguage?.htmlText("settings","m_674849f6668e86","Company phone") ?? "Company phone")}</b></span><span class="fmst-input company-phone"><input id="csCompanyPhone" inputmode="tel" autocomplete="tel"></span></label>
+${String(companyBusinessAddress ? `            <div class="fmst-row company-address"><span class="fmst-row-icon"><i class="fa-solid fa-location-dot" aria-hidden="true"></i></span><span class="fmst-row-text"><b>${(globalThis.PlatformLanguage?.htmlText("settings","m_6e9ebf535758d8","Business address") ?? "Business address")}</b></span>
+              <div class="company-address-fields">
+                ${[['csCompanyAddress1',(globalThis.PlatformLanguage?.htmlText("settings","m_ac137f394a3447","Street address") ?? "Street address"),'address-line1','wide'],['csCompanyAddress2',(globalThis.PlatformLanguage?.htmlText("settings","m_c549239597ab7a","Suite, unit, etc. (optional)") ?? "Suite, unit, etc. (optional)"),'address-line2','wide'],['csCompanyCity',(globalThis.PlatformLanguage?.htmlText("settings","m_38e1463e6f0488","City") ?? "City"),'address-level2',''],['csCompanyState',(globalThis.PlatformLanguage?.htmlText("settings","m_841a63c7373720","State / region") ?? "State / region"),'address-level1',''],['csCompanyPostalCode',(globalThis.PlatformLanguage?.htmlText("settings","m_3e2f364a929ac7","Postal code") ?? "Postal code"),'postal-code',''],['csCompanyCountry',(globalThis.PlatformLanguage?.htmlText("settings","m_a9a13ce3e2d181","Country") ?? "Country"),'country','']].map(([id, label, fills, wide]) => `<span class="fmst-input ${wide}"><input id="${id}" placeholder="${label}" aria-label="${label}" autocomplete="${fills}"${id === 'csCompanyCountry' ? ' maxlength="2"' : ''}></span>`).join('')}
+              </div></div>` : '')}
+          </div></section>
+${String(window.PlatformAPI?.appFlags?.has?.('firstmeasure', 'report_localization') ? `          <section class="fmst-group"><div class="fmst-card">
+            <label class="fmst-row"><span class="fmst-row-icon"><i class="fa-solid fa-language" aria-hidden="true"></i></span><span class="fmst-row-text"><b>${escapeHtml(window.PlatformLanguage.text('settings','company_language_label','Company language'))}</b></span><span class="fmst-input is-select"><select id="csReportLanguage">${languageOptions(state.report_preferences?.report_language || window.PlatformLanguage?.companyContext?.().locale)}</select></span></label>
+            <label class="fmst-row"><span class="fmst-row-icon"><i class="fa-solid fa-ruler" aria-hidden="true"></i></span><span class="fmst-row-text"><b>${(globalThis.PlatformLanguage?.htmlText("settings","m_ae873abaa56707","Measurements") ?? "Measurements")}</b></span><span class="fmst-input is-select"><select id="csMeasurementSystem"><option value="imperial">${(globalThis.PlatformLanguage?.htmlText("settings","m_455c24bfeb9092","Imperial (feet and squares)") ?? "Imperial (feet and squares)")}</option><option value="metric">${(globalThis.PlatformLanguage?.htmlText("settings","m_ef3e6a234d5a73","Metric (metres and square metres)") ?? "Metric (metres and square metres)")}</option></select></span></label>
+          </div></section>` : '')}
+          <section class="fmst-group"><header><h3>${(globalThis.PlatformLanguage?.htmlText("settings","branding_title","Branding") ?? "Branding")}</h3></header>
             ${window.PlatformBrandKit.markup({ prefix:'cs', extendedPalette, advancedLogos, showFonts:companyFontsEnabled })}
-            </div>
-          </div>
+          </section>
         </div>
       `;
     }

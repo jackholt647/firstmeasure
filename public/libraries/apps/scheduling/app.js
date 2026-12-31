@@ -3473,7 +3473,7 @@
     return libraryLoading ||= new Promise((resolve, reject) => {
       const script = document.createElement('script');
       script.src = VIEW_FILES;
-      script.onload = () => resolve(window.FirstMateScheduleViews);
+      script.onload = () => { sourceLanes = null; resolve(window.FirstMateScheduleViews); };
       script.onerror = () => { libraryLoading = null; script.remove(); reject(new Error('Could not load the view.')); };
       document.head.append(script);
     });
@@ -3684,7 +3684,8 @@
         member_ids:groupMemberIds(subject.id), raw:subject
       };
     });
-    return [...people, ...teams].filter((lane) => lane.name).map((lane) => ({ ...lane, works:{ sales:sales.has(lane.id), production:production.has(lane.id) } }));
+    const lanes = [...people, ...teams].filter((lane) => lane.name).map((lane) => ({ ...lane, works:{ sales:sales.has(lane.id), production:production.has(lane.id) } }));
+    return window.FirstMateScheduleViews?.colored(lanes) || lanes;
   }
   function equipmentLanes(){
     if (!equipmentSchedulingOn()) return [];
@@ -3740,17 +3741,17 @@
     }
     return entry;
   }
-  /* The order a plan's changes are saved in: a person is free before they are given something at that time. Two who swap
-   * the same hours have no such order, so one visit is held by nobody for a moment. */
+  /* The order a plan's changes are saved in, as rounds of saves that can go side by side: a person is free before they are
+   * given something at that time. Two who swap the same hours have no such order, so one visit is held by nobody for a moment. */
   function routeSteps(changes){
-    const left = changes.map((change) => ({ id:change.event_id, from:change.from, to:change.to, start:Date.parse(change.start_at), end:Date.parse(change.end_at) }));
-    const steps = [];
+    let left = changes.map((change) => ({ id:change.event_id, from:change.from, to:change.to, start:Date.parse(change.start_at), end:Date.parse(change.end_at) }));
+    const rounds = [];
     while (left.length) {
-      const free = left.findIndex((move) => !left.some((other) => other !== move && other.from === move.to && other.start < move.end && move.start < other.end));
-      if (free >= 0) { const [move] = left.splice(free, 1); steps.push({ id:move.id, to:move.to }); }
-      else { steps.push({ id:left[0].id, to:'' }); left[0].from = ''; }
+      const free = left.filter((move) => !left.some((other) => other !== move && other.from === move.to && other.start < move.end && move.start < other.end));
+      if (free.length) { rounds.push(free.map((move) => ({ id:move.id, to:move.to }))); left = left.filter((move) => !free.includes(move)); }
+      else { rounds.push([{ id:left[0].id, to:'' }]); left[0].from = ''; }
     }
-    return steps;
+    return rounds;
   }
   const heldByKeys = (event) => sourceItem(event).assignees.map((who) => who.key);
   const scheduleSource = {
@@ -3813,18 +3814,16 @@
         if (moved || !canEditSchedule()) return { ok:false, reason:'changed' };
         const label = globalThis.PlatformLanguage?.text("scheduling","m_undo_route","Route plan") ?? "Route plan";
         return withScheduleUndo(label, plan.changes.map((change) => change.event_id), async () => {
-          const save = async (steps) => restoreScheduleItems(steps.map(({ id, to }) => {
+          const rowOf = ({ id, to }) => {
             const event = scheduleEventById(id);
             return { id:String(id), project_id:clean(event.project_id), floating:event.floating_event === true, event, fields:{ ...heldFields(event), ...reassignedPatch(event, heldByKeys(event)[0] || null, to || null) } };
-          }));
-          const steps = routeSteps(plan.changes), parked = steps.filter((step) => !step.to).map((step) => step.id);
+          };
           try {
-            for (const id of parked) await save([{ id, to:'' }]);
-            await save(steps.filter((step) => step.to));
+            for (const round of routeSteps(plan.changes)) await restoreScheduleItems(round.map(rowOf), { reload:false });
           } catch (error) {
             showToast((globalThis.PlatformLanguage?.text("scheduling","m_d916f201614a78","Assignment failed") ?? "Assignment failed"), scheduleSaveErrorMessage(error, ''), false);
             return { ok:false, reason:'failed' };
-          }
+          } finally { void loadData({ force:true, background:true }).catch(() => null); }
           showToast((globalThis.PlatformLanguage?.text("scheduling","m_route_applied","Route planned") ?? "Route planned"), '', true);
           return { ok:true };
         });
@@ -3952,7 +3951,8 @@
     recordScheduleUndo(label, () => restoreScheduleItems(past), () => restoreScheduleItems(next));
     return result;
   }
-  async function restoreScheduleItems(list){
+  /* `reload:false`: the caller has more to save and reads the schedule again itself. */
+  async function restoreScheduleItems(list, { reload = true } = {}){
     const Scheduling = window.PlatformScheduling;
     const shown = new Map(list.map((entry) => [entry.id, scheduleEventById(entry.id)]));
     const put = (entry, event) => {
@@ -3966,7 +3966,7 @@
     events = visibleEvents();
     refreshActiveScheduleSurface();
     try {
-      for (const entry of list) {
+      const save = async (entry) => {
         const next = target(entry);
         const project = projects.find((item) => clean(item.id) === entry.project_id);
         if (entry.floating) {
@@ -3974,9 +3974,14 @@
           else await window.PlatformAPI.calendarEvents.remove(orgId(), entry.id);
         } else if (next) put(entry, (await Scheduling.saveProjectEvent(orgId(), project, projectEventSavePayload(next), schedulingConfig))?.event || next);
         else await Scheduling.removeProjectEvent(orgId(), project, entry.id, schedulingConfig);
-      }
+      };
+      // A project is one record, so its items are saved one after the other; different projects go side by side.
+      const byProject = new Map();
+      list.forEach((entry) => { const key = entry.floating ? `floating:${entry.id}` : entry.project_id; byProject.set(key, [...(byProject.get(key) || []), entry]); });
+      const failed = (await Promise.allSettled([...byProject.values()].map(async (entries) => { for (const entry of entries) await save(entry); }))).find((entry) => entry.status === 'rejected');
+      if (failed) throw failed.reason;
     } finally {
-      await loadData({ force:true, background:true }).catch(() => null);
+      if (reload) await loadData({ force:true, background:true }).catch(() => null);
       render();
     }
   }
@@ -5523,8 +5528,14 @@
   // Crew's Schedule tab: one crew instance for the page, made when the tab is first opened.
   let crewSchedulingApp = null;
   let crewSchedulingOpenProject = (project) => window.Portal?.modules?.request?.openProject?.(project, { tab:'crew_overview' });
-  const SETTINGS_FILE = '/libraries/apps/scheduling/settings.js?v=20261230-gp786', SETTINGS_STYLES = '/libraries/apps/scheduling/settings.css?v=20261230-gp786';
+  const SETTINGS_FILE = '/libraries/apps/scheduling/settings.js?v=20261231-gp786', SETTINGS_STYLES = '/libraries/apps/scheduling/settings.css?v=20261231-gp786';
   let settingsPages = null;
+  /** The Weather page (docs/architecture/weather.md, "Work limits") is weather's own: settings.js adds it when it is there. */
+  const weatherSettings = () => {
+    const has = window.Portal?.appFlags?.has || window.PlatformAPI?.appFlags?.has;
+    if (has?.('weather', 'forecast') !== true) return null;
+    return window.FirstMateEmbeddableApps.ensureFiles(['/libraries/platform-weather/weather.js', '/libraries/platform-weather/settings.js']).catch((error) => { console.warn('Weather settings', error); });
+  };
   window.FirstMateScheduling = {
     /** The Scheduling tab's schedule as schedule views read it (docs/architecture/schedule-views.md). */
     source:officeSchedulingApp?.source || null,
@@ -5536,6 +5547,7 @@
     showCrew(){ crewSchedulingApp?.onShow?.(); },
     /** Scheduling's settings, the same pages in the gear's window and in the main Settings (settings.js, on the settings kit). */
     settings:() => (settingsPages ||= window.FirstMateEmbeddableApps.ensureFiles(['/libraries/settings-kit/kit.js'])
+      .then(weatherSettings)
       .then(() => Promise.all([window.FirstMateEmbeddableApps.ensureFiles([SETTINGS_FILE]), window.FirstMateEmbeddableApps.stylesheet(SETTINGS_STYLES, { id:'scheduling-settings-css' }), window.FirstMateSettingsKit.styled()]))
       .then(() => window.FirstMateSchedulingSettings).catch((error) => { settingsPages = null; throw error; }))
   };

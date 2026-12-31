@@ -4823,5 +4823,213 @@
     "targets": [
       "organization"
     ]
+  },
+  {
+    "id": "weather.forecast",
+    "version": "1",
+    "title": "Forecast",
+    "description": "The weather of the coming days at a project or a place: high and low, rain, gusts, and the days that reach one of the company's work limits. Today and tomorrow open into their hours. Give project_id, or lat and lng with a label.",
+    "app": "scheduling",
+    "surfaces": [
+      "assistant",
+      "project",
+      "dashboard"
+    ],
+    "sizing": {
+      "mode": "content",
+      "minWidth": 180,
+      "minHeight": 0,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "project_id": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "lat": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        },
+        "lng": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 14
+        }
+      },
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "weather",
+        "export": "forecast"
+      }
+    ],
+    "actions": [],
+    "icon": "fa-cloud-sun-rain",
+    "feature": "weather.forecast",
+    "drawsOwnData": true,
+    "targets": [
+      "organization",
+      "project"
+    ],
+    "scopeConfig": {
+      "project_id": "project"
+    }
+  },
+  {
+    "id": "weather.storm_map",
+    "version": "1",
+    "title": "Storm map",
+    "description": "Hail on a map with a time line of every storm: which streets were hit, how large, what people reported and what was warned of. Without a place it opens on the last storm that hit the company's own doors, territories or past customers. Give project_id, territory_id, or lat and lng with a label, for the storms there; day (YYYY-MM-DD) picks one storm, min_in the smallest hail shown.",
+    "app": "canvassing",
+    "surfaces": [
+      "assistant",
+      "project",
+      "dashboard"
+    ],
+    "sizing": {
+      "mode": "fill",
+      "minWidth": 240,
+      "minHeight": 320,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "project_id": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "territory_id": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "lat": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        },
+        "lng": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "miles": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 60
+        },
+        "day": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "min_in": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 6
+        }
+      },
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "weather",
+        "export": "storms"
+      }
+    ],
+    "actions": [],
+    "icon": "fa-cloud-showers-heavy",
+    "feature": "weather.storms",
+    "drawsOwnData": true,
+    "targets": [
+      "organization",
+      "project"
+    ],
+    "scopeConfig": {
+      "project_id": "project?"
+    }
+  },
+  {
+    "id": "weather.house_storms",
+    "version": "1",
+    "title": "Hail at a house",
+    "description": "What hail fell on a house: the largest, then every storm with its date and size, and the nearest report. Give project_id, contact_id (each of their houses), address, or lat and lng with a label.",
+    "app": "canvassing",
+    "surfaces": [
+      "assistant",
+      "project",
+      "dashboard"
+    ],
+    "sizing": {
+      "mode": "content",
+      "minWidth": 180,
+      "minHeight": 0,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "project_id": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "contact_id": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "lat": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        },
+        "lng": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 120
+        }
+      },
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "weather",
+        "export": "house_history"
+      }
+    ],
+    "actions": [],
+    "icon": "fa-house-chimney-crack",
+    "feature": "weather.storms",
+    "drawsOwnData": true,
+    "targets": [
+      "organization",
+      "project"
+    ],
+    "scopeConfig": {
+      "project_id": "project"
+    }
   }
 ]

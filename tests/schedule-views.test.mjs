@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 const read = (file) => readFileSync(new URL(`../public/libraries/${file}`, import.meta.url), 'utf8');
-const app = read('apps/scheduling/app.js');
+const app = read('apps/scheduling/app.js') + read('apps/scheduling/placement.js');
 const core = read('schedule-views/core.js');
 
 function days(timeZone) {
@@ -66,4 +66,22 @@ test('a change to scheduled items goes through the undo that puts back what it t
     assert.match(app.slice(at, at + 700), /withScheduleUndo\(/, `${call} ${writer}`);
   }
   assert.match(app, /PlatformUndo/);
+});
+
+test('a lane is one colour in every view: its own, else one of the shared ones, whatever order it was read in', () => {
+  const { colored } = days('America/New_York');
+  const lane = (id, extra = {}) => ({ key: `organization_user:${id}`, id, kind: 'person', color: '', works: { sales: true, production: false }, ...extra });
+  const lanes = [lane('own', { color: '#123456' }), ...Array.from({ length: 20 }, (_, index) => lane(`p${index}`)), lane('van', { kind: 'equipment' })];
+  const once = colored(lanes), again = colored([...lanes].reverse());
+  const by = new Map(again.map((entry) => [entry.key, entry.color]));
+  assert.ok(once.every((entry) => by.get(entry.key) === entry.color));
+  assert.equal(once[0].color, '#123456');
+  assert.equal(new Set(once.slice(0, 21).map((entry) => entry.color)).size, 21, 'no two alike while there are colours left');
+  assert.equal(once[21].color, '');
+  // Somebody who takes no work does not take a colour from somebody who does.
+  const idle = colored([...lanes, lane('a-office', { works: { sales: false, production: false } })]);
+  assert.ok(idle.slice(0, 22).every((entry, index) => entry.color === once[index].color));
+  const light = (hex) => { const [r, g, b] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255).map((value) => (value <= .03928 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)); return .2126 * r + .7152 * g + .0722 * b; };
+  once.slice(1, 21).forEach((entry) => assert.ok(1.05 / (light(entry.color) + .05) >= 4.5, `${entry.color} carries white numbers`));
+  for (const file of ['apps/scheduling/app.js', 'schedule-views/source.js']) assert.match(read(file), /colored\(/, `${file} gives its lanes their colour`);
 });

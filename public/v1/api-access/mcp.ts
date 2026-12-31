@@ -66,8 +66,8 @@ async function runTool(caller: Caller, name: string, args: Args, notices: Notice
     case "firstmate_read": return readData(caller, args, notices);
     case "firstmate_list": return listData(caller, args, notices);
     case "firstmate_invoke": return invoke(caller, args, typeof args.idempotency_key === "string" ? args.idempotency_key : undefined, notices);
-    case "firstmate_how_to_search": return howTos(String(args.query || ""));
-    case "firstmate_how_to_read": return howTo(String(args.id || ""));
+    case "firstmate_how_to_search": return howTos(caller.auth.orgId, String(args.query || ""));
+    case "firstmate_how_to_read": return howTo(caller.auth.orgId, String(args.id || ""));
     default: throw new PlatformError("api_tool_unknown", 404, `There is no tool called ${name}.`);
   }
 }

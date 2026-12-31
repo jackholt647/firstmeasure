@@ -30,4 +30,6 @@ export function ensureGuidedSources() {
   registerGuidedFacts("comms", async (ctx) => (await import("../comms/setup.js")).commsChannelFacts(ctx.orgId));
   // What is on the schedule now, so a question about a double booking is there while there is one (GP-787).
   registerGuidedFacts("schedule", async (ctx) => (await import("../scheduling/schedule-facts.js")).scheduleFacts(ctx));
+  // Whether storms hit this person's doors and customers (GP-796): a storm question is offered only when it has an answer.
+  registerGuidedFacts("storms", async (ctx) => (await import("../weather/storm_publication.js")).stormFacts(ctx));
 }

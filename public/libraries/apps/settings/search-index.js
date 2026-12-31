@@ -4,11 +4,7 @@ window.FirstMateSettingsIndex = {
   "inputs": [
     [
       "libraries/apps/settings/company.js",
-      "ef8c5b59beebf84c77730661afea1419526af878476e554b690fc690027db6f0"
-    ],
-    [
-      "libraries/appointment-booking/settings.js",
-      "6702d695ef082506f796f9e1361c84584c812d06f92c4d46a44182df6a249d2a"
+      "7cba05d59530c76997d6c9eea3bd2599c845706a85c4d3700bb0050c91e3558d"
     ],
     [
       "libraries/apps/materials/settings.js",
@@ -120,7 +116,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/connections.js",
-      "80986c60c8bc2571b6a915b98b99f1c7392b5391558b986bbc05d8d7e9d7d0c7"
+      "745ea21519431872063b9e9ab599fc2b2f8796c4f11005e42fae391970b41372"
     ],
     [
       "libraries/apps/settings/contacts.js",
@@ -132,7 +128,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/domains.js",
-      "3ed3c01bedaab60508322c2cc56b8c049ef2705d4f4a28c8b09c61469010f367"
+      "360b07b56be4b231fb6d221412ecc736738d9f730ae54f887afaa8e9ae303623"
     ],
     [
       "libraries/apps/settings/equipment.js",
@@ -140,11 +136,15 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/feed.js",
-      "bf986e171a7c79250c5358d05a08a8a1ecd0481ab7a041ee73b3b8315e43833f"
+      "ae1a8c5541904cf20c91cd9032b97df9f36a84ca2cd646d52372c2e6a2c1cf5d"
     ],
     [
       "libraries/apps/settings/measurement-defaults.js",
       "39c8e1e3779274b7f90be2fad926572e8c070ff93fd0797b0a840c410edc409c"
+    ],
+    [
+      "libraries/apps/settings/notifications.js",
+      "9907147c02a1a95b3d93d6d349350b43a7dacc700af2768f35bd0b6204e2052c"
     ],
     [
       "libraries/apps/settings/payroll.js",
@@ -152,7 +152,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/platform-billing.js",
-      "9175ac80080f60908f257594153404b45accd4bb2587821409ae9b54f11fba92"
+      "3d2864e46899150279d129952b677431abca0c01bd2223a05001ae4ffbedf300"
     ],
     [
       "libraries/apps/settings/report-preview.js",
@@ -184,11 +184,11 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/phone-features/app-download.js",
-      "74678dedd54d16d4430769659dba2690ade8a5874b153be6472aaa053ab0e367"
+      "38d45a3d89451f45cbde7a1a9c2ad1ecfefcdf375e1e62c757cd8fef04d38e1e"
     ],
     [
       "libraries/platform-offline/offline-ui.js",
-      "71a4617de48ef157cd1e9161febc729588a35b401d4e6e9e6838ed5bac7d2cfe"
+      "2da1e3057bb299f24e325510019344e33c67bd675ae54d705b1d74e02273a921"
     ],
     [
       "libraries/platform-terminology/editor.js",
@@ -201,6 +201,18 @@ window.FirstMateSettingsIndex = {
     [
       "libraries/apps/comms/settings-phone.js",
       "3d5516d154b0cdfcf4ac0ed2727ee5a7c71a17f449beeee1773cf71091318bf2"
+    ],
+    [
+      "libraries/apps/scheduling/settings.js",
+      "57272cc4a423717082dafb797ffcd97ffd7d6b36591b4c972879edb30b6437f0"
+    ],
+    [
+      "libraries/apps/settings/personal.js",
+      "96b8124efe3e5fbc42e0666a784604f4e726d58f346667b225b356cae17aebd8"
+    ],
+    [
+      "libraries/platform-weather/settings.js",
+      "68b917e9c67de5c1ade0f3957ccc18e3a7bdf3a2d9e80838be452acd4049d7fd"
     ],
     [
       "libraries/apps/finance/settings.js",
@@ -783,26 +795,6 @@ window.FirstMateSettingsIndex = {
       "selector": ""
     },
     {
-      "section": "app_download",
-      "tab": "App download",
-      "view": "",
-      "source": "libraries/phone-features/app-download.js",
-      "title": "Developer testing",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "app_download",
-      "tab": "App download",
-      "view": "",
-      "source": "libraries/phone-features/app-download.js",
-      "title": "Get the FirstMate app",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
       "section": "app_flags",
       "tab": "Developer Settings",
       "view": "",
@@ -924,36 +916,6 @@ window.FirstMateSettingsIndex = {
     {
       "section": "assistant",
       "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "About your company",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-assistant-field=\"custom_instructions\"]"
-    },
-    {
-      "section": "assistant",
-      "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Activity feed",
-      "description": "Recent activity across the platform.",
-      "kind": "control",
-      "selector": "[data-assistant-key=\"scope\\.activity\"]"
-    },
-    {
-      "section": "assistant",
-      "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Add Clear all",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-memory-new=\"\"]"
-    },
-    {
-      "section": "assistant",
-      "tab": "AI Agents",
       "title": "AI Agents",
       "description": "Manage AI assistant capabilities and access.",
       "view": "",
@@ -963,192 +925,200 @@ window.FirstMateSettingsIndex = {
     {
       "section": "assistant",
       "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "AI Assistant",
+      "view": "company",
+      "source": "libraries/apps/settings/personal.js",
+      "title": "Assistant",
       "description": "",
-      "kind": "heading",
-      "selector": ""
+      "kind": "view",
+      "selector": "",
+      "keywords": "ai name instructions permissions actions data",
+      "translation": [
+        "settings",
+        "ai_assistant",
+        "Assistant"
+      ]
     },
     {
       "section": "assistant",
       "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Assistant name",
+      "view": "platform",
+      "source": "libraries/apps/settings/personal.js",
+      "title": "Every company",
       "description": "",
-      "kind": "control",
-      "selector": "[data-assistant-field=\"assistant_name\"]"
+      "kind": "view",
+      "selector": "",
+      "translation": [
+        "settings",
+        "ai_every_company",
+        "Every company"
+      ]
     },
     {
       "section": "assistant",
       "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Contacts",
-      "description": "Customer and contact search.",
-      "kind": "control",
-      "selector": "[data-assistant-key=\"scope\\.contacts\"]"
-    },
-    {
-      "section": "assistant",
-      "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Documents",
-      "description": "Proposals, invoices, contracts and reports.",
-      "kind": "control",
-      "selector": "[data-assistant-key=\"scope\\.documents\"]"
-    },
-    {
-      "section": "assistant",
-      "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Instructions",
+      "view": "you",
+      "source": "libraries/apps/settings/personal.js",
+      "title": "For you",
       "description": "",
-      "kind": "control",
-      "selector": "[data-agent-instructions=\"\"]"
+      "kind": "view",
+      "selector": "",
+      "keywords": "preferences memory memories remember",
+      "translation": [
+        "settings",
+        "ai_you",
+        "For you"
+      ]
     },
     {
       "section": "assistant",
       "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "view": "others",
+      "source": "libraries/apps/settings/personal.js",
+      "title": "In your apps",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "agents comms chat stats automations",
+      "translation": [
+        "settings",
+        "ai_in_apps",
+        "In your apps"
+      ]
+    },
+    {
+      "section": "assistant",
+      "tab": "AI Agents",
+      "view": "company",
+      "source": "libraries/apps/settings/personal.js",
       "title": "Name",
       "description": "",
       "kind": "control",
-      "selector": "[data-agent-name=\"\"]"
+      "selector": "",
+      "translation": [
+        "settings",
+        "m_8cf345002184e5",
+        "Name"
+      ]
     },
     {
       "section": "assistant",
       "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "view": "others",
+      "source": "libraries/apps/settings/personal.js",
+      "title": "Name",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings",
+        "m_8cf345002184e5",
+        "Name"
+      ]
+    },
+    {
+      "section": "assistant",
+      "tab": "AI Agents",
+      "view": "company",
+      "source": "libraries/apps/settings/personal.js",
       "title": "Post project notes",
-      "description": "Write internal notes on projects when asked.",
-      "kind": "control",
-      "selector": "[data-assistant-key=\"allow_notes\"]"
-    },
-    {
-      "section": "assistant",
-      "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Projects",
-      "description": "Project details, stages and contacts on projects.",
-      "kind": "control",
-      "selector": "[data-assistant-key=\"scope\\.projects\"]"
-    },
-    {
-      "section": "assistant",
-      "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Save Delete",
       "description": "",
       "kind": "control",
-      "selector": ""
+      "selector": "[data-path=\"allow_notes\"]",
+      "translation": [
+        "settings",
+        "m_4c784a7f6abe71",
+        "Post project notes"
+      ]
     },
     {
       "section": "assistant",
       "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Save platform instructions",
+      "view": "you",
+      "source": "libraries/apps/settings/personal.js",
+      "title": "Remembers things about you",
       "description": "",
       "kind": "control",
-      "selector": "[data-global-instructions=\"\"]"
+      "selector": "[data-path=\"memory_enabled\"]",
+      "translation": [
+        "settings",
+        "ai_remembers",
+        "Remembers things about you"
+      ]
     },
     {
       "section": "assistant",
       "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "view": "you",
+      "source": "libraries/apps/settings/personal.js",
       "title": "Saved memories",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "settings",
+        "m_eb56489e082fd9",
+        "Saved memories"
+      ]
     },
     {
       "section": "assistant",
       "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Schedule",
-      "description": "Calendar and project events.",
-      "kind": "control",
-      "selector": "[data-assistant-key=\"scope\\.schedule\"]"
-    },
-    {
-      "section": "assistant",
-      "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "view": "company",
+      "source": "libraries/apps/settings/personal.js",
       "title": "Send customer messages",
-      "description": "Send texts and emails to customers, always confirmed in the chat first. Also needs the Assistant Customer Messaging feature in Developer Settings.",
+      "description": "",
       "kind": "control",
-      "selector": "[data-assistant-key=\"allow_messaging\"]"
+      "selector": "[data-path=\"allow_messaging\"]",
+      "translation": [
+        "settings",
+        "m_d496c8565dbd28",
+        "Send customer messages"
+      ]
     },
     {
       "section": "assistant",
       "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Stats",
-      "description": "Business metrics and reports.",
-      "kind": "control",
-      "selector": "[data-assistant-key=\"scope\\.stats\"]"
-    },
-    {
-      "section": "assistant",
-      "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "view": "company",
+      "source": "libraries/apps/settings/personal.js",
       "title": "Take actions",
-      "description": "Create and complete to-dos, move pipeline stages, schedule project events and run automations.",
+      "description": "",
       "kind": "control",
-      "selector": "[data-assistant-key=\"allow_actions\"]"
+      "selector": "[data-path=\"allow_actions\"]",
+      "translation": [
+        "settings",
+        "m_e2b78d5640bd1b",
+        "Take actions"
+      ]
     },
     {
       "section": "assistant",
       "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Use saved memories",
-      "description": "Bring what the assistant remembers about you into your conversations.",
-      "kind": "control",
-      "selector": "[data-memory-enabled=\"\"]"
-    },
-    {
-      "section": "assistant",
-      "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "view": "company",
+      "source": "libraries/apps/settings/personal.js",
       "title": "What it can do",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "settings",
+        "m_bda1d0ed0e9469",
+        "What it can do"
+      ]
     },
     {
       "section": "assistant",
       "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "view": "company",
+      "source": "libraries/apps/settings/personal.js",
       "title": "What it can see",
       "description": "",
       "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "assistant",
-      "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Your preferences",
-      "description": "Bring what the assistant remembers about you into your conversations.",
-      "kind": "control",
-      "selector": "[data-user-instructions=\"\"]"
+      "selector": "",
+      "translation": [
+        "settings",
+        "m_a4de02818ea054",
+        "What it can see"
+      ]
     },
     {
       "section": "automations",
@@ -1278,16 +1248,6 @@ window.FirstMateSettingsIndex = {
       "tab": "Billing",
       "view": "",
       "source": "libraries/apps/settings/platform-billing.js",
-      "title": "Credit payment method",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "billing",
-      "tab": "Billing",
-      "view": "",
-      "source": "libraries/apps/settings/platform-billing.js",
       "title": "Current charges",
       "description": "",
       "kind": "heading",
@@ -1388,16 +1348,6 @@ window.FirstMateSettingsIndex = {
       "tab": "Billing",
       "view": "",
       "source": "libraries/apps/settings/platform-billing.js",
-      "title": "Included usage & rates",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "billing",
-      "tab": "Billing",
-      "view": "",
-      "source": "libraries/apps/settings/platform-billing.js",
       "title": "International price multiplier",
       "description": "",
       "kind": "control",
@@ -1448,16 +1398,6 @@ window.FirstMateSettingsIndex = {
       "tab": "Billing",
       "view": "",
       "source": "libraries/apps/settings/platform-billing.js",
-      "title": "Monthly statement",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "billing",
-      "tab": "Billing",
-      "view": "",
-      "source": "libraries/apps/settings/platform-billing.js",
       "title": "Organization",
       "description": "",
       "kind": "heading",
@@ -1482,16 +1422,6 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "view",
       "selector": "[data-view=\"overview\"]"
-    },
-    {
-      "section": "billing",
-      "tab": "Billing",
-      "view": "",
-      "source": "libraries/apps/settings/platform-billing.js",
-      "title": "Payment timing",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
     },
     {
       "section": "billing",
@@ -1643,30 +1573,10 @@ window.FirstMateSettingsIndex = {
       "tab": "Billing",
       "view": "",
       "source": "libraries/apps/settings/platform-billing.js",
-      "title": "Statement month",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-month=\"\"]"
-    },
-    {
-      "section": "billing",
-      "tab": "Billing",
-      "view": "",
-      "source": "libraries/apps/settings/platform-billing.js",
       "title": "Storage allowance (GB)",
       "description": "",
       "kind": "control",
       "selector": "[name=\"storage_gb\"]"
-    },
-    {
-      "section": "billing",
-      "tab": "Billing",
-      "view": "",
-      "source": "libraries/apps/settings/platform-billing.js",
-      "title": "Subscription payment method",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
     },
     {
       "section": "billing",
@@ -1677,16 +1587,6 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "view",
       "selector": "[data-view=\"subscriptions\"]"
-    },
-    {
-      "section": "billing",
-      "tab": "Billing",
-      "view": "",
-      "source": "libraries/apps/settings/platform-billing.js",
-      "title": "Subscriptions",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
     },
     {
       "section": "billing",
@@ -1707,16 +1607,6 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": "[data-units=\"\"]"
-    },
-    {
-      "section": "billing",
-      "tab": "Billing",
-      "view": "",
-      "source": "libraries/apps/settings/platform-billing.js",
-      "title": "Usage & storage",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
     },
     {
       "section": "billing",
@@ -3248,11 +3138,31 @@ window.FirstMateSettingsIndex = {
       "section": "company",
       "tab": "Company",
       "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Branding",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "company",
+      "tab": "Company",
+      "view": "",
       "source": "libraries/brand-kit/brand-kit.js",
       "title": "Circle",
       "description": "Circle",
       "kind": "control",
       "selector": "[name=\"FM_DYNAMICLogoShape\"]"
+    },
+    {
+      "section": "company",
+      "tab": "Company",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "City",
+      "description": "",
+      "kind": "control",
+      "selector": "[id=\"csCompanyCity\"]"
     },
     {
       "section": "company",
@@ -3272,16 +3182,6 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": "[id=\"csCompanyEmail\"]"
-    },
-    {
-      "section": "company",
-      "tab": "Company",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Company information",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
     },
     {
       "section": "company",
@@ -3317,6 +3217,16 @@ window.FirstMateSettingsIndex = {
       "section": "company",
       "tab": "Company",
       "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Country",
+      "description": "",
+      "kind": "control",
+      "selector": "[id=\"csCompanyCountry\"]"
+    },
+    {
+      "section": "company",
+      "tab": "Company",
+      "view": "",
       "source": "libraries/brand-kit/brand-kit.js",
       "title": "Default font family",
       "description": "",
@@ -3342,6 +3252,16 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": "[id=\"csMeasurementSystem\"]"
+    },
+    {
+      "section": "company",
+      "tab": "Company",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Postal code",
+      "description": "",
+      "kind": "control",
+      "selector": "[id=\"csCompanyPostalCode\"]"
     },
     {
       "section": "company",
@@ -3392,6 +3312,36 @@ window.FirstMateSettingsIndex = {
       "description": "Square",
       "kind": "control",
       "selector": "[name=\"FM_DYNAMICLogoShape\"]"
+    },
+    {
+      "section": "company",
+      "tab": "Company",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "State / region",
+      "description": "",
+      "kind": "control",
+      "selector": "[id=\"csCompanyState\"]"
+    },
+    {
+      "section": "company",
+      "tab": "Company",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Street address",
+      "description": "",
+      "kind": "control",
+      "selector": "[id=\"csCompanyAddress1\"]"
+    },
+    {
+      "section": "company",
+      "tab": "Company",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Suite, unit, etc. (optional)",
+      "description": "",
+      "kind": "control",
+      "selector": "[id=\"csCompanyAddress2\"]"
     },
     {
       "section": "company",
@@ -4289,30 +4239,10 @@ window.FirstMateSettingsIndex = {
       "tab": "Domains & Hosting",
       "view": "",
       "source": "libraries/apps/settings/domains.js",
-      "title": "DNS & nameservers",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "domains",
-      "tab": "Domains & Hosting",
-      "view": "",
-      "source": "libraries/apps/settings/domains.js",
       "title": "Domain",
       "description": "",
       "kind": "control",
       "selector": "[name=\"domain\"]"
-    },
-    {
-      "section": "domains",
-      "tab": "Domains & Hosting",
-      "view": "",
-      "source": "libraries/apps/settings/domains.js",
-      "title": "Domain actions",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
     },
     {
       "section": "domains",
@@ -4353,30 +4283,10 @@ window.FirstMateSettingsIndex = {
       "tab": "Domains & Hosting",
       "view": "",
       "source": "libraries/apps/settings/domains.js",
-      "title": "Domains & Hosting",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "domains",
-      "tab": "Domains & Hosting",
-      "view": "",
-      "source": "libraries/apps/settings/domains.js",
       "title": "Email name",
       "description": "The name before the @, like info or office.",
       "kind": "control",
       "selector": "[name=\"default_email_local_part\"]"
-    },
-    {
-      "section": "domains",
-      "tab": "Domains & Hosting",
-      "view": "",
-      "source": "libraries/apps/settings/domains.js",
-      "title": "Email records",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
     },
     {
       "section": "domains",
@@ -4463,16 +4373,6 @@ window.FirstMateSettingsIndex = {
       "tab": "Domains & Hosting",
       "view": "",
       "source": "libraries/apps/settings/domains.js",
-      "title": "Protection & renewal",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "domains",
-      "tab": "Domains & Hosting",
-      "view": "",
-      "source": "libraries/apps/settings/domains.js",
       "title": "Registrant details",
       "description": "",
       "kind": "control",
@@ -4482,16 +4382,6 @@ window.FirstMateSettingsIndex = {
         "m_32daa8835c1999",
         "Registrant details"
       ]
-    },
-    {
-      "section": "domains",
-      "tab": "Domains & Hosting",
-      "view": "",
-      "source": "libraries/apps/settings/domains.js",
-      "title": "Registration",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
     },
     {
       "section": "domains",
@@ -4602,16 +4492,6 @@ window.FirstMateSettingsIndex = {
         "m_87a25ad6dd9349",
         "Website & email"
       ]
-    },
-    {
-      "section": "domains",
-      "tab": "Domains & Hosting",
-      "view": "",
-      "source": "libraries/apps/settings/domains.js",
-      "title": "Your domains",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
     },
     {
       "section": "equipment",
@@ -5631,121 +5511,61 @@ window.FirstMateSettingsIndex = {
       "section": "my_settings",
       "tab": "My Settings",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Adaptive tabs",
+      "source": "libraries/apps/settings/personal.js",
+      "title": "Drag its edge to change the width",
       "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "my_settings",
-      "tab": "My Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Agents",
-      "description": "Show agent conversations on desktop when the assistant is available.",
       "kind": "control",
-      "selector": "[data-my-left-column-agents=\"\"]"
+      "selector": "[data-path=\"resizable_left_column\"]",
+      "translation": [
+        "settings",
+        "my_drag",
+        "Drag its edge to change the width"
+      ]
     },
     {
       "section": "my_settings",
       "tab": "My Settings",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Appearance",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "my_settings",
-      "tab": "My Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Apps",
-      "description": "Show your app navigation.",
-      "kind": "control",
-      "selector": "[data-my-left-column-apps=\"\"]"
-    },
-    {
-      "section": "my_settings",
-      "tab": "My Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Channels",
-      "description": "Show channel conversations on desktop when Channels is available.",
-      "kind": "control",
-      "selector": "[data-my-left-column-channels=\"\"]"
-    },
-    {
-      "section": "my_settings",
-      "tab": "My Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Default tab",
-      "description": "Opens when you enter the portal, if available.",
-      "kind": "control",
-      "selector": "[data-my-left-column-default-mode=\"\"]"
-    },
-    {
-      "section": "my_settings",
-      "tab": "My Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Drag to resize",
-      "description": "Drag the column edge to adjust its width.",
-      "kind": "control",
-      "selector": "[data-my-resizable-left-column=\"\"]"
-    },
-    {
-      "section": "my_settings",
-      "tab": "My Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "source": "libraries/apps/settings/personal.js",
       "title": "Interface language",
-      "description": "Use the company language or choose your own. Reports use the company language.",
+      "description": "",
       "kind": "control",
-      "selector": "[data-interface-locale=\"\"]"
+      "selector": "",
+      "translation": [
+        "settings",
+        "m_6a345cd0072503",
+        "Interface language"
+      ]
     },
     {
       "section": "my_settings",
       "tab": "My Settings",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Language & translation",
+      "source": "libraries/apps/settings/personal.js",
+      "title": "Language",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "settings",
+        "my_language_group",
+        "Language"
+      ]
     },
     {
       "section": "my_settings",
       "tab": "My Settings",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "source": "libraries/apps/settings/personal.js",
       "title": "Left column",
       "description": "",
       "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "my_settings",
-      "tab": "My Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Left column width",
-      "description": "Adjust the global navigation column. Changes preview immediately and apply to every portal app.",
-      "kind": "control",
-      "selector": "[data-my-sidebar-width=\"\"]"
-    },
-    {
-      "section": "my_settings",
-      "tab": "My Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Message translation language",
-      "description": "Messages in other detected languages can be translated into this language.",
-      "kind": "control",
-      "selector": "[data-my-language=\"\"]"
+      "selector": "",
+      "translation": [
+        "settings",
+        "m_292b7ebd649d77",
+        "Left column"
+      ]
     },
     {
       "section": "my_settings",
@@ -5760,171 +5580,317 @@ window.FirstMateSettingsIndex = {
       "section": "my_settings",
       "tab": "My Settings",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "source": "libraries/apps/settings/personal.js",
       "title": "My Settings",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "translation": [
+        "settings",
+        "m_6e5a74a20b5ea1",
+        "My Settings"
+      ]
+    },
+    {
+      "section": "my_settings",
+      "tab": "My Settings",
+      "view": "",
+      "source": "libraries/apps/settings/personal.js",
+      "title": "Opens on",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings",
+        "my_opens_on",
+        "Opens on"
+      ]
+    },
+    {
+      "section": "my_settings",
+      "tab": "My Settings",
+      "view": "",
+      "source": "libraries/apps/settings/personal.js",
+      "title": "Show translations automatically",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"auto_translate_messages\"]",
+      "translation": [
+        "settings",
+        "m_c4030f56eb495c",
+        "Show translations automatically"
+      ]
+    },
+    {
+      "section": "my_settings",
+      "tab": "My Settings",
+      "view": "",
+      "source": "libraries/apps/settings/personal.js",
+      "title": "Shows",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings",
+        "my_shows",
+        "Shows"
+      ]
+    },
+    {
+      "section": "my_settings",
+      "tab": "My Settings",
+      "view": "",
+      "source": "libraries/apps/settings/personal.js",
+      "title": "Shrinks by itself in",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings",
+        "my_shrinks",
+        "Shrinks by itself in"
+      ]
+    },
+    {
+      "section": "my_settings",
+      "tab": "My Settings",
+      "view": "",
+      "source": "libraries/apps/settings/personal.js",
+      "title": "Size",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings",
+        "my_behavior",
+        "Size"
+      ]
+    },
+    {
+      "section": "my_settings",
+      "tab": "My Settings",
+      "view": "",
+      "source": "libraries/apps/settings/personal.js",
+      "title": "Translate messages to",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings",
+        "my_translate_to",
+        "Translate messages to"
+      ]
+    },
+    {
+      "section": "my_settings",
+      "tab": "My Settings",
+      "view": "",
+      "source": "libraries/apps/settings/personal.js",
+      "title": "When it opens",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings",
+        "my_expands",
+        "When it opens"
+      ]
+    },
+    {
+      "section": "notifications",
+      "tab": "Notifications",
+      "view": "",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Any document workflow",
+      "description": "",
+      "kind": "control",
+      "selector": ""
+    },
+    {
+      "section": "notifications",
+      "tab": "Notifications",
+      "view": "",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Any scope",
+      "description": "",
+      "kind": "control",
+      "selector": ""
+    },
+    {
+      "section": "notifications",
+      "tab": "Notifications",
+      "view": "quiet",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Between",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings",
+        "nt_between",
+        "Between"
+      ]
+    },
+    {
+      "section": "notifications",
+      "tab": "Notifications",
+      "view": "",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Confetti",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-way=\"celebration\"]"
+    },
+    {
+      "section": "notifications",
+      "tab": "Notifications",
+      "view": "",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Counts as unread",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-way=\"in_app_badge\"]"
+    },
+    {
+      "section": "notifications",
+      "tab": "Notifications",
+      "view": "",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Email",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-way=\"email\"]"
+    },
+    {
+      "section": "notifications",
+      "tab": "Notifications",
+      "view": "",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Every time",
+      "description": "",
+      "kind": "control",
+      "selector": ""
+    },
+    {
+      "section": "notifications",
+      "tab": "Notifications",
+      "view": "",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "For everyone",
       "description": "",
       "kind": "heading",
       "selector": ""
     },
     {
-      "section": "my_settings",
-      "tab": "My Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Show translations automatically",
-      "description": "Foreign-language messages open translated. You can still toggle each message back to its original text.",
-      "kind": "control",
-      "selector": "[data-my-auto-translate=\"\"]"
-    },
-    {
-      "section": "my_settings",
-      "tab": "My Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Sidebar behavior",
-      "description": "Adaptive expands on hover. Instant tooltips keeps the collapsed menu narrow and shows item names immediately; click the edge control to expand. Locked stays where you leave it and toggles on click. Forced modes hide the edge control and keep one size.",
-      "kind": "control",
-      "selector": "[data-my-left-column-behavior=\"\"]"
-    },
-    {
-      "section": "my_settings",
-      "tab": "My Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Temporary expansion",
-      "description": "Choose how the compact rail expands on hover.",
-      "kind": "control",
-      "selector": "[data-my-left-column-expansion-mode=\"\"]"
-    },
-    {
-      "section": "my_settings",
-      "tab": "My Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "To Dos",
-      "description": "Show your action items.",
-      "kind": "control",
-      "selector": "[data-my-left-column-todo-list=\"\"]"
-    },
-    {
       "section": "notifications",
       "tab": "Notifications",
-      "view": "all",
-      "source": "libraries/apps/settings/company.js",
-      "title": "All",
+      "view": "",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Groups for",
       "description": "",
       "kind": "control",
-      "selector": "[data-nc-tab=\"all\"]"
+      "selector": "[data-seconds=\"\"]"
+    },
+    {
+      "section": "notifications",
+      "tab": "Notifications",
+      "view": "quiet",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Holds back",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings",
+        "nt_holds",
+        "Holds back"
+      ]
     },
     {
       "section": "notifications",
       "tab": "Notifications",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Audio",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "In app",
       "description": "",
       "kind": "control",
-      "selector": "[name=\"method\"]"
+      "selector": "[data-method=\"in_app\"]"
     },
     {
       "section": "notifications",
       "tab": "Notifications",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Celebrations",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "In the bell",
       "description": "",
       "kind": "control",
-      "selector": "[name=\"method\"]"
-    },
-    {
-      "section": "notifications",
-      "tab": "Notifications",
-      "view": "custom",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Custom",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-nc-tab=\"custom\"]"
+      "selector": "[data-way=\"in_app_bell\"]"
     },
     {
       "section": "notifications",
       "tab": "Notifications",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Describe your custom notification",
-      "description": "New conversation Send",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Keep separate",
+      "description": "",
       "kind": "control",
-      "selector": "[id=\"nc-prompt\"]"
+      "selector": ""
     },
     {
       "section": "notifications",
       "tab": "Notifications",
-      "view": "documents",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Documents",
+      "view": "company",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Locked for everyone",
       "description": "",
-      "kind": "control",
-      "selector": "[data-nc-tab=\"documents\"]"
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "settings",
+        "nt_locked_for_all",
+        "Locked for everyone"
+      ]
     },
     {
       "section": "notifications",
       "tab": "Notifications",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Email",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Name",
       "description": "",
       "kind": "control",
-      "selector": "[name=\"method\"]"
+      "selector": "[data-title=\"\"]"
     },
     {
       "section": "notifications",
       "tab": "Notifications",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "From",
+      "view": "company",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "New people",
       "description": "",
-      "kind": "control",
-      "selector": "[name=\"start\"]"
+      "kind": "view",
+      "selector": "",
+      "keywords": "organization defaults locked protected reset",
+      "translation": [
+        "settings",
+        "nt_new_people",
+        "New people"
+      ]
     },
     {
       "section": "notifications",
       "tab": "Notifications",
-      "view": "general",
-      "source": "libraries/apps/settings/company.js",
-      "title": "General",
+      "view": "company",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "New people start with",
       "description": "",
-      "kind": "control",
-      "selector": "[data-nc-tab=\"general\"]"
-    },
-    {
-      "section": "notifications",
-      "tab": "Notifications",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "In-app notifications",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"method\"]"
-    },
-    {
-      "section": "notifications",
-      "tab": "Notifications",
-      "view": "messaging",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Messaging",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-nc-tab=\"messaging\"]"
-    },
-    {
-      "section": "notifications",
-      "tab": "Notifications",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Notification settings",
-      "description": "Notification settings Notification settings",
-      "kind": "control",
-      "selector": "[data-nc-settings=\"\"]"
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "settings",
+        "nt_start_with",
+        "New people start with"
+      ]
     },
     {
       "section": "notifications",
@@ -5938,102 +5904,168 @@ window.FirstMateSettingsIndex = {
     {
       "section": "notifications",
       "tab": "Notifications",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Pause these delivery methods",
+      "view": "list",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Notifications",
       "description": "",
-      "kind": "heading",
+      "kind": "view",
+      "selector": "",
+      "keywords": "alerts push email text sound bell badge confetti",
+      "translation": [
+        "settings",
+        "m_5a9115e4033cb3",
+        "Notifications"
+      ]
+    },
+    {
+      "section": "notifications",
+      "tab": "Notifications",
+      "view": "",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Once per group",
+      "description": "",
+      "kind": "control",
       "selector": ""
     },
     {
       "section": "notifications",
       "tab": "Notifications",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Push notifications",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Pops up",
       "description": "",
       "kind": "control",
-      "selector": "[name=\"method\"]"
+      "selector": "[data-way=\"toast\"]"
     },
     {
       "section": "notifications",
       "tab": "Notifications",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Quiet Hours",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Push",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-method=\"push\"]"
+    },
+    {
+      "section": "notifications",
+      "tab": "Notifications",
+      "view": "list",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Push on this phone",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings",
+        "nt_this_phone",
+        "Push on this phone"
+      ]
+    },
+    {
+      "section": "notifications",
+      "tab": "Notifications",
+      "view": "quiet",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Quiet hours",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"enabled\"]",
+      "translation": [
+        "settings",
+        "nt_quiet",
+        "Quiet hours"
+      ]
+    },
+    {
+      "section": "notifications",
+      "tab": "Notifications",
+      "view": "quiet",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Recent changes",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "settings",
+        "nt_changes",
+        "Recent changes"
+      ]
     },
     {
       "section": "notifications",
       "tab": "Notifications",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Sort notifications",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Sound",
       "description": "",
       "kind": "control",
-      "selector": "[data-nc-sort=\"\"]"
+      "selector": "[data-method=\"audio\"]"
     },
     {
       "section": "notifications",
       "tab": "Notifications",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Text messages",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Text",
       "description": "",
       "kind": "control",
-      "selector": "[name=\"method\"]"
+      "selector": "[data-way=\"sms\"]"
     },
     {
       "section": "notifications",
       "tab": "Notifications",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "view": "company",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "The same notifications as you",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings",
+        "nt_use_mine",
+        "The same notifications as you"
+      ]
+    },
+    {
+      "section": "notifications",
+      "tab": "Notifications",
+      "view": "quiet",
+      "source": "libraries/apps/settings/notifications.js",
       "title": "Time zone",
       "description": "",
       "kind": "control",
-      "selector": "[name=\"timezone\"]"
+      "selector": "",
+      "translation": [
+        "settings",
+        "nt_zone",
+        "Time zone"
+      ]
+    },
+    {
+      "section": "notifications",
+      "tab": "Notifications",
+      "view": "company",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "What FirstMate starts everyone with",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings",
+        "nt_use_ours",
+        "What FirstMate starts everyone with"
+      ]
     },
     {
       "section": "notifications",
       "tab": "Notifications",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Toasts",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "When the time is up",
       "description": "",
       "kind": "control",
-      "selector": "[name=\"method\"]"
-    },
-    {
-      "section": "notifications",
-      "tab": "Notifications",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Until",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"end\"]"
-    },
-    {
-      "section": "notifications",
-      "tab": "Notifications",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Use Quiet Hours",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"enabled\"]"
-    },
-    {
-      "section": "notifications",
-      "tab": "Notifications",
-      "view": "workflows",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Workflows",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-nc-tab=\"workflows\"]"
+      "selector": ""
     },
     {
       "section": "offline",
@@ -10663,362 +10695,561 @@ window.FirstMateSettingsIndex = {
     {
       "section": "scheduling",
       "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "–",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "A move",
       "description": "",
       "kind": "control",
-      "selector": "[id=\"liSalesStart\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Always visible to these permission sets",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/appointment-booking/settings.js",
-      "title": "Appointment presets",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "types",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Appointment types",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-settings-subtab=\"scheduling\\:types\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "availability",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Appointments",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Approval",
-      "description": "",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Ask customers to confirm",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"csApptConfirmEnabled\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Assign to",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-ss-assignment=\"\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "assignment",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Assignment",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-settings-subtab=\"scheduling\\:assignment\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "At",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"csApptConfirmTimeValue\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "availability",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Availability",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-settings-subtab=\"scheduling\\:availability\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Changes per appointment",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-ss-max=\"\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/appointment-booking/settings.js",
-      "title": "Color",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-department-color=\"\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "confirmations",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Confirmations",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-settings-subtab=\"scheduling\\:confirmations\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Days",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "days ahead",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-ss-horizon=\"\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Days before",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"csApptConfirmDaysValue\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/appointment-booking/settings.js",
-      "title": "Department",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-department-edit=\"\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/appointment-booking/settings.js",
-      "title": "Departments",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Different hours by day",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"liUseDaySpecificHours\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Email",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"csApptConfirmEmail\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "hours",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"csApptConfirmWindow\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Hours before",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"csApptConfirmOffsetValue\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "If there is no confirmation",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"csApptConfirmNoResponse\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Messages",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "availability",
-      "source": "libraries/apps/settings/company.js",
-      "title": "min",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"liSalesDuration\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "min",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-ss-min-notice=\"\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "min before",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"csApptConfirmDeadline\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Monday",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-li-day-start=\"\\31 \"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/appointment-booking/settings.js",
-      "title": "Name",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-department-name=\"\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Notify staff when a customer reschedules",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-ss-staff-notification=\"\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Portal link",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"csApptConfirmPortal\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/appointment-booking/settings.js",
-      "title": "Preset name",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-preset-label=\"\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Required on new appointments",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"csApptConfirmDefault\"]"
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_a_move",
+        "A move"
+      ]
     },
     {
       "section": "scheduling",
       "tab": "Scheduling",
       "view": "rescheduling",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "AI agents move visits",
       "description": "",
-      "kind": "view",
-      "selector": "[data-settings-subtab=\"scheduling\\:rescheduling\"]"
+      "kind": "control",
+      "selector": "[data-path=\"agent_write\"]",
+      "translation": [
+        "scheduling",
+        "set_agent_write",
+        "AI agents move visits"
+      ]
     },
     {
       "section": "scheduling",
       "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Review to-do when approval is required",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "AI agents see open times",
       "description": "",
       "kind": "control",
-      "selector": "[data-ss-review-todo=\"\"]"
+      "selector": "[data-path=\"agent_read\"]",
+      "translation": [
+        "scheduling",
+        "set_agent_read",
+        "AI agents see open times"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "types",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Appointment types",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "length colour icon staff online booking arrival window delivery repeat",
+      "translation": [
+        "scheduling",
+        "set_types",
+        "Appointment types"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "types",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Archived",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_archived",
+        "Archived"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "messages",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Ask to confirm",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_ask_confirm",
+        "Ask to confirm"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Average speed",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_speed",
+        "Average speed"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "messages",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Booked",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_booked",
+        "Booked"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Booking rules",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "hours availability buffer notice travel drive double booking overlap capacity daily limit assignment",
+      "translation": [
+        "scheduling",
+        "set_rules",
+        "Booking rules"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "By answering a text or email",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"replies\"]",
+      "translation": [
+        "scheduling",
+        "set_by_reply",
+        "By answering a text or email"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Cancel a visit",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"can_cancel\"]",
+      "translation": [
+        "scheduling",
+        "set_can_cancel",
+        "Cancel a visit"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "messages",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Customer messages",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "confirmation reminder on the way follow-up text email no reply",
+      "translation": [
+        "scheduling",
+        "set_messages",
+        "Customer messages"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Customers can",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_customers_can",
+        "Customers can"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Different hours on some days",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"different_by_day\"]",
+      "translation": [
+        "scheduling",
+        "set_by_day",
+        "Different hours on some days"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Double booking",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_double",
+        "Double booking"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "messages",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Email isn’t set up",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_email_off",
+        "Email isn’t set up"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "messages",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Follow-up",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_follow_up",
+        "Follow-up"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Hold a chosen time for",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_hold",
+        "Hold a chosen time for"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "How",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_how",
+        "How"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "How visits fit",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_fit",
+        "How visits fit"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "In their portal",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"portal\"]",
+      "translation": [
+        "scheduling",
+        "set_in_portal",
+        "In their portal"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Keep openings back for your team",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_back",
+        "Keep openings back for your team"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Kept back at each time",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_back_each",
+        "Kept back at each time"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Leave time to drive",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"travel.enabled\"]",
+      "translation": [
+        "scheduling",
+        "set_travel",
+        "Leave time to drive"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Limit visits in a day",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"limited\"]",
+      "translation": [
+        "scheduling",
+        "set_daily",
+        "Limit visits in a day"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Make a to-do",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"review_todo\"]",
+      "translation": [
+        "scheduling",
+        "set_todo",
+        "Make a to-do"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Most in a day",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_daily_most",
+        "Most in a day"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Move a visit",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"can_move\"]",
+      "translation": [
+        "scheduling",
+        "set_can_move",
+        "Move a visit"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "No later than",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_until_when",
+        "No later than"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "No longer here",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_gone",
+        "No longer here"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "No sooner than",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_soonest",
+        "No sooner than"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Offer times every",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_offered_every",
+        "Offer times every"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "messages",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "On the way",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_msg_way",
+        "On the way"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "People and groups with their own rules",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_own_rules",
+        "People and groups with their own rules"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "messages",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Reminder",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_msg_reminder",
+        "Reminder"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Rescheduling",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "move cancel customer change approve portal",
+      "translation": [
+        "scheduling",
+        "set_rescheduling",
+        "Rescheduling"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Roads are longer than a straight line",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_road",
+        "Roads are longer than a straight line"
+      ]
     },
     {
       "section": "scheduling",
@@ -11032,92 +11263,258 @@ window.FirstMateSettingsIndex = {
     {
       "section": "scheduling",
       "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/appointment-booking/settings.js",
-      "title": "Scheduling group",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Shortest drive",
       "description": "",
       "kind": "control",
-      "selector": "[data-department-group=\"\"]"
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_drive_least",
+        "Shortest drive"
+      ]
     },
     {
       "section": "scheduling",
       "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Send",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Spare time on each drive",
       "description": "",
       "kind": "control",
-      "selector": "[id=\"csApptConfirmMode\"]"
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_drive_spare",
+        "Spare time on each drive"
+      ]
     },
     {
       "section": "scheduling",
       "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Sending",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Tell the customer by",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_tell_customer",
+        "Tell the customer by"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Tell the team",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"tell_team\"]",
+      "translation": [
+        "scheduling",
+        "set_tell_team",
+        "Tell the team"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "messages",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Texting is waiting for approval",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_text_waiting",
+        "Texting is waiting for approval"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "messages",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "The visit",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_the_visit",
+        "The visit"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Times one visit can move",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_times",
+        "Times one visit can move"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Until",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_until",
+        "Until"
+      ]
     },
     {
       "section": "scheduling",
       "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Sunday",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Up to",
       "description": "",
       "kind": "control",
-      "selector": "[data-li-day-start=\"\\30 \"]"
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_furthest",
+        "Up to"
+      ]
     },
     {
       "section": "scheduling",
       "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Tell the customer the decision by",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Visits are between",
       "description": "",
       "kind": "control",
-      "selector": "[data-ss-customer-notification=\"\"]"
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_visits_from",
+        "Visits are between"
+      ]
     },
     {
       "section": "scheduling",
       "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Text message",
+      "view": "weather",
+      "source": "libraries/platform-weather/settings.js",
+      "title": "Weather",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "rain wind gusts cold heat temperature forecast work limits stop",
+      "translation": [
+        "weather",
+        "settings_title",
+        "Weather"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "What customers read",
       "description": "",
       "kind": "control",
-      "selector": "[id=\"csApptConfirmSms\"]"
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_words",
+        "What customers read"
+      ]
     },
     {
       "section": "scheduling",
       "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Visible to",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"csApptConfirmVisibility\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "When an assignee is already booked",
-      "description": "How many jobs an assignee can hold at once comes from its units.",
-      "kind": "control",
-      "selector": "[data-ss-assignee-overlap=\"\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Who sees confirmation status",
+      "view": "rescheduling",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "What happens",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_then_what",
+        "What happens"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "When an address is missing",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_drive_unknown",
+        "When an address is missing"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "When customers book",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_when_customers",
+        "When customers book"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Who can be assigned",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "scheduling",
+        "set_who_assigned",
+        "Who can be assigned"
+      ]
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "rules",
+      "source": "libraries/apps/scheduling/settings.js",
+      "title": "Your team’s bookings follow these rules too",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"limits_team\"]",
+      "translation": [
+        "scheduling",
+        "set_limits_team",
+        "Your team’s bookings follow these rules too"
+      ]
     },
     {
       "section": "sms",
@@ -11135,16 +11532,6 @@ window.FirstMateSettingsIndex = {
       "description": "Review media usage and storage limits.",
       "view": "",
       "kind": "section",
-      "selector": ""
-    },
-    {
-      "section": "storage",
-      "tab": "Storage",
-      "view": "storage",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Storage",
-      "description": "",
-      "kind": "heading",
       "selector": ""
     },
     {

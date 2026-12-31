@@ -129,7 +129,7 @@ function describeField(key: string, schema: z.ZodTypeAny) {
     window_minutes: "The arrival window the customer is told, from the start, in minutes; at least duration_minutes. Equal to duration_minutes means an exact time.", duration_days: "Whole days, 1 to 31, when timing_mode is days.",
     slot_minutes: "Start times are offered every this many minutes, 5 to 240.", department_ids: "Departments it belongs to.", location: "{ mode: project | company_office | custom | none, address } — address only for custom.",
     requirements: "Who can take it: a list, all of which must be met. Each { subject_type: any | organization_user | resource_group, department_id?, mode: count | all | percent | specific, count?, percent?, subject_keys? (\"organization_user:<id>\", for specific) }. Empty: nobody is needed.",
-    customer_texts: "{ confirm?, reminder, on_my_way }: which of the customer messages go out for this type. confirm left out follows the company.", requires_project: "Whether it must be booked for a project.",
+    customer_texts: "{ confirm?, reminder, on_my_way }: which of the customer messages go out for this type. A type with no confirm follows the company; null goes back to that.", requires_project: "Whether it must be booked for a project.",
     visit_timing: "How the visit is timed: manual (the person presses I've arrived and Complete), location (their phone) or both.", delivery: "A material delivery, which nobody meets.", recurrence: "{ frequency, interval, occurrence_count } or null.", event_type_id: "sales_appointment makes its bookings advance sales work."
   };
   return said[key] || schema.description || key;
@@ -365,7 +365,7 @@ export async function saveAppointmentType(ctx: PlatformAuthContext, input: unkno
     // null takes an optional choice back; `recurrence` keeps its null, which is how a visit does not repeat.
     for (const key of ["event_type_id", "requires_project", "visit_timing", "customer_texts"]) if (settled[key] === null) delete settled[key];
     // A type gets every message it does not leave out.
-    if (settled.customer_texts) settled.customer_texts = { reminder: true, on_my_way: true, ...obj(settled.customer_texts) };
+    if (settled.customer_texts) { settled.customer_texts = { reminder: true, on_my_way: true, ...obj(settled.customer_texts) }; if (obj(settled.customer_texts).confirm === null) delete obj(settled.customer_texts).confirm; }
     // A longer visit takes its arrival window with it; an exact time stays exact.
     if (change.duration_minutes !== undefined && change.window_minutes === undefined) settled.window_minutes = Number(before.window_minutes ?? 0) <= Number(before.duration_minutes ?? 0) ? change.duration_minutes : Math.max(Number(settled.window_minutes), Number(change.duration_minutes));
     const type = appointmentPresetSchema.parse({ id: next, label, ...paint("color", look.color, base?.color), ...paint("icon", look.icon, base?.icon), configuration: settled });

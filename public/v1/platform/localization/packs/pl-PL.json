@@ -164,7 +164,35 @@
     "m_4f524800833039": " Odśwież",
     "m_d220fd8b0204c9": " Aplikacja",
     "m_0d3ee333048643": "Nie udało się odświeżyć",
-    "m_5998d9f05fec0a": "Prospecting jest niedostępny"
+    "m_5998d9f05fec0a": "Prospecting jest niedostępny",
+    "storm_pin": {
+      "message": "Grad {size}",
+      "format": "icu"
+    },
+    "storm_door_hit": "1 dom trafiony",
+    "storm_doors_hit": {
+      "message": "{count} domów trafionych",
+      "format": "icu"
+    },
+    "storm_size_up": {
+      "message": "{size}+",
+      "format": "icu"
+    },
+    "storm_load_failed": "Nie udało się wczytać burz",
+    "storm_make_tip": "Obrysuj, gdzie uderzył ten grad, i zapisz jako terytorium",
+    "storm_make": "Utwórz terytorium",
+    "storm_covered": "Twoje terytoria już to obejmują",
+    "storm_no_outline": {
+      "message": "Brak gradu {size} w widoku",
+      "format": "icu"
+    },
+    "storm_territory_name": {
+      "message": "Grad {date}, {size}+",
+      "format": "icu"
+    },
+    "storm_outline_failed": "Nie udało się obrysować burzy",
+    "storm_button": "Burze",
+    "storm_none_hit": "Żaden dom nie został trafiony"
   },
   "channels": {
     "m_15c39359df33c7": "Okno rozmowy",
@@ -7976,7 +8004,218 @@
     "contacts_settings_title": "Ustawienia kontaktów",
     "contacts_settings_saved": "Zapisano.",
     "contacts_tag_new": "Nowy tag",
-    "financials": "Finanse"
+    "financials": "Finanse",
+    "my_agents": "Agenci",
+    "my_adaptive": "Otwiera się po najechaniu",
+    "my_tooltip": "Mały, z nazwami",
+    "my_locked": "Zostaje jak ustawisz",
+    "my_small": "Zawsze mały",
+    "my_wide": "Zawsze szeroki",
+    "my_language_group": "Język",
+    "my_language_tip": "Raporty używają języka firmy.",
+    "my_translate_to": "Tłumacz wiadomości na",
+    "my_shows": "Wyświetla",
+    "my_opens_on": "Otwiera się",
+    "my_behavior": "Rozmiar",
+    "my_shrinks": "Sam się zwija po",
+    "my_expands": "Gdy się otwiera",
+    "my_push": "Przesuwaj stronę",
+    "my_over": "Zakrywaj stronę",
+    "my_drag": "Przeciągnij krawędź, aby zmienić szerokość",
+    "ai_assistant": "Asystent",
+    "ai_about_hint": "Co robisz, gdzie pracujesz, kim są twoi klienci",
+    "ai_messages_tip": "Zawsze pyta, zanim wyśle.",
+    "ai_you": "Dla ciebie",
+    "ai_memory_empty": "Usuń to zamiast zostawiać puste.",
+    "ai_memory": "Pamięć",
+    "ai_forget": "Zapomnij",
+    "ai_with_you": "Jak ma z tobą działać",
+    "ai_remembers": "Zapamiętuje informacje o tobie",
+    "ai_add_memory": "Coś do zapamiętania",
+    "ai_add": "Dodaj",
+    "ai_forget_all": "Zapomnij wszystko",
+    "ai_forget_sure": "Zapomnieć wszystko?",
+    "ai_in_apps": "W twoich aplikacjach",
+    "ai_on": "Wł.",
+    "ai_every_company": "Każda firma",
+    "nt_general": "Ogólne",
+    "nt_messages": "Wiadomości",
+    "nt_work": "Praca",
+    "nt_mine": "Dodane przez ciebie",
+    "nt_bell": "W dzwonku",
+    "nt_badge": "Liczy się jako nieprzeczytane",
+    "nt_email": "E-mail",
+    "nt_text": "Tekst",
+    "nt_toast": "Wyskakuje",
+    "nt_confetti": "Konfetti",
+    "nt_other": "Inne",
+    "nt_free": "Ich wybór",
+    "nt_keep": "Nie można usunąć",
+    "nt_locked": "Zablokowane",
+    "nt_paused": "Wstrzymano",
+    "nt_off": "Wyłączone",
+    "nt_silent": "W aplikacji",
+    "nt_loud": "W aplikacji, z dźwiękiem",
+    "nt_more": "Więcej",
+    "nt_for_everyone": "Dla wszystkich",
+    "nt_remove": "Usuń",
+    "nt_none_found": "Nic o tej nazwie",
+    "nt_none": "Jeszcze nic tu nie ma",
+    "nt_add": "Dodaj powiadomienie",
+    "nt_all": "Wszystkie",
+    "nt_add_short": "Dodaj",
+    "nt_this_phone": "Push na tym telefonie",
+    "nt_turn_on": "Włącz",
+    "nt_turn_off": "Wyłącz",
+    "nt_find": "Szukaj powiadomień",
+    "nt_find_short": "Szukaj",
+    "nt_phone_off": "Push jest wyłączony na tym telefonie",
+    "nt_phone_on": "Push jest włączony na tym telefonie",
+    "nt_phone_settings": "Zezwól na powiadomienia w ustawieniach telefonu.",
+    "nt_remove_sure": "Usunąć?",
+    "nt_by_project": "Projekt",
+    "nt_by_document": "Dokument",
+    "nt_by_template": "Szablon dokumentu",
+    "nt_by_flow": "Przepływ pracy dokumentu",
+    "nt_by_scope": "Zakres",
+    "nt_by_plan": "Przepływ pracy",
+    "nt_sound": "Dźwięk",
+    "nt_any_scope": "Dowolny zakres",
+    "nt_any_flow": "Dowolny przepływ pracy dokumentu",
+    "nt_separate": "Trzymaj osobno",
+    "nt_every": "Za każdym razem",
+    "nt_first": "Raz na grupę",
+    "nt_digest": "Gdy czas minie",
+    "nt_from": "Od",
+    "nt_when": "Kiedy",
+    "nt_tags": "Tagi dokumentu",
+    "nt_how": "Powiadom mnie przez",
+    "nt_group_by": "Grupuj według",
+    "nt_when_more": "Gdy przyjdą kolejne",
+    "nt_window": "Grupuj przez",
+    "nt_seconds": "sekund",
+    "nt_need_way": "Wybierz co najmniej jeden sposób powiadomień.",
+    "nt_need_name": "Nadaj nazwę.",
+    "nt_need_seconds": "Od 1 sekundy do doby.",
+    "nt_quiet": "Cisza nocna",
+    "nt_between": "Między",
+    "nt_from_time": "Od",
+    "nt_until": "Do",
+    "nt_zone": "Strefa czasowa",
+    "nt_holds": "Wstrzymuje",
+    "nt_changes": "Ostatnie zmiany",
+    "nt_show_more": "Pokaż więcej",
+    "nt_managed": "Twoja firma zarządza nimi.",
+    "nt_new_people": "Nowe osoby",
+    "nt_start_with": "Nowe osoby zaczynają od",
+    "nt_use_mine": "Takie same powiadomienia jak ty",
+    "nt_only_new": "Tylko osoby dodane od teraz. Wybory innych się nie zmienią.",
+    "nt_use": "Użyj moich",
+    "nt_use_ours": "Co FirstMate ustawia na start dla wszystkich",
+    "nt_reset": "Resetuj",
+    "nt_locked_for_all": "Zablokowane dla wszystkich",
+    "nt_unlock": "Odblokuj",
+    "nt_mine_sure": "Użyć dla nowych osób?",
+    "nt_reset_sure": "Zresetować dla nowych osób?",
+    "bl_paid": "Opłacone",
+    "bl_paid_tip": "Starsze zakupy bez zapisanej kwoty nie są liczone.",
+    "bl_due": "Do zapłaty",
+    "bl_not_recorded": "Nie zapisano",
+    "bl_some_unavailable": "Niektóre dane rozliczeń są niedostępne.",
+    "bl_nothing": "Nic w tym miesiącu.",
+    "bl_until": {
+      "message": "Dostęp do {date}",
+      "format": "icu"
+    },
+    "bl_renews": {
+      "message": "Odnawia się {date}",
+      "format": "icu"
+    },
+    "bl_pending": "Płatność w toku",
+    "bl_sms": "Wiadomości tekstowe",
+    "bl_sms_paused_tip": "Zmień plan SMS lub poczekaj na odnowienie.",
+    "bl_paused": "Wstrzymano",
+    "bl_of": {
+      "message": "{used} z {limit}",
+      "format": "icu"
+    },
+    "bl_units": {
+      "message": "Użyto: {used}, w cenie: {included}",
+      "format": "icu"
+    },
+    "bl_topup": {
+      "message": "{amount} przy spadku poniżej {threshold}",
+      "format": "icu"
+    },
+    "bl_off": "Wyłączone",
+    "bl_card_credits": "Karta do doładowań",
+    "bl_no_card": "Brak zapisanej karty",
+    "bl_card_subscriptions": "Karta do subskrypcji",
+    "bl_attention": "Wymaga uwagi",
+    "bl_saved": "Zapisano",
+    "bl_card_first": "Dodajesz ją, gdy płacisz za pierwszą subskrypcję.",
+    "bl_unavailable": "Niedostępne",
+    "bl_included": "W cenie",
+    "bl_subs_unavailable": "Subskrypcje niedostępne",
+    "bl_payment": "Płatność",
+    "bl_statement_tip": {
+      "message": "Co zaksięgowano w {month}. Zużycie jest rozliczane po zakończeniu miesiąca.",
+      "format": "icu"
+    },
+    "dm_no_website": "Brak strony",
+    "dm_expires": {
+      "message": "Wygasa {date}",
+      "format": "icu"
+    },
+    "dm_connect_only": "Na razie możesz tu podłączyć tylko domeny, które już posiadasz.",
+    "dm_add_domain": "Dodaj domenę",
+    "dm_none": "Brak domen",
+    "dm_unchecked": "Nie sprawdzono",
+    "dm_nameservers": "Serwery nazw",
+    "dm_records": "Rekordy e-mail",
+    "dm_check": "Sprawdź rekordy",
+    "dm_checked": {
+      "message": "Ostatnio sprawdzono {date}",
+      "format": "icu"
+    },
+    "dm_slow": "Zmiany DNS mogą pojawić się dopiero po dobie.",
+    "dm_elsewhere": "Ustaw tam, gdzie domena jest zarejestrowana",
+    "dm_used_for": "Używane do",
+    "dm_no_email": "Nie skonfigurowano",
+    "dm_renew_tip": "Odnawia się przed wygaśnięciem.",
+    "dm_lock_tip": "Nikt nie może przenieść domeny, gdy jest zablokowana.",
+    "dm_on": "Wł.",
+    "dm_privacy_tip": "Twoje imię i adres nie pojawią się w publicznym katalogu, tam gdzie to możliwe.",
+    "dm_transfer": "Przenieś do innego rejestratora",
+    "dm_transfer_tip": "Odblokowuje domenę i wysyła jej kod transferu na e-mail kontaktu rejestracyjnego. Nie anuluje domeny.",
+    "dm_disconnect": "Usuń z FirstMate",
+    "dm_disconnect_do": "Odłącz",
+    "dm_disconnect_tip": "Strona przestaje jej używać. Sama domena nie jest anulowana.",
+    "bst_get_more": "Dokup miejsce",
+    "bst_bar_label": "Użycie miejsca według typu",
+    "bst_per_month": " / mies.",
+    "bst_free": "Bezpłatnie",
+    "bst_storage": "Miejsce",
+    "bst_loading": "Mierzenie miejsca…",
+    "bst_load_error": "Nie udało się zmierzyć miejsca.",
+    "bst_retry": "Spróbuj ponownie",
+    "bst_ends": "koniec",
+    "bst_no_plan_detail": "Tylko bezpłatne miejsce",
+    "bst_not_measured": "Nie zmierzono",
+    "bst_free_included": "Bezpłatne miejsce",
+    "bst_breakdown": "Co używa twojego miejsca",
+    "bst_incomplete_retry": "Nie udało się teraz zmierzyć części miejsca, więc suma może być zaniżona.",
+    "bst_where": "Gdzie jest przechowywane",
+    "bst_trash": "Kosz",
+    "bst_trash_checking": "Sprawdzanie…",
+    "bst_go_trash": "Przejdź do Kosza",
+    "bst_empty_trash": "Opróżnij kosz",
+    "nt_failed": "Nie udało się wczytać powiadomień.",
+    "my_failed": "Nie udało się wczytać twoich ustawień.",
+    "rp_portrait": "Pionowa",
+    "rp_landscape": "Pozioma",
+    "rp_group_customer": "PDF klienta",
+    "rp_group_customer_note": "Wybierz też, co ma zawierać PDF klienta. Wewnętrzny PDF zawsze zawiera wszystkie strony."
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Dodaj pracę",
@@ -12555,7 +12794,9 @@
     "android_test": "Pobierz testową wersję Androida",
     "ios_test": "Zainstaluj testową wersję iPhone'a przez TestFlight",
     "testing_note": "Wersje testowe korzystają ze środowiska deweloperskiego. Instalacja na iPhonie wymaga TestFlight lub kompilacji podpisanej przez Apple dla zarejestrowanego urządzenia.",
-    "retry": "Spróbuj ponownie"
+    "retry": "Spróbuj ponownie",
+    "not_yet": "Jeszcze nieopublikowane",
+    "your_device": "Twoje urządzenie"
   },
   "google-auth": {
     "m_f9f23fe0070310": "Kontynuuj logowanie w przeglądarce"
@@ -12941,5 +13182,160 @@
     "set_saved": "Zapisano",
     "kit_try_again": "Spróbuj ponownie",
     "group_you": "Ty"
+  },
+  "weather": {
+    "speed_kmh": {
+      "message": "{speed} km/h",
+      "format": "icu"
+    },
+    "speed_mph": {
+      "message": "{speed} mph",
+      "format": "icu"
+    },
+    "amount_mm": {
+      "message": "{amount} mm",
+      "format": "icu"
+    },
+    "amount_in": {
+      "message": "{amount} in",
+      "format": "icu"
+    },
+    "sky_clear": "Bezchmurnie",
+    "sky_partly_cloudy": "Częściowe zachmurzenie",
+    "sky_cloudy": "Pochmurnie",
+    "sky_fog": "Mgła",
+    "sky_rain": "Deszcz",
+    "sky_storms": "Burze",
+    "sky_snow": "Śnieg",
+    "sky_ice": "Oblodzenie",
+    "sky_wind": "Wietrznie",
+    "reason_falls": {
+      "message": "{what} {value}",
+      "format": "icu"
+    },
+    "reason_gusts": {
+      "message": "Porywy {speed}",
+      "format": "icu"
+    },
+    "reason_wind": {
+      "message": "Wiatr {speed}",
+      "format": "icu"
+    },
+    "reason_high": {
+      "message": "Maks. {temperature}",
+      "format": "icu"
+    },
+    "reason_low": {
+      "message": "Min. {temperature}",
+      "format": "icu"
+    },
+    "alert_until": {
+      "message": "do {when}",
+      "format": "icu"
+    },
+    "night_rain": {
+      "message": "Noc {value}",
+      "format": "icu"
+    },
+    "hours_label": "Godzina po godzinie",
+    "house_reported": {
+      "message": "Zgłoszono {size} w odległości {distance}",
+      "format": "icu"
+    },
+    "house_near": {
+      "message": "{size} w pobliżu",
+      "format": "icu"
+    },
+    "house_failed": "Nie udało się odczytać historii gradu",
+    "house_none": "Brak zapisów o gradzie w tej okolicy",
+    "house_about": {
+      "message": "Około {size}",
+      "format": "icu"
+    },
+    "house_count": {
+      "message": "{count} burz",
+      "format": "icu"
+    },
+    "unit_mm": "mm",
+    "unit_in": "in",
+    "unit_kmh": "km/h",
+    "unit_mph": "mph",
+    "limit_about_rain_chance": "Szansa na deszcz w dniu roboczym",
+    "limit_about_rain_in": "Suma opadów tego dnia",
+    "limit_about_gust": "Najsilniejszy poryw w dniu roboczym",
+    "limit_about_wind": "Najsilniejszy wiatr w dniu roboczym",
+    "limit_about_high": "Najwyższa temperatura w dniu roboczym",
+    "limit_about_low": "Najniższa temperatura w dniu roboczym",
+    "limit_rain": "Deszcz",
+    "limit_wind": "Porywy wiatru",
+    "limit_cold": "Zimno",
+    "limit_heat": "Upał",
+    "limit_between": {
+      "message": "{limit} od {min} do {max}.",
+      "format": "icu"
+    },
+    "settings_title": "Pogoda",
+    "settings_failed": "Nie udało się wczytać tych ustawień.",
+    "limits_reset": "Użyj domyślnych FirstMate",
+    "limits_title": "Oznacz dzień, gdy osiągnie",
+    "map_house": "Ten dom",
+    "map_failed": "Nie udało się wczytać mapy",
+    "mark_hail": {
+      "message": "Zgłoszono grad {size}",
+      "format": "icu"
+    },
+    "mark_hail_any": "Zgłoszono grad",
+    "mark_wind": {
+      "message": "Zgłoszono wiatr {speed}",
+      "format": "icu"
+    },
+    "mark_wind_damage": "Zgłoszono szkody wiatrowe",
+    "mark_tornado": "Zgłoszono tornado",
+    "mark_warning_tornado": "Ostrzeżenie przed tornadem",
+    "mark_warning_severe": "Ostrzeżenie przed silną burzą",
+    "strip_all": "Wszystko",
+    "strip_storms": "Burze",
+    "strip_sizes": "Wielkość gradu",
+    "strip_failed": "Nie udało się odczytać burz",
+    "strip_too_far": "Przybliż, aby zobaczyć burze",
+    "strip_live": "Teraz",
+    "strip_up_to": {
+      "message": "do {size}",
+      "format": "icu"
+    },
+    "strip_not_here": "poza widokiem",
+    "strip_none": "Brak gradu tutaj",
+    "strip_one": "1 burza",
+    "strip_many": {
+      "message": "{count} burz",
+      "format": "icu"
+    },
+    "strip_since": {
+      "message": "od {date}",
+      "format": "icu"
+    },
+    "strip_size_up": {
+      "message": "{name}, {size} i więcej",
+      "format": "icu"
+    },
+    "strip_all_storms": "Wszystkie burze",
+    "read_failed": "Nie udało się odczytać pogody.",
+    "size_cm": {
+      "message": "{size} cm",
+      "format": "icu"
+    },
+    "size_in": {
+      "message": "{size} in",
+      "format": "icu"
+    },
+    "distance_km": {
+      "message": "{distance} km",
+      "format": "icu"
+    },
+    "distance_mi": {
+      "message": "{distance} mi",
+      "format": "icu"
+    },
+    "map_open": "Otwórz w Canvassing"
   }
 }

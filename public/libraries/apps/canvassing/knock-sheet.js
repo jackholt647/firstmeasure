@@ -26,6 +26,7 @@
    * ctx: { door, knocks, outcomes, you, people, territory, onKnock(outcome, details), onSaveDetails(details),
    *        onPromote(details), onArchive(), onOpenProject(id), onOpenAppointment(appointment), onClose(),
    *        appointment: { event_id, project_id, start_at, end_at, all_day, status } | null (the door read's, GP-683),
+   *        storms: { orgId, onPick(day) } | null (the company has storms on: what fell on this door),
    *        listEntry: { list_name, position, label, state } | null, onListEntry(state), onNextDoor(), hasNextDoor }
    */
   /** The calling codes the platform offers (the signup options, as Settings' company phone reads them), once a page. */
@@ -49,6 +50,7 @@
           <div class="cv-sheet-warn" data-cv-warn hidden></div>
           <div class="cv-sheet-list" data-cv-list-entry hidden></div>
         </div>
+        <div class="cv-sheet-hail" data-cv-hail></div>
         <div class="cv-outcomes" data-cv-outcomes role="group" aria-label="${esc((globalThis.PlatformLanguage?.text("canvassing","m_bc195f9dcdf974","Record a knock") ?? "Record a knock"))}"></div>
         <div class="cv-lead-row" data-cv-lead-row hidden></div>
         <section class="cv-info" data-cv-details-box>
@@ -333,15 +335,17 @@
       if (event.target.closest('[data-cv-list-next]')) { ctx.onNextDoor?.(); return; }
     }
     body.addEventListener('click', onClick);
+    const hail = ctx.storms && NS.Storms ? NS.Storms.house($('[data-cv-hail]'), ctx.storms) : null;
     draw();
+    hail?.update(ctx.door);
     resize?.observe($('[data-cv-outcomes]'));
 
     return {
-      update(next){ ctx = { ...ctx, ...next }; draw(); },
+      update(next){ ctx = { ...ctx, ...next }; draw(); hail?.update({ ...ctx.door }); },
       setBusy(on){ ctx.busy = !!on; drawOutcomes(); },
       details,
       door: () => ctx.door,
-      destroy(){ resize?.disconnect(); body.removeEventListener('click', onClick); body.innerHTML = ''; }
+      destroy(){ hail?.destroy(); resize?.disconnect(); body.removeEventListener('click', onClick); body.innerHTML = ''; }
     };
   }
 

@@ -129,7 +129,7 @@
       const about = JSON.stringify([value.lanes, value.departments]);
       if (about !== lanesKey) {
         lanesKey = about; changed = true;
-        lanes = (value.lanes || []).map((lane) => ({ ...lane, raw:lane }));
+        lanes = Views.colored((value.lanes || []).map((lane) => ({ ...lane, raw:lane })));
         departments = (value.departments || []).map((entry) => ({ ...entry, shown:!query.department_ids?.length || query.department_ids.includes(entry.id) }));
       }
       const edit = options.canEdit ? options.canEdit() : value.can_edit === true;

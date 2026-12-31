@@ -9,6 +9,7 @@ import { env } from "../../src/config/env.js";
 import { listDocuments, readDocument, readOrganization } from "../../platform/storage.js";
 import { createWorkDataResolver, registerBuiltinContextProviders } from "../../work/context.js";
 import { listWorkEventDefinitions } from "../../work/events.js";
+import { eventsTurnedOff } from "../../work/events-off.js";
 import { hasWorkAutomation } from "../../work/registry.js";
 import { registerBuiltinWorkAutomations } from "../../work/automations/builtins.js";
 import { createWorkPlanSchema } from "../../work/schemas.js";
@@ -344,8 +345,8 @@ const TOOLS: AgentTool[] = [
       section: { type: "string", enum: ["all", "actions", "events", "conditions", "hooks", "sequence", "organization_rule"], description: "Limit the reply to one section. Defaults to all." },
       search: { type: "string", description: "Only events/actions whose name, title or description contains this text." }
     }, additionalProperties: false },
-    async execute(_run, args) {
-      const catalog = automationCatalog({ includeInternal: true }) as unknown as JsonObject;
+    async execute(run, args) {
+      const catalog = automationCatalog({ includeInternal: true, eventsOff: await eventsTurnedOff(run.orgId) }) as unknown as JsonObject;
       const search = cleanText(args.search).toLowerCase();
       const filtered: JsonObject = { ...catalog };
       if (search) for (const key of ["events", "actions"]) {
@@ -574,7 +575,7 @@ registerAgent({
     const customInstructions = cleanText(run.settings.custom_instructions);
     return `You are the automations manager for "${orgName || "this company"}" on the FirstMate platform — the expert who configures how their projects, sales pipelines, and automations behave. You are talking to a business owner, not a developer.
 
-${buildPlatformManifest()}
+${buildPlatformManifest(await eventsTurnedOff(run.orgId))}
 
 ## Current focus
 You are editing the template "${focusTemplateId(run)}" (branch ${run.branchId}). Its current customer-visible automations:

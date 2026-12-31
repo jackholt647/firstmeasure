@@ -61,6 +61,10 @@ test("appointment types: add, change a part, copy, order, archive and bring back
   assert.deepEqual([longer.type.configuration.location.address, longer.type.configuration.window_minutes, longer.type.configuration.title, longer.type.icon], ["9 Dock Road", 90, "Gutter visit", "fa-house"], "what is left out stays");
   const quiet = await at.save("types.save", { id: "gutter-check", color: null, configuration: { customer_texts: { on_my_way: false }, visit_timing: "location" } });
   assert.deepEqual([quiet.type.color, quiet.type.configuration.customer_texts, quiet.type.configuration.visit_timing], [undefined, { reminder: true, on_my_way: false }, "location"], "leaving one message out leaves the others in");
+  const asked = await at.save("types.save", { id: "gutter-check", configuration: { customer_texts: { confirm: true } } });
+  assert.deepEqual(asked.type.configuration.customer_texts, { reminder: true, on_my_way: false, confirm: true });
+  const follows = await at.save("types.save", { id: "gutter-check", configuration: { customer_texts: { confirm: null } } });
+  assert.deepEqual(follows.type.configuration.customer_texts, { reminder: true, on_my_way: false }, "null follows the company again, and leaves the other messages alone");
   const cleared = await at.save("types.save", { id: "gutter-check", configuration: { visit_timing: null, customer_texts: null } });
   assert.equal("visit_timing" in cleared.type.configuration || "customer_texts" in cleared.type.configuration, false);
   const copy = await at.save("types.save", { copy_of: "gutter-check" });

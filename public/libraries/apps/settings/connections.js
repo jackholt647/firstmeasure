@@ -143,7 +143,7 @@
     .ic-root:not(.ic-workspace){--ic-line:var(--fm-border,#e4e7ec);color:var(--fm-text,#182230);container:connections/inline-size}
     .ic-root .ic-main [hidden]{display:none!important}
     .ic-root .ic-services{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,395px),1fr));align-items:start;gap:16px}
-    .ic-services section{border:1px solid var(--ic-line);border-radius:14px;background:var(--fm-surface,#fff);overflow:hidden}
+    .ic-services section{border:1px solid var(--ic-line);border-radius:12px;background:var(--fm-surface,#fff);overflow:hidden}
     .ic-root .ic-services h3{margin:0;padding:14px 16px}
     .ic-mark img.ic-x{background:#000;padding:6px;border-radius:6px;width:32px;height:32px}.ic-mark img.ic-tile{width:32px;height:32px}
     .ic-root .ic-services :is([data-service],[data-add]){font:inherit;font-size:14px;display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:14px 16px;border:none;border-radius:0;border-top:1px solid var(--ic-line);background:transparent;color:inherit}
@@ -172,7 +172,7 @@
     .ic-find>i{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--fm-text-2,#667085);font-size:13px;pointer-events:none}
     .ic-root label.ic-find>input{height:40px;padding:0 12px 0 34px;border-radius:10px;max-width:none;margin:0}
     .ic-root button.ic-new{display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 16px;font-weight:600;flex:none;white-space:nowrap}
-    .ic-root .ic-services h3{font-size:12px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;color:var(--fm-text-2,#667085);padding:10px 16px}
+    .ic-root .ic-services h3{font-size:13px;font-weight:650;color:var(--fm-text-2,#344054);padding:10px 14px}
     .ic-services .ic-info strong{display:block;font-weight:600;line-height:1.3}
     .ic-services .ic-info small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
     .ic-services .ic-state{flex:none;white-space:nowrap}

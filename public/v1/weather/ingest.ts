@@ -1,7 +1,8 @@
 /**
  * Keeping storms up to date (docs/architecture/weather.md, "Daily update"). The platform worker runs `weatherTick` once a
  * minute: the day that is going on is read again every half hour, a finished day is read once, and history fills in
- * backwards from the newest day. One download at a time, and never more than its share of a minute.
+ * backwards from the newest day. One download at a time, and never more than its share of a minute. New hail of the last
+ * two days is then told to the companies it matters to (alerts.ts).
  *
  * A storm day runs from 12:00 UTC to 12:00 UTC (early morning in the United States) and is named by the date it starts
  * on, so one evening's storm is one day and not two.
@@ -201,6 +202,9 @@ export async function weatherTick({ log = () => undefined, budgetMs = 45_000, no
       }
     }
   };
-  await Promise.all([lane(work.filter((item) => item.kind === "hail")), lane(work.filter((item) => item.kind !== "hail"))]);
+  // Read when it is needed: alerts.ts reaches the companies' own records, which this file knows nothing of.
+  const tell = async () => { await (await import("./alerts.js")).tellStorms({ now: now(), log }); };
+  const hail = lane(work.filter((item) => item.kind === "hail")).then(tell).catch((error) => log("Storms could not be told", { error: error instanceof Error ? error.message : String(error) }));
+  await Promise.all([hail, lane(work.filter((item) => item.kind !== "hail"))]);
   return { done };
 }

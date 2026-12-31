@@ -164,7 +164,35 @@
     "m_4f524800833039": " Aggiorna",
     "m_d220fd8b0204c9": " App",
     "m_0d3ee333048643": "Aggiornamento non riuscito",
-    "m_5998d9f05fec0a": "Prospezione non disponibile"
+    "m_5998d9f05fec0a": "Prospezione non disponibile",
+    "storm_pin": {
+      "message": "Grandine {size}",
+      "format": "icu"
+    },
+    "storm_door_hit": "1 casa colpita",
+    "storm_doors_hit": {
+      "message": "{count} case colpite",
+      "format": "icu"
+    },
+    "storm_size_up": {
+      "message": "{size}+",
+      "format": "icu"
+    },
+    "storm_load_failed": "Impossibile caricare le tempeste",
+    "storm_make_tip": "Delimita dove ha colpito questa tempesta e salvala come territorio",
+    "storm_make": "Crea territorio",
+    "storm_covered": "I tuoi territori lo coprono già",
+    "storm_no_outline": {
+      "message": "Nessuna grandine {size} in vista",
+      "format": "icu"
+    },
+    "storm_territory_name": {
+      "message": "Grandine {date}, {size}+",
+      "format": "icu"
+    },
+    "storm_outline_failed": "Impossibile tracciare la tempesta",
+    "storm_button": "Tempeste",
+    "storm_none_hit": "Nessuna casa colpita qui"
   },
   "channels": {
     "m_15c39359df33c7": "Finestra della conversazione",
@@ -7904,7 +7932,218 @@
     "contacts_settings_title": "Impostazioni contatti",
     "contacts_settings_saved": "Salvato.",
     "contacts_tag_new": "Nuovo tag",
-    "financials": "Finanze"
+    "financials": "Finanze",
+    "my_agents": "Agenti",
+    "my_adaptive": "Si apre quando ci punti",
+    "my_tooltip": "Piccolo, con nomi",
+    "my_locked": "Resta come lo lasci",
+    "my_small": "Sempre piccolo",
+    "my_wide": "Sempre largo",
+    "my_language_group": "Lingua",
+    "my_language_tip": "I report usano la lingua dell’azienda.",
+    "my_translate_to": "Traduci i messaggi in",
+    "my_shows": "Mostra",
+    "my_opens_on": "Si apre su",
+    "my_behavior": "Dimensione",
+    "my_shrinks": "Si riduce da solo in",
+    "my_expands": "Quando si apre",
+    "my_push": "Sposta la pagina",
+    "my_over": "Copri la pagina",
+    "my_drag": "Trascina il bordo per cambiare la larghezza",
+    "ai_assistant": "Assistente",
+    "ai_about_hint": "Cosa fai, dove lavori, chi sono i tuoi clienti",
+    "ai_messages_tip": "Chiede sempre prima di inviare.",
+    "ai_you": "Per te",
+    "ai_memory_empty": "Rimuovila invece di lasciarla vuota.",
+    "ai_memory": "Memoria",
+    "ai_forget": "Dimentica",
+    "ai_with_you": "Come dovrebbe funzionare con te",
+    "ai_remembers": "Ricorda cose su di te",
+    "ai_add_memory": "Qualcosa da ricordare",
+    "ai_add": "Aggiungi",
+    "ai_forget_all": "Dimentica tutto",
+    "ai_forget_sure": "Dimenticare tutto?",
+    "ai_in_apps": "Nelle tue app",
+    "ai_on": "Attivo",
+    "ai_every_company": "Ogni azienda",
+    "nt_general": "Generale",
+    "nt_messages": "Messaggi",
+    "nt_work": "Lavoro",
+    "nt_mine": "Aggiunte da te",
+    "nt_bell": "Nella campanella",
+    "nt_badge": "Conta come non letto",
+    "nt_email": "Email",
+    "nt_text": "Testo",
+    "nt_toast": "Popup",
+    "nt_confetti": "Coriandoli",
+    "nt_other": "Altro",
+    "nt_free": "A scelta loro",
+    "nt_keep": "Non rimovibile",
+    "nt_locked": "Bloccato",
+    "nt_paused": "In pausa",
+    "nt_off": "Disattivato",
+    "nt_silent": "Nell’app",
+    "nt_loud": "Nell’app, con suono",
+    "nt_more": "Altro",
+    "nt_for_everyone": "Per tutti",
+    "nt_remove": "Rimuovi",
+    "nt_none_found": "Niente con quel nome",
+    "nt_none": "Qui non c’è ancora nulla",
+    "nt_add": "Aggiungi notifica",
+    "nt_all": "Tutti",
+    "nt_add_short": "Aggiungi",
+    "nt_this_phone": "Push su questo telefono",
+    "nt_turn_on": "Attiva",
+    "nt_turn_off": "Disattiva",
+    "nt_find": "Cerca notifiche",
+    "nt_find_short": "Cerca",
+    "nt_phone_off": "Push disattivato su questo telefono",
+    "nt_phone_on": "Push attivo su questo telefono",
+    "nt_phone_settings": "Consenti le notifiche nelle impostazioni del telefono.",
+    "nt_remove_sure": "Rimuoverla?",
+    "nt_by_project": "Progetto",
+    "nt_by_document": "Documento",
+    "nt_by_template": "Modello documento",
+    "nt_by_flow": "Flusso di lavoro documento",
+    "nt_by_scope": "Ambito di lavoro",
+    "nt_by_plan": "Flusso di lavoro",
+    "nt_sound": "Suono",
+    "nt_any_scope": "Qualsiasi ambito di lavoro",
+    "nt_any_flow": "Qualsiasi flusso di lavoro documento",
+    "nt_separate": "Tieni separati",
+    "nt_every": "Ogni volta",
+    "nt_first": "Una volta per gruppo",
+    "nt_digest": "Quando scade il tempo",
+    "nt_from": "Da",
+    "nt_when": "Quando",
+    "nt_tags": "Tag documento",
+    "nt_how": "Avvisami con",
+    "nt_group_by": "Raggruppa per",
+    "nt_when_more": "Quando ne arrivano altre",
+    "nt_window": "Raggruppa per",
+    "nt_seconds": "secondi",
+    "nt_need_way": "Scegli almeno un modo per essere avvisato.",
+    "nt_need_name": "Dagli un nome.",
+    "nt_need_seconds": "Tra 1 secondo e un giorno.",
+    "nt_quiet": "Ore di silenzio",
+    "nt_between": "Tra",
+    "nt_from_time": "Dalle",
+    "nt_until": "Fino alle",
+    "nt_zone": "Fuso orario",
+    "nt_holds": "Trattiene",
+    "nt_changes": "Modifiche recenti",
+    "nt_show_more": "Mostra altro",
+    "nt_managed": "Gestite dalla tua azienda.",
+    "nt_new_people": "Nuove persone",
+    "nt_start_with": "Le nuove persone iniziano con",
+    "nt_use_mine": "Le stesse notifiche che hai tu",
+    "nt_only_new": "Solo le persone aggiunte da ora in poi. Le scelte personali non cambiano.",
+    "nt_use": "Usa le mie",
+    "nt_use_ours": "Con cosa FirstMate fa iniziare tutti",
+    "nt_reset": "Ripristina",
+    "nt_locked_for_all": "Bloccato per tutti",
+    "nt_unlock": "Sblocca",
+    "nt_mine_sure": "Usarle per le nuove persone?",
+    "nt_reset_sure": "Ripristinare per le nuove persone?",
+    "bl_paid": "Pagato",
+    "bl_paid_tip": "Gli acquisti più vecchi senza importo registrato non vengono conteggiati.",
+    "bl_due": "Da pagare",
+    "bl_not_recorded": "Non registrato",
+    "bl_some_unavailable": "Alcune registrazioni di fatturazione non sono disponibili.",
+    "bl_nothing": "Niente in questo mese.",
+    "bl_until": {
+      "message": "Accesso fino al {date}",
+      "format": "icu"
+    },
+    "bl_renews": {
+      "message": "Si rinnova il {date}",
+      "format": "icu"
+    },
+    "bl_pending": "Pagamento in attesa",
+    "bl_sms": "Messaggi di testo",
+    "bl_sms_paused_tip": "Cambia il piano SMS o aspetta il rinnovo.",
+    "bl_paused": "In pausa",
+    "bl_of": {
+      "message": "{used} di {limit}",
+      "format": "icu"
+    },
+    "bl_units": {
+      "message": "{used} usati, {included} inclusi",
+      "format": "icu"
+    },
+    "bl_topup": {
+      "message": "{amount} sotto {threshold}",
+      "format": "icu"
+    },
+    "bl_off": "Disattivato",
+    "bl_card_credits": "Carta per crediti",
+    "bl_no_card": "Nessuna carta salvata",
+    "bl_card_subscriptions": "Carta per abbonamenti",
+    "bl_attention": "Richiedono attenzione",
+    "bl_saved": "Salvato",
+    "bl_card_first": "La aggiungi quando paghi il primo abbonamento.",
+    "bl_unavailable": "Non disponibile",
+    "bl_included": "Incluso",
+    "bl_subs_unavailable": "Abbonamenti non disponibili",
+    "bl_payment": "Pagamento",
+    "bl_statement_tip": {
+      "message": "Cosa è stato registrato in {month}. L’uso viene fatturato dopo la fine del mese.",
+      "format": "icu"
+    },
+    "dm_no_website": "Nessun sito web",
+    "dm_expires": {
+      "message": "Scade il {date}",
+      "format": "icu"
+    },
+    "dm_connect_only": "Per ora qui puoi collegare solo domini che possiedi già.",
+    "dm_add_domain": "Aggiungi dominio",
+    "dm_none": "Nessun dominio ancora",
+    "dm_unchecked": "Non controllato",
+    "dm_nameservers": "Nameserver",
+    "dm_records": "Record email",
+    "dm_check": "Controlla record",
+    "dm_checked": {
+      "message": "Ultimo controllo {date}",
+      "format": "icu"
+    },
+    "dm_slow": "Le modifiche DNS possono richiedere fino a un giorno per comparire.",
+    "dm_elsewhere": "Imposta dove è registrato il dominio",
+    "dm_used_for": "Usato per",
+    "dm_no_email": "Non configurato",
+    "dm_renew_tip": "Si rinnova prima della scadenza.",
+    "dm_lock_tip": "Nessuno può spostare il dominio altrove mentre è bloccato.",
+    "dm_on": "Attivo",
+    "dm_privacy_tip": "Il tuo nome e indirizzo restano fuori dalla directory pubblica dove possibile.",
+    "dm_transfer": "Sposta a un altro registrar",
+    "dm_transfer_tip": "Sblocca il dominio e invia via email il codice di trasferimento al contatto registrato. Non annulla il dominio.",
+    "dm_disconnect": "Toglilo da FirstMate",
+    "dm_disconnect_do": "Disconnetti",
+    "dm_disconnect_tip": "Il sito smette di usarlo. Il dominio in sé non viene annullato.",
+    "bst_get_more": "Ottieni più archiviazione",
+    "bst_bar_label": "Archiviazione usata per tipo",
+    "bst_per_month": " / mese",
+    "bst_free": "Gratis",
+    "bst_storage": "Archiviazione",
+    "bst_loading": "Misurazione archiviazione…",
+    "bst_load_error": "Impossibile misurare l’archiviazione.",
+    "bst_retry": "Riprova",
+    "bst_ends": "finisce",
+    "bst_no_plan_detail": "Solo archiviazione gratis",
+    "bst_not_measured": "Non misurato",
+    "bst_free_included": "Archiviazione gratis",
+    "bst_breakdown": "Cosa usa la tua archiviazione",
+    "bst_incomplete_retry": "Alcuna archiviazione non è stato possibile misurarla ora, quindi il totale potrebbe essere basso.",
+    "bst_where": "Dove è archiviato",
+    "bst_trash": "Cestino",
+    "bst_trash_checking": "Verifica…",
+    "bst_go_trash": "Vai al Cestino",
+    "bst_empty_trash": "Svuota cestino",
+    "nt_failed": "Impossibile caricare le notifiche.",
+    "my_failed": "Impossibile caricare le tue impostazioni.",
+    "rp_portrait": "Verticale",
+    "rp_landscape": "Orizzontale",
+    "rp_group_customer": "PDF cliente",
+    "rp_group_customer_note": "Scegli anche cosa include il PDF cliente. Il PDF interno include sempre tutte le pagine."
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Aggiungi intervento",
@@ -12443,7 +12682,9 @@
     "android_test": "Scarica la versione di test Android",
     "ios_test": "Installa la versione di test iPhone con TestFlight",
     "testing_note": "Le versioni di test usano l’ambiente di sviluppo. Per installare su iPhone serve TestFlight o una build firmata da Apple per il tuo dispositivo registrato.",
-    "retry": "Riprova"
+    "retry": "Riprova",
+    "not_yet": "Non ancora pubblicato",
+    "your_device": "Il tuo dispositivo"
   },
   "google-auth": {
     "m_f9f23fe0070310": "Continua con l’accesso tramite browser"
@@ -12829,5 +13070,160 @@
     "set_saved": "Salvato",
     "kit_try_again": "Riprova",
     "group_you": "Tu"
+  },
+  "weather": {
+    "speed_kmh": {
+      "message": "{speed} km/h",
+      "format": "icu"
+    },
+    "speed_mph": {
+      "message": "{speed} mph",
+      "format": "icu"
+    },
+    "amount_mm": {
+      "message": "{amount} mm",
+      "format": "icu"
+    },
+    "amount_in": {
+      "message": "{amount} in",
+      "format": "icu"
+    },
+    "sky_clear": "Sereno",
+    "sky_partly_cloudy": "Parzialmente nuvoloso",
+    "sky_cloudy": "Nuvoloso",
+    "sky_fog": "Nebbia",
+    "sky_rain": "Pioggia",
+    "sky_storms": "Temporali",
+    "sky_snow": "Neve",
+    "sky_ice": "Ghiaccio",
+    "sky_wind": "Ventoso",
+    "reason_falls": {
+      "message": "{what} {value}",
+      "format": "icu"
+    },
+    "reason_gusts": {
+      "message": "Raffiche {speed}",
+      "format": "icu"
+    },
+    "reason_wind": {
+      "message": "Vento {speed}",
+      "format": "icu"
+    },
+    "reason_high": {
+      "message": "Massima {temperature}",
+      "format": "icu"
+    },
+    "reason_low": {
+      "message": "Minima {temperature}",
+      "format": "icu"
+    },
+    "alert_until": {
+      "message": "fino alle {when}",
+      "format": "icu"
+    },
+    "night_rain": {
+      "message": "Notte {value}",
+      "format": "icu"
+    },
+    "hours_label": "Ora per ora",
+    "house_reported": {
+      "message": "{size} segnalata a {distance} di distanza",
+      "format": "icu"
+    },
+    "house_near": {
+      "message": "{size} nelle vicinanze",
+      "format": "icu"
+    },
+    "house_failed": "Impossibile leggere lo storico della grandine",
+    "house_none": "Nessuna grandinata registrata qui",
+    "house_about": {
+      "message": "Circa {size}",
+      "format": "icu"
+    },
+    "house_count": {
+      "message": "{count} tempeste",
+      "format": "icu"
+    },
+    "unit_mm": "mm",
+    "unit_in": "in",
+    "unit_kmh": "km/h",
+    "unit_mph": "mph",
+    "limit_about_rain_chance": "La probabilità di pioggia durante la giornata lavorativa",
+    "limit_about_rain_in": "La pioggia che cade quel giorno",
+    "limit_about_gust": "La raffica più forte durante la giornata lavorativa",
+    "limit_about_wind": "Il vento più forte durante la giornata lavorativa",
+    "limit_about_high": "La temperatura più alta durante la giornata lavorativa",
+    "limit_about_low": "La temperatura più bassa durante la giornata lavorativa",
+    "limit_rain": "Pioggia",
+    "limit_wind": "Raffiche di vento",
+    "limit_cold": "Freddo",
+    "limit_heat": "Caldo",
+    "limit_between": {
+      "message": "{limit} è tra {min} e {max}.",
+      "format": "icu"
+    },
+    "settings_title": "Meteo",
+    "settings_failed": "Impossibile caricare queste impostazioni.",
+    "limits_reset": "Usa le impostazioni di FirstMate",
+    "limits_title": "Segna un giorno che raggiunge",
+    "map_house": "La casa",
+    "map_failed": "Impossibile caricare la mappa",
+    "mark_hail": {
+      "message": "Grandine {size} segnalata",
+      "format": "icu"
+    },
+    "mark_hail_any": "Grandine segnalata",
+    "mark_wind": {
+      "message": "Vento {speed} segnalato",
+      "format": "icu"
+    },
+    "mark_wind_damage": "Danni da vento segnalati",
+    "mark_tornado": "Tornado segnalato",
+    "mark_warning_tornado": "Allerta tornado",
+    "mark_warning_severe": "Allerta temporale severo",
+    "strip_all": "Tutte",
+    "strip_storms": "Tempeste",
+    "strip_sizes": "Dimensione grandine",
+    "strip_failed": "Impossibile leggere le tempeste",
+    "strip_too_far": "Zooma per vedere le tempeste",
+    "strip_live": "Adesso",
+    "strip_up_to": {
+      "message": "fino a {size}",
+      "format": "icu"
+    },
+    "strip_not_here": "non in vista",
+    "strip_none": "Nessuna grandine qui",
+    "strip_one": "1 tempesta",
+    "strip_many": {
+      "message": "{count} tempeste",
+      "format": "icu"
+    },
+    "strip_since": {
+      "message": "dal {date}",
+      "format": "icu"
+    },
+    "strip_size_up": {
+      "message": "{name}, {size} e oltre",
+      "format": "icu"
+    },
+    "strip_all_storms": "Tutte le tempeste",
+    "read_failed": "Impossibile leggere i dati meteo.",
+    "size_cm": {
+      "message": "{size} cm",
+      "format": "icu"
+    },
+    "size_in": {
+      "message": "{size} in",
+      "format": "icu"
+    },
+    "distance_km": {
+      "message": "{distance} km",
+      "format": "icu"
+    },
+    "distance_mi": {
+      "message": "{distance} mi",
+      "format": "icu"
+    },
+    "map_open": "Apri in Canvassing"
   }
 }

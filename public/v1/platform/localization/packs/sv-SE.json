@@ -164,7 +164,35 @@
     "m_4f524800833039": " Uppdatera",
     "m_d220fd8b0204c9": " App",
     "m_0d3ee333048643": "Det gick inte att uppdatera",
-    "m_5998d9f05fec0a": "Dörrförsäljning är inte tillgänglig"
+    "m_5998d9f05fec0a": "Dörrförsäljning är inte tillgänglig",
+    "storm_pin": {
+      "message": "{size} hagel",
+      "format": "icu"
+    },
+    "storm_door_hit": "1 dörr träffad",
+    "storm_doors_hit": {
+      "message": "{count} dörrar träffade",
+      "format": "icu"
+    },
+    "storm_size_up": {
+      "message": "{size}+",
+      "format": "icu"
+    },
+    "storm_load_failed": "Stormar kunde inte läsas in",
+    "storm_make_tip": "Rita in var stormen slog till och spara det som ett område",
+    "storm_make": "Skapa område",
+    "storm_covered": "Dina områden täcker redan detta",
+    "storm_no_outline": {
+      "message": "Inget {size} hagel i vy",
+      "format": "icu"
+    },
+    "storm_territory_name": {
+      "message": "{date} hagel, {size}+",
+      "format": "icu"
+    },
+    "storm_outline_failed": "Stormen kunde inte markeras",
+    "storm_button": "Stormar",
+    "storm_none_hit": "Inga dörrar träffade här"
   },
   "channels": {
     "m_15c39359df33c7": "Konversationsfönster",
@@ -7875,7 +7903,218 @@
     "contacts_settings_title": "Kontaktinställningar",
     "contacts_settings_saved": "Sparat.",
     "contacts_tag_new": "Ny tagg",
-    "financials": "Ekonomi"
+    "financials": "Ekonomi",
+    "my_agents": "Agenter",
+    "my_adaptive": "Öppnas när du pekar på den",
+    "my_tooltip": "Liten, med namn",
+    "my_locked": "Stannar som du lämnar den",
+    "my_small": "Alltid liten",
+    "my_wide": "Alltid bred",
+    "my_language_group": "Språk",
+    "my_language_tip": "Rapporter använder företagets språk.",
+    "my_translate_to": "Översätt meddelanden till",
+    "my_shows": "Visar",
+    "my_opens_on": "Öppnas på",
+    "my_behavior": "Storlek",
+    "my_shrinks": "Krymper av sig själv i",
+    "my_expands": "När den öppnas",
+    "my_push": "Flytta sidan",
+    "my_over": "Täck sidan",
+    "my_drag": "Dra i kanten för att ändra bredden",
+    "ai_assistant": "Assistent",
+    "ai_about_hint": "Vad du gör, var du jobbar, vilka dina kunder är",
+    "ai_messages_tip": "Den frågar alltid innan den skickar.",
+    "ai_you": "För dig",
+    "ai_memory_empty": "Ta bort den i stället för att lämna den tom.",
+    "ai_memory": "Minne",
+    "ai_forget": "Glöm",
+    "ai_with_you": "Hur den ska fungera med dig",
+    "ai_remembers": "Kommer ihåg saker om dig",
+    "ai_add_memory": "Något att komma ihåg",
+    "ai_add": "Lägg till",
+    "ai_forget_all": "Glöm allt",
+    "ai_forget_sure": "Glöm allt?",
+    "ai_in_apps": "I dina appar",
+    "ai_on": "På",
+    "ai_every_company": "Alla företag",
+    "nt_general": "Allmänt",
+    "nt_messages": "Meddelanden",
+    "nt_work": "Arbete",
+    "nt_mine": "Tillagda av dig",
+    "nt_bell": "I klockan",
+    "nt_badge": "Räknas som oläst",
+    "nt_email": "E-post",
+    "nt_text": "Text",
+    "nt_toast": "Poppar upp",
+    "nt_confetti": "Konfetti",
+    "nt_other": "Övrigt",
+    "nt_free": "Deras val",
+    "nt_keep": "Kan inte tas bort",
+    "nt_locked": "Låst",
+    "nt_paused": "Pausad",
+    "nt_off": "Av",
+    "nt_silent": "I appen",
+    "nt_loud": "I appen, med ljud",
+    "nt_more": "Mer",
+    "nt_for_everyone": "För alla",
+    "nt_remove": "Ta bort",
+    "nt_none_found": "Inget med det namnet",
+    "nt_none": "Inget här ännu",
+    "nt_add": "Lägg till avisering",
+    "nt_all": "Alla",
+    "nt_add_short": "Lägg till",
+    "nt_this_phone": "Push på den här telefonen",
+    "nt_turn_on": "Slå på",
+    "nt_turn_off": "Slå av",
+    "nt_find": "Sök aviseringar",
+    "nt_find_short": "Sök",
+    "nt_phone_off": "Push är av på den här telefonen",
+    "nt_phone_on": "Push är på på den här telefonen",
+    "nt_phone_settings": "Tillåt aviseringar i telefonens inställningar.",
+    "nt_remove_sure": "Ta bort den?",
+    "nt_by_project": "Projekt",
+    "nt_by_document": "Dokument",
+    "nt_by_template": "Dokumentmall",
+    "nt_by_flow": "Dokumentarbetsflöde",
+    "nt_by_scope": "Omfattning",
+    "nt_by_plan": "Arbetsflöde",
+    "nt_sound": "Ljud",
+    "nt_any_scope": "Valfri omfattning",
+    "nt_any_flow": "Valfritt dokumentarbetsflöde",
+    "nt_separate": "Håll isär",
+    "nt_every": "Varje gång",
+    "nt_first": "En gång per grupp",
+    "nt_digest": "När tiden är slut",
+    "nt_from": "Från",
+    "nt_when": "När",
+    "nt_tags": "Dokumenttaggar",
+    "nt_how": "Meddela mig via",
+    "nt_group_by": "Gruppera efter",
+    "nt_when_more": "När fler kommer",
+    "nt_window": "Grupperar i",
+    "nt_seconds": "sekunder",
+    "nt_need_way": "Välj minst ett sätt att bli meddelad.",
+    "nt_need_name": "Ge den ett namn.",
+    "nt_need_seconds": "Mellan 1 sekund och en dag.",
+    "nt_quiet": "Tysta timmar",
+    "nt_between": "Mellan",
+    "nt_from_time": "Från",
+    "nt_until": "Till",
+    "nt_zone": "Tidszon",
+    "nt_holds": "Håller tillbaka",
+    "nt_changes": "Senaste ändringar",
+    "nt_show_more": "Visa mer",
+    "nt_managed": "Ditt företag hanterar dessa.",
+    "nt_new_people": "Nya personer",
+    "nt_start_with": "Nya personer börjar med",
+    "nt_use_mine": "Samma aviseringar som du",
+    "nt_only_new": "Bara personer som läggs till från och med nu. Ingen ändrar sina egna val.",
+    "nt_use": "Använd mina",
+    "nt_use_ours": "Det FirstMate ger alla från start",
+    "nt_reset": "Återställ",
+    "nt_locked_for_all": "Låst för alla",
+    "nt_unlock": "Lås upp",
+    "nt_mine_sure": "Använd för nya personer?",
+    "nt_reset_sure": "Återställ för nya personer?",
+    "bl_paid": "Betalt",
+    "bl_paid_tip": "Äldre köp utan registrerat belopp räknas inte.",
+    "bl_due": "Att betala",
+    "bl_not_recorded": "Inte registrerat",
+    "bl_some_unavailable": "Vissa faktureringsposter är otillgängliga.",
+    "bl_nothing": "Inget den här månaden.",
+    "bl_until": {
+      "message": "Åtkomst till {date}",
+      "format": "icu"
+    },
+    "bl_renews": {
+      "message": "Förnyas {date}",
+      "format": "icu"
+    },
+    "bl_pending": "Betalning väntar",
+    "bl_sms": "Sms",
+    "bl_sms_paused_tip": "Ändra din SMS-plan eller vänta tills den förnyas.",
+    "bl_paused": "Pausad",
+    "bl_of": {
+      "message": "{used} av {limit}",
+      "format": "icu"
+    },
+    "bl_units": {
+      "message": "{used} använda, {included} ingår",
+      "format": "icu"
+    },
+    "bl_topup": {
+      "message": "{amount} när under {threshold}",
+      "format": "icu"
+    },
+    "bl_off": "Av",
+    "bl_card_credits": "Kort för krediter",
+    "bl_no_card": "Inget sparat kort",
+    "bl_card_subscriptions": "Kort för prenumerationer",
+    "bl_attention": "Kräver uppmärksamhet",
+    "bl_saved": "Sparat",
+    "bl_card_first": "Du lägger till det när du betalar för din första prenumeration.",
+    "bl_unavailable": "Otillgänglig",
+    "bl_included": "Ingår",
+    "bl_subs_unavailable": "Prenumerationer otillgängliga",
+    "bl_payment": "Betalning",
+    "bl_statement_tip": {
+      "message": "Det som bokfördes i {month}. Användning faktureras efter att månaden är slut.",
+      "format": "icu"
+    },
+    "dm_no_website": "Ingen webbplats",
+    "dm_expires": {
+      "message": "Går ut {date}",
+      "format": "icu"
+    },
+    "dm_connect_only": "Endast domäner du redan äger kan anslutas här just nu.",
+    "dm_add_domain": "Lägg till domän",
+    "dm_none": "Inga domäner ännu",
+    "dm_unchecked": "Inte kontrollerad",
+    "dm_nameservers": "Namnservrar",
+    "dm_records": "E-postposter",
+    "dm_check": "Kontrollera poster",
+    "dm_checked": {
+      "message": "Senast kontrollerad {date}",
+      "format": "icu"
+    },
+    "dm_slow": "DNS-ändringar kan ta upp till en dag innan de syns.",
+    "dm_elsewhere": "Ställ in där domänen är registrerad",
+    "dm_used_for": "Används för",
+    "dm_no_email": "Inte konfigurerad",
+    "dm_renew_tip": "Förnyas innan den går ut.",
+    "dm_lock_tip": "Ingen kan flytta domänen medan den är låst.",
+    "dm_on": "På",
+    "dm_privacy_tip": "Ditt namn och din adress hålls borta från den offentliga katalogen där det är möjligt.",
+    "dm_transfer": "Flytta till en annan registrar",
+    "dm_transfer_tip": "Låser upp domänen och mejlar dess överföringskod till den registrerade kontakten. Det avslutar inte domänen.",
+    "dm_disconnect": "Ta bort från FirstMate",
+    "dm_disconnect_do": "Koppla från",
+    "dm_disconnect_tip": "Webbplatsen slutar använda den. Domänen i sig avslutas inte.",
+    "bst_get_more": "Skaffa mer lagring",
+    "bst_bar_label": "Lagring per typ",
+    "bst_per_month": " / månad",
+    "bst_free": "Gratis",
+    "bst_storage": "Lagring",
+    "bst_loading": "Mäter lagring…",
+    "bst_load_error": "Lagringen kunde inte mätas.",
+    "bst_retry": "Försök igen",
+    "bst_ends": "slutar",
+    "bst_no_plan_detail": "Endast gratis lagring",
+    "bst_not_measured": "Inte mätt",
+    "bst_free_included": "Gratis lagring",
+    "bst_breakdown": "Vad som använder din lagring",
+    "bst_incomplete_retry": "Viss lagring kunde inte mätas just nu, så totalen kan vara för låg.",
+    "bst_where": "Var den lagras",
+    "bst_trash": "Papperskorg",
+    "bst_trash_checking": "Kontrollerar…",
+    "bst_go_trash": "Gå till Papperskorgen",
+    "bst_empty_trash": "Töm papperskorgen",
+    "nt_failed": "Aviseringar kunde inte läsas in.",
+    "my_failed": "Dina inställningar kunde inte läsas in.",
+    "rp_portrait": "Stående",
+    "rp_landscape": "Liggande",
+    "rp_group_customer": "Kund-PDF",
+    "rp_group_customer_note": "Välj vad kund-PDF:en också ska innehålla. Den interna PDF:en har alltid alla sidor."
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Lägg till arbete",
@@ -12330,7 +12569,9 @@
     "android_test": "Hämta Android-testversion",
     "ios_test": "Installera iPhone-testversion med TestFlight",
     "testing_note": "Testversioner använder utvecklingsmiljön. iPhone-installation kräver TestFlight eller en Apple-signerad version för din registrerade enhet.",
-    "retry": "Försök igen"
+    "retry": "Försök igen",
+    "not_yet": "Inte publicerad än",
+    "your_device": "Din enhet"
   },
   "google-auth": {
     "m_f9f23fe0070310": "Fortsätt med webbläsarinloggning"
@@ -12716,5 +12957,160 @@
     "set_saved": "Sparat",
     "kit_try_again": "Försök igen",
     "group_you": "Du"
+  },
+  "weather": {
+    "speed_kmh": {
+      "message": "{speed} km/h",
+      "format": "icu"
+    },
+    "speed_mph": {
+      "message": "{speed} mph",
+      "format": "icu"
+    },
+    "amount_mm": {
+      "message": "{amount} mm",
+      "format": "icu"
+    },
+    "amount_in": {
+      "message": "{amount} in",
+      "format": "icu"
+    },
+    "sky_clear": "Klart",
+    "sky_partly_cloudy": "Växlande molnighet",
+    "sky_cloudy": "Molnigt",
+    "sky_fog": "Dimma",
+    "sky_rain": "Regn",
+    "sky_storms": "Åskväder",
+    "sky_snow": "Snö",
+    "sky_ice": "Is",
+    "sky_wind": "Blåsigt",
+    "reason_falls": {
+      "message": "{what} {value}",
+      "format": "icu"
+    },
+    "reason_gusts": {
+      "message": "Byar {speed}",
+      "format": "icu"
+    },
+    "reason_wind": {
+      "message": "Vind {speed}",
+      "format": "icu"
+    },
+    "reason_high": {
+      "message": "Högsta {temperature}",
+      "format": "icu"
+    },
+    "reason_low": {
+      "message": "Lägsta {temperature}",
+      "format": "icu"
+    },
+    "alert_until": {
+      "message": "till {when}",
+      "format": "icu"
+    },
+    "night_rain": {
+      "message": "Natt {value}",
+      "format": "icu"
+    },
+    "hours_label": "Timme för timme",
+    "house_reported": {
+      "message": "{size} rapporterat {distance} bort",
+      "format": "icu"
+    },
+    "house_near": {
+      "message": "{size} i närheten",
+      "format": "icu"
+    },
+    "house_failed": "Kunde inte läsa hagelhistorik",
+    "house_none": "Ingen hagel registrerad här",
+    "house_about": {
+      "message": "Cirka {size}",
+      "format": "icu"
+    },
+    "house_count": {
+      "message": "{count} stormar",
+      "format": "icu"
+    },
+    "unit_mm": "mm",
+    "unit_in": "in",
+    "unit_kmh": "km/h",
+    "unit_mph": "mph",
+    "limit_about_rain_chance": "Risken för regn under arbetsdagen",
+    "limit_about_rain_in": "Regnet som faller den dagen",
+    "limit_about_gust": "Den kraftigaste byn under arbetsdagen",
+    "limit_about_wind": "Den kraftigaste vinden under arbetsdagen",
+    "limit_about_high": "Varmast under arbetsdagen",
+    "limit_about_low": "Kallast under arbetsdagen",
+    "limit_rain": "Regn",
+    "limit_wind": "Vindbyar",
+    "limit_cold": "Kyra",
+    "limit_heat": "Värme",
+    "limit_between": {
+      "message": "{limit} är från {min} till {max}.",
+      "format": "icu"
+    },
+    "settings_title": "Väder",
+    "settings_failed": "Det gick inte att läsa in de här inställningarna.",
+    "limits_reset": "Använd FirstMate’s",
+    "limits_title": "Markera en dag när den når:",
+    "map_house": "Huset",
+    "map_failed": "Kartan kunde inte läsas in",
+    "mark_hail": {
+      "message": "{size} hagel rapporterat",
+      "format": "icu"
+    },
+    "mark_hail_any": "Hagel rapporterat",
+    "mark_wind": {
+      "message": "{speed} vind rapporterad",
+      "format": "icu"
+    },
+    "mark_wind_damage": "Vinds skador rapporterade",
+    "mark_tornado": "Tornado rapporterad",
+    "mark_warning_tornado": "Tornadovarning",
+    "mark_warning_severe": "Varning för kraftigt åskväder",
+    "strip_all": "Alla",
+    "strip_storms": "Stormar",
+    "strip_sizes": "Hagelstorlek",
+    "strip_failed": "Stormar kunde inte läsas in",
+    "strip_too_far": "Zooma in för att se stormar",
+    "strip_live": "Nu",
+    "strip_up_to": {
+      "message": "upp till {size}",
+      "format": "icu"
+    },
+    "strip_not_here": "inte i vy",
+    "strip_none": "Inget hagel här",
+    "strip_one": "1 storm",
+    "strip_many": {
+      "message": "{count} stormar",
+      "format": "icu"
+    },
+    "strip_since": {
+      "message": "sedan {date}",
+      "format": "icu"
+    },
+    "strip_size_up": {
+      "message": "{name}, {size} och uppåt",
+      "format": "icu"
+    },
+    "strip_all_storms": "Alla stormar",
+    "read_failed": "Väder kunde inte läsas in.",
+    "size_cm": {
+      "message": "{size} cm",
+      "format": "icu"
+    },
+    "size_in": {
+      "message": "{size} in",
+      "format": "icu"
+    },
+    "distance_km": {
+      "message": "{distance} km",
+      "format": "icu"
+    },
+    "distance_mi": {
+      "message": "{distance} mi",
+      "format": "icu"
+    },
+    "map_open": "Öppna i Canvassing"
   }
 }
