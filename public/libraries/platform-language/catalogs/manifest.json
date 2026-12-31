@@ -112,7 +112,9 @@
     "editor-frame",
     "message-editor",
     "app-screens",
-    "settings-kit"
+    "settings-kit",
+    "product-requests",
+    "feed_views"
   ],
   "namespaces": {
     "assignee-tracking": "assignee-tracking.e1c75af7b7d2bf21.json",
@@ -146,7 +148,7 @@
     "referrals": "referrals.d093660bb005ba64.json",
     "sales": "sales.df3dec6ccc1a9c21.json",
     "scheduling": "scheduling.0b74efb1902378cf.json",
-    "settings": "settings.51797b3374d40f70.json",
+    "settings": "settings.cc99b87ab10c3417.json",
     "signatures": "signatures.2aa557c430ac213e.json",
     "smoke": "smoke.a63d2948402476c8.json",
     "stats": "stats.dbb04b9ddd1da6d1.json",
@@ -162,7 +164,7 @@
     "field-visit": "field-visit.82807402b7aec8e2.json",
     "payment-intake": "payment-intake.215d15a63b8de29b.json",
     "communications-templates": "communications-templates.a559e904743c3af0.json",
-    "terminology": "terminology.399585835ac904ee.json",
+    "terminology": "terminology.d693bd37261b27e1.json",
     "shared": "shared.b9036bacd2e00a76.json",
     "account-switcher": "account-switcher.a0c2333fce29cb52.json",
     "agent-chat": "agent-chat.91ac764d55d2e1ae.json",
@@ -197,7 +199,7 @@
     "web-widgets": "web-widgets.e728515d924f58e1.json",
     "window-manager": "window-manager.6cb6eadd9e643d59.json",
     "reports": "reports.349636fea983bcc9.json",
-    "errors": "errors.164c52a91fb38c1e.json",
+    "errors": "errors.c5e998b6c37b17e0.json",
     "notifications": "notifications.47ceed6a7a52fb6d.json",
     "mobile": "mobile.35647c76c870d74d.json",
     "google-auth": "google-auth.fe5bfb1d435938b4.json",
@@ -252,6 +254,8 @@
     "message-editor": "message-editor.1358197b23a0c60e.json",
     "finance": "finance.5b2bcbf4ac49938a.json",
     "app-screens": "app-screens.e19ec5810ee97fce.json",
-    "settings-kit": "settings-kit.68791be74635504a.json"
+    "settings-kit": "settings-kit.68791be74635504a.json",
+    "product-requests": "product-requests.979fdf17bb46859a.json",
+    "feed_views": "feed_views.977881062280ca2f.json"
   }
 }

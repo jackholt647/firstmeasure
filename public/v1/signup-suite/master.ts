@@ -163,7 +163,7 @@ export function generatorVersion() {
  */
 const SHAPING_KINDS = ["automation_rule_default", "document_template", "document_theme", "document_workflow", "scope_template",
   "pricebook_setup", "pricebook_template", "material_library", "form_template", "flow_template", "flow_launch_default",
-  "project_overview_layout", "slot_defaults", "list_action", "feed_view_preset"];
+  "project_overview_layout", "slot_defaults", "list_action"];
 /** A fingerprint of the configuration in SHAPING_KINDS as it stands now. */
 export function configVersion() {
   const hash = createHash("sha256");

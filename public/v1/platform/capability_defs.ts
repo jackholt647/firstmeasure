@@ -300,11 +300,11 @@ const definitions: CapabilityDefinition[] = [
   {
     key: "platform.photos_feed",
     kind: "app",
-    icon: "fa-layer-group",
+    icon: "fa-images",
     category: "Project Delivery",
-    label: "Feed",
-    description: "The organization-wide media, document, and activity feed, including photo comments and markup review workflows.",
-    catalog_stub: "Company posts, media, and activity.",
+    label: "Photos",
+    description: "Every photo and video of the company's projects, what happened on them (Activity) and what the team writes to each other (Team).",
+    catalog_stub: "Photos, activity and team posts.",
     runtime_app_id: "photos_feed"
   },
   {
@@ -514,6 +514,13 @@ const definitions: CapabilityDefinition[] = [
     description: "Canvassing settings, canvassing APIs, and the Canvassing tab.",
     catalog_stub: "Territories, field leads, and canvassing.",
     runtime_app_id: "canvassing"
+  },
+  {
+    key: "weather.storms",
+    kind: "feature",
+    parent: "canvassing.app",
+    label: "Storms",
+    description: "Hail on the canvassing map: which houses each storm hit, storm history at a door, and storm alerts."
   },
   {
     key: "calls.app",
@@ -1203,6 +1210,13 @@ const definitions: CapabilityDefinition[] = [
     parent: "platform.scheduling",
     label: "Crew Dispatch",
     description: "The crew schedule and resource dispatch grid."
+  },
+  {
+    key: "weather.forecast",
+    kind: "feature",
+    parent: "platform.scheduling",
+    label: "Weather Forecast",
+    description: "The forecast at each job in Scheduling, and the days when weather is likely to stop the work."
   },
   {
     key: "scheduling.routing",
@@ -2366,10 +2380,10 @@ const definitions: CapabilityDefinition[] = [
     ["request_feedback", "apps.feedback", "write", "feedback", "Request feedback", "Send customers feedback requests."],
     ["view_canvassing", "canvassing.app", "read", "canvassing", "View canvassing", "See canvassing pins."],
     ["manage_canvassing", "canvassing.app", "write", "canvassing", "Manage canvassing", "Create and edit canvassing pins."],
-    ["view_feed", "platform.photos_feed", "read", "photo_feed", "View the photo feed", "See permitted posts in the company feed."],
-    ["view_feed_posts", "platform.photos_feed", "read", "photo_feed", "Posts view", "Use the posts view of the feed."],
-    ["comment_feed", "platform.photos_feed", "write", "photo_feed", "Comment on posts", "Reply to permitted feed posts."],
-    ["react_feed", "platform.photos_feed", "write", "photo_feed", "React to posts", "React to permitted feed posts and comments."],
+    ["view_feed", "platform.photos_feed", "read", "photo_feed", "View Photos", "See the photos, activity and posts this person is allowed to see, across projects."],
+    ["view_feed_posts", "platform.photos_feed", "read", "photo_feed", "View team posts", "See what people post in Team."],
+    ["comment_feed", "platform.photos_feed", "write", "photo_feed", "Comment on posts", "Comment on team posts."],
+    ["react_feed", "platform.photos_feed", "write", "photo_feed", "React to posts", "React to team posts and comments."],
     ["view_media", "platform.photos_feed", "read", "photos", "View media", "See details of permitted project photos and files."],
     ["manage_media", "platform.photos_feed", "write", "photos", "Manage media", "Rename permitted project photos and files."],
     ["view_customer_portals", "platform.customer_portal", "read", "customer_portals", "View customer portals", "See customer portal details."],
@@ -2377,9 +2391,9 @@ const definitions: CapabilityDefinition[] = [
     ["view_project_data", "apps.projects", "read", "project_data", "View project data", "Read published project datasets."],
     ["manage_project_data", "apps.projects", "write", "project_data", "Manage project data", "Save and select project datasets."],
     ["manage_training", "apps.training", "write", "training", "Manage training", "Manage training assignments and course progress."],
-    ["manage_feed", "platform.photos_feed", "write", "photo_feed", "Manage Feed", "Manage automatic post settings and remove feed comments."],
-    ["view_feed_all_departments", "platform.photos_feed", "read", "photo_feed", "Feed: All Departments", "View feed content from all departments, subject to existing project and document access. Without this permission, department content is limited to your own departments."],
-    ["view_feed_activity", "platform.photos_feed", "read", "photo_feed", "Feed: Activity", "Use the activity feed in List, Small tiles, Large tiles, and Mosaic views."],
+    ["manage_feed", "platform.photos_feed", "write", "photo_feed", "Manage team posts", "Change the Team settings, pin posts and remove anyone's posts and comments."],
+    ["view_feed_all_departments", "platform.photos_feed", "read", "photo_feed", "Photos: all departments", "See photos, activity and posts from all departments, subject to existing project and document access. Without this permission, department content is limited to your own departments."],
+    ["view_feed_activity", "platform.photos_feed", "read", "photo_feed", "View activity", "See what happened on projects, in Activity."],
   ] as const).map(([permission_key, parent, access, permission_group, label, description]) => ({
     key: `permission.${permission_key}`,
     kind: "permission" as const,

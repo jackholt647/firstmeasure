@@ -1,0 +1,31 @@
+{
+  "kind": "crm_view_default",
+  "id": "team",
+  "revision": 1,
+  "sha256": "cfbd8b0e5e2e604088f12a1a0c0ed1f374b9c421deb7fee455912be2ea134ca0",
+  "title": "Team",
+  "updated_at": "2026-12-30T09:02:57.683Z",
+  "updated_by": "snapshot",
+  "data": {
+    "name": "Team",
+    "collection": "team",
+    "order": 85,
+    "pinned": true,
+    "definition": {
+      "icon": "fa-users",
+      "layout": "list",
+      "layouts": [
+        "list"
+      ],
+      "sort": [
+        {
+          "key": "at",
+          "dir": "desc"
+        }
+      ],
+      "quick": [
+        "author_id"
+      ]
+    }
+  }
+}

@@ -1383,6 +1383,9 @@
 
   try { window.matchMedia?.(SHEET_QUERY).addEventListener?.('change', () => { if (state.root && state.workspace !== 'list') render(); }); } catch (error) {}
   window.Portal?.navigation?.registerSchema?.('contact', { history:'push' });
+  // The photo open in a contact's window, wherever that window is open.
+  window.Portal?.navigation?.registerSchema?.('photo', { history:'push', scope:{ contact:true } });
+  window.Portal?.navigation?.registerSchema?.('photoScope', { history:'replace', scope:{ contact:true } });
   window.Portal?.navigation?.registerHandler?.('contacts-workspace', {
     priority:250,
     apply:(route) => {

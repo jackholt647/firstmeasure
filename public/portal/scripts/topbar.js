@@ -1316,6 +1316,15 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     return true;
   }
 
+  // A Team post (channels/team-posts.ts): someone was mentioned in it, or their post was commented on.
+  function openTeamPostNotification(item = {}){
+    const action = item?.frontend_action && typeof item.frontend_action === 'object' ? item.frontend_action : {};
+    const postId = String(action.kind || '').trim() === 'open_team_post' ? String(action.post_id || '').trim() : '';
+    if (!postId) return false;
+    window.Portal?.navigation?.navigate?.({ tab:'photos_feed', feedPost:postId }, { source:'notification-team', ownedKeys:['feedPost'] });
+    return true;
+  }
+
   function openAssistantNotification(item = {}){
     const action = item?.frontend_action && typeof item.frontend_action === 'object' ? item.frontend_action : {};
     if (String(action.kind || '').trim() !== 'open_assistant' || !window.PlatformAssistant?.openConversation) return false;
@@ -1732,16 +1741,10 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
   }
 
   async function showPhotoSearch(query, input){
-    const organization = orgId();
     closeSearchResults();
     try {
-      if (!window.Portal.PhotoFeed?.openPhotoSearch) await window.FirstMateEmbeddableApps.prepare('portal.photos_feed');
-      if (organization !== orgId()) return;
-      window.Portal.PhotoFeed.openPhotoSearch({
-        query,
-        search:(text, options) => window.FirstMateArtifactSearch.searchPhotos(text, { ...options, orgId:organization }),
-        open:openSearchResult
-      });
+      if (!window.FirstMatePhotosApp) await window.FirstMateEmbeddableApps.prepare('portal.photos_feed');
+      window.FirstMatePhotosApp.open({ kind:'photos', search:query });
     } catch {
       window.Portal.ui?.showToast?.('Photo search', 'Could not open photo search. Try again.');
       input.focus();
@@ -1756,8 +1759,10 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     group.setAttribute('aria-label', 'Photo results');
     group.innerHTML = `<div class="ptb-search-photos"></div>
       <span role="status"></span>
-      <button type="button" class="ptb-search-item ptb-photo-more" aria-label="See more photos" aria-haspopup="dialog">See more &rarr;</button>`;
-    group.querySelector('.ptb-photo-more').onclick = () => showPhotoSearch(query, input);
+      <button type="button" class="ptb-search-item ptb-photo-more" aria-label="See more photos">See more &rarr;</button>`;
+    // The rest of them are in the Photos app, for whoever has it.
+    const more = group.querySelector('.ptb-photo-more');
+    if (window.Portal?.tabs?.list?.().some((tab) => (tab.id || tab.tabId) === 'photos_feed')) more.onclick = () => showPhotoSearch(query, input); else more.remove();
     list.prepend(group);
     const status = group.querySelector('[role=status]');
     if (query.length < 2) {
@@ -2052,7 +2057,7 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
   async function openNotificationItem(item){
     if (!item) return;
     window.PlatformNotifications?.markSeen(orgId(), item.id, notificationLoadOptions({ reload:true })).catch(() => null);
-    if (openPortalTabNotification(item) || openSmsRegistrationNotification(item) || openPaymentSettingsNotification(item) || openMoneyRecordNotification(item) || openAssistantNotification(item) || openChatNotification(item) || openMerchantPortalNotification(item) || openContactNotification(item) || await openCommsNotification(item) || openChannelMessageNotification(item) || openMentionNotification(item) || await openMeasurementReportNotification(item)) {
+    if (openPortalTabNotification(item) || openSmsRegistrationNotification(item) || openPaymentSettingsNotification(item) || openMoneyRecordNotification(item) || openAssistantNotification(item) || openTeamPostNotification(item) || openChatNotification(item) || openMerchantPortalNotification(item) || openContactNotification(item) || await openCommsNotification(item) || openChannelMessageNotification(item) || openMentionNotification(item) || await openMeasurementReportNotification(item)) {
       closeNotificationMenus();
     } else if (notificationOpensProject(item) || (!item.frontend_action?.kind && (item.context?.project_id || item.data?.project_id))) {
       await openNotificationProject(item);

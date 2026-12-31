@@ -30,13 +30,14 @@ const person = (userId: string) => ({ orgId: ORG, userId, role: "member", permis
 // it back). Its tests stay, skipped, for when it returns.
 const REPORTS_OFF = "the Reports tour is off for now";
 const TABS = {
+  // pf-* and data-photo-feed-* are what the tour in the config library snapshot still points at: they go when its entry
+  // for the one gallery (GP-797) is in.
   photos: {
     id: "photos.tab_tutorial", route: "photos", app: "project.photos",
-    html: `<div id="rProjectViewerTabs"><button type="button" class="r-tab" data-tab="photos">Photos</button></div><div id="rPhotoFeedMount"><div class="pf-wrap"><div class="pf-toolbar" data-app-header><div class="pf-tools">
-      <label class="pf-search"><input type="search" placeholder="Search"></label><div class="pf-density"><button data-density="loose">L</button></div>
-      <div class="pf-shown-wrap"><button type="button" class="pf-toolbar-action" data-local-tags>Tags</button></div>
-      <button type="button" class="pf-upload" data-photo-feed-upload>Upload</button></div></div>
-      <div data-photo-feed-dynamic><div class="pf-grid"><button type="button" class="pf-thumb"><span class="pf-select">✓</span></button><button type="button" class="pf-thumb"><span class="pf-select">✓</span></button></div></div></div></div>
+    html: `<div id="rProjectViewerTabs"><button type="button" class="r-tab" data-tab="photos">Photos</button></div><div id="rPhotoFeedMount"><div class="vkg"><header class="vkg-head">
+      <label class="vkg-find pf-search"><input type="search" placeholder="Search"></label><button type="button" class="vkg-tool" aria-label="Filter">Tags</button>
+      <button type="button" class="vkg-tool pf-upload" data-slot-item="upload" data-photo-feed-upload>Upload</button></header>
+      <div class="vkg-body" data-photo-feed-dynamic><div class="vkp-photo pf-thumb"><button type="button" class="vkp-open">Photo</button><span class="vkp-tick pf-select"></span></div><div class="vkp-photo"><button type="button" class="vkp-open">Photo</button></div></div></div></div>
       <nav class="fm-project-tray-tabs" data-placement="footer"><button type="button" class="fm-project-tray-camera" data-tray-camera aria-label="Take photos">Camera</button></nav>`,
     titles: ["This is the Photos tab", "Take photos", "Upload", "Search anything", "Open a photo", "You're all set"]
   },
@@ -100,7 +101,7 @@ async function open(tab: { route: string; html: string }, userId: string, html =
   });
   await page.goto("https://fm.test/portal/");
   await page.setContent(`<style>body{margin:0;font:14px Arial}button,label,a,section,aside{display:inline-block;margin:6px;padding:8px;border:1px solid #ccc}#tab{padding:20px}
-    .pf-thumb{position:relative;width:120px;height:90px}.pf-select{position:absolute;top:7px;left:7px;width:24px;height:24px;margin:0;padding:0}[data-photo-feed-dynamic]{min-height:120px}
+    .vkp-photo{position:relative;display:inline-block;width:120px;height:90px}.vkp-tick{position:absolute;top:7px;left:7px;width:24px;height:24px}.vkg-body{min-height:120px}
     .cpo-body{display:flex;gap:12px}[data-cpo-history]{width:240px;height:200px}</style>
     <div id="tab">${html}</div><nav class="fm-project-tray-tabs"><button type="button" role="tab" data-tray="agent" aria-label="Agent">Agent</button></nav><div class="fma-drawer" id="faqHost"><div data-fma="composer"><div class="fma-compose-shell"><textarea></textarea></div></div></div>`);
   await page.evaluate(({ route }) => {
@@ -301,7 +302,7 @@ test("photos: a preloaded tour shows its first frame within 150 ms on a slow ser
     await page.click(".gx-pop [data-gx=close]");
     await page.waitForFunction(() => !document.querySelector(".gx-pop"));
     // Closed on its first step: it counts once the person does something on the tab (GP-36).
-    await page.click(".pf-upload");
+    await page.click("[data-slot-item=upload]");
     const { listEvents } = await import("../guided-experiences/store.js");
     const types = async () => (await listEvents(ORG, TABS.photos.id)).filter((event: any) => event.user_id === userId).map((event: any) => event.type).reverse();
     await waitUntilAsync(async () => (await types()).includes("dismiss"), "the close is recorded once the server confirms", 12000);
@@ -406,7 +407,7 @@ test("photos: a tour closed on its first step plays again after leaving the tab 
     assert.equal(await heading(page), "This is the Photos tab", "plays again on the next visit");
     await page.click(".gx-pop [data-gx=close]");
     await page.waitForFunction(() => !document.querySelector(".gx-pop"));
-    await page.click(".pf-upload");
+    await page.click("[data-slot-item=upload]");
     await waitUntilAsync(async () => (await types()).includes("dismiss"), "the close counts once the tab is used");
     const dismiss = (await listEvents(ORG, TABS.photos.id)).find((event: any) => event.user_id === userId && event.type === "dismiss");
     assert.equal(dismiss?.properties.after_skip, true);

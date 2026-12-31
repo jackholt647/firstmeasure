@@ -167,7 +167,7 @@ test("suggestions, pinning one, the projects collection over the API, changing w
   const sharedView = views.find((v: any) => v.id === shared.view_id);
   assert.equal(sharedView.visibility, "everyone"); assert.deepEqual(sharedView.default_role_ids, ["*"]); assert.equal(sharedView.pinned, true);
   // Existing preset views are as they were.
-  assert.equal(views.find((v: any) => v.preset_key === "new_leads").pinned, true);
+  assert.equal(views.find((v: any) => v.preset_key === "leads").pinned, true);
   await client.request("PUT", `${base}/view-suggestions/nope/pin`, { name: "x" }, 400);
 
   // The projects collection over the API: the lead is a row, with its phase; a board groups by stage.

@@ -1,0 +1,216 @@
+{
+  "kind": "crm_view_default",
+  "id": "leads",
+  "revision": 1,
+  "sha256": "db7057291aaab8ddad59a5f5dd029d9fb6b3d7ba3fd53e163bef920e8b1ee786",
+  "title": "Leads",
+  "updated_at": "2026-12-30T05:29:26.546Z",
+  "updated_by": "gp-774",
+  "data": {
+    "name": "Leads",
+    "collection": "opportunities",
+    "order": 0,
+    "pinned": true,
+    "definition": {
+      "icon": "fa-bullseye",
+      "layout": "overview",
+      "layouts": [
+        "overview",
+        "pipeline",
+        "board",
+        "list"
+      ],
+      "group_by": "stage_id",
+      "sort": [
+        {
+          "key": "created_at",
+          "dir": "desc"
+        }
+      ],
+      "quick": [
+        "scope_template_id",
+        "source_id"
+      ],
+      "segment": "open",
+      "assistant_open": true,
+      "segments": [
+        {
+          "id": "open",
+          "name": "Open",
+          "filter": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "state",
+                "operator": "in",
+                "value": [
+                  "new_lead",
+                  "open"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "new",
+          "name": "New",
+          "filter": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "state",
+                "operator": "in",
+                "value": [
+                  "new_lead"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "quiet",
+          "name": "Gone quiet",
+          "filter": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "state",
+                "operator": "in",
+                "value": [
+                  "open"
+                ]
+              },
+              {
+                "match": "any",
+                "rules": [
+                  {
+                    "field": "last_touch_at",
+                    "operator": "before",
+                    "value": "now-14d"
+                  },
+                  {
+                    "field": "last_touch_at",
+                    "operator": "is_missing"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "claims",
+          "name": "Open claims",
+          "optional": true,
+          "filter": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "state",
+                "operator": "in",
+                "value": [
+                  "open"
+                ]
+              },
+              {
+                "field": "cf.claim.status",
+                "operator": "in",
+                "value": [
+                  "filed",
+                  "adjuster_scheduled",
+                  "supplement"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "window",
+          "name": "Can still cancel",
+          "optional": true,
+          "filter": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "rescission_until",
+                "operator": "after",
+                "value": "now"
+              }
+            ]
+          }
+        },
+        {
+          "id": "won",
+          "name": "Won",
+          "filter": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "state",
+                "operator": "in",
+                "value": [
+                  "won"
+                ]
+              },
+              {
+                "field": "won_at",
+                "operator": "after",
+                "value": "now-30d"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lost",
+          "name": "Lost",
+          "filter": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "state",
+                "operator": "in",
+                "value": [
+                  "lost"
+                ]
+              },
+              {
+                "field": "lost_at",
+                "operator": "after",
+                "value": "now-30d"
+              }
+            ]
+          }
+        }
+      ],
+      "overview": {
+        "widgets": [
+          {
+            "id": "w1",
+            "kind": "pipeline",
+            "style": "board",
+            "span": 12
+          },
+          {
+            "id": "w2",
+            "kind": "schedule",
+            "style": "timeline",
+            "span": 12
+          },
+          {
+            "id": "w3",
+            "kind": "summary",
+            "style": "stats",
+            "span": 12,
+            "options": {
+              "stats": [
+                "rows",
+                "value",
+                "new",
+                "won"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

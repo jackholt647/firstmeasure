@@ -207,6 +207,7 @@
 .fmc-head-title{flex:1;min-width:0;font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fmc-head-title small{display:block;font-size:11px;font-weight:500;color:rgba(255,255,255,.65)}
 .fmc-round{flex:none;width:40px;height:40px;display:grid;place-items:center;border:1px solid rgba(255,255,255,.14);border-radius:50%;background:rgba(16,24,40,.6);color:#fff;font:inherit;font-size:16px;cursor:pointer;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);transition:transform .14s ease,background .2s ease,color .2s ease,opacity .2s ease}
+.fmc-shell:not(.open) :is(.fmc-round,.fmc-hint,.fmc-zoom,.fmc-listen){backdrop-filter:none;-webkit-backdrop-filter:none}
 .fmc-round:active{transform:scale(.9)}
 .fmc-round[aria-pressed=true]{background:#fdb022;border-color:#fdb022;color:#101828}
 .fmc-round:disabled{opacity:.35}

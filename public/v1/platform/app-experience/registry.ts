@@ -119,7 +119,7 @@ const APP_SOURCE: AppSource[] = [
   }),
   tab("portal.crm", "Views", "fa-gauge-high", 25, { terminology_key: "crm.portal_tab", description: "Views over contacts, leads, follow-ups and appointments.", capabilities: ["apps.crm"] }),
   tab("portal.contacts", "My Contacts", "fa-address-book", 20, { terminology_key: "contacts.portal_tab", description: "Organization contacts and customer records.", capabilities: ["platform.contacts"] }),
-  tab("portal.photos_feed", "Feed", "fa-images", 30, { terminology_key: "photos.portal_tab", description: "Recent project photos across the organization.", capabilities: ["platform.photos_feed"] }),
+  tab("portal.photos_feed", "Photos", "fa-images", 30, { terminology_key: "photos.portal_tab", description: "Photos, activity and team posts from every project.", capabilities: ["platform.photos_feed"] }),
   tab("portal.proposals", "Proposals", "fa-file-signature", 40, { terminology_key: "proposals.portal_tab", description: "Organization-wide proposal workspace.", capabilities: ["platform.proposals"] }),
   tab("portal.channels", "Channels", "fa-comments", 44, { terminology_key: "channels.portal_tab", description: "Team channels and conversations.", capabilities: ["apps.channels"] }),
   tab("portal.assistant", "FirstMate Assistant", "fa-wand-magic-sparkles", 45, { terminology_key: "assistant.portal_tab", description: "The FirstMate assistant.", capabilities: ["apps.assistant"], launcher: false }),

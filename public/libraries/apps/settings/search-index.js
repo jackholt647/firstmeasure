@@ -4,7 +4,7 @@ window.FirstMateSettingsIndex = {
   "inputs": [
     [
       "libraries/apps/settings/company.js",
-      "fe6900840e42db34bc88d590620720a76fab909e012b03177d43d4eaf5a74db3"
+      "ef8c5b59beebf84c77730661afea1419526af878476e554b690fc690027db6f0"
     ],
     [
       "libraries/appointment-booking/settings.js",
@@ -140,7 +140,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/feed.js",
-      "58d233030d510d71c6a51379e6ecba0aae89d3137b98ae763e088d28d969c8ca"
+      "bf986e171a7c79250c5358d05a08a8a1ecd0481ab7a041ee73b3b8315e43833f"
     ],
     [
       "libraries/apps/settings/measurement-defaults.js",
@@ -148,7 +148,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/payroll.js",
-      "3a9fdd41a491a47ed02dad732deb4f60fc46b41b8ca4baa1b361b3bb7f25c859"
+      "b3c9cb0160eae7aa897e140392d051b3cfc5986bd8387f5b49743f49a9822263"
     ],
     [
       "libraries/apps/settings/platform-billing.js",
@@ -208,6 +208,22 @@ window.FirstMateSettingsIndex = {
     ]
   ],
   "entries": [
+    {
+      "section": "",
+      "tab": "",
+      "view": "",
+      "title": "Send a request",
+      "description": "",
+      "kind": "action",
+      "action": "request",
+      "keywords": "feature request, idea, suggestion, feedback, bug, report a problem, problem, issue, question, support, help, contact support",
+      "selector": "",
+      "translation": [
+        "product-requests",
+        "requests_form_title",
+        "Send a request"
+      ]
+    },
     {
       "section": "api_access",
       "tab": "API & agents",
@@ -4858,52 +4874,58 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "feed",
-      "tab": "Feed",
-      "view": "",
+      "tab": "Team posts",
+      "view": "posts",
       "source": "libraries/apps/settings/feed.js",
-      "title": "All activity",
-      "description": "",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "feed",
-      "tab": "Feed",
-      "view": "",
-      "source": "libraries/apps/settings/feed.js",
-      "title": "Audience",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-feed-board=\"\"]"
-    },
-    {
-      "section": "feed",
-      "tab": "Feed",
-      "view": "",
-      "source": "libraries/apps/settings/feed.js",
-      "title": "Automatic posts",
+      "title": "Post by itself when",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "feed_views",
+        "team_by_itself",
+        "Post by itself when"
+      ]
     },
     {
       "section": "feed",
-      "tab": "Feed",
-      "title": "Feed",
-      "description": "Choose which activities appear as posts on each board.",
+      "tab": "Team posts",
+      "title": "Team posts",
+      "description": "Who can post, and what is posted by itself.",
       "view": "",
       "kind": "section",
       "selector": ""
     },
     {
       "section": "feed",
-      "tab": "Feed",
-      "view": "",
+      "tab": "Team posts",
+      "view": "posts",
       "source": "libraries/apps/settings/feed.js",
-      "title": "Find activity",
+      "title": "Team posts",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "feed announcements automatic posts sale won job finished new review new teammate photos added",
+      "translation": [
+        "feed_views",
+        "team_settings",
+        "Team posts"
+      ]
+    },
+    {
+      "section": "feed",
+      "tab": "Team posts",
+      "view": "posts",
+      "source": "libraries/apps/settings/feed.js",
+      "title": "Who can post",
       "description": "",
       "kind": "control",
-      "selector": "[data-feed-search=\"\"]"
+      "selector": "",
+      "translation": [
+        "feed_views",
+        "team_who_can_post",
+        "Who can post"
+      ]
     },
     {
       "section": "lead_import",

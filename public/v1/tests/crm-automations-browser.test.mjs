@@ -5,6 +5,7 @@ import path from 'node:path';
 import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { placeTestViews } from './helpers/crm-test-views.mjs';
 
 // The CRM's automation screens in a browser, against the server: the Automation section of the lead drawer (a
 // cadence part-way), CRM settings › Automations (the Automations app on the CRM's groups, docs/architecture/
@@ -57,6 +58,7 @@ const email = (id, subject) => ({ id, automation: 'communications.sendEmail.v1',
 
 /** A pipeline with a cadence on its first stage (the shape CRM settings › Automations writes), and one lead part-way through it. */
 async function seed() {
+  await placeTestViews(orgId, ['new_leads']);
   await inject('PUT', templateUrl(), {
     schema_version: 1, id: 'quote_pipeline', kind: 'pipeline', name: 'Quote pipeline', status: 'active', category_ids: ['sales'],
     work_plan: { title: 'Quote pipeline', root_nodes: [{

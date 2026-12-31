@@ -294,7 +294,7 @@ test('shared packages scope nested routes to the app that actually owns them', a
   const manifest = await readFile(path.join(publicRoot, 'libraries/apps/firstmate-apps-manifest.js'), 'utf8');
   assert.match(manifest, /salesScheduleView:\{[^}]*apps:\['portal\.sales_schedule'\]/);
   assert.match(manifest, /crew: \{ scheduleView:\{[^}]*apps:\['portal\.crew_schedule'\]/);
-  assert.match(manifest, /feedDensity:\{[^}]*apps:\['portal\.photos_feed'\]/);
+  assert.match(manifest, /photosView:\{[^}]*apps:\['portal\.photos_feed'\]/);
   assert.match(manifest, /if \(allowedApps\.length && !allowedApps\.includes\(app\.id\)\) return;/);
   assert.match(manifest, /const \{ apps: _apps, \.\.\.schema \} = definition \|\| \{\};/);
   assert.match(manifest, /!definition\.history\) return;\s*params\[key\] = \{ \.\.\.definition \};/);
@@ -454,21 +454,14 @@ test('payroll settings open from Payroll\'s gear in the shared settings window',
 test('project Docs adapts document features into the shared media gallery', async () => {
   const docsApp = await readFile(path.join(publicRoot, 'libraries/apps/docs/project.js'), 'utf8');
   const mediaViewer = await readFile(path.join(publicRoot, 'libraries/markup/firstmate-markup.js'), 'utf8');
-  const photoFeed = await readFile(path.join(publicRoot, 'libraries/apps/photos/feed.js'), 'utf8');
   const projectPhotos = await readFile(path.join(publicRoot, 'libraries/apps/photos/project.js'), 'utf8');
-  assert.match(docsApp, /Portal\.PhotoFeed\.mountProjectGallery\(gallery,/);
-  assert.match(docsApp, /renderThumbnail:documentThumbnailHtml/);
-  assert.match(docsApp, /renderTileMeta:documentTileMeta/);
-  assert.match(docsApp, /FirstMateMarkup\?\.openMediaViewer/);
-  assert.match(docsApp, /itemNoun: 'document'/);
   assert.doesNotMatch(docsApp, /function renderViewer\(/);
   assert.match(mediaViewer, /function openMediaViewer\(/);
   assert.match(mediaViewer, /data-media-frame/);
   assert.match(mediaViewer, /kind === 'pdf' \|\| kind === 'document'/);
   assert.match(mediaViewer, /data-photo-comments/);
+  assert.match(docsApp, /FirstMatePhotoGallery\.mount\(/);
   assert.match(docsApp, /fm-doc-requirements/);
-  assert.match(docsApp, /extraDensityModes:\[\{ id:'list'/);
-  assert.match(photoFeed, /options\.extraDensityModes/);
   assert.doesNotMatch(docsApp, /id:'refresh'/);
   assert.match(docsApp, /PaymentsAPI\.invoices\.list\(oid, pid\)/);
   assert.match(docsApp, /visibleDocumentCategories: new Set\(\['receipt', 'invoice', 'proposal_report', 'other'\]\)/);
@@ -479,7 +472,6 @@ test('project Docs adapts document features into the shared media gallery', asyn
   assert.match(docsApp, /data-doc-category-action="\$\{allCategoriesShown \? 'none' : 'all'\}"/);
   assert.doesNotMatch(docsApp, /fm-doc-filter-tag/);
   assert.doesNotMatch(docsApp, /type="checkbox"[^>]*doc-category/);
-  assert.match(photoFeed, /options\.includeReceipts === true \|\| !isReceiptMedia\(photo\)/);
   assert.match(projectPhotos, /filter\(\(photo\) => !isReceiptPhoto\(photo\)\)/);
 });
 
@@ -487,7 +479,6 @@ test('project Photos owns and closes its focused viewer when the tab deactivates
   const projectPhotos = await readFile(path.join(publicRoot, 'libraries/apps/photos/project.js'), 'utf8');
   assert.match(projectPhotos, /activeViewer: null/);
   assert.match(projectPhotos, /if \(!state\.active\) \{[\s\S]*state\.mediaHydrationToken \+= 1;[\s\S]*clearTimeout\(state\.mediaHydrationRetryTimer\);[\s\S]*closeActiveViewer\(\);/);
-  assert.match(projectPhotos, /onViewerOpen: \(viewer\) => \{\s*setActiveViewer\(viewer\);/);
   assert.match(projectPhotos, /function closeActiveViewer\(\)\{[\s\S]*viewer\?\.close\?\.\(\);/);
 });
 
@@ -514,43 +505,17 @@ test('routed projects recover media stored only in the organization media invent
   assert.match(portalCore, /photos\s*\n\s*\};/);
 });
 
-test('Photo Feed merges real media with generated project thumbnails', async () => {
-  const photoFeed = await readFile(path.join(publicRoot, 'libraries/apps/photos/feed.js'), 'utf8');
-  assert.match(photoFeed, /const mergedPhotos = \[\];/);
-  assert.match(photoFeed, /\.\.\.\(Array\.isArray\(right\.photos\) \? right\.photos : \[\]\)/);
-  assert.match(photoFeed, /\.\.\.\(Array\.isArray\(left\.photos\) \? left\.photos : \[\]\)/);
-  assert.match(photoFeed, /merged\.photos = mergedPhotos/);
-  assert.doesNotMatch(photoFeed, /\['contacts', 'photos', 'proposals', 'events'\]\.forEach\(keepArray\)/);
-});
-
-test('Feed combines media, curated activity, and opt-in documents with replace-only preferences', async () => {
-  const photoFeed = await readFile(path.join(publicRoot, 'libraries/apps/photos/feed.js'), 'utf8');
+test('the Photos app keeps the view and the person in the address, and reads the links the Feed made (GP-800)', async () => {
+  const app = await readFile(path.join(publicRoot, 'libraries/apps/photos/app.js'), 'utf8');
   const manifest = await readFile(path.join(publicRoot, 'libraries/apps/firstmate-apps-manifest.js'), 'utf8');
-  const platformApi = await readFile(path.join(publicRoot, 'libraries/platform-api/platform-api.js'), 'utf8');
-  assert.match(photoFeed, /DEFAULT_MEDIA_FILTERS = \['photo', 'video'\]/);
-  assert.match(photoFeed, /visibleDocuments: new Set\(\)/);
-  assert.match(photoFeed, /visibleActivity: new Set\(DEFAULT_ACTIVITY_FILTERS\)/);
-  assert.match(photoFeed, /function assetEventMatch\(/);
-  assert.match(photoFeed, /asset\.pairedEvent = match\.event/);
-  assert.match(photoFeed, /data-feed-shown/);
-  assert.match(photoFeed, /\{ id: 'list', label: 'List', icon: 'list' \}/);
-  assert.match(photoFeed, /navigation\?\.replace\?\.\(\{\s*feedDensity:state\.density,\s*feedShown:serializeFeedShown\(\)/);
-  assert.match(manifest, /feedDensity:\{ default:'comfortable', values:\['loose','comfortable','compact','list'\], history:'replace', apps:\['portal\.photos_feed'\] \}/);
-  assert.match(manifest, /feedShown:\{ history:'replace', apps:\['portal\.photos_feed'\] \}/);
-  assert.match(platformApi, /activity\(orgId, options = \{\}\)\{/);
-  assert.match(platformApi, /\/organizations\/\$\{enc\(orgId\)\}\/activity/);
+  assert.match(manifest, /photosView:\{ history:'push', apps:\['portal\.photos_feed'\], about:/);
+  assert.match(manifest, /user:\{ history:'push', apps:\['portal\.photos_feed'\], who:'user', about:/);
+  assert.doesNotMatch(manifest, /feedDensity|feedShown|feedListOrganize/);
+  assert.match(app, /text\(route\.feedDensity\) === 'posts' \? 'team'/);
+  assert.match(app, /text\(route\.userTab\) === 'activity' \? 'activity'/);
+  assert.doesNotMatch(app, /new EventSource|setInterval/);
 });
 
-test('Photo Feed hands a focused photo project to the Photos tab without clearing its route', async () => {
-  const photoFeed = await readFile(path.join(publicRoot, 'libraries/apps/photos/feed.js'), 'utf8');
-  const projectRequest = await readFile(path.join(publicRoot, 'libraries/apps/project-request/app.js'), 'utf8');
-  assert.match(photoFeed, /openingProjectFromFeedViewer: false/);
-  assert.match(photoFeed, /await openProject\(project, \{ fromFeedViewer:true \}\)/);
-  assert.match(photoFeed, /routePatch: options\.fromFeedViewer \? \{ photo:null, photoScope:null \} : null/);
-  assert.match(photoFeed, /!state\.closingFeedViewerFromRoute && !state\.openingProjectFromFeedViewer/);
-  assert.match(projectRequest, /const routePatch = options\.routePatch && typeof options\.routePatch === 'object' \? options\.routePatch : \{\};/);
-  assert.match(projectRequest, /\.\.\.routePatch,[\s\S]*photoScope: 'project'/);
-});
 
 test('markup text auto-fit remains stable across viewer resizes', async () => {
   const markup = await readFile(path.join(publicRoot, 'libraries/markup/firstmate-markup.js'), 'utf8');
@@ -566,12 +531,9 @@ test('markup text auto-fit remains stable across viewer resizes', async () => {
 test('photo thumbnails prefer regenerated markup renditions while preserving originals', async () => {
   const markup = await readFile(path.join(publicRoot, 'libraries/markup/firstmate-markup.js'), 'utf8');
   const platformApi = await readFile(path.join(publicRoot, 'libraries/platform-api/platform-api.js'), 'utf8');
-  const photoFeed = await readFile(path.join(publicRoot, 'libraries/apps/photos/feed.js'), 'utf8');
   const customerPortal = await readFile(path.join(publicRoot, 'customer_portal/customer_portal.js'), 'utf8');
   assert.match(platformApi, /markupThumbnailUrl\(orgId, mediaId, size = 320, revision = ''\)/);
   assert.match(platformApi, /`thumb_\$\{parseInt\(size, 10\) \|\| 320\}_markup`/);
-  assert.match(photoFeed, /media\.markupThumbnailUrl\(orgId\(\), item\.photo\.media_id, width/);
-  assert.match(photoFeed, /fm:media-markup-saved/);
   assert.match(markup, /scheduleMarkupSave\(photo, items\)/);
   assert.match(markup, /new CustomEvent\('fm:media-markup-saved'/);
   assert.match(customerPortal, /mediaHtml[\s\S]*item\.thumb \|\| item\.src[\s\S]*loading="lazy"/);
@@ -580,12 +542,10 @@ test('photo thumbnails prefer regenerated markup renditions while preserving ori
 
 test('focused photos show immediate and persistent customer portal sharing feedback', async () => {
   const markup = await readFile(path.join(publicRoot, 'libraries/markup/firstmate-markup.js'), 'utf8');
-  const photoFeed = await readFile(path.join(publicRoot, 'libraries/apps/photos/feed.js'), 'utf8');
   const projectPhotos = await readFile(path.join(publicRoot, 'libraries/apps/photos/project.js'), 'utf8');
   assert.match(markup, /data-photo-indicators/);
   assert.match(markup, /refreshIndicators\(options = \{\}\)/);
   assert.match(markup, /action\.pendingLabel/);
-  assert.match(photoFeed, /indicators: Array\.isArray\(options\.viewerIndicators\) \? options\.viewerIndicators : \[\]/);
   assert.match(projectPhotos, /label: 'Shared with customer'/);
   assert.match(projectPhotos, /detail: 'Visible in Customer Portal'/);
   assert.match(projectPhotos, /pendingLabel: 'Sharing…'/);
@@ -638,13 +598,9 @@ test('My Contacts owns routed inline import and settings workspaces', async () =
 });
 
 test('feed-scoped media routes never strand the user behind project chrome', async () => {
-  const photoFeed = await readFile(path.join(publicRoot, 'libraries/apps/photos/feed.js'), 'utf8');
   const portalIndex = await readFile(path.join(publicRoot, 'portal/index.php'), 'utf8');
   const core = await readFile(path.join(publicRoot, 'portal/scripts/core.js'), 'utf8');
 
-  // The global feed viewer must not leave `project` in the URL: on reload it
-  // paints project chrome the feed never dismisses.
-  assert.match(photoFeed, /if \(scope === 'project'\) \{[\s\S]*?patch\.project = projectId;[\s\S]*?\} else \{[\s\S]*?patch\.project = null;/);
 
   // The first-paint project shell must not render for a global-scope viewer.
   assert.match(portalIndex, /photoScope[\s\S]*?=== 'feed'\)\s*\{\s*\$initialProjectRoute = '';/);
@@ -664,7 +620,6 @@ test('feed-scoped media routes never strand the user behind project chrome', asy
 test('media items can be renamed from the viewer action menu', async () => {
   const markup = await readFile(path.join(publicRoot, 'libraries/markup/firstmate-markup.js'), 'utf8');
   const platformApi = await readFile(path.join(publicRoot, 'libraries/platform-api/platform-api.js'), 'utf8');
-  const photoFeed = await readFile(path.join(publicRoot, 'libraries/apps/photos/feed.js'), 'utf8');
   const projectPhotos = await readFile(path.join(publicRoot, 'libraries/apps/photos/project.js'), 'utf8');
   assert.match(platformApi, /rename\(orgId, mediaId, name\)/);
   assert.match(markup, /data-photo-rename/);
@@ -675,7 +630,6 @@ test('media items can be renamed from the viewer action menu', async () => {
   assert.match(markup, /renameButton\.hidden = !cleanText\(photo\.media_id\)/);
   assert.match(markup, /\.fm-photo-actions-menu button\[hidden\]\{display:none!important\}/);
   // Both galleries reflect the new name without a reload.
-  assert.match(photoFeed, /fm:media-renamed/);
   assert.match(projectPhotos, /fm:media-renamed/);
 });
 

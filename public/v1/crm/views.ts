@@ -3,14 +3,16 @@ import path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { env } from "../src/config/env.js";
-import { openSqlStore, type SqlStore } from "../platform/sql_store.js";
+import { ensureSqlColumn, openSqlStore, type SqlStore } from "../platform/sql_store.js";
 import { badRequest, conflict, forbidden, notFound } from "../platform/errors.js";
-import { can, hasPermission, type PlatformAuthContext } from "../platform/auth.js";
+import { hasPermission, type PlatformAuthContext } from "../platform/auth.js";
 import type { JsonObject } from "../platform/storage.js";
 import { evaluateConditions, validateConditions } from "../work/conditions.js";
 import { branchScope } from "../workforce/branch-scope.js";
 import { relevantDepartmentContext } from "../workforce/department-access.js";
-import { CRM_COLLECTIONS, type CollectionResult, type CrmCollection, type CrmField, type CrmRow } from "./records.js";
+import type { CollectionResult, CrmCollection, CrmField, CrmRow } from "./records.js";
+import type { KindContext } from "./kinds/contracts.js";
+import { kindOffered, SHARED_LAYOUTS, viewKind, viewKinds } from "./kinds/index.js";
 
 // Saved views and the view query (docs/architecture/crm.md, "Views"). A view is a
 // collection, a filter in the one condition contract, a display, and who sees it. Pins
@@ -27,16 +29,17 @@ const parse = (value: unknown, fallback: unknown) => { try { return JSON.parse(t
 // The CRM store: saved views and pins, source spend, and recorded results. Raise
 // schemaVersion with every table or column change, or Postgres hosts never run it.
 // (3 added crm_scheduled_actions.audience_json on dev on 2026-12-14; it is unused now. Never lower this number.
-// 4 added schedule_actions, schedule_action_runs and schedule_layer_settings; crm_scheduled_actions is no longer read.)
+// 4 added schedule_actions, schedule_action_runs and schedule_layer_settings; crm_scheduled_actions is no longer read.
+// 6 added crm_views.library_sha: the default a view is an unchanged copy of, crm/defaults.ts.)
 let database: SqlStore | undefined;
 export function crmViewStore() {
-  return database ??= openSqlStore({ id: "crm", filename: path.resolve(env.platformStorageRoot, "crm.sqlite"), schemaVersion: 5, initialize: async db => {
+  return database ??= openSqlStore({ id: "crm", filename: path.resolve(env.platformStorageRoot, "crm.sqlite"), schemaVersion: 6, initialize: async db => {
     await db.exec(`
       CREATE TABLE IF NOT EXISTS crm_views (
         organization_id TEXT NOT NULL, id TEXT NOT NULL, collection TEXT NOT NULL, name TEXT NOT NULL,
         definition_json TEXT NOT NULL DEFAULT '{}', owner_user_id TEXT NOT NULL DEFAULT '',
         visibility TEXT NOT NULL DEFAULT 'private', role_ids_json TEXT NOT NULL DEFAULT '[]', default_role_ids_json TEXT NOT NULL DEFAULT '[]',
-        preset_key TEXT NOT NULL DEFAULT '', position INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 1,
+        preset_key TEXT NOT NULL DEFAULT '', library_sha TEXT NOT NULL DEFAULT '', position INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 1,
         deleted_at TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
         PRIMARY KEY (organization_id, id)
       );
@@ -95,6 +98,7 @@ export function crmViewStore() {
         PRIMARY KEY (organization_id, layer_id)
       );
     `);
+    await ensureSqlColumn(db, "crm_views", "library_sha", "TEXT NOT NULL DEFAULT ''");
   } });
 }
 
@@ -140,50 +144,51 @@ export const overviewSchema = z.object({
     seen.add(widget.id);
   }
 });
-/** Every layout a view can be drawn in. `map` (projects and leads on a map, the CRM header floating over it) and `tiles` (a card per row): GP-700. */
-/** `pipeline` (GP-717): the overview's pipeline widget over the whole view. */
-export const VIEW_LAYOUTS = ["list", "board", "calendar", "overview", "map", "tiles", "pipeline", "assistant"] as const;
-export type ViewLayout = typeof VIEW_LAYOUTS[number];
-/** The layouts each collection can be drawn in, in the order the layout switch offers them (app.js renderHeader). */
-export const COLLECTION_LAYOUTS: Record<CrmCollection, ViewLayout[]> = {
-  opportunities: ["overview", "list", "board", "pipeline", "tiles", "map"],
-  projects: ["overview", "list", "board", "pipeline", "tiles", "map"],
-  contacts: ["overview", "list", "board", "pipeline", "tiles"],
-  follow_ups: ["overview", "list", "board"],
-  appointments: ["overview", "list", "calendar", "board"],
-  outreach: ["overview"],
-  assistant: ["assistant"]
-};
-/** The layouts a view of each collection offers when it does not say (GP-735; app.js defaultLayouts): the ones that suit most views of it, not every one. */
-const DEFAULT_LAYOUTS: Record<CrmCollection, ViewLayout[]> = {
-  opportunities: ["list", "board"],
-  projects: ["list", "board", "map"],
-  contacts: ["list", "tiles"],
-  follow_ups: ["list"],
-  appointments: ["list", "calendar"],
-  outreach: ["overview"],
-  assistant: ["assistant"]
-};
+/** A layout's id. Which ones exist, and which a view may use, is its kind's (crm/kinds): the shared ones and the kind's own. */
+export type ViewLayout = string;
+/** Every layout anything can be drawn in. */
+export const viewLayouts = () => [...new Set([...SHARED_LAYOUTS, ...viewKinds().flatMap(kind => kind.layouts)])];
+/** The layouts a kind can be drawn in, in the order the layout switch offers them. */
+export const layoutsOf = (collection: CrmCollection): ViewLayout[] => viewKind(collection)?.layouts || ["list"];
 /**
  * The layouts a view offers in its switch, in order (GP-715): its own `layouts`, else the one it opens on and its
  * collection's usual ones (GP-735). Every layout is offered only by a view that lists every one.
  */
 export function offeredLayouts(collection: CrmCollection, definition: Pick<ViewDefinition, "layout" | "layouts">): ViewLayout[] {
-  const all = COLLECTION_LAYOUTS[collection] || ["list"];
+  const all = layoutsOf(collection);
   const own = definition.layouts.filter(layout => all.includes(layout));
-  return own.length ? own : [...new Set([definition.layout, ...(DEFAULT_LAYOUTS[collection] || ["list"])])].filter(layout => all.includes(layout));
+  return own.length ? own : [...new Set([definition.layout, ...(viewKind(collection)?.usual_layouts || ["list"])])].filter(layout => all.includes(layout));
 }
+const layoutSchema = z.string().trim().regex(/^[a-z][a-z0-9_]{0,39}$/, "A layout is a short id such as list, board or map.");
+/**
+ * A one-tap filter (GP-774): a named part of the view (New, Gone quiet, Won) shown as a chip over it. Its filter narrows
+ * the view's own; tapping it changes nothing that needs saving.
+ */
+export const segmentSchema = z.object({
+  id: z.string().trim().regex(/^[a-z0-9][a-z0-9_-]{0,39}$/i),
+  name: z.string().trim().min(1).max(60),
+  icon: z.string().trim().max(60).optional(),
+  /** Shown only while it holds something: claims for a company that has some, duplicates. */
+  optional: z.boolean().optional(),
+  filter: z.object({}).passthrough()
+}).strict();
+export type ViewSegment = z.infer<typeof segmentSchema>;
 export const viewDefinitionSchema = z.object({
   filter: z.object({}).passthrough().default({ match: "all", rules: [] }),
+  /** Its one-tap filters, in order, and the one it opens on ("" = the whole view). */
+  segments: z.array(segmentSchema).max(12).default([]),
+  segment: z.string().trim().max(40).default(""),
+  /** Fields offered as one-tap filters beside them (who, which source, which tag); left out, the kind's own; [] for none. */
+  quick: z.array(z.string().trim().min(1).max(200)).max(8).optional(),
   sort: z.array(sortSchema).max(4).default([]),
   group_by: z.string().trim().max(200).default(""),
   /** The layout the view is drawn in now; a saved view opens on it. One of `layouts` when the view lists them. */
-  layout: z.enum(VIEW_LAYOUTS).default("list"),
+  layout: layoutSchema.default("list"),
   /**
    * The layouts (sub-views) the view offers in its layout switch, in order, the first being its primary (GP-715). Empty,
    * nobody chose: a view is read with its collection's usual ones (offeredLayouts, GP-735). One, no switch at all.
    */
-  layouts: z.array(z.enum(VIEW_LAYOUTS)).max(VIEW_LAYOUTS.length).default([]).transform(list => [...new Set(list)]),
+  layouts: z.array(layoutSchema).max(12).default([]).transform(list => [...new Set(list)]),
   /** The overview layout's widgets (docs/architecture/crm-overview.md); kept when the layout changes. */
   overview: overviewSchema.default({ widgets: [] }),
   /** The pipeline layout's own style and options (the pipeline widget's: Board or Flowchart, Open hand-offs, its
@@ -192,13 +197,17 @@ export const viewDefinitionSchema = z.object({
     style: z.string().trim().max(40).default(""),
     options: z.record(z.unknown()).optional()
   }).strict().refine((value) => JSON.stringify(value).length <= 20_000, { message: "The pipeline's settings are at most 20 KB." }).optional(),
+  /** Settings only its kind has (crm/kinds, `options`): a calendar's rows, a photo wall's shape. Checked by the kind. */
+  options: z.record(z.unknown()).refine((value) => JSON.stringify(value).length <= 20_000, { message: "A view's own settings are at most 20 KB." }).optional(),
   columns: z.array(z.string().trim().min(1).max(200)).max(40).default([]),
   /**
    * What a tile shows (GP-700, crm/layouts.js): its picture (the project's cover photo, an icon, or initials), up to four
    * fields as pills and one field as a line of text. Left out, the collection's defaults.
    */
   tiles: z.object({
-    image: z.enum(["cover", "icon", "initials"]).optional(),
+    image: z.enum(["cover", "photo", "icon", "initials"]).optional(),
+    /** How big tiles are, 1 (many small ones) to 6 (a few across); the slider beside the layout switch. */
+    size: z.number().int().min(1).max(5).optional(),
     pills: z.array(z.string().trim().min(1).max(200)).max(4).optional(),
     text: z.string().trim().max(200).optional()
   }).strict().optional(),
@@ -221,9 +230,19 @@ export function settleLayout<T extends Pick<ViewDefinition, "layout" | "layouts"
   if (definition.layouts.length && !definition.layouts.includes(definition.layout)) definition.layout = definition.layouts[0]!;
   return definition;
 }
+/** A view is saved only with layouts its kind has. */
+function assertDrawable(collection: CrmCollection, definition: ViewDefinition) {
+  const all = layoutsOf(collection), wrong = [definition.layout, ...definition.layouts].find(layout => !all.includes(layout));
+  if (wrong) throw badRequest("crm_view_layout_invalid", `This view cannot be drawn as "${wrong}". Choose one of: ${all.join(", ")}.`);
+  if (definition.options === undefined) return;
+  const own = viewKind(collection)?.options?.safeParse(definition.options);
+  if (own && !own.success) throw badRequest("crm_view_options_invalid", own.error.issues.map(issue => `${issue.path.join(".")}: ${issue.message}`).join(" "));
+  // A kind with no settings of its own keeps none.
+  if (own) definition.options = own.data as Record<string, unknown>; else delete definition.options;
+}
 const viewInputSchema = z.object({
   name: z.string().trim().min(1).max(120),
-  collection: z.enum(CRM_COLLECTIONS as [CrmCollection, ...CrmCollection[]]),
+  collection: z.string().trim().refine(id => !!viewKind(id), { message: "That kind of view does not exist." }),
   definition: viewDefinitionSchema.default({}),
   visibility: z.enum(["private", "roles", "everyone"]).default("private"),
   role_ids: z.array(z.string().trim().min(1).max(120)).max(40).default([]),
@@ -267,21 +286,19 @@ function canEdit(ctx: PlatformAuthContext, view: CrmView) {
   if (view.visibility === "private") return view.owner_user_id === ctx.userId;
   return canManageSharedViews(ctx) || (view.owner_user_id === ctx.userId && !view.preset_key);
 }
-export function collectionPermission(collection: string) {
-  // The assistant acts as the person using it, so its view needs no permission of its own (assistantOffered says whether there is one).
-  if (collection === "assistant") return "";
-  // Outreach reaches people (contacts); its views list no rows of their own.
-  return collection === "contacts" || collection === "outreach" ? "view_contacts" : "view_projects";
-}
-
-/** Whether this person may use a collection: its permission, and for the assistant's views the assistant itself. */
-export async function collectionOffered(ctx: PlatformAuthContext, collection: string) {
-  return collection === "assistant" ? can(ctx, "apps.assistant").catch(() => false) : hasPermission(ctx, collectionPermission(collection));
-}
+/** Whether this person may use a kind of view (crm/kinds): the one check every route, tool and list goes through. */
+export const collectionOffered = (ctx: PlatformAuthContext, collection: string) => kindOffered(ctx, collection);
 
 function assertFilter(definition: ViewDefinition) {
   const issues = validateConditions(definition.filter, "view filter");
+  for (const segment of definition.segments) issues.push(...validateConditions(segment.filter, `the filter of "${segment.name}"`));
   if (issues.length) throw badRequest("crm_view_filter_invalid", issues[0]!, { issues });
+}
+
+/** The filter a view is read with: its own and that of the one-tap filter it is on. */
+export function viewFilter(definition: Pick<ViewDefinition, "filter" | "segments" | "segment">): JsonObject {
+  const segment = definition.segment ? definition.segments.find(item => item.id === definition.segment) : undefined;
+  return segment ? { match: "all", rules: [definition.filter, segment.filter] } : definition.filter;
 }
 
 export async function listViews(ctx: PlatformAuthContext) {
@@ -290,9 +307,9 @@ export async function listViews(ctx: PlatformAuthContext) {
   const prefs = new Map((await db.prepare("SELECT view_id,pinned,hidden,position FROM crm_view_prefs WHERE organization_id=? AND user_id=?").all(ctx.orgId, ctx.userId))
     .map(row => [text(row.view_id), { pinned: Number(row.pinned) === 1, hidden: Number(row.hidden) === 1, position: Number(row.position || 0) }]));
   const roles = viewerRoles(ctx);
-  // Where the assistant is off, its view is not listed; it is back when the assistant is.
-  const assistant = rows.some(view => view.collection === "assistant") && await collectionOffered(ctx, "assistant");
-  return rows.filter(view => canSee(ctx, view) && (view.collection !== "assistant" || assistant)).map(view => {
+  // A view of something this person may not have (the assistant is off, money they may not see) is not listed.
+  const offered = new Map(await Promise.all([...new Set(rows.map(view => view.collection))].map(async id => [id, await kindOffered(ctx, id)] as const)));
+  return rows.filter(view => canSee(ctx, view) && offered.get(view.collection)).map(view => {
     const pref = prefs.get(view.id);
     // "*" makes a view everyone's default (a pinned preset).
     const isDefault = view.default_role_ids.some(id => id === "*" || roles.includes(id));
@@ -317,6 +334,7 @@ export async function saveView(ctx: PlatformAuthContext, id: string, value: unkn
   if (!parsed.success) throw badRequest("crm_view_invalid", parsed.error.issues.map(issue => issue.message).join(" "), { errors: parsed.error.issues.map(issue => `${issue.path.join(".")}: ${issue.message}`) });
   const input = parsed.data;
   settleLayout(input.definition);
+  assertDrawable(input.collection, input.definition);
   assertFilter(input.definition);
   if (input.visibility !== "private" && !canManageSharedViews(ctx)) throw forbidden("crm_view_share_denied", "Only someone who manages company settings can share a view.");
   if (input.default_role_ids.length && !canManageSharedViews(ctx)) throw forbidden("crm_view_default_denied", "Only someone who manages company settings can make a view a role's default.");
@@ -332,7 +350,7 @@ export async function saveView(ctx: PlatformAuthContext, id: string, value: unkn
       if (view.definition.origin) input.definition.origin = view.definition.origin;
       // So does the suggestion it started from, which the browser does not send back.
       if (view.definition.suggestion && !input.definition.suggestion) input.definition.suggestion = view.definition.suggestion;
-      await db.prepare(`UPDATE crm_views SET name=?,collection=?,definition_json=?,visibility=?,role_ids_json=?,default_role_ids_json=?,position=?,revision=revision+1,updated_at=? WHERE organization_id=? AND id=?`)
+      await db.prepare(`UPDATE crm_views SET library_sha='own',name=?,collection=?,definition_json=?,visibility=?,role_ids_json=?,default_role_ids_json=?,position=?,revision=revision+1,updated_at=? WHERE organization_id=? AND id=?`)
         .run(input.name, input.collection, JSON.stringify(input.definition), input.visibility, JSON.stringify(input.role_ids), JSON.stringify(input.default_role_ids), input.position ?? view.position, time, ctx.orgId, id);
       return viewFromRow((await db.prepare("SELECT * FROM crm_views WHERE organization_id=? AND id=?").get(ctx.orgId, id))!);
     }
@@ -364,90 +382,6 @@ export async function setViewPreference(ctx: PlatformAuthContext, id: string, va
     ON CONFLICT(organization_id,user_id,view_id) DO UPDATE SET pinned=excluded.pinned,hidden=excluded.hidden,position=excluded.position,updated_at=excluded.updated_at`)
     .run(ctx.orgId, ctx.userId, view.id, pinned ? 1 : 0, hidden ? 1 : 0, input.position ?? Number(prior.position ?? view.position), now());
   return { id: view.id, pinned, hidden };
-}
-
-/** Views a preset ships, installed once by key; a person's later edits are kept. */
-export type PresetView = { key: string; name: string; collection: CrmCollection; definition: Partial<ViewDefinition>; pinned?: boolean; default_role_ids?: string[];
-  /** Where it sits among the views; defaults to its place in the list installed. */
-  position?: number };
-
-/**
- * A preset view's default name changed: views installed under the old name take the new one. A view someone renamed
- * (its name is no longer the old default) is left as they named it.
- */
-export async function renamePresetViews(orgId: string, renames: { key: string; from: string; to: string }[]) {
-  let renamed = 0;
-  for (const rename of renames) {
-    const result = await crmViewStore().prepare("UPDATE crm_views SET name=?,revision=revision+1,updated_at=? WHERE organization_id=? AND preset_key=? AND name=? AND deleted_at=''")
-      .run(rename.to, now(), orgId, rename.key, rename.from);
-    renamed += result.changes;
-  }
-  return renamed;
-}
-
-/**
- * A setting added to a preset view after organizations had it: views of that preset that do not have the setting get
- * it. A view that has its own value keeps it, and so does one whose settings named in `when` were changed from these.
- * An empty list is the schema's default, never a choice (every layout is saved as the whole list, GP-735), so it counts
- * as not set.
- */
-export async function addToPresetViews(orgId: string, additions: { key: string; definition: Partial<ViewDefinition>; when?: Record<string, unknown> }[]) {
-  let changed = 0;
-  const db = crmViewStore();
-  // A view's additions are read against what was stored and written once, so one does not hide the next behind defaults.
-  for (const key of [...new Set(additions.map(addition => addition.key))]) {
-    for (const row of await db.prepare("SELECT id,definition_json FROM crm_views WHERE organization_id=? AND preset_key=? AND deleted_at=''").all(orgId, key)) {
-      const stored = object(parse(row.definition_json, {}));
-      const unset = (value: unknown) => value === undefined || (Array.isArray(value) && !value.length);
-      const missing: JsonObject = {};
-      for (const addition of additions.filter(addition => addition.key === key)) {
-        if (Object.entries(addition.when || {}).some(([name, value]) => JSON.stringify(stored[name]) !== JSON.stringify(value))) continue;
-        const added = Object.fromEntries(Object.entries(addition.definition).filter(([name]) => unset(stored[name]) && missing[name] === undefined));
-        if (!Object.keys(added).length) continue;
-        Object.assign(missing, added);
-        changed++;
-      }
-      if (!Object.keys(missing).length) continue;
-      const definition = settleLayout(viewDefinitionSchema.parse({ ...stored, ...missing }));
-      await db.prepare("UPDATE crm_views SET definition_json=?,revision=revision+1,updated_at=? WHERE organization_id=? AND id=?").run(JSON.stringify(definition), now(), orgId, text(row.id));
-    }
-  }
-  return changed;
-}
-
-/**
- * A preset view's defaults changed: copies nobody has saved (revision 1) that still hold the old values take the new
- * ones. Any save, and this replacement itself, moves the revision on, so it happens once and never undoes a choice.
- */
-export async function replacePresetDefaults(orgId: string, changes: { key: string; from: Partial<ViewDefinition>; to: Partial<ViewDefinition> }[]) {
-  let changed = 0;
-  const db = crmViewStore();
-  for (const change of changes) {
-    for (const row of await db.prepare("SELECT id,definition_json FROM crm_views WHERE organization_id=? AND preset_key=? AND revision=1 AND deleted_at=''").all(orgId, change.key)) {
-      const stored = object(parse(row.definition_json, {}));
-      if (Object.entries(change.from).some(([name, value]) => JSON.stringify(stored[name]) !== JSON.stringify(value))) continue;
-      const definition = settleLayout(viewDefinitionSchema.parse({ ...stored, ...change.to }));
-      const result = await db.prepare("UPDATE crm_views SET definition_json=?,revision=revision+1,updated_at=? WHERE organization_id=? AND id=? AND revision=1").run(JSON.stringify(definition), now(), orgId, text(row.id));
-      changed += result.changes;
-    }
-  }
-  return changed;
-}
-
-/** Adds the preset views an organization does not have yet. A preset someone deleted stays deleted. */
-export async function installPresetViews(orgId: string, presets: PresetView[]) {
-  const db = crmViewStore(), time = now();
-  let installed = 0;
-  for (const [index, preset] of presets.entries()) {
-    const exists = await db.prepare("SELECT id FROM crm_views WHERE organization_id=? AND preset_key=?").get(orgId, preset.key);
-    if (exists) continue;
-    const definition = settleLayout(viewDefinitionSchema.parse(preset.definition || {}));
-    assertFilter(definition);
-    await db.prepare(`INSERT INTO crm_views(organization_id,id,collection,name,definition_json,owner_user_id,visibility,role_ids_json,default_role_ids_json,preset_key,position,created_at,updated_at) VALUES(?,?,?,?,?,'','everyone','[]',?,?,?,?,?)`)
-      .run(orgId, `view_${preset.key}`, preset.collection, preset.name, JSON.stringify(definition), JSON.stringify(preset.pinned ? ["*"] : preset.default_role_ids || []), preset.key, preset.position ?? index, time, time);
-    installed++;
-  }
-  return installed;
 }
 
 // ---- The query -------------------------------------------------------------
@@ -518,7 +452,7 @@ export function matchingRows(result: CollectionResult, input: Pick<QueryInput, "
 
 /** Whether a view keeps a row: its filter (with the viewer's own values) and its search. */
 export function rowMatcher(result: CollectionResult, definition: ViewDefinition, ctx: PlatformAuthContext | null) {
-  const filter = resolveRelativeValues(definition.filter, ctx);
+  const filter = resolveRelativeValues(viewFilter(definition), ctx);
   const needle = definition.search.toLowerCase();
   const textKeys = result.fields.filter(f => f.type === "text").map(f => f.key);
   const nested = readsNestedPaths(filter);
@@ -599,7 +533,17 @@ export type PageInput = QueryInput & {
   /** The key of the field list the caller already holds: the list is left out when it has not changed. */
   fields_key?: string;
 };
+/** What tells a browser whether the fields it holds are still the ones. */
+export const fieldsKey = (fields: CrmField[], labels: Record<string, string>) => createHash("sha1").update(JSON.stringify([fields, labels])).digest("base64url").slice(0, 16);
 export type PageEnds = { of: (row: CrmRow) => string; groups: Omit<QueryGroup, "count" | "value_cents">[]; extra: CrmRow[] };
+
+/** How many rows each of a view's one-tap filters holds, and the whole view under "". */
+export function segmentCounts(result: CollectionResult, definition: ViewDefinition, ctx: PlatformAuthContext | null) {
+  if (!definition.segments.length) return undefined;
+  const whole = result.rows.filter(rowMatcher(result, { ...definition, segment: "" }, ctx));
+  const only = { ...definition, filter: { match: "all", rules: [] }, search: "" };
+  return Object.fromEntries([["", whole.length], ...definition.segments.map(({ id }) => { const keeps = rowMatcher(result, { ...only, segment: id }, ctx); return [id, whole.filter(keeps).length] as [string, number]; })]) as Record<string, number>;
+}
 
 const DAY = 86_400_000;
 /** The overview's numbers, over every row of the view rather than the ones sent. */
@@ -649,10 +593,10 @@ export async function runPage(result: CollectionResult, input: PageInput, ctx: P
   } else rows = staying.slice(offset, offset + limit);
   const keys = input.row_fields?.flatMap(key => key === "@columns" ? result.fields.filter(field => field.column).flatMap(field => field.sub ? [field.key, field.sub] : [field.key]) : [key]);
   const send = (row: CrmRow) => { const out = keys ? pick(row, keys) : row, end = endOf(row); return end ? { ...out, _end: end } : out; };
-  const fields_key = createHash("sha1").update(JSON.stringify([result.fields, result.labels])).digest("base64url").slice(0, 16);
+  const fields_key = fieldsKey(result.fields, result.labels);
   return {
     // The rows of the view. A lead that ended lately and is only drawn in an end is not one of them.
-    total: matched.length, offset, limit, rows: rows.map(send), groups, value_cents: sumOf(matched, valueKey), summary: summaryOf(matched, keys),
+    total: matched.length as number | null, offset, limit, rows: rows.map(send), groups, ...(offset || input.group !== undefined ? {} : { segments: segmentCounts(result, definition, ctx) }), value_cents: sumOf(matched, valueKey), summary: summaryOf(matched, keys),
     fields_key, ...(input.fields_key === fields_key ? {} : { fields: result.fields, labels: result.labels }), definition
   };
 }
@@ -678,5 +622,26 @@ export function readsFor(definition: Partial<ViewDefinition>, rowFields: string[
     else if (node && typeof node === "object") for (const [key, value] of Object.entries(node)) { names.push(key); walk(value); }
   };
   walk(definition.filter);
+  walk(definition.segments);
   return Object.fromEntries(Object.entries(READS).map(([read, uses]) => [read, names.some(uses)])) as CrmReads;
+}
+
+/**
+ * A page of a kind that queries by itself (crm/kinds, `page`): the same answer as `runPage`, with `next` for the rows
+ * after it. The kind gets the view's whole filter with the viewer's own values in it, checked here.
+ */
+export async function runKindPage(from: KindContext, collection: CrmCollection, input: PageInput & { cursor?: string }) {
+  const kind = viewKind(collection)!;
+  const definition = viewDefinitionSchema.parse({ ...input.definition, search: input.search ?? input.definition.search ?? "" });
+  assertFilter(definition);
+  const limit = Math.min(1000, Math.max(1, Number(input.limit) || 100));
+  const [page, described] = await Promise.all([
+    kind.page!(from, { ...input, limit, definition, filter: resolveRelativeValues(viewFilter(definition), from.ctx) }),
+    kind.fields!(from)
+  ]);
+  const fields_key = fieldsKey(described.fields, described.labels);
+  return {
+    total: page.total, offset: 0, limit, rows: page.rows, groups: page.groups || [], value_cents: page.value_cents || 0, next: page.next || "", ...(page.segments ? { segments: page.segments } : {}),
+    fields_key, ...(input.fields_key === fields_key ? {} : described), definition
+  };
 }

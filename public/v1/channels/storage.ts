@@ -141,7 +141,7 @@ export function getChannelsDatabase() {
   const nextPath = resolvedDatabasePath();
   if (database && databasePath === nextPath) return database;
   void closeChannelsDatabase();
-  database = openSqlStore({ id: "channels", schemaVersion: 2, filename: nextPath, initialize: initializeSchema });
+  database = openSqlStore({ id: "channels", schemaVersion: 3, filename: nextPath, initialize: initializeSchema });
   databasePath = nextPath;
   return database;
 }
@@ -550,6 +550,8 @@ async function initializeSchema(db: SqlStore) {
   await ensureSqlColumn(db, "messages", "content_schema_version", "INTEGER NOT NULL DEFAULT 1");
   await ensureSqlColumn(db, "channel_read_state", "manual_unread_seq", "INTEGER");
   await ensureSqlColumn(db, "channel_read_state", "version", "INTEGER NOT NULL DEFAULT 1");
+  // The Team page (GP-799). A feed channel also holds every empty post the Feed once wrote, so its posts have an index of their own.
+  if (db.isPostgres) await db.exec(`CREATE INDEX IF NOT EXISTS messages_team_posts_idx ON messages(organization_id, channel_id, created_at DESC, id DESC) WHERE parent_id IS NULL AND deleted_at IS NULL AND ${teamPostSql}`);
   // One-time: channel notifications became opt-in (mention-driven default).
   const migrated = (await db.prepare("SELECT value FROM channels_meta WHERE key='notify_default_mentions'").get()) as JsonObject | undefined;
   if (!migrated) {
@@ -1210,11 +1212,37 @@ export async function listProjectNoteAuthorPolicies(orgId:string,channelId:strin
   return rows.map(row=>({author_id:String(row.author_id),audience:parseJson(row.audience_json,[]) as string[],metadata:parseJson(row.metadata_json,{}) as JsonObject,mention_users:parseJson(row.mention_users_json,[]) as JsonObject[],deleted_at:row.deleted_at})) as MessageRow[];
 }
 
-export async function listFeedManualMessageRecords(orgId: string, channelId: string, limit = 100) {
-  const sql = "SELECT * FROM messages WHERE organization_id = ? AND channel_id = ? AND parent_id IS NULL AND deleted_at IS NULL AND json_extract(metadata_json, '$.feed_manual') = 1 ORDER BY seq DESC LIMIT ?";
-  const postgres = sql.replace("json_extract(metadata_json, '$.feed_manual') = 1", "metadata_json::jsonb ->> 'feed_manual' = 'true'");
-  const rows = await getChannelsDatabase().prepare(sql, postgres).all(orgId, channelId, Math.min(Math.max(limit, 1), 200)) as JsonObject[];
+/** What makes a root message a Team post: a person wrote it, or it was posted by itself. The index below says the same. */
+const teamPostSql = `(metadata_json LIKE '%"feed_manual":true%' OR metadata_json LIKE '%"feed_auto":"%')`;
+
+/**
+ * Team posts, newest first: a page of them after `after`, or only the pinned ones. Everything else in the feed channel
+ * (the empty posts every event used to write, the roots of comments on a photo) is not one, and neither is a post whose
+ * files are still being sent.
+ */
+export async function listTeamPostRecords(orgId: string, channelId: string, limit = 100, options: { after?: { at: string; id: string } | null; pinned?: boolean; authors?: string[]; projects?: string[]; automatic?: boolean } = {}) {
+  const values: (string | number)[] = [orgId, channelId], where = ["organization_id = ?", "channel_id = ?", "parent_id IS NULL", "deleted_at IS NULL", teamPostSql, `metadata_json NOT LIKE '%"feed_pending":true%'`];
+  if (options.automatic === false) where.push(`metadata_json LIKE '%"feed_manual":true%'`);
+  if (options.after) { where.push("(created_at < ? OR (created_at = ? AND id < ?))"); values.push(options.after.at, options.after.at, options.after.id); }
+  if (options.pinned !== undefined) where.push(`pinned_at IS ${options.pinned ? "NOT " : ""}NULL`);
+  if (options.authors?.length) { where.push(`author_id IN (${options.authors.map(() => "?").join(", ")})`); values.push(...options.authors); }
+  // `INSTR`, not LIKE: a project's id may hold a character LIKE reads as "any".
+  if (options.projects) { where.push(options.projects.length ? `(${options.projects.map(() => "INSTR(metadata_json, ?) > 0").join(" OR ")})` : "1 = 0"); values.push(...options.projects.map(id => `"feed_project_id":${JSON.stringify(id)}`)); }
+  const sql = `SELECT * FROM messages WHERE ${where.join(" AND ")} ORDER BY created_at DESC, id DESC LIMIT ?`;
+  const rows = await getChannelsDatabase().prepare(sql, sql.replaceAll("INSTR(", "STRPOS(")).all(...values, Math.min(Math.max(limit, 1), 200)) as JsonObject[];
   return rows.map(messageFromRow);
+}
+
+/** Changes what a Team post carries besides its words, one change at a time. `change` gives the new metadata, or null to leave it. */
+export async function changeTeamPostRecord(orgId: string, messageId: string, change: (metadata: JsonObject, message: MessageRow) => JsonObject | null) {
+  return getChannelsDatabase().transaction(async () => {
+    const message = await readMessageRecord(orgId, messageId);
+    if (!message || message.metadata.feed_post !== true || message.parent_id) throw notFound("message_not_found", "This post does not exist.");
+    const metadata = message.deleted_at ? null : change({ ...message.metadata }, message);
+    if (!metadata) return message;
+    await getChannelsDatabase().prepare("UPDATE messages SET metadata_json = ? WHERE organization_id = ? AND id = ?").run(JSON.stringify(metadata), orgId, message.id);
+    return (await readMessageRecord(orgId, message.id))!;
+  }, orgId);
 }
 
 export async function listMessageRevisions(messageId: string) {

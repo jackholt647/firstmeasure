@@ -1,11 +1,31 @@
-import type { FastifyPluginAsync } from "fastify";
+import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { ZodError } from "zod";
 
+import { PlatformError } from "../platform/errors.js";
+import { requestPrincipal } from "../platform/security/principal.js";
 import { WeatherError } from "./errors.js";
 import { generateWeatherReportPdf } from "./pdf.js";
 import { buildWeatherReport, pullWeatherData } from "./reports.js";
 import { weatherDataRequestSchema, weatherReportRequestSchema } from "./schemas.js";
 import { readWeatherReport } from "./storage.js";
+import { registerStormRoutes } from "./storms_api.js";
+
+/**
+ * A report belongs to the project it was ordered for (`claim_reference`): a customer opens it when they may open that
+ * project, and is told it does not exist otherwise. Staff open any.
+ */
+async function authorizeWeatherReport(request: FastifyRequest, id: string) {
+  const missing = new WeatherError(404, "weather_report_not_found", "Weather report not found.");
+  const report = await readWeatherReport(id).catch(() => { throw missing; });
+  const principal = await requestPrincipal(request);
+  if (principal.kind === "customer") {
+    const projectId = String((report.request ?? {}).claim_reference ?? "").trim();
+    if (!projectId) throw missing;
+    const { authorizeProject } = await import("../firstmeasure/access.js");
+    await authorizeProject(principal, projectId, "read").catch(() => { throw missing; });
+  }
+  return report;
+}
 
 export const registerWeatherApi: FastifyPluginAsync = async (app) => {
   app.setErrorHandler((error, _request, reply) => {
@@ -24,14 +44,21 @@ export const registerWeatherApi: FastifyPluginAsync = async (app) => {
       });
     }
 
+    if (error instanceof PlatformError) {
+      reply.code(error.statusCode);
+      return reply.send({ ok: false, error: error.code, message: error.message, details: error.details ?? null });
+    }
+
     app.log.error(error);
     reply.code(500);
     return reply.send({
       ok: false,
       error: "internal_error",
-      message: error instanceof Error ? error.message : "An unexpected error occurred."
+      message: "An unexpected error occurred."
     });
   });
+
+  void app.register(registerStormRoutes);
 
   app.get("/", async () => ({
     ok: true,
@@ -133,11 +160,12 @@ export const registerWeatherApi: FastifyPluginAsync = async (app) => {
 
   app.get("/reports/:id", async (request) => {
     const id = String((request.params as { id?: unknown }).id ?? "");
-    return { ok: true, report: await readWeatherReport(id) };
+    return { ok: true, report: await authorizeWeatherReport(request, id) };
   });
 
   app.get("/reports/:id/pdf", async (request, reply) => {
     const id = String((request.params as { id?: unknown }).id ?? "");
+    await authorizeWeatherReport(request, id);
     const result = await generateWeatherReportPdf(id);
     reply.type("application/pdf");
     reply.header("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");

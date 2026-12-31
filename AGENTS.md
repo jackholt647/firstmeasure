@@ -838,6 +838,15 @@ each; never launch a browser per render. Run
 `tests/document-work-lock.test.ts` and `tests/shared-browser-pdf.test.ts` for
 changes here.
 
+## Weather
+
+Read [weather](docs/architecture/weather.md) before changing storms, hail on a door or a map, the forecast, work limits or the
+paid weather report. Two switches, `weather.storms` and `weather.forecast`, off by default: off means no trace (`requireWeather`,
+`FirstMateWeather.on`). Every reader goes through `weather/storms.ts`, so a house has one answer; many houses are one read. Hail
+on a house is an estimate and is worded as one. Sizes, colours and limits are config library data (`weather_defaults`). A limit
+warns and never blocks. Run `tests/weather-storms.test.ts`, `tests/weather-comprehensive.test.ts` and `tests/route-access.test.ts`
+in `public/v1` for changes here.
+
 ## Schedule events
 
 Read [schedule events](docs/architecture/schedule-events.md) before changing
@@ -1164,7 +1173,9 @@ from one form; never add a second form, a mailto or a contact box. A request is 
 merge **topics**, and how many companies asked is counted, never stored. An organization reads only its own and never where
 a request stands. Types and statuses are config library data. Agents read and sort them with
 `node tools/product-requests/cli.mjs` (`sh tools/product-requests/enroll.sh agents:<machine>` gives this machine its dev
-key; never print, copy or commit it). Run `tests/product-requests.test.ts` in `public/v1` for changes here.
+key; never print, copy or commit it). Run `tests/product-requests.test.ts`, `tests/product-requests-callers.test.ts`,
+`tests/product-requests-cli.test.ts`, `tests/product-requests-form-browser.test.mjs`,
+`tests/product-requests-staff-browser.test.mjs` and `tests/request-widgets-browser.test.mjs` in `public/v1` for changes here.
 
 ## AI usage
 
@@ -1192,6 +1203,18 @@ writer gets a new `ARCHIVE_FORMAT`), and keep customer text out of the platform
 vocabulary. Run `tests/session-replay-browser.test.mjs`,
 `tests/session-replay.test.ts` and `tests/session-replay-archive.test.ts` for
 changes here.
+
+## Photos, Activity and Team
+
+Read [feed views](docs/architecture/feed-views.md) before changing the Photos app, how photos, activity or team posts are read or
+drawn, the photo viewer, a gallery, or their widgets. They are kinds of view, like the CRM's: one declaration each
+(`crm/kinds/`) and one renderer each (`libraries/view-kinds/`) that the Views app, the Photos app, a project, a contact, Docs, a
+channel, a dashboard and the assistant all mount. Never write another photo grid, viewer, feed or composer. Pages are read with a
+cursor and every row is checked for the person asking; never read the whole history. Every event type that can be a line has a
+sentence, or is left out by a rule with its reason. Team posts are on by default and one switch turns them off everywhere. What
+is posted by itself is config library data (`team_post_event`). Run `tests/view-kinds.test.ts`, `tests/team-posts.test.ts`,
+`tests/photos-app-browser.test.mjs`, `tests/photo-gallery-browser.test.mjs` and `tests/team-view-browser.test.ts` in
+`public/v1` for changes here.
 
 ## Images read straight from storage
 

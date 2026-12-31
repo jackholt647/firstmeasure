@@ -111,7 +111,7 @@ test('users and equipment providers return routed global-search results', async 
   assert.equal(api.open(person), true);
   assert.equal(api.open(equipment), true);
   assert.deepEqual(JSON.parse(JSON.stringify(navigations.map(({ route }) => route))), [
-    { tab:'photos_feed', user:'user-1', userTab:'activity' },
+    { tab:'photos_feed', photosView:'activity', user:'user-1' },
     { tab:'equipment', equipmentView:'fleet', equipmentItem:'unit-1' }
   ]);
 });

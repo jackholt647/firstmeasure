@@ -17,7 +17,7 @@ async function open(page, { flow = true, assistant = true, delay = 0, stub = fal
       schedules:{ list:async () => ({ schedules:[{ id:'weekly', name:'Weekly', status:'active', revision:1, recurrence:{ frequency:'weekly', weekday:5 }, earning_kinds:['*'] }] }) },
       pay:{ default:async () => ({ subject:{ type:'organization', id:'org' }, revision:1, entries:[], schedules:[] }), ruleSources:async () => [], vocabulary:async () => ({ operators:[], parameter_types:[], earning_kinds:[], schedule_earning_kinds:[], periods:[], labels:{} }), rules:async () => [], plans:async () => [] }
     };
-    window.Portal = { can:(id) => id !== 'apps.assistant' || assistant };
+    window.Portal = { currentUser:{ id:'owner', permissions:{ manage_payroll:true, manage_company_settings:true } }, can:(id) => id !== 'apps.assistant' || assistant };
     window.PlatformAssistant = { workspace:() => null };
     window.FirstMateEmbeddableApps = { escapeHtml:(value) => String(value ?? '').replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`) };
     window.opened = [];
@@ -27,9 +27,9 @@ async function open(page, { flow = true, assistant = true, delay = 0, stub = fal
         const frame = document.createElement('div'); frame.className = 'fmaf';
         frame.innerHTML = '<div class="fmaf-pane"></div><aside>Ask, or change something…</aside>';
         host.append(frame);
-        const pane = options.widgets.settings.mount(frame.querySelector('.fmaf-pane'));
+        const pane = options.widgets.settings.mount(frame.querySelector('.fmaf-pane'), { widget:{ config:{ suggestions:{ who:['Give someone a raise'], plans:['Add a plan'], pay:['Give {name} a $2 raise'], filled:['Save it'] } } } });
         opened.push({ options, pane, closed:false }); const at = opened.length - 1;
-        return { back:() => false, close(){ opened[at].closed = true; frame.remove(); } };
+        return { back:() => false, show(){}, suggest(words){ window.offered = words; }, close(){ opened[at].closed = true; frame.remove(); } };
       }
     };
   }, { flow, assistant, delay });
@@ -129,13 +129,14 @@ test('Payroll settings show who is paid what, and the assistant opens and fills 
     assert.match(await ana.innerText(), /Ana Ames[\s\S]*\$24\/hr/, 'who is paid what is the first thing there');
     assert.match(await host.locator('[data-pay-section="who"]').innerText(), /1/, 'and how many are missing something');
 
-    await page.evaluate(() => opened[0].options.onReply({ data:{ renders:[{ type:'payroll_settings_draft', open:'pay', id:'organization_user:ana', values:{ rules:[{ rule_id:'hourly', params:{ rate_cents:2600 } }] }, note:'Ana to $26 an hour' }] } }));
+    await page.evaluate(() => opened[0].options.onReply({ data:{ renders:[{ type:'payroll_settings_draft', open:'pay', id:'organization_user:ana', values:{ rules:[{ rule_id:'hourly', params:{ rate_cents:2600 } }] }, note:'Ana to $26 an hour' }], suggested_replies:['Save the raise'] } }));
     const amount = host.locator('[data-comp-rule="hourly"] [data-comp-param="rate_cents"]');
     await page.waitForFunction(() => document.querySelector('[data-comp-rule="hourly"] [data-comp-param="rate_cents"]')?.value === '26');
     assert.match(await host.locator('[data-pay-diff]').first().innerText(), /\$24\/hr[\s\S]*\$26\/hr/);
     const told = await page.evaluate(() => opened[0].options.getContext());
     assert.deepEqual([told.settings_fill, told.settings_open, told.settings_open_id, told.unsaved_changes, told.filled_by_assistant], [true, 'pay', 'organization_user:ana', true, true]);
     assert.deepEqual(await page.evaluate(() => db.saved), [], 'nothing is saved by filling it in');
+    assert.equal(await page.evaluate(() => window.offered), undefined, 'the reply that filled it in has its own suggestions');
 
     await host.locator('[data-pay-save],button[type="submit"]').filter({ visible:true }).first().click();
     await amount.waitFor({ state:'detached' });
@@ -143,9 +144,20 @@ test('Payroll settings show who is paid what, and the assistant opens and fills 
     assert.deepEqual(saved.entries.map(({ kind, rule_id, params }) => ({ kind, rule_id, params })), [{ kind:'override', rule_id:'hourly', params:{ rate_cents:2600 } }]);
     await page.waitForFunction(() => /\$26\/hr/.test(document.querySelector('[data-pay-of="organization_user:ana"]')?.innerText || ''));
 
+    // What is offered follows what is open: a place, someone's pay, and for what a reply filled in without a word, saving it.
+    await host.locator('[data-pay-section="plans"]').click();
+    await page.waitForFunction(() => window.offered?.[0] === 'Add a plan');
+    await host.locator('[data-pay-section="who"]').click();
+    await ana.click();
+    await page.waitForFunction(() => window.offered?.[0] === 'Give Ana a $2 raise');
+    await amount.waitFor();
+    await host.locator('[data-pay-close]').first().click();
+    await amount.waitFor({ state:'detached' });
+
     // Filled in again and saved by the assistant itself: the form it filled is done with.
     await page.evaluate(() => opened[0].options.onReply({ data:{ renders:[{ type:'payroll_settings_draft', open:'pay', id:'organization_user:ben', values:{ rules:[{ rule_id:'hourly', params:{ rate_cents:2500 } }] } }] } }));
     await page.waitForFunction(() => document.querySelector('[data-comp-rule="hourly"] [data-comp-param="rate_cents"]')?.value === '25');
+    assert.deepEqual(await page.evaluate(() => window.offered), ['Save it']);
     await page.evaluate(() => { db.own.ben = [{ kind:'override', rule_id:'hourly', params:{ rate_cents:2500 }, effective_from:'2026-06-01' }]; db.revision.ben = 1; opened[0].options.onReply({}); });
     await amount.waitFor({ state:'detached' });
     assert.deepEqual(errors, []);

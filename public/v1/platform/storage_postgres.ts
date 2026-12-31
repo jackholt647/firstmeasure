@@ -1120,6 +1120,11 @@ export async function readMediaMetadata(orgId: string, mediaId: string) {
   await ensurePostgresPlatformStorage();
   return orgScopedDocument(orgId, "platform_media", "d.id = $2", [sanitizeId(mediaId,"media_id")]);
 }
+/** Several media records in one round trip; an id with no record has no entry. */
+export async function readMediaRecords(orgId: string, mediaIds: string[]) {
+  await ensurePostgresPlatformStorage();
+  return orgScopedDocuments(orgId, "platform_media", "d.id = ANY($2::text[])", [mediaIds.map((mediaId) => sanitizeId(mediaId, "media_id"))]);
+}
 export async function storeMediaUpload(orgId: string, input: MediaUploadOptions) {
   await ensurePostgresPlatformStorage(); const organizationId = await ensureOrg({ query: queryPostgres } as DbExecutor, orgId);
   if (!Buffer.isBuffer(input.bytes) || !input.bytes.length) throw badRequest("empty_media_upload", "The uploaded media file is empty.");
