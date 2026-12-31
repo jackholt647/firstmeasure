@@ -154,11 +154,11 @@ test('a widget is inserted with its assembly and pieces; a required piece is mar
  const browser=await launch();try{
   const {page,errors,dialogs}=await open(browser,'?slide=about');
   const before=await page.evaluate(()=>Object.keys(editor.getDocument().assemblies).length);
-  await page.locator('[data-ch-tab="interactive"]').click();
+  await page.locator('[data-ch-tab="widgets"]').click();
   const listed=await page.evaluate(()=>FMDocParts.list().reduce((sum,type)=>sum+type.presets.length,0));
   assert.equal(await page.locator('[data-fmpe-preset]').count(),listed,'every preset of every assembly type is offered');
-  await page.waitForFunction(()=>document.querySelector('[data-fmpe-preset="choice_selection:list"] .fmdoc-page'));
-  await page.locator('[data-fmpe-preset="choice_selection:list"]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-fmpk-item="choice_selection:list"] .fmdoc-page'));
+  await page.locator('[data-fmpk-item="choice_selection:list"]').click();
   await frame(page);
   const made=await page.evaluate(()=>{const d=editor.getDocument(),id=Object.keys(d.assemblies).pop(),entry=d.assemblies[id],parts=FMDocModel.assemblyParts(d,id,[]);
    return {count:Object.keys(d.assemblies).length,id,entry,roles:parts.map(part=>part.role),pages:Array.from(new Set(parts.map(part=>part.page.id))),missing:FMDocModel.assemblyMissingParts(entry,parts),selected:editor.selection()};});
@@ -226,12 +226,12 @@ test('any element gets a click action, buttons come ready, and the slide has a b
   await frame(page);
   assert.equal(await page.evaluate(()=>FMDocModel.findNode(editor.getDocument(),'about_photo').node.props.action.type),'custom');
   // Ready-made buttons.
-  await page.locator('[data-ch-tab="interactive"]').click();
-  await page.locator('[data-fmpe-button="next"]').click();
+  await page.locator('[data-ch-tab="widgets"]').click();
+  await page.locator('[data-fmpk-item="button:next"]').click();
   await frame(page);
   const button=await page.evaluate(()=>{const node=FMDocModel.findNode(editor.getDocument(),editor.selection()[0]);return {page:node.page.id,action:node.node.props.action,label:node.node.children[0].props.blocks[0].runs[0].text};});
   assert.deepEqual(button,{page:'about',action:{type:'next'},label:'Next'});
-  await page.locator('[data-fmpe-button="back"]').click();
+  await page.locator('[data-fmpk-item="button:back"]').click();
   await frame(page);
   assert.deepEqual(await page.evaluate(()=>FMDocModel.findNode(editor.getDocument(),editor.selection()[0]).node.props.action),{type:'back'});
   await openPanel(page,'Design');
@@ -370,7 +370,7 @@ test('screenshots for review',async()=>{
   await settle();
   await page.screenshot({path:fileURLToPath(new URL('animate-shingle-choice.png',shots))});
   await page.evaluate(()=>editor.select([]));
-  await page.locator('[data-ch-tab="interactive"]').click();
+  await page.locator('[data-ch-tab="widgets"]').click();
   await page.waitForFunction(()=>document.querySelectorAll('[data-fmpe-preset] .fmdoc-page').length===document.querySelectorAll('[data-fmpe-preset]').length);
   await settle();
   await page.screenshot({path:fileURLToPath(new URL('widget-insert-panel.png',shots))});

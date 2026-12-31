@@ -150,10 +150,10 @@ const websiteWidgets = await page.evaluate(() => {
   const items = Array.from(document.querySelectorAll('#tab_web_editor [data-fmpk-item]'));
   const appointmentForms = (window.__fmweState?.catalog?.lead_forms || []).filter((form) => form.enabled !== false && String(form.mode || '').toLowerCase() === 'appointment');
   const schedulingIds = new Set(appointmentForms.map((form) => `el_web_form_${String(form.id || '').replace(/[^a-z0-9]+/gi, '_')}`));
-  const schedulingItems = items.filter((item) => schedulingIds.has(item.dataset.chWidgetItem));
+  const schedulingItems = items.filter((item) => schedulingIds.has(item.dataset.fmpkItem));
   return {
     tiled: getComputedStyle(document.querySelector('#tab_web_editor .fmpk-grid')).gridTemplateColumns.split(' ').length === 4,
-    embed: items.some((item) => item.dataset.chWidgetItem === 'el_web_page_embed'),
+    embed: items.some((item) => item.dataset.fmpkItem === 'el_web_page_embed'),
     appointmentForms: appointmentForms.length,
     schedulingItems: schedulingItems.length
   };

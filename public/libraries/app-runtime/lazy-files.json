@@ -55,7 +55,9 @@
    "FMWorkflowEditor"
   ],
   "libraries/apps/documents/studio.js": [
-   "FMPresentationEditorHost"
+   "FMPresentationEditorHost",
+   "FMSetBuilder",
+   "FMVisualLibrary"
   ],
   "libraries/platform-assistant/platform-assistant.js": [
    "FirstMateFlowEditor"
@@ -269,6 +271,8 @@
  },
  "provides": {
   "FMPresentationEditorHost": "libraries/apps/documents/presentation-editor.js",
+  "FMSetBuilder": "libraries/visuals/set-builder.js",
+  "FMVisualLibrary": "libraries/visuals/library.js",
   "FMWorkflowEditor": "libraries/doc-workflow/firstmate-workflow-editor.js",
   "FirstMateAutomations": "libraries/apps/automations/app.js",
   "FirstMateEditorFrame": "libraries/editor-frame/editor-frame.js",

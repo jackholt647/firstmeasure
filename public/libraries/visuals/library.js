@@ -52,7 +52,7 @@
   }
   /** Drawn off the page by the widget itself, when there is no quicker way (FMVisuals.still). */
   async function drawn(visual, config, w, h) {
-    if (root.FMVisuals?.still) return root.FMVisuals.still({ visual, config, w, h });
+    if (root.FMVisuals?.still) return root.FMVisuals.still(visual, config, w, h);
     const box = document.createElement('div');
     Object.assign(box.style, { position: 'fixed', left: '0', top: '0', width: `${w}px`, height: `${h}px`, opacity: '0', pointerEvents: 'none', zIndex: '-1', overflow: 'hidden' });
     document.body.appendChild(box);
@@ -63,6 +63,48 @@
       await new Promise((resolve) => setTimeout(resolve, 260));
       return live.picture(w, h);
     } finally { live?.destroy(); box.remove(); }
+  }
+
+
+  // ------------------------------------------------------------------ a picture that changes
+  /** What a camera looks from, in the words of a view: { at, around, above, fill }. */
+  function cameraOf(live) {
+    const seen = live?.camera?.() || live?.view?.()?.camera?.(); if (!seen) return null;
+    const out = { at: seen.at, around: seen.around, above: seen.above, fill: seen.fill ?? (seen.far ? 16 / seen.far : undefined) };
+    return Object.fromEntries(Object.entries(out).filter(([, value]) => (Array.isArray(value) ? value.length === 3 && value.every(Number.isFinite) : Number.isFinite(value))));
+  }
+  /**
+   * One live picture of something being made. show(visual) again and again: another material or color is laid where it
+   * stands; another shape is drawn beside the old one, from the same side, and takes its place once it is there.
+   */
+  function picture(host, options) {
+    const opts = obj(options), clean = (visual) => JSON.stringify([visual.scene, arr(visual.set.layers).map((layer) => ({ id: layer.id, on: layer.on, old: layer.old })), visual.set.views, visual.house ? 1 : 0]);
+    let live = null, holder = null, shape = '', held = {}, names = new Map(), gone = false, last = null, turn = 0;
+    /** A material by what it looks like: one that changed is another one to the picture. */
+    const alias = (visual, ref) => { const { id, color } = splitRef(ref); if (!id) return ref; const data = visual.materials[id] || {}, key = `${id}|${JSON.stringify(data)}`; if (!names.has(key)) { const name = `m${names.size}`; names.set(key, name); held[name] = data; } return `${names.get(key)}${color ? `#${color}` : ''}`; };
+    const refs = (visual, chosen) => Object.fromEntries(visual.set.layers.map((layer) => [`layer_${layer.id}`, alias(visual, layer.choice ? chosen[layer.choice] || obj(arr(visual.set.choices).find((choice) => choice.id === layer.choice)).start || '' : layer.material)]));
+    const showing = (ask) => { try { live?.command({ do: 'layers', show: ask }); } catch (error) { /* being drawn */ } };
+    return {
+      get live() { return live; }, camera: () => cameraOf(live), command: (ask) => { try { live?.command(ask); } catch (error) { /* being drawn */ } },
+      /** `start`: { show, view, choices }. Resolves when it can be seen. */
+      async show(visual, start = {}) {
+        if (gone) return; last = visual;
+        const wanted = refs(visual, obj(start.choices)), key = clean(visual);
+        if (live && key === shape) { Object.entries(wanted).forEach(([choice, option]) => live.command({ do: 'choose', choice, option })); if (start.show) showing(start.show); await live.view?.()?.loaded?.(); return; }
+        shape = key;
+        const camera = cameraOf(live), old = live, oldHolder = holder, now = document.createElement('div'), mine = (turn += 1);
+        Object.assign(now.style, { position: 'absolute', inset: '0', opacity: '0', transition: 'opacity .2s' }); host.prepend(now); holder = now;
+        const drawn_ = { id: visual.id, scene: visual.scene, house: visual.house, brands: {}, materials: held, set: { ...visual.set, layers: visual.set.layers.map(({ material, ...layer }) => ({ ...layer, choice: `layer_${layer.id}` })), choices: visual.set.layers.map((layer) => ({ id: `layer_${layer.id}`, name: layer.name, options: [wanted[`layer_${layer.id}`]], sorts: [], start: wanted[`layer_${layer.id}`] })) } };
+        live = root.FMVisuals.mount(now, { visual: drawn_, config: { show: { choices: false, layers: false, views: false }, start: { show: Array.isArray(start.show) ? 'finished' : ['finished', 'layers', 'before', 'cutaway'].includes(start.show) ? start.show : 'finished', view: start.view } }, authoring: true, reduced: !!opts.reduced || !!old, onEvent: (event) => { if (mine === turn) opts.onEvent?.(event); } });
+        const next = live;
+        try { await Promise.race([Promise.resolve(next.open?.()).then(() => next.view?.()?.loaded?.()), new Promise((resolve) => setTimeout(resolve, 9000))]); } catch (error) { /* it says so itself */ }
+        if (!gone && mine === turn) { if (start.show) showing(start.show); if (camera) next.view?.()?.look?.(camera, true); }
+        await new Promise((resolve) => setTimeout(resolve, 50)); now.style.opacity = '1';
+        setTimeout(() => { old?.destroy(); oldHolder?.remove(); }, old ? 230 : 0);
+      },
+      refresh() { if (last) { shape = ''; return this.show(last); } return Promise.resolve(); },
+      destroy() { gone = true; live?.destroy(); holder?.remove(); held = {}; names.clear(); }
+    };
   }
 
   const libraries = new Map();
@@ -140,5 +182,5 @@
   }
 
   const here = () => String(root.Portal?.cfg?.userOrgId || root.__APP?.userOrgId || '');
-  root.FMVisualLibrary = { of(orgId) { const id = String(orgId || here()); if (!libraries.has(id)) libraries.set(id, create(id)); return libraries.get(id); }, links, linksOf, groupFor, lookOf, splitRef };
+  root.FMVisualLibrary = { of(orgId) { const id = String(orgId || here()); if (!libraries.has(id)) libraries.set(id, create(id)); return libraries.get(id); }, picture, cameraOf, links, linksOf, groupFor, lookOf, splitRef };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

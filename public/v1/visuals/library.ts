@@ -68,7 +68,7 @@ export function visualRows(visuals: Visuals, kinds: VisualKind[] = ["visual_set"
     if (kind === "visual_scene") return { ...base, shape: (row.data as VisualScene).shape.type, stamp: String(row.revision) };
     if (kind === "visual_material") {
       const entry = drawn(row.data as VisualMaterial, pictures), first = entry.colors[0], look = first?.look || entry.look;
-      return { ...base, sort: entry.sort, stamp: String(row.revision), ...(first ? { hex: first.hex } : {}), ...(look.type === "image" && !look.tint ? { image: look.image } : {}), ...(look.type !== "color" ? { w: look.w, h: look.h } : {}), colors: entry.colors.map(({ id, name, hex }) => ({ id, name, hex })) };
+      return { ...base, sort: entry.sort, stamp: String(row.revision), ...(first ? { hex: first.hex } : look.type === "pattern" && /^#[0-9a-f]{6}$/i.test(String(look.options.color)) ? { hex: String(look.options.color) } : {}), ...(look.type === "image" && !look.tint ? { image: look.image } : {}), ...(look.type !== "color" ? { w: look.w, h: look.h } : {}), colors: entry.colors.map(({ id, name, hex }) => ({ id, name, hex })) };
     }
     return base;
   }));

@@ -53,7 +53,7 @@ test("New makes one from a deck and opens it in the editor; what is changed ther
     const before = await names(page);
     await page.locator("[data-studio-new]").click();
     await page.locator("[data-make-option]").first().waitFor();
-    assert.deepEqual(await page.locator("[data-make-option] strong").allTextContents().then((all) => all.slice(-1)), ["Blank presentation"]);
+    assert.deepEqual(await page.locator("[data-make-option] strong").allTextContents().then((all) => all.slice(-2)), ["Blank presentation", "Visualization"]);
     await shot("tab-new");
     await page.locator('[data-make-option="roofing_gutters"]').click();
     await editor(page).waitFor();

@@ -1043,15 +1043,13 @@ test('Visual editor centers page thumbnails and lists document widgets with cata
   assert.match(visualEditor, /id: 'widgets', label: 'Widgets', icon: 'fa-puzzle-piece'/);
   assert.match(visualEditor, /contentKind !== 'document'[\s\S]*?id !== 'widgets'/);
   assert.match(visualEditor, /state\.chromeTab === 'widgets'\) renderWidgetsPanel\(body\)/);
-  assert.match(visualEditor, /function renderWidgetsPanel\(body\)[\s\S]*?data-ch-widget-search[\s\S]*?data-ch-widget-item/);
+  assert.match(visualEditor, /function renderWidgetsPanel\(body\)[\s\S]*?FMPicker\.mount/);
   assert.match(visualEditor, /function renderElementsPanel\(body\)[\s\S]*?const cats = elementCategories\(\)/);
   assert.doesNotMatch(visualEditor, /id: 'qr', label: 'QR codes'/);
   assert.match(visualEditor, /id: 'el_qr_widget', name: 'QR code'[\s\S]*?doc\.qr/);
 });
 
-test('widget palette uses uniform labeled square tiles and distinct canonical icons', () => {
-  assert.match(visualEditor, /\.fmwe-ch-widgetgrid \{[\s\S]*?grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)[\s\S]*?\.fmwe-ch-widgetgrid \.fmwe-ch-el \{[\s\S]*?aspect-ratio: 1 \/ 1/);
-  assert.match(visualEditor, /function renderWidgetsPanel\(body\)[\s\S]*?fmwe-ch-widget-icon[\s\S]*?fmwe-ch-widget-name/);
+test('widget palette is the one picker, with distinct canonical icons', () => {
   assert.doesNotMatch(visualEditor, /data-ch-widget-item="\$\{esc\(item\.id\)\}" data-ch-el-span=/);
   assert.match(visualEditor, /const documentWidgetIcons = \{[\s\S]*?'doc\.line_items': 'fa-receipt'[\s\S]*?'doc\.signature': 'fa-file-signature'[\s\S]*?'doc\.form_field': 'fa-pen-to-square'[\s\S]*?'doc\.choice_group': 'fa-square-check'/);
 });

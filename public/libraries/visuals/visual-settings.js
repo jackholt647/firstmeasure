@@ -67,8 +67,8 @@
     /** What the picture shows now, as a start. */
     function shown() {
       const state = live?.state?.() || {}, layers = arr(obj(obj(visual).set).layers), done = layers.filter((layer) => !layer.old).map((layer) => layer.id), before = layers.filter((layer) => layer.old).map((layer) => layer.id), now = arr(state.layers);
-      const show = same(now, done) ? 'finished' : before.length && same(now, before) ? 'before' : now.filter((id) => done.includes(id)).at(-1) || 'layers';
-      const camera = turned ? live?.camera?.() : null;
+      const show = state.cut ? 'cutaway' : same(now, done) ? 'finished' : before.length && same(now, before) ? 'before' : now.filter((id) => done.includes(id)).at(-1) || 'layers';
+      const camera = turned ? root.FMVisualLibrary.cameraOf(live) : null;
       return { show, choices: obj(state.choices), ...(camera ? { camera } : state.view ? { view: state.view } : {}) };
     }
     let turned = false;

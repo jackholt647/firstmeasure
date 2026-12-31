@@ -61,7 +61,9 @@
     return { id, url: root.PlatformAPI.media.fileUrl(orgId, id) };
   }
   const blobOf = (canvas, type = 'image/webp') => new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The picture could not be read.'))), type, .9));
-  const choosePhoto = (camera) => new Promise((resolve) => { const input = el('input'); input.type = 'file'; input.accept = 'image/*'; if (camera) input.capture = 'environment'; input.addEventListener('change', () => resolve(input.files?.[0] || null)); input.addEventListener('cancel', () => resolve(null)); input.click(); });
+  /** One file from the device, or null. The input stays on the page until it answers: a loose one can be thrown away. */
+  const chooseFile = (accept) => new Promise((resolve) => { const input = el('input'), end = (file) => { input.remove(); resolve(file); }; input.type = 'file'; input.accept = accept; input.style.display = 'none'; input.addEventListener('change', () => end(input.files?.[0] || null)); input.addEventListener('cancel', () => end(null)); document.body.append(input); input.click(); });
+  const choosePhoto = () => chooseFile('image/*');
 
   /** The kinds of product there are, by the words people know them by, for "what is it". */
   async function sorts(library) { const { items } = await library.rows(['visual_material']); return [...new Set(items.map((row) => row.sort).filter(Boolean))].sort().map((id) => ({ id, name: words(id) })); }
@@ -171,8 +173,8 @@
         first ||= opts.preview || await standIn(library);
         const visual = first(now, now.colors[Math.min(at, now.colors.length - 1)]?.id);
         if (gone || !visual || !root.FMVisuals) { live.classList.remove('busy'); return; }
-        if (shown?.update) shown.update(visual);
-        else { const old = shown; shown = root.FMVisuals.mount(live, { visual, config: { show: { choices: false, layers: false, views: false } }, reduced: true }); if (old) setTimeout(() => old.destroy(), 260); }
+        shown ||= root.FMVisualLibrary.picture(live, { reduced: true });
+        await shown.show(visual); if (gone) return;
         live.classList.remove('busy');
         drawColors();
       }
@@ -230,5 +232,5 @@
     const { items } = await library.rows(['visual_scene']), house = items.find((row) => row.shape === 'house'), scene = house && (await library.entry('visual_scene', house.id)).drawn;
     return (material, color) => scene && { id: 'preview', scene, brands: {}, materials: { preview: material }, set: { name: material.name, trades: [], choices: [], views: [], start: { show: 'finished' }, layers: [{ id: 'roof', name: material.name, on: { surface: 'roof', cover: 'all' }, material: `preview#${color}` }] } };
   }
-  root.FMMaterialMaker = { open, plain, upload, choosePhoto, keyOf, words, credit };
+  root.FMMaterialMaker = { open, plain, upload, choosePhoto, chooseFile, keyOf, words, credit };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

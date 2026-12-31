@@ -32,14 +32,15 @@
     { id: 'openings', name: lt('on_openings', 'Windows and doors'), on: { surface: 'openings', piece: 'all', types: ['window'] }, how: { key: 'piece', list: [['all', lt('on_whole', 'Whole')], ['frame', lt('on_frame', 'Frame')], ['glass', lt('on_glass', 'Glass')], ['panel', lt('on_panel', 'Panel')], ['trim', lt('on_trim', 'Trim')]] } },
     { id: 'trim', name: lt('on_gutters', 'Gutters and trim'), on: { surface: 'trim', piece: 'gutters' }, how: { key: 'piece', list: [['gutters', lt('on_gutter', 'Gutters')], ['downspouts', lt('on_downspouts', 'Downspouts')], ['fascia', lt('on_fascia', 'Fascia')], ['soffit', lt('on_soffit', 'Soffit')], ['ridge_cap', lt('on_ridge_cap', 'Ridge cap')], ['ridge_vent', lt('on_ridge_vent', 'Ridge vent')], ['drip_edge', lt('on_drip_edge', 'Drip edge')]] } }
   ];
-  const EDGES = () => [['eave', lt('edge_eave', 'Eaves')], ['rake', lt('edge_rake', 'Rakes')], ['valley', lt('edge_valley', 'Valleys')], ['ridge', lt('edge_ridge', 'Ridges')], ['hip', lt('edge_hip', 'Hips')], ['wall_side', lt('edge_wall_side', 'Side walls')], ['wall_head', lt('edge_wall_head', 'Head walls')], ['transition', lt('edge_transition', 'Pitch changes')], ['parapet', lt('edge_parapet', 'Parapets')]];
+  const EDGES = () => [['eave', lt('edge_eave', 'Eaves')], ['rake', lt('edge_rake', 'Rakes')], ['valley', lt('edge_valley', 'Valleys')], ['ridge', lt('edge_ridge', 'Ridges')], ['hip', lt('edge_hip', 'Hips')], ['wall_side', lt('edge_wall_side', 'Side walls')], ['wall_head', lt('edge_wall_head', 'Head walls')], ['chimney', lt('edge_chimney', 'Chimneys')], ['skylight', lt('edge_skylight', 'Skylights')], ['transition', lt('edge_transition', 'Pitch changes')], ['parapet', lt('edge_parapet', 'Parapets')]];
   const TYPES = () => [['window', lt('type_window', 'Windows')], ['door', lt('type_door', 'Doors')], ['garage', lt('type_garage', 'Garage doors')], ['skylight', lt('type_skylight', 'Skylights')], ['vent', lt('type_vent', 'Vents')]];
   const STRIP = { edges: 36, joints: 4, corners: 4, base: 8, around_openings: 4 };
   /** A tap on the house, as the place a layer would lie: the nearest edge counts only where the layer already runs along edges. */
-  function placeOf(event, now) {
+  function placeOf(event, now, house) {
+    const hole = arr(obj(house).openings).find((entry) => entry.id === event.opening);
     const piece = text(event.piece), kind = text(event.surface) || (event.part ? 'parts' : event.opening ? 'openings' : event.wall ? 'walls' : event.face ? 'roof' : '');
     if (kind === 'parts') return { surface: 'parts', parts: [event.part] };
-    if (kind === 'openings') return { surface: 'openings', types: [text(event.opening_type || event.type_of) || (/^(window|door|garage|skylight|vent|other)$/.test(event.opening) ? event.opening : 'window')], piece: /^(frame|glass|panel|trim)$/.test(piece) && now?.surface === 'openings' && now.piece !== 'all' ? piece : 'all' };
+    if (kind === 'openings') return { surface: 'openings', types: [hole?.type || 'window'], piece: /^(frame|glass|panel|trim)$/.test(piece) && now?.surface === 'openings' && now.piece !== 'all' ? piece : 'all' };
     if (kind === 'trim' && piece) return { surface: 'trim', piece };
     if (kind === 'walls') return now?.surface === 'walls' ? now : { surface: 'walls', cover: 'all' };
     if (kind === 'roof') return now?.surface === 'roof' && now.cover === 'edges' && event.edge ? { ...now, edges: [event.edge] } : { surface: 'roof', cover: 'all' };
@@ -49,11 +50,11 @@
   // ----------------------------------------------------------------------- look
   const CSS = `
 .fmsb{position:fixed;inset:0;z-index:2147483300;display:flex;flex-direction:column;gap:10px;box-sizing:border-box;padding:10px 12px 12px;padding-top:max(10px,env(safe-area-inset-top));background:var(--fm-bg,#f2f4f7);color:var(--fm-text,#101828);font-size:13px;-webkit-tap-highlight-color:transparent}
-.fmsb.start .efr-tools{display:none}.fmsb.start .fmpk{--fmpk-bg:var(--fm-bg,#f2f4f7)}.fmsb *{box-sizing:border-box}.fmsb [hidden]{display:none!important}
+.fmsb.start .efr-tools{display:none}.fmsb.start .fmpk{--fmpk-ground:var(--fm-bg,#f2f4f7)}.fmsb *{box-sizing:border-box}.fmsb [hidden]{display:none!important}
 .fmsb :is(button,input,select){font-family:inherit}
 .fmsb-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 372px;gap:12px}
 .fmsb-stage{position:relative;min-width:0;min-height:0;border-radius:18px;overflow:hidden;background:linear-gradient(180deg,#eef2f7,#d9e0e8);color:#101828}
-.fmsb-live{position:absolute;inset:0;transition:opacity .2s}.fmsb-live.under{z-index:0}.fmsb-live.new{opacity:0}
+.fmsb-live{position:absolute;inset:0}
 .fmsb-wait{position:absolute;right:14px;top:14px;z-index:4;color:#475467;opacity:0;transition:opacity .2s;pointer-events:none}.busy>.fmsb-wait{opacity:1}
 .fmsb-say{position:absolute;left:50%;top:14px;z-index:5;translate:-50% 0;display:flex;align-items:center;gap:8px;max-width:calc(100% - 28px);min-height:38px;padding:0 8px 0 15px;border-radius:19px;background:rgba(16,24,40,.88);color:#fff;font-weight:700;white-space:nowrap;animation:fmsb-drop .22s cubic-bezier(.2,.8,.25,1) both}
 .fmsb-say.is-leaving{animation:fmsb-lift .16s ease both}.fmsb-say button{display:grid;place-items:center;min-width:28px;height:28px;padding:0 8px;border:0;border-radius:14px;background:rgba(255,255,255,.16);color:#fff;font-weight:700;font-size:12px;cursor:pointer}
@@ -241,18 +242,18 @@
     });
     return { destroy() { host.classList.remove('start'); picker.destroy(); head.destroy(); } };
   }
-  const chooseFile = () => new Promise((resolve) => { const input = el('input'); input.type = 'file'; input.accept = '.glb,model/gltf-binary'; input.addEventListener('change', () => resolve(input.files?.[0] || null)); input.addEventListener('cancel', () => resolve(null)); input.click(); });
+  const chooseFile = () => Maker().chooseFile('.glb,model/gltf-binary');
 
   // ------------------------------------------------------------------------- the builder
   function builder(host, { library, opts, close, show }, from) {
     let set = null, scene = null, setId = '', sceneId = '', setRevision = 0, sceneRevision = 0, sceneOwn = false, sceneUrl = '', house = null;
-    let setDirty = false, sceneDirty = false, changedAny = !!from.fresh, gone = false, head = null, mode = 'layers', openId = '', aiming = false, areas = null, live = null, liveOf = '', chosen = {}, showing = 'finished', timer = null, materials = {}, brands = {}, rows = new Map(), sorted = [], area = '', areaMode = 'outline', drawingNow = false, starting = null;
+    let setDirty = false, sceneDirty = false, changedAny = !!from.fresh, gone = false, head = null, mode = 'layers', openId = '', aiming = false, areas = null, live = null, chosen = {}, showing = 'finished', timer = null, materials = {}, brands = {}, rows = new Map(), sorted = [], area = '', areaMode = 'outline', drawingNow = false, starting = null;
     const listeners = new Set(), draft = from.draft || null;
     const tell = () => listeners.forEach((fn) => fn());
     const saver = root.FirstMateEditorFrame.saver({ after: 700, save, onState: tell });
 
     const body = el('div', 'fmsb-body'), stage = el('div', 'fmsb-stage'), side = el('div', 'fmsb-side'), list = el('div', 'fmsb-list'), foot = el('div', 'fmsb-foot'), wait = icon('fa-circle-notch');
-    wait.className = 'fas fa-circle-notch fa-spin fmsb-wait'; stage.append(wait); side.append(list, foot); body.append(stage, side); host.append(body);
+    const liveHost = el('div', 'fmsb-live'); wait.className = 'fas fa-circle-notch fa-spin fmsb-wait'; stage.append(liveHost, wait); side.append(list, foot); body.append(stage, side); host.append(body);
 
     // ------------------------------------------------------------ what there is
     const isHouse = () => scene?.shape.type === 'house', isPhoto = () => scene?.shape.type === 'photo', canPart = () => sceneOwn && ['photo', 'file'].includes(scene?.shape.type);
@@ -290,7 +291,7 @@
     }
     const canDraw = () => set && scene && root.FMVisuals && set.layers.length;
     const upTo = (id) => { const now = layer(id); return now?.old ? [id] : id; };
-    function command(ask) { try { live?.command(ask); } catch (error) { /* it is being drawn again */ } }
+    const command = (ask) => live?.command(ask);
     /** Shows what is being worked on: the picture up to an open layer, or the finished work. */
     function focus(look) {
       const id = mode === 'layers' && !aiming ? openId : '';
@@ -306,29 +307,21 @@
         if (refs.some((ref) => ref && !materials[splitRef(ref).id])) stage.classList.add('busy');
         await need(refs);
         if (gone || areas || !canDraw()) return;
-        const next = visual(), key = JSON.stringify(next);
+        const next = visual(), key = JSON.stringify([next, set.choices.map(nowOf)]);
         if (key === drawnKey && live) { stage.classList.remove('busy'); return; }
         drawnKey = key; place(next);
       }, wait_);
     }
-    /** The same picture, changed where it stands; a widget that cannot is replaced once the new one is drawn. */
     function place(next) {
-      const start = { show: Array.isArray(showing) ? 'finished' : showing, view: set.start.view, choices: Object.fromEntries(set.choices.map((entry) => [entry.id, nowOf(entry)])) };
-      if (live?.update && liveOf === next.scene.shape.type) { live.update(next); Object.entries(start.choices).forEach(([id, option]) => command({ do: 'choose', choice: id, option })); command({ do: 'layers', show: showing }); stage.classList.remove('busy'); return; }
-      const camera = live?.camera?.(), old = live, holder = el('div', 'fmsb-live new'), oldHolder = old?.holder;
-      liveOf = next.scene.shape.type; stage.prepend(holder);
-      let shown = false;
-      const reveal = () => { if (shown) return; shown = true; holder.classList.remove('new'); stage.classList.remove('busy'); setTimeout(() => { old?.destroy(); oldHolder?.remove(); }, old ? 220 : 0); };
-      live = root.FMVisuals.mount(holder, { visual: next, config: { show: { choices: false, layers: false, views: false }, start: { ...start, ...(camera ? { camera } : {}) } }, authoring: true, reduced: calm() || !!old, onEvent: heard });
-      live.holder = holder;
-      if (Array.isArray(showing)) command({ do: 'layers', show: showing });
-      Promise.resolve(live.open?.()).then(() => setTimeout(reveal, 60), reveal); setTimeout(reveal, 5000);
+      const start = { show: showing, view: set.start.view, choices: Object.fromEntries(set.choices.map((entry) => [entry.id, nowOf(entry)])) };
+      live ||= root.FMVisualLibrary.picture(liveHost, { reduced: calm(), onEvent: heard });
+      live.show(next, start).finally(() => { if (!gone) stage.classList.remove('busy'); });
     }
     /** A tap on the picture: where the layer being placed lies, or which layer to work on. */
     function heard(event) {
       if (event.type !== 'tap' || gone) return;
       if (aiming) {
-        const entry = layer(openId), on = entry && placeOf(event, entry.on); if (!on) return;
+        const entry = layer(openId), on = entry && placeOf(event, entry.on, scene.shape.house); if (!on) return;
         const parts = on.surface === 'parts' && entry.on.surface === 'parts' ? (entry.on.parts.includes(on.parts[0]) ? entry.on.parts.filter((id) => id !== on.parts[0]) : [...entry.on.parts, on.parts[0]]) : on.parts;
         if (on.surface === 'parts' && !parts.length) return;
         change(() => { entry.on = parts ? { surface: 'parts', parts } : { ...on }; }); if (on.surface !== 'parts') aim(false); drawList(); return;
@@ -431,7 +424,7 @@
       const places = chips(PLACES().map((one) => [one.id, one.name]), on.surface, (id) => { if (id !== on.surface) put(copy(PLACES().find((one) => one.id === id).on)); }); places.append(aimer); out.push(places);
       const { how } = PLACES().find((one) => one.id === on.surface), now = on[how.key] || 'all';
       if (on.surface === 'openings') out.push(chips(TYPES(), arr(on.types), (id) => { const types = arr(on.types).includes(id) ? on.types.filter((one) => one !== id) : [...arr(on.types), id]; if (types.length) put({ ...on, types }); }, 'sub'));
-      out.push(chips(how.list, now, (id) => { const next = { ...on, [how.key]: id }; delete next.edges; delete next.width_in; if (STRIP[id] && on.surface !== 'openings') next.width_in = STRIP[id]; if (id === 'edges') next.edges = ['eave']; put(next); }, 'sub'));
+      out.push(chips(how.list, now, (id) => { const next = { ...on, [how.key]: id }; ['edges', 'width_in', 'past_wall_in', 'sheet'].forEach((name) => delete next[name]); if (STRIP[id] && on.surface !== 'openings') next.width_in = STRIP[id]; if (id === 'edges') next.edges = ['eave']; put(next); }, 'sub'));
       if (['edges', 'line'].includes(on.cover)) out.push(chips(EDGES(), arr(on.edges), (id) => { const edges = arr(on.edges).includes(id) ? on.edges.filter((one) => one !== id) : [...arr(on.edges), id]; if (edges.length) put({ ...on, edges }); }, 'sub'));
       if (on.cover && on.cover !== 'all') out.push(number(on.width_in || STRIP[on.cover], lt('width', 'Width'), lt('unit_in', 'in'), (value) => change(() => { entry.on = { ...entry.on, width_in: Math.min(240, value) }; })));
       return out;
@@ -490,7 +483,7 @@
     function choiceItem(entry) {
       const node = el('div', 'fmsb-choice'), now = nowOf(entry), opts_ = optionsOf(entry), grid = el('div', 'fmsb-opts'), sort = looksLike(entry.options[0] || opts_[0]).sort;
       node.dataset.fmsbChoice = entry.id;
-      const see = (ref) => { chosen[entry.id] = full(ref); command({ do: 'choose', choice: entry.id, option: full(ref) }); redraw(0); drawList(); };
+      const see = (ref) => { chosen[entry.id] = full(ref); redraw(0); drawList(); };
       opts_.forEach((ref) => {
         const box = el('div', 'fmsb-optbox'), tile = el('button', 'fmsb-opt'), id = splitRef(ref).id, on = splitRef(now).id === id, shown = on ? now : full(ref);
         paint(tile, shown); tile.setAttribute('aria-pressed', String(on)); tile.setAttribute('aria-label', materialName(id)); tile.dataset.fmsbOption = id; tile.addEventListener('click', () => see(ref));
@@ -521,7 +514,7 @@
       item.append(row); return item;
     }
     function addView() {
-      const camera = obj(live?.camera?.()), name = free(lt('view', 'View'), allViews().map((view) => view.name)), view = { id: Maker().keyOf(name, allViews().map((one) => one.id)), name };
+      const camera = obj(live?.camera()), name = free(lt('view', 'View'), allViews().map((view) => view.name)), view = { id: Maker().keyOf(name, allViews().map((one) => one.id)), name };
       ['around', 'above', 'fill'].forEach((key) => { if (Number.isFinite(camera[key])) view[key] = Math.round(camera[key] * 100) / 100; });
       if (view.around !== undefined) view.around = ((view.around % 360) + 360) % 360; if (view.above !== undefined) view.above = Math.max(-20, Math.min(90, view.above)); if (view.fill !== undefined) view.fill = Math.max(.1, Math.min(3, view.fill)); if (arr(camera.at).length === 3) view.at = camera.at.map((value) => Math.round(value * 100) / 100);
       change(() => { set.views.push(view); }); drawList(); const input = list.querySelector(`[data-fmsb-view="${view.id}"] input`); input?.focus(); input?.select();
@@ -595,7 +588,7 @@
       else if (mode === 'choices') { nodes = set.choices.map(choiceItem); if (!nodes.length) nodes = [el('div', 'fmsb-none', lt('no_choices', 'Nothing for the customer to choose yet'))]; if (set.layers.some((entry) => !entry.choice)) adder(lt('add_choice', 'Choice'), addChoice, 'choice'); }
       else {
         nodes = allViews().map(viewItem); adder(lt('add_view', 'This view'), addView, 'view');
-        const old = set.layers.some((entry) => entry.old), starts = [['finished', lt('show_finished', 'Finished')], ['layers', lt('show_layers', 'First layer')], ...(old ? [['before', lt('before', 'Before')]] : [])];
+        const old = set.layers.some((entry) => entry.old), starts = [['finished', lt('show_finished', 'Finished')], ['layers', lt('show_layers', 'First layer')], ...(isHouse() ? [['cutaway', lt('show_cutaway', 'Cut open')]] : []), ...(old ? [['before', lt('before', 'Before')]] : [])];
         nodes.push(el('div', 'fmsb-title', lt('opens_with', 'Opens with')), chips(starts, set.start.show, (id) => { change(() => { set.start.show = id; }); focus(); drawList(); }));
         if (isHouse()) { const row = toggle(lt('on_their_home', 'On the customer’s own home'), set.source === 'property', (on) => change(() => { set.source = on ? 'property' : 'scene'; }), 'property'); row.style.padding = '12px 8px 0'; row.title = lt('on_their_home_tip', 'Uses the home’s measured model. This house stands in when there is none.'); nodes.push(row); }
       }
