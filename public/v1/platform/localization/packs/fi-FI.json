@@ -4506,7 +4506,7 @@
     "m_467e6db386c0e7": "Projektin aikataulutustyökaluja ei voitu ladata.",
     "m_e936b49093ae54": "Ladataan saatavuutta...",
     "m_d9a86fd7f6df2c": {
-      "message": "Valitse {v0} tästä tapahtumatyypistä sallittua soveltuvaa {v1}.",
+      "message": "Valitse {v0} kelpoisesta {v1} tästä tapahtumatyypistä.",
       "format": "icu"
     },
     "m_138872c73d447c": {
@@ -4521,7 +4521,139 @@
     "m_125c945f2583c5": {
       "message": "{v0} toimitus",
       "format": "icu"
-    }
+    },
+    "m_project_deleted_not_saved": "Joku muu poisti tämän projektin, joten tätä kohdetta ei tallennettu.",
+    "m_timeline_undo_move": "Siirrä",
+    "m_timeline_undo_place": "Sijoitus",
+    "m_timeline_undo_link": "Linkki",
+    "m_timeline_finished": "Valmis",
+    "m_timeline_not_finished": "Ei valmis",
+    "m_timeline_undo": "Kumoa",
+    "m_timeline_view_options": "Näkymäasetukset",
+    "m_aa7528e9ac1a3a": " Tapaaminen",
+    "m_643c70118f1f36": "Lukitut pysyvät",
+    "m_3e2669e7323610": "Sijoitetaan",
+    "m_94b49089150e50": "Varusteet osalle",
+    "m_78b3c6c37fa9c0": "Lisää osalle",
+    "m_b39841dc162a29": {
+      "message": "{v0} kohteelle {v1}",
+      "format": "icu"
+    },
+    "m_4c1d73d5ab79d1": {
+      "message": "{v0} Valitse toinen aika tai henkilö.",
+      "format": "icu"
+    },
+    "m_3857d0627a9a94": "Tekijä jo varattu",
+    "m_ad0f31306728f6": "Vedä palkkeja muuttaaksesi kestoa.",
+    "m_ec09e8718c9fed": "Muutosta ei voitu tallentaa.",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} päivää",
+      "format": "icu"
+    },
+    "m_8b01958ce966ea": {
+      "message": "{v1} kestää {v2}. Vaihda päivien määrä",
+      "format": "icu"
+    },
+    "m_8441977801a24a": "1 päivä",
+    "m_c0c4660a17eb91": "Näytä muut projektit",
+    "m_706382522db0c5": "Avaa lukitus ennen keston muutosta.",
+    "m_29c41c89d5fb81": "Lisää osio",
+    "m_391edfb5b7d1b1": "Jo sijoitettu",
+    "m_afdcb90e88cf30": "Anna asiakkaan valita toinen vapaa aika",
+    "m_4657bb8aa4b1c4": " Uusi ryhmä",
+    "m_6c097c79cef08a": "Peruuta sarja",
+    "m_c83325bf2fc045": "Sisällytä kohteet",
+    "m_6af109c4fd5ab7": " Lukitse ajanvaraus",
+    "m_05017f54f07448": "Nimeämätön",
+    "m_3e1b4ef605ff70": "Aikataulun päivitys epäonnistui",
+    "m_0a3808dc05779a": "Muut projektit perustuvat viimeisimpään lataukseen, saatavuus voi olla vanhentunutta. Yritä hetken kuluttua uudelleen.",
+    "m_77706675a65db9": "Poistettu käytöstä",
+    "m_03c3f3ccac1e9c": "Siirretään menneisyyteen?",
+    "m_1c8ce9b3d5f4ac": "Sijoitetaanko menneisyyteen?",
+    "m_ff3beb82997ed7": "uusi työ",
+    "m_5b52226e8794e0": {
+      "message": "Sijoitetaan {v0}",
+      "format": "icu"
+    },
+    "m_599ee0337c48ca": "Hylkää sijoitus",
+    "m_586f9a248e27e5": "Osio",
+    "m_13540205c8d584": "Jo varattu",
+    "m_fcb3e75345929b": "Poista lukitus ennen poistamista kalenterista.",
+    "m_7da73fd0d4e5ff": "Poista aikataulusta",
+    "m_16908dda963dfb": "Poista lukitus ennen poistoa.",
+    "m_f3d1e253b03fec": {
+      "message": "{v0} poistettiin aikataulusta.",
+      "format": "icu"
+    },
+    "m_5077e1ccd2528c": "Ohita tämä esiintymä",
+    "m_47d3ac4604e4e7": "Esiintymä ohitettu",
+    "m_a6239fa7d881e6": "Sarjan loppuosa pysyy ennallaan.",
+    "m_03e6d946504c88": "Esiintymän ohitus epäonnistui",
+    "m_3412d5ecfb9426": "+ Ajanvaraus",
+    "m_d2439aea71763b": " Lisää osio",
+    "m_7ab592d7f0ac31": "Varauksen avaaminen epäonnistui",
+    "m_8e790a3da446b3": "Kaksoisvaraus",
+    "m_0d9ab74b01176d": {
+      "message": "{v0} on jo varannut \"{v1}\" samaan aikaan.",
+      "format": "icu"
+    },
+    "m_1beb27943ccbcc": "Siirrä silti",
+    "m_f7f2316ad1ab84": "Riippuvuusristiriita",
+    "m_d365ffcceeefb8": "Sijoita silti",
+    "m_1d65c1825d9900": {
+      "message": "Siirrä myös {v0}",
+      "format": "icu"
+    },
+    "m_097dfe32460ffa": "Sarjan siirto epäonnistui",
+    "m_1e0aba808770e4": "Toistuvia sarjoja ei ole käytettävissä.",
+    "m_7953331a751749": "Itse muutetut esiintymät säilyttävät omat aikansa.",
+    "m_bfdc1fdb3f0455": "Aikataulutus peruutettu",
+    "m_8efc96f3923e56": {
+      "message": "“{v0}” odottaa uudelleen ajoitusta.{v1}",
+      "format": "icu"
+    },
+    "m_8afdc8d5f49750": "Osio siirretty",
+    "m_89253006d613b2": {
+      "message": "{v0} osio",
+      "format": "icu"
+    },
+    "m_7b78fd90e05b38": "Poista osio",
+    "m_63ed89896ca1fd": "Osio poistettu",
+    "m_2b971ca1f6d266": "Osiota ei poistettu",
+    "m_d8055d301e18f0": "Linkitä silti",
+    "m_f0c597ac4d6e6a": {
+      "message": "Linkitä ja siirrä {v0} myöhemmäksi (aikaan {v1})",
+      "format": "icu"
+    },
+    "m_392c706a57bff2": "Linkitys väärässä järjestyksessä",
+    "m_20e20e12123c05": "Poista riippuvuus",
+    "m_e4eb7cc1c4acdc": "Säilytä linkki",
+    "m_9fcf53a8fbd1f1": "Poista linkki",
+    "m_59ef362ab40231": "Osion nimi",
+    "m_12fe95478537e0": "Anna osion nimi.",
+    "m_97813e82c67c81": {
+      "message": "&nbsp; {v0}",
+      "format": "icu"
+    },
+    "m_d674899969da48": "Päivät",
+    "m_aa9428964b380c": " Koko päivä",
+    "m_7dec6cba9a431a": "Ladataan mahdollisia tekijöitä…",
+    "m_a52fa801b453f7": "Tallenna projektin tiedot ennen aikataulutusta.",
+    "m_1c904017c39da4": "Valitse päivämäärä ensin.",
+    "m_e4cb1e86316568": "Laite huollossa",
+    "m_ea600c018fb36c": "Tallennetaan…",
+    "m_7f346af890d26b": {
+      "message": "Joku muu muutti kohdetta (nyt “{v0}”, {v1}). Muutoksesi säilytetään – tarkista ja tallenna uudelleen.",
+      "format": "icu"
+    },
+    "m_9646d025bd1c50": {
+      "message": "{v0} Poista laite tai valitse toinen aika.",
+      "format": "icu"
+    },
+    "m_7ccde50eeb747e": "Laiteriita",
+    "m_546d5605db6182": "Tämän projektin työ",
+    "m_f90e85dc0a1229": "Sijoitetaan ",
+    "m_f304934ce256cb": "Mikä tahansa yksikkö"
   },
   "projects": {
     "m_f6128467e18fe0": "Huomautus:",
@@ -5477,7 +5609,7 @@
     "m_304d419cb3596b": "Peru tapahtuma",
     "m_aa136ecb65672f": "Kuvaus",
     "m_407444280ca9bb": {
-      "message": "{v21} – tapahtuman lisäkentät",
+      "message": "{v21} edistyneet tapahtumakentät",
       "format": "icu"
     },
     "m_bec5274b269a70": "Tapahtuman lisäkentät",
@@ -5489,7 +5621,7 @@
     "m_b3e9ab9f7ab3c0": "Tapaaminen lisättiin projektiin.",
     "m_9e8700da1990da": "Työ aikataulutettu",
     "m_c0406f40f63018": "Tuotannon aikataulu päivitettiin.",
-    "m_ab2a08d55b6265": "Aikataulukohde",
+    "m_ab2a08d55b6265": "Aikataulutettava kohde",
     "m_5f33d082e19857": "Projekti lisätty aikatauluun",
     "m_b1f283577c009d": {
       "message": "{v0} liittyvää aikataulukohdetta{v1} lisättiin projektin aloituspäivästä alkaen.",
@@ -5581,7 +5713,791 @@
       "message": "{v0} toimitus",
       "format": "icu"
     },
-    "m_8441977801a24a": "1 päivä"
+    "m_8441977801a24a": "1 päivä",
+    "sch_undo_lock": "Lukitse",
+    "sch_locked": "Lukittu",
+    "sch_unlocked": "Auki",
+    "sch_undo_finish": "Valmis",
+    "sch_finished": "Valmis",
+    "sch_not_finished": "Ei valmis",
+    "m_undo": "Kumoa",
+    "sch_unscheduled": {
+      "message": "Takaisin {column}",
+      "format": "icu"
+    },
+    "sch_undo_days": "Päivät",
+    "sch_column": "Aikatauluta",
+    "sch_unassigned_tag": "Ei määritetty",
+    "sch_ordered": "Tilattu",
+    "sch_not_ordered": "Ei tilattu",
+    "sch_under": {
+      "message": "{count, plural, one {# kohde} other {# kohdetta}} nimellä {name}",
+      "format": "icu"
+    },
+    "sch_group_sales": "Myynti",
+    "sch_group_production": "Tuotanto",
+    "sch_search": "Haku",
+    "sch_no_match": "Ei osumia",
+    "sch_nothing": "Ei aikataulutettavaa",
+    "m_deleted_elsewhere": "Joku muu poisti",
+    "m_changed_elsewhere": "Joku muu muutti",
+    "m_saving": "Tallennetaan…",
+    "m_recurrence_summary": {
+      "message": "{cadence} · {ending}",
+      "format": "icu"
+    },
+    "m_event_not_found": "Tapahtumaa ei löytynyt",
+    "m_event_not_found_detail": "Se on ehkä poistettu tai ei näy aikataulussasi.",
+    "sch_options": "Asetukset",
+    "sch_set_up": "Aseta",
+    "sch_equipment_filled": {
+      "message": "{count}/{needed} määritetty",
+      "format": "icu"
+    },
+    "sch_part_of_time": "Vain osa ajasta",
+    "sch_needs": "Tarvitsee",
+    "sch_needs_type": "Tarvitsee…",
+    "sch_add_equipment": "Lisää laitteita",
+    "m_equipment_details": "Laitetiedot",
+    "sch_pick_a_day": "Valitse päivä",
+    "sch_unlock_time": "Avaa lukitus",
+    "sch_lock_time": "Lukitse",
+    "sch_confirm_reset": "Merkitse vahvistamattomaksi",
+    "sch_confirm_yes": "Vahvistettu",
+    "sch_confirm_no": "Hylätty",
+    "sch_confirm_again": "Kysy uudelleen",
+    "sch_confirm_ask": "Kysy nyt",
+    "sch_confirm_waiting": "Odotetaan vastausta",
+    "sch_text": "Tekstiviesti",
+    "sch_portal_link": "Portaalilinkki",
+    "sch_send": "Lähetä",
+    "sch_send_morning": "Aamulla",
+    "sch_send_time": "Sinä päivänä, klo",
+    "sch_send_before": "Tuntia ennen",
+    "sch_send_days": "Päivää ennen",
+    "sch_hours": "Tunnit",
+    "sch_days": "Päivät",
+    "sch_answer_by": "Vastaa, minuuttia ennen",
+    "sch_no_reply_keep": "Pidä",
+    "sch_no_reply_tell": "Ilmoita meille",
+    "sch_no_reply_release": "Poista aikataulusta",
+    "sch_no_reply_cancel": "Peruuta",
+    "sch_ask_confirm": "Pyydä vahvistusta",
+    "sch_asked": "Kysytty",
+    "sch_unconfirmed": "Vahvistamaton",
+    "sch_not_saved": "Ei tallennettu",
+    "sch_notice": "Ilmoitus, minuuttia",
+    "sch_ahead": "Päivää etukäteen",
+    "sch_max_changes": "Kerrat",
+    "sch_goes": "Kuka menee",
+    "sch_goes_same": "Sama henkilö",
+    "sch_goes_choice": "Asiakas valitsee",
+    "sch_review_no": "Ei tarvita",
+    "sch_review_yes": "Meiltä",
+    "sch_tell_customer": "Ilmoita heille",
+    "sch_text_email": "Tekstiviesti ja sähköposti",
+    "sch_tell_staff": "Ilmoita henkilöstölle",
+    "sch_review_todo": "Lisää tehtävä",
+    "sch_asked_for": {
+      "message": "Asiakas pyysi {when}",
+      "format": "icu"
+    },
+    "sch_accept": "Hyväksy",
+    "sch_decline": "Hylkää",
+    "sch_show_title": "Otsikko",
+    "sch_show_who": "Kuka tulee",
+    "sch_customer_note": "Huomautus asiakkaalle",
+    "sch_accepted": "Hyväksytty",
+    "sch_declined": "Hylätty",
+    "sch_try_that_again": "Tämä on uusin. Yritä uudelleen.",
+    "sch_discard": "Hylätäänkö muutokset?",
+    "sch_discard_ok": "Hylkää",
+    "sch_keep_editing": "Jatka muokkausta",
+    "sch_scope_keep": "Pidä toistuvana",
+    "sch_scope_end": "Lopeta sarja tähän",
+    "sch_scope_this": "Tämä",
+    "sch_scope_following": "Tämä ja myöhemmät",
+    "sch_scope_all": "Kaikki",
+    "sch_scope": "Tallenna",
+    "m_readonly_schedule": "Voit tarkastella aikataulua, mutta et voi muuttaa sitä.",
+    "m_layer_hide": {
+      "message": "Piilota {layer}",
+      "format": "icu"
+    },
+    "m_layer_show": {
+      "message": "Näytä {layer}",
+      "format": "icu"
+    },
+    "m_view_only": "Vain katselu",
+    "m_type_equipment_maintenance": "Konehuolto",
+    "m_type_equipment_reservation": "Konevaraus",
+    "m_type_vehicle_booking": "Ajoneuvovaraus",
+    "m_type_event": "Tapahtuma",
+    "m_undo_move": "Siirto",
+    "m_scheduling_settings": "Aikatauluasetukset",
+    "m_undo_assign": "Määritä",
+    "m_assignee_toggle_hint": "Lisää tai poista",
+    "m_undo_route": "Reittisuunnitelma",
+    "m_route_applied": "Reitti suunniteltu",
+    "m_undo_many": "Aikataulumuutos",
+    "m_undo_equipment": "Varuste",
+    "m_equipment_off": "Poistettu",
+    "m_undo_unschedule": "Poista aikataulusta",
+    "m_link_circle": "Nämä odottavat toisiaan",
+    "m_undo_link": "Linkitä",
+    "m_linked": "Linkitetty",
+    "m_unlinked": "Linkki poistettu",
+    "m_view_short": "Näkymä",
+    "m_refreshing": "Päivitetään…",
+    "m_clear_filter": "Tyhjennä suodatin",
+    "m_all_day_continues": "Koko päivä (jatkuu)",
+    "m_until": "Asti",
+    "m_onward": "eteenpäin",
+    "m_close": "Sulje",
+    "m_nothing_scheduled_day": "Tälle päivälle ei ole aikataulua.",
+    "m_loading_schedule": "Ladataan aikataulua…",
+    "m_all_types_hidden": "Kaikki aikataulut piilotettu. Ota myynti, tuotanto tai muu käyttöön.",
+    "m_schedule_load_offline": "Palvelimeen ei saatu yhteyttä. Tarkista yhteys.",
+    "m_schedule_load_slow": "Palvelin vastaa liian hitaasti.",
+    "m_schedule_load_failed": "Palvelin ei palauttanut aikataulua.",
+    "m_retrying": "Yritetään uudelleen…",
+    "m_retry": "Yritä uudelleen",
+    "m_schedule_load_error": "Aikataulua ei voitu ladata",
+    "sch_linked_moved": {
+      "message": "{count, plural, one {# linkitetty siirtyi myös} other {# linkitettyä siirtyi myös}}",
+      "format": "icu"
+    },
+    "sch_assigned_to": {
+      "message": "Määritetty: {name}",
+      "format": "icu"
+    },
+    "sch_unassigned": "Ei määritetty",
+    "sch_now_when": {
+      "message": "Nyt {when}",
+      "format": "icu"
+    },
+    "sch_moved_to_with": {
+      "message": "Siirretty {when}, {name}",
+      "format": "icu"
+    },
+    "sch_moved_to": {
+      "message": "Siirretty {when}",
+      "format": "icu"
+    },
+    "m_scope_all": "Kaikki tapahtumat",
+    "m_scope_following_short": "Tämä & seuraavat",
+    "m_scope_this": "Tämä tapahtuma",
+    "m_scope_move_title": "Siirrä toistuva tapahtuma",
+    "sch_following_moved": "Tämä ja seuraavat siirretty",
+    "sch_all_moved": "Kaikki siirretty",
+    "sch_undo_series": "Siirrä sarja",
+    "sch_removed_name": {
+      "message": "{name} poistettu",
+      "format": "icu"
+    },
+    "set_add": "Lisää",
+    "set_who_assigned": "Kenen voi määrittää",
+    "set_own_off": "Käytä yrityksen",
+    "set_can_book": "Voi varata",
+    "set_any_person": "Kuka tahansa",
+    "set_any_group": "Mikä tahansa ryhmä",
+    "set_companies": "Ulkoiset yritykset",
+    "set_nobody": "Ei kukaan",
+    "set_someone": "Salli jonkun määrittäminen tai jätä määrittämättä.",
+    "set_unassigned": "Voi jättää määrittämättä",
+    "set_one_way": "Valitse teksti, sähköposti tai molemmat.",
+    "set_when_before": {
+      "message": "{time} ennen",
+      "format": "icu"
+    },
+    "set_when_day_before": {
+      "message": "Päivää ennen klo {at}",
+      "format": "icu"
+    },
+    "set_when_days_before": {
+      "message": "{time} ennen klo {at}",
+      "format": "icu"
+    },
+    "set_when_same_day": {
+      "message": "Samana päivänä klo {at}",
+      "format": "icu"
+    },
+    "set_text_waiting": "Tekstiviesti odottaa hyväksyntää",
+    "set_text_attention": "Tekstiviesti vaatii muutosta",
+    "set_text_off": "Tekstiviestiä ei ole määritetty",
+    "set_pending": "Odottava",
+    "set_set_up": "Määritä",
+    "set_email_off": "Sähköpostia ei ole määritetty",
+    "set_not_written": "Ei kirjoitettu",
+    "set_ask_confirm": "Pyydä vahvistusta",
+    "set_booked": "Varattu",
+    "set_way_when": "Kun joku napauttaa sitä",
+    "set_the_visit": "Käynti",
+    "set_follow_up": "Seuranta",
+    "set_follow_when": "Kysyy miten meni",
+    "set_off": "Pois",
+    "set_send": "Lähetä",
+    "set_send_days": "Päiviä ennen",
+    "set_send_day": "Samana päivänä",
+    "set_send_before": "Juuri ennen",
+    "set_at": "Klo",
+    "set_how_long": "Kuinka kauan ennen",
+    "set_none_keep": "Pidä käynti",
+    "set_none_tell": "Kerro tiimille",
+    "set_none_release": "Poista aikataulusta",
+    "set_none_cancel": "Peruuta käynti",
+    "set_no_answer": "Jos he eivät vastaa",
+    "set_then": "Sitten",
+    "set_wait_for": "Anna heille",
+    "set_wait_until": "Mutta viimeistään",
+    "set_before_visit": "ennen käyntiä",
+    "set_who_sees": "Kuka näkee vahvistuksen",
+    "set_everyone": "Kaikki",
+    "set_only_some": "Vain jotkut",
+    "set_when": "Milloin",
+    "set_which_visits": "Mikä käynneistä",
+    "set_every_visit": "Jokainen käynti",
+    "set_some_types": "Jotkut tyypit",
+    "set_message": "Viesti",
+    "set_by_text": "Tekstiviesti",
+    "set_by_email": "Sähköposti",
+    "set_portal_link": "Lisää linkki heidän portaaliinsa",
+    "set_write_text": "Kirjoita tekstisi",
+    "set_w_intro": "Kun he alkavat siirtää käyntiä",
+    "set_w_choose": "Aikojen kanssa valittavaksi",
+    "set_w_none": "Kun mitään ei ole auki",
+    "set_w_moved": "Kun se on siirretty",
+    "set_w_requested": "Kun he ovat pyytäneet",
+    "set_w_approved": "Kun hyväksyt",
+    "set_w_declined": "Kun hylkäät",
+    "set_rescheduling": "Uudelleenajoitus",
+    "set_customers_can": "Asiakkaat voivat",
+    "set_can_move": "Siirtää käyntiä",
+    "set_can_cancel": "Peruuttaa käynnin",
+    "set_until": "Asti",
+    "set_until_when": "Viimeistään",
+    "set_how": "Miten",
+    "set_in_portal": "Heidän portaalissaan",
+    "set_then_what": "Mitä tapahtuu",
+    "set_tell_team": "Kerro tiimille",
+    "set_a_move": "Siirto",
+    "set_at_once": "Tapahtuu heti",
+    "set_waits": "Odottaa hyväksyntääsi",
+    "set_todo_for": "Kohteelle",
+    "set_tell_customer": "Kerro asiakkaalle",
+    "set_portal_only": "Vain portaali",
+    "set_text_email": "Teksti ja sähköposti",
+    "set_words": "Mitä asiakkaat lukevat",
+    "set_the_time": "uusi aika",
+    "m_deleted_elsewhere_body": "Tämä kohde poistettiin toisessa ikkunassa, joten muutoksiasi ei tallennettu.",
+    "m_changed_elsewhere_body": "Joku muu muutti tätä kohdetta. Uusin aikataulu näytetään — käytä muutostasi uudelleen jos vielä tarvitaan.",
+    "m_changed_elsewhere_delete": "Joku muu muutti — poista silti?",
+    "sch_back": "Takaisin",
+    "sch_series_ended": "Sarja päättynyt",
+    "sch_following_saved": "Tämä ja myöhemmät tallennettu",
+    "sch_all_saved": "Kaikki tallennettu",
+    "sch_skip_ask": {
+      "message": "Ohitetaanko “{name}” päivänä {day}?",
+      "format": "icu"
+    },
+    "sch_skip_ok": "Ohita",
+    "sch_keep": "Pidä",
+    "sch_skipped": "Ohitettu",
+    "sch_undo_edit": "Muokkaa",
+    "m_title_required": "Lisää otsikko",
+    "sch_pick_first_day": "Valitse ensimmäinen päivä",
+    "sch_saved": "Tallennettu",
+    "sch_linked_not_moved": "Joitakin linkitettyjä kohteita ei siirretty",
+    "sch_undo_delete": "Poista",
+    "sch_deleted": "Poistettu",
+    "sch_not_deleted": "Ei poistettu",
+    "sch_this_event": "tämä tapahtuma",
+    "sch_delete": "Poista",
+    "sch_delete_occurrence": {
+      "message": "Poistetaanko vain tämä “{name}”? Tätä ei voi perua.",
+      "format": "icu"
+    },
+    "sch_delete_changed": {
+      "message": "Joku muu muutti juuri “{name}”. Poistetaanko silti?",
+      "format": "icu"
+    },
+    "sch_no_answer": "Palvelinta ei tavoitettu",
+    "sch_also_booked": "Varattu tähän aikaan",
+    "sch_not_eligible": "Ei tähän tapahtumatyyppiin",
+    "sch_booked": "Varattu",
+    "sch_assign": "Määritä",
+    "sch_nobody_else": "Ei muita",
+    "m_event_editor_load_failed": "Tapahtumaa ei voitu avata",
+    "sch_lock_ordered": "Materiaalit tilattu",
+    "sch_notes": "Muistiinpanot",
+    "sch_repeat": "Toista",
+    "sch_equipment": "Varusteet",
+    "sch_customer": "Asiakas",
+    "m_event_editor": "Tapahtuman tiedot",
+    "m_close_discard": "Sulje tallentamatta",
+    "sch_type_sales": "Myynti",
+    "sch_type_work": "Työ",
+    "sch_type_delivery": "Toimitus",
+    "m_event_type": "Tapahtumatyyppi",
+    "sch_cancelled": "Peruutettu",
+    "sch_changed_elsewhere": "Joku muu muutti. Muokkauksesi ovat vielä täällä.",
+    "sch_add_project": "Lisää projekti",
+    "sch_more": {
+      "message": "+{count} lisää",
+      "format": "icu"
+    },
+    "sch_skip": "Ohita tämä",
+    "sch_daily": "Päivittäin",
+    "sch_after_times": "Jälkeen",
+    "sch_times": "Kerrat",
+    "sch_charge_each": "Veloi joka kerta",
+    "sch_billed": "Laskutettu",
+    "sch_cost_each": "Kustannus joka kerta",
+    "m_undo_place": "Sijoitus",
+    "sch_pick_day": "Valitse päivä kohteelle",
+    "m_placement_saving": "Tallennetaan…",
+    "sch_placed_on": {
+      "message": "Sijoitettu {when}",
+      "format": "icu"
+    },
+    "sch_try_again": "Yritä uudelleen",
+    "sch_follows_waiting": {
+      "message": "{name} tulee ensin eikä sillä ole päivämäärää vielä",
+      "format": "icu"
+    },
+    "sch_not_assigned": {
+      "message": "{name} ei voitu määrittää",
+      "format": "icu"
+    },
+    "set_not_loaded": "Näitä asetuksia ei voitu ladata.",
+    "set_from_to": {
+      "message": "Alkaen {min} päättyen {max}",
+      "format": "icu"
+    },
+    "set_day_from": {
+      "message": "{day} alkaen",
+      "format": "icu"
+    },
+    "set_day_to": {
+      "message": "{day} päättyen",
+      "format": "icu"
+    },
+    "set_gone": "Ei enää täällä",
+    "set_remove_name": {
+      "message": "Poista {name}",
+      "format": "icu"
+    },
+    "set_anyone": "Kuka tahansa",
+    "set_a_person": "Henkilö",
+    "set_a_group": "Ryhmä",
+    "set_choose_who": "Valitse kuka",
+    "set_all_of_them": "Kaikki heistä",
+    "set_members_all": "Koko ryhmä vapaa",
+    "set_members_free": {
+      "message": "{share} ryhmästä vapaa",
+      "format": "icu"
+    },
+    "set_members_any": "Koko ryhmä lasketaan yhdeksi",
+    "set_people_groups": "Ihmiset tai ryhmät",
+    "set_people": "Ihmiset",
+    "set_groups": "Ryhmät",
+    "set_nobody_goes": "Kukaan ei tarvitse mennä",
+    "set_add_who": "Lisää kuka menee",
+    "set_departments": "Osastot",
+    "set_who": "Kuka voi ottaa",
+    "set_how_many": "Kuinka monta",
+    "set_icon_colour": "Kuvake ja väri",
+    "set_type_name": "Nimeä tämä tapaaminen",
+    "set_name": "Nimi",
+    "set_colour": "Väri",
+    "set_other_colour": "Toinen väri",
+    "set_icon": "Kuvake",
+    "settings_title": "Aikataulutus",
+    "set_name_first": "Anna nimi tallentaaksesi.",
+    "set_address_first": "Syötä osoite.",
+    "set_types": "Tapaamistyypit",
+    "set_nobody_yet": "Kukaan ei voi ottaa",
+    "set_booked_online": "Varattu verkossa",
+    "set_move_name": {
+      "message": "Siirrä {name}",
+      "format": "icu"
+    },
+    "set_new": "Uusi",
+    "set_no_types": "Ei tapaustyyppejä vielä",
+    "set_archived": "Arkistoitu",
+    "set_restore": "Palauta",
+    "set_archive_sure": "Arkistoidaanko?",
+    "set_counts_visit": "Käynti",
+    "set_counts_sales": "Myyntitapaaminen",
+    "set_counts_follow": "Myynnin seuranta",
+    "set_counts_work": "Projektityö",
+    "set_length": "Kesto",
+    "set_new_type": "Uusi tapaustyyppi",
+    "set_copy": "Kopioi",
+    "set_archive": "Arkistoi",
+    "set_time": "Aika",
+    "set_books": "Varataan",
+    "set_books_time": "Aika",
+    "set_books_days": "Koko päivät",
+    "set_customer_told": "Asiakkaalle kerrotaan",
+    "set_exact": "Aika",
+    "set_window": "Aikaväli",
+    "set_window_length": "Aikaväli",
+    "set_starts_every": "Aloitusajat joka",
+    "set_repeats": "Toistuu",
+    "set_every": "Joka",
+    "set_quarters": "kvartaalia",
+    "set_quarter": "kvartaali",
+    "set_visits_in_all": "käyntiä yhteensä",
+    "set_belongs": "Kuuluu",
+    "set_where": "Missä",
+    "set_place": "Paikka",
+    "set_place_project": "Projektin osoite",
+    "set_place_office": "Toimistomme",
+    "set_place_other": "Muu osoite",
+    "set_place_none": "Ei paikkaa",
+    "set_address": "Osoite",
+    "set_no_office": "Yritykselläsi ei ole osoitetta vielä",
+    "set_needs_project": "Täytyy olla projektille",
+    "set_counts_as": "Lasketaan",
+    "set_delivery": "Se on toimitus",
+    "set_timed_by": "Saapuminen ja lähtö merkitään",
+    "set_timed_person": "Henkilö",
+    "set_timed_phone": "Puhelimen sijainti",
+    "set_timed_first": "Kumpi ensin",
+    "set_online": "Asiakkaat voivat varata",
+    "set_no_forms": "Ei verkkolomaketta vielä",
+    "set_customer_gets": "Asiakas saa",
+    "set_msg_confirm": "Vahvistus",
+    "set_msg_reminder": "Muistutus",
+    "set_msg_way": "Matkalla",
+    "set_messages": "Asiakasviestit",
+    "set_hours_wrong": "Lopun täytyy olla alun jälkeen.",
+    "set_overlap_warn": "Varoitus",
+    "set_overlap_block": "Estä",
+    "set_overlap_allow": "Salli",
+    "set_not_bookable": "Ei voi varata",
+    "set_extra_between": {
+      "message": "{time} lisää väliin",
+      "format": "icu"
+    },
+    "set_no_travel": "Ei ajomatkaa",
+    "set_double": "Tuplavaraus",
+    "set_rules": "Varaussäännöt",
+    "set_hours": "Tunnit",
+    "set_between": "Aika käyntien välillä",
+    "set_one_day": "Pidä vähintään yksi päivä auki.",
+    "set_visits_from": "Käynnit ovat välillä",
+    "set_from": "Alkaen",
+    "set_to": "Päättyen",
+    "set_by_day": "Eri tunnit joillakin päivillä",
+    "set_limits_team": "Tiimisi varaukset noudattavat näitä sääntöjä myös",
+    "set_fit": "Miten käynnit sopivat",
+    "set_travel": "Jätä aikaa ajomatkalle",
+    "set_speed": "Keskinopeus",
+    "set_mph": "km/h",
+    "set_road": "Tiet ovat pidempiä kuin suora viiva",
+    "set_drive_least": "Lyhin ajomatka",
+    "set_drive_spare": "Varoaika jokaisella ajomatkalla",
+    "set_drive_unknown": "Kun osoite puuttuu",
+    "set_when_customers": "Kun asiakkaat varaavat",
+    "set_soonest": "Ei aikaisemmin kuin",
+    "set_from_now": "tästä hetkestä",
+    "set_furthest": "Enintään",
+    "set_days_ahead": "päivää eteenpäin",
+    "set_daily": "Rajoita käyntejä päivässä",
+    "set_daily_most": "Enintään päivässä",
+    "set_back": "Pidä aikoja varattuna tiimillesi",
+    "set_back_none": "Ei mitään",
+    "set_back_count": "Lukumäärä",
+    "set_back_share": "Osuus",
+    "set_back_each": "Varattuna joka kerralla",
+    "set_own_rules": "Henkilöt ja ryhmät omilla säännöillään",
+    "set_own_none": "Kaikki noudattavat yllä olevia sääntöjä",
+    "m_71141eb1007090": "merkkijono",
+    "m_29a71fe4dadd97": {
+      "message": "{v4} (Esc)",
+      "format": "icu"
+    },
+    "m_305bbbf2643e91": "Tapahtumassa on tallentamattomia muutoksia. Hylätäänkö ne ja avataanko projekti?",
+    "m_c3610f5f3af0f8": "Poista lukitus muuttaaksesi aikaa.",
+    "m_e76e4878d86c79": "Tallennetaan — ei voi peruuttaa nyt",
+    "m_f916517a1f1eb2": "Ei tallennettu vielä",
+    "m_58fcdc22aa8983": "Palvelin ei vastannut ajoissa. Luonnoksesi on tallessa — tarkista yhteys ja yritä uudelleen napsauttamalla ✓.",
+    "m_98bdc875e93de4": "Ei tallennettu",
+    "m_52f3cd56e20ee6": "Palvelimeen ei saatu yhteyttä. Luonnoksesi on tallessa — tarkista yhteys ja yritä uudelleen napsauttamalla ✓.",
+    "m_726e40e486f63a": "Joku muu on jo varannut ajan",
+    "m_a3b2dbc414d7d8": {
+      "message": "{v0} sai {v1} sijoituksen aikana. Kalenteri näyttää sen nyt — mitään uutta ei luotu.",
+      "format": "icu"
+    },
+    "m_9223fd1d01ad28": {
+      "message": "{v0} on lukittu eikä sitä voitu sijoittaa. Mitään ei sijoitettu.",
+      "format": "icu"
+    },
+    "m_00d4dd1a0bf4b8": "Aikataulua sijoitetaan",
+    "m_ba7a6f1ef4e1b3": {
+      "message": "Tallennetaan {v0} kohdetta riippuvuusjärjestyksessä… Pidä sivu auki kunnes valmis.",
+      "format": "icu"
+    },
+    "m_fcd2a4ca25df12": {
+      "message": "Tallennetaan ”{v0}”…",
+      "format": "icu"
+    },
+    "m_d365ffcceeefb8": "Sijoita silti",
+    "m_1d65c1825d9900": {
+      "message": "Siirrä myös {v0}",
+      "format": "icu"
+    },
+    "m_1219b46c201c34": "Ei osastoa",
+    "m_2f05ff9564e552": "Ladataan aikataulua…",
+    "m_bb8ee09b13e870": "Ajoneuvo ei ole vapaana silloin",
+    "m_7503e4e8892296": {
+      "message": "{v0} on {v1} tuolloin. Valitse toinen aika tai ajoneuvo.",
+      "format": "icu"
+    },
+    "m_d4e0a2cef4011f": "Ajoneuvo varattu kahteen kertaan",
+    "m_31bcae20c663ab": {
+      "message": "{v0} on jo varattu tuolloin.",
+      "format": "icu"
+    },
+    "m_69878b6870022c": {
+      "message": "{v0}-varaus päivitettiin.",
+      "format": "icu"
+    },
+    "m_ff7a9cdc44bd95": {
+      "message": "Ei voi varata: {v0}",
+      "format": "icu"
+    },
+    "m_53ae351f59cfcf": "Osaa ei tallennettu",
+    "m_373593db262784": "Muokkaa osaa",
+    "m_59ef362ab40231": "Osan nimi",
+    "m_02e5d73573e1b7": "Työkohteet tässä osassa",
+    "m_97ea26e2b745cd": " Poista osa",
+    "m_05a530a278e186": "Osalla täytyy olla nimi.",
+    "m_080251dc92d47a": "Nimeä uusi osa. Sen päivämäärät seuraavat sen työkohteita.",
+    "m_29c41c89d5fb81": "Lisää osa",
+    "m_7e40041cb4b04d": "Osa lisätty",
+    "m_33c913b12ba42f": {
+      "message": "”{v0}” lisättiin kohteeseen {v1}.",
+      "format": "icu"
+    },
+    "m_8f7bd25fc8e34c": "Osaa ei lisätty",
+    "m_d7e76eafafa320": "Kaikki projektin aikataulutetut kohteet on lukittu tai valmiita.",
+    "m_aeee8bdaefab0d": "Siirretään projektia",
+    "m_e905f3d5f84abc": {
+      "message": "Tallennetaan {v0} työkohdetta…",
+      "format": "icu"
+    },
+    "m_624835a2490de8": {
+      "message": "”{v0}” on aikataulutettu ajalle {v1}.{v2}{v3}",
+      "format": "icu"
+    },
+    "m_bfdc1fdb3f0455": "Aikataulutus peruutettu",
+    "m_8efc96f3923e56": {
+      "message": "”{v0}” odottaa uutta aikataulutusta.{v1}",
+      "format": "icu"
+    },
+    "m_08791bb06c9b3b": "Peruminen epäonnistui",
+    "m_d8055d301e18f0": "Linkitä silti",
+    "m_6251178cdf890f": {
+      "message": "Linkitä ja siirrä {v0} myöhemmäksi",
+      "format": "icu"
+    },
+    "m_392c706a57bff2": "Linkitä väärässä järjestyksessä",
+    "m_20e20e12123c05": "Poista riippuvuus",
+    "m_e4eb7cc1c4acdc": "Pidä linkki",
+    "m_9fcf53a8fbd1f1": "Poista linkki",
+    "m_570d421382fbed": "Osastot",
+    "m_aa7528e9ac1a3a": " Tapaaminen",
+    "m_8a2ab0215efd91": "Uusi tapaaminen",
+    "m_7b687eb499330d": {
+      "message": "Näytä kaikki päivältä {v0}",
+      "format": "icu"
+    },
+    "m_c13764a781fee4": "Näytä kaikki tältä päivältä",
+    "m_4bf3626be3cad1": "Vain katselu",
+    "m_6ec55d8773a9d1": "Reititetäänkö myyntitapaamiset automaattisesti?",
+    "m_bf4010451a9318": "Jo reititetty",
+    "m_16a303a7c9343f": {
+      "message": "Kaikilla {v0}:n tapaamisilla on jo vähiten matkustava myyjä; mitään ei muuttunut.{v1}",
+      "format": "icu"
+    },
+    "m_5d03d08c601e54": "Tapaamisen varaus",
+    "m_26d9e056b279d8": "Laite lisätty",
+    "m_d7659962c79d05": {
+      "message": "{v0} on nyt oma kohteensa osiossa ”{v1}”{v2}{v3}",
+      "format": "icu"
+    },
+    "m_4270355cef79db": "Varattu koko kohteelle.",
+    "m_40bd76c4ba8e58": "Osalle tästä kohteesta",
+    "m_82ee0192780622": {
+      "message": "{v0} Mitään ei sijoitettu.",
+      "format": "icu"
+    },
+    "m_135d97ee2b122e": "Nimeä uusi osa. Laita työkohteet siihen ja aseta sen päivämäärät aikajanalla: kohteet liikkuvat sen mukana.",
+    "m_19b0fb98166c35": {
+      "message": "”{v0}” on aikataulutettu ajalle {v1}.{v2}{v3}{v4}{v5}",
+      "format": "icu"
+    },
+    "m_a5481224995f93": "Määritä tapaamisesi",
+    "m_7142a3b1d07f95": "Projekti linkitetty",
+    "m_55919a4199d793": {
+      "message": "{v0} on nyt kohteessa {v1}.",
+      "format": "icu"
+    },
+    "m_14ae42747fae7c": "Projektia ei linkitetty",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} päivää",
+      "format": "icu"
+    },
+    "m_8b01958ce966ea": {
+      "message": "{v1} kestää {v2}. Muuta päivien määrää",
+      "format": "icu"
+    },
+    "m_706382522db0c5": "Poista lukitus ennen keston muuttamista.",
+    "m_c770b54361b506": "Työryhmää ei ole määritetty",
+    "m_a334ca06e1243a": "Myyjää ei ole määritetty",
+    "m_489747e3974c8a": "Henkilöä tai tiimiä ei ole määritetty",
+    "m_9e7e19c9e64a14": "Tallenna tämä sijoitus",
+    "m_2d8510904d5879": "Sovita",
+    "m_99c5499a328704": "Sovita kaikki aikataulutetut työt",
+    "m_aaebd7ccba0b30": "Projekti",
+    "m_3b6f930315dd91": "Resurssi",
+    "m_b1ff370fe0ed2e": "Yksi rivi per työryhmä, henkilö tai yksikkö. Palkin vetäminen muuttaa sen päivämääriä; avaa kohde muuttaaksesi sille osoitettua henkilöä.",
+    "m_4b99865b7d9e8d": "Tapaamistyypit",
+    "m_78b3c6c37fa9c0": "Lisää osalle tästä kohteesta",
+    "m_324a23dfd3aab8": "Tällä projektilla ei ole vielä työkohteita. Lisää työkohteet projektiin ensin.",
+    "m_85c85d8d0ddcb3": "Ei odottavia materiaalitoimituksia aikataulutettavaksi.",
+    "m_788928fd084fda": "Ei käytettävissä olevia ajoneuvoja.",
+    "m_c71ee644be52a3": "Varattu muualla tässä ikkunassa",
+    "m_e97309f102e999": "Ei laitteita tässä tapahtumassa.",
+    "m_c637d35dfeb2ed": "Lisää laitteita…",
+    "m_f22c771a404a1e": "Vaadi tyyppi ilman tiettyä yksikköä. Laajuusjoukot voivat täyttää samat vaatimuskentät.",
+    "m_9f3d23d05302f4": "Vaadittu laitetyyppi…",
+    "m_00ee416bc52e89": "Vaadittu määrä",
+    "m_1794d866e6d945": "Lisää laitteistovaatimus",
+    "m_1c69c58f6eed2f": "Lisää vaatimus",
+    "m_e9f168b05e36e6": "Tuntia ennen",
+    "m_3b546ab0f78697": "Klo",
+    "m_8af1d7ae3a4dbf": "Asiakas pyysi muutosta",
+    "m_ca28a4d7fe5428": {
+      "message": "Pyydetty {v0}. Nykyinen varaus pysyy varattuna, kunnes tämä on tarkistettu.",
+      "format": "icu"
+    },
+    "m_0bba16c1fd1444": "Hylkää",
+    "m_b7af2068fe4024": "Hyväksy muutos",
+    "m_746250c5372a9a": " Jaa tämä varaus asiakkaan kanssa näyttääksesi portaalitoiminnon.",
+    "m_0a906f5bfd87a7": "Kukaan muu ei kelpaa tähän tapahtumatyyppiin.",
+    "m_14bec9b094ca21": "Toistuva",
+    "m_477ebb1c6c5f83": "Toistuu",
+    "m_093d55e6272fc0": "Viikoittain",
+    "m_d7014f792d2583": "Kuukausittain",
+    "m_03e59d03617275": "Neljännesvuosittain",
+    "m_ef289ba5429ef5": "Vuosittain",
+    "m_aa2628166dd6f2": "Päivittäin",
+    "m_b25bba33f32e79": "Joka",
+    "m_949158d13efad4": "Päättyy",
+    "m_35304e673f218d": "Ei koskaan",
+    "m_ab4cb92c128c9b": "Päivämääränä",
+    "m_58e24f3e842b25": "Tietyn määrän kertojen jälkeen",
+    "m_75319fcfef3f5e": "Päättymispäivä",
+    "m_328e02d666e842": "Esiintymät",
+    "m_0c10cb9ccabd39": "Ei tilattu vielä",
+    "m_a043dc814fd7c4": "Jaa asiakkaan kanssa",
+    "m_ab1e5a7c9771dd": "Pois päältä oletuksena. Valitse tarkalleen, mitä näkyy asiakkaan portaalissa.",
+    "m_aa81c572cfc2fb": "Näytä tapahtuman otsikko ",
+    "m_8e8f7e1056f5d2": {
+      "message": "(poista käytöstä näyttääksesi vain “{v5}”)",
+      "format": "icu"
+    },
+    "m_0a4066db1bfb68": "Näytä määrätty miehistö tai tiimin jäsen",
+    "m_413958fd110fa8": "Asiakkaalle näkyvä huomautus",
+    "m_447a66c6fb0f03": "Asiakkaan jakamisen tiedot",
+    "m_3bfd292017bba4": "Lisää tiedot, jotka asiakkaan tulisi nähdä avatessaan tämän tapahtuman",
+    "m_90a374781263be": "Etsi projekti määrittääksesi",
+    "m_89250227eee734": "Luo uusi projekti",
+    "m_90e27d705bee80": " Poista",
+    "m_438062886ff2f5": "Näytä projekti",
+    "m_8b9aa12deed5b3": "Ei odottavia projekteja sijoitettavaksi.",
+    "m_80fdf3a3a8501b": "Näytetyt kohteet",
+    "m_4a04382820d2e1": "Muu",
+    "m_92e47dd97f2a57": "Näytettävät aikataulut",
+    "m_3955ac79d2d28d": "Päivää ennen",
+    "m_07092d81e20aa1": "Veloi joka kerta",
+    "m_8392c3fac72956": "Laskutuksen rytmi",
+    "m_1afa80926cecc4": "Kustannus per käynti",
+    "m_50ffa923d4cef5": "Määritä projekti lisätäksesi toistuvan laskutuksen ja käyntikohtaiset kustannukset.",
+    "m_cea9172cdfbc16": "Tämä on osa olemassa olevaa sarjaa. Muutosten tallennus päivittää tulevat esiintymät.",
+    "m_74a7e43c28372e": " Päivämäärä on menneisyydessä",
+    "m_f69f05e2099da1": "· Esc",
+    "m_79a5da2157852d": "Hylätäänkö tallentamaton sijoitus?",
+    "m_f56e0b51fbba19": "Ladataan odottavaa työtä…",
+    "m_f0efcaaf4e06b5": "Ota myynti tai tuotanto käyttöön nähdäksesi odottavan työn.",
+    "m_a9b0d9bd44a601": "Vain katselu — voit nähdä odottavan työn mutta et aikatauluttaa sitä.",
+    "m_e1310df1f3dc43": {
+      "message": "Sijoita {v0} {v1}:lle",
+      "format": "icu"
+    },
+    "m_1beb27943ccbcc": "Siirrä silti",
+    "m_f7f2316ad1ab84": "Riippuvuuskonflikti",
+    "m_812cece55bd2b8": "Siirretään linkitettyjä kohteita…",
+    "m_8615af9bed16e7": {
+      "message": "{v0} / {v1}: {v2}",
+      "format": "icu"
+    },
+    "m_8afdc8d5f49750": "Osio siirretty",
+    "m_d24ceb31a473cf": "Osiota ei siirretty",
+    "m_27dda9a550dc57": "Itse muuttamasi esiintymät säilyttävät omat muutoksensa.",
+    "m_55fc0d3f9b2c46": "Joitain linkitettyjä kohteita ei siirretty",
+    "m_c0f01c57e4f867": {
+      "message": "Alhaalla kunnes {v0}",
+      "format": "icu"
+    },
+    "m_df409d3af8ced4": "Määritä silti",
+    "m_542b8612dae1ec": "Määritettävä laitteisto",
+    "m_2bec0ed8287112": {
+      "message": "{v0} Oletko varma, että haluat määrittää tämän laitteiston tapahtumaan?",
+      "format": "icu"
+    },
+    "m_4d82f3aea25496": {
+      "message": "Sinulla on tallentamattomia muutoksia kohteeseen “{v0}”. Hylätäänkö ne?",
+      "format": "icu"
+    },
+    "m_b3ebdfc21e717e": "Tallentamattomat muutokset",
+    "m_1e0aba808770e4": "Toistuvat sarjat eivät ole käytettävissä.",
+    "m_e41dbeb6f22070": {
+      "message": "Ohitetaanko “{v0}” {v1}? Sarjan loppuosa pysyy ennallaan.",
+      "format": "icu"
+    },
+    "m_5077e1ccd2528c": "Ohita tämä esiintymä",
+    "m_47d3ac4604e4e7": "Esiintymä ohitettu",
+    "m_a6239fa7d881e6": "Sarjan loppuosa on muuttumaton.",
+    "m_03e6d946504c88": "Esiintymää ei voitu ohittaa",
+    "m_1427f74f754212": "Toistuva kohde luotu",
+    "m_7b78fd90e05b38": "Poista osio",
+    "m_63ed89896ca1fd": "Osio poistettu",
+    "m_2b971ca1f6d266": "Osiota ei poistettu",
+    "m_6e7186064bbc75": {
+      "message": "“{v0}” on jo poistettu toisessa ikkunassa.",
+      "format": "icu"
+    },
+    "set_extra": "Lisäaikaa vierailujen väliin",
+    "set_as_company": "Sama kuin yritys",
+    "set_with_role": "Yhdellä näistä oikeuksista",
+    "set_only_these": "Vain nämä henkilöt",
+    "set_any_match": "Kuka tahansa sopiva",
+    "set_with_tags": "Näillä tageilla",
+    "set_of_kind": "Näistä tyypeistä",
+    "set_only_groups": "Vain nämä ryhmät",
+    "set_any_match_group": "Mikä tahansa sopiva ryhmä",
+    "set_times": "Ajat jolloin vierailu voi siirtyä",
+    "set_by_reply": "Vastaamalla viestiin tai sähköpostiin",
+    "set_agent_read": "AI-agentit näkevät vapaat ajat",
+    "set_agent_write": "AI-agentit siirtävät vierailuja",
+    "set_offered_every": "Tarjoa aikoja joka",
+    "set_hold": "Pidä valittu aika",
+    "set_todo": "Tee tehtävä"
   },
   "settings": {
     "m_a54bc20fe42cea": " Ladataan työtauluasi…",
@@ -9843,12 +10759,12 @@
     "m_61df468d92e238": "Kaikki",
     "m_0cd216c9c0268f": "päivä",
     "m_38fb2efd2cc400": {
-      "message": "Näytä {v0} lisää: {v1}",
+      "message": "Näytä {v0} lisää {v1}",
       "format": "icu"
     },
     "m_4c1e003542095e": "Näytä vähemmän kohteita",
     "m_df608fef6e546a": {
-      "message": "Näytä {v0} lisää koko päivän kohdetta: {v1}",
+      "message": "Näytä {v0} lisää koko päivän {v1}",
       "format": "icu"
     },
     "m_3935fe13124b65": "Näytä vähemmän koko päivän kohteita",
@@ -9877,7 +10793,62 @@
     "m_048b624b01eed1": "Valitse kuukausi",
     "m_c7c9d0d1ba2803": "Siirry tähän päivään",
     "m_bb31fd73cbfe3b": "Edellinen",
-    "m_5e03a7c216f500": "Seuraava"
+    "m_5e03a7c216f500": "Seuraava",
+    "m_place_hint_month": "Klikkaa tyhjää kohtaa päivässä asettaaksesi",
+    "m_place_hint_timed": "Klikkaa tyhjää aikaa tai päivää asettaaksesi",
+    "m_place_hint_cancel": "peruuttaa",
+    "m_empty_section": "Ei kohteita",
+    "m_empty_section_hint": "Tässä osiossa ei ole vielä työkohteita.",
+    "roster_on_event": {
+      "message": "Tässä tapahtumassa: {names}",
+      "format": "icu"
+    },
+    "roster_nobody": "ei kukaan",
+    "roster_more": {
+      "message": "(+{count} lisää)",
+      "format": "icu"
+    },
+    "roster_warning_count": {
+      "message": "{count, plural, one {# varoitus} other {# varoitusta}}",
+      "format": "icu"
+    },
+    "m_locked_drag_hint": "Lukittu - avaa lukitus ennen siirtämistä.",
+    "m_lane_drop_hint": "Tätä kohdetta ei voi laittaa siihen riviin.",
+    "m_viewonly_drag_hint": "Vain katselu - et voi siirtää kohteita tänne.",
+    "m_readonly_drag_hint": "Et voi siirtää tätä kohdetta.",
+    "m_open_day": "Avoin päivä",
+    "m_c59e80991af608": "Valitse kuukausi ja vuosi",
+    "m_f9835510940421": "Kuukausi",
+    "m_844068116c424b": "Vuosi",
+    "m_79049afed663af": "Lukittu",
+    "m_4f7747b8977b82": "&lsaquo;",
+    "m_6e4c87d6b652fd": "Esc",
+    "m_2d8510904d5879": "Sovita",
+    "m_99c5499a328704": "Sovita kaikki ajoitetut työt",
+    "m_3e2669e7323610": "Sijoitetaan",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} päivää",
+      "format": "icu"
+    },
+    "m_ff5b026d658a09": {
+      "message": "Kestää {v1}. Muuta päivien määrää",
+      "format": "icu"
+    },
+    "m_8441977801a24a": "1 päivä",
+    "m_a7e16b714f986f": "Montako päivää",
+    "m_b33a6c1de6132d": "Uusi tapahtuma",
+    "m_09d2ce75222919": "Sijoitettavaksi",
+    "m_cdb081a86dd93c": "Näytä odottavat sijoitukset",
+    "m_6804c109e7c6ba": "Piilota odottavat sijoitukset",
+    "m_570d421382fbed": "Osastot",
+    "m_a99f089bfd8ec8": "Kalenterinäkymät",
+    "m_3742924668fb10": "Sulje",
+    "m_2cb5f708daae7f": "Muut projektit",
+    "m_c0c4660a17eb91": "Näytä muut projektit",
+    "m_a95b910c2fc5aa": "Piilota muut projektit",
+    "m_c84f58ddcb713c": "Ei sijoitettavia",
+    "m_6af109c4fd5ab7": " Lukitse tapaamisen aika",
+    "m_87d3f1a9ae9c3e": " Älykäs vieritys"
   },
   "doc-widgets": {
     "m_3742924668fb10": "Sulje",
@@ -11307,7 +12278,13 @@
     "m_5800ed31fbc525": "Asiakas vahvisti",
     "m_4ec26f7d4fc657": "Asiakas pyysi ajan muuttamista",
     "m_d1169ea1ee5bd9": "Vahvistuksen lähettäminen epäonnistui",
-    "m_7aa5218edc4733": "Vahvistus peruutettu"
+    "m_7aa5218edc4733": "Vahvistus peruutettu",
+    "m_schedule_source_failed": "Joitain aikataulutietoja ei voitu ladata.",
+    "m_stale_event_deleted": "Joku muu poisti tämän kohteen.",
+    "m_stale_event": "Joku muu muutti. Tätä kohdetta muutettiin toisessa ikkunassa; lataa uudelleen ja yritä muutosta uudelleen.",
+    "m_save_timeout": "Palvelin vastaa liian hitaasti. Muutoksesi saattaa silti tallentua — päivitä tarkistaaksesi ennen uudelleenyritystä.",
+    "m_project_missing": "Projektia ei löytynyt, joten muutosta ei tallennettu.",
+    "m_calendar_save_failed": "Kalenteritapahtumaa ei voitu tallentaa."
   },
   "platform-ui": {
     "m_8cb6b086a0e69c": "Valmis"
@@ -15564,5 +16541,223 @@
     "sign_need_consent": "Rastita ruutu hyväksyäksesi sähköisen allekirjoituksen.",
     "sign_need_name": "Kirjoita koko nimesi.",
     "sign_need_drawing": "Piirrä allekirjoituksesi tai vaihda Kirjoita-tilaan."
+  },
+  "schedule-views": {
+    "layout_calendar": "Kalenteri",
+    "layout_team": "Tiimi",
+    "layout_timeline": "Aikajana",
+    "loading": "Ladataan…",
+    "source_failed": "Aikataulua ei voitu ladata",
+    "view_options": "Näkymäasetukset",
+    "view_options_short": "Näkymä",
+    "today": "Tänään",
+    "tomorrow": "Huomenna",
+    "all_day": "Koko päivä",
+    "now": "Nyt",
+    "directions": "Reittiohjeet",
+    "nothing_next": "Ei tulevia",
+    "days_short": {
+      "message": "{count}pv",
+      "format": "icu"
+    },
+    "minutes_short": {
+      "message": "{count}min",
+      "format": "icu"
+    },
+    "hours_short": {
+      "message": "{count}h",
+      "format": "icu"
+    },
+    "search": "Haku",
+    "nobody": "Ei ketään",
+    "no_match": "Ei osumia",
+    "nothing_waiting": "Ei aikataulutettavaa",
+    "nothing_scheduled": "Ei aikataulutettu",
+    "group_other": "Muu",
+    "double_booked": "Kaksoisvaraus",
+    "starts_before": {
+      "message": "Alkaa ennen kuin {title} on valmis",
+      "format": "icu"
+    },
+    "no_date": "Ei päivämäärää",
+    "finished": "Valmis",
+    "extend": "Laajenna",
+    "not_finished": "Ei valmis",
+    "ended_yesterday": "Päättyi eilen",
+    "ended_on": {
+      "message": "Päättyi {day}",
+      "format": "icu"
+    },
+    "open_project": "Avaa projekti",
+    "link_remove": {
+      "message": "Poista linkki: {from} → {to}",
+      "format": "icu"
+    },
+    "group_department": "Osasto",
+    "group_stage": "Vaihe",
+    "sort": "Lajittele",
+    "sort_start": "Seuraavaksi alkava",
+    "sort_finish": "Myöhäisin lopetus",
+    "sort_crew": "Työryhmä",
+    "group": "Ryhmittele",
+    "group_none": "Ei mitään",
+    "team_min": {
+      "message": "{n} min",
+      "format": "icu"
+    },
+    "team_hour_min": {
+      "message": "{h} h {n} min",
+      "format": "icu"
+    },
+    "team_hour": {
+      "message": "{h} h",
+      "format": "icu"
+    },
+    "team_unassigned": "Kohdistamaton",
+    "team_late": {
+      "message": "{n} min myöhässä {name} jälkeen",
+      "format": "icu"
+    },
+    "team_clash": "Kaksoisvaraus",
+    "team_locked": "Lukittu",
+    "team_leaves": {
+      "message": "Siirtyy {name}",
+      "format": "icu"
+    },
+    "team_comes": {
+      "message": "Tulee {name}",
+      "format": "icu"
+    },
+    "team_comes_new": "Ei ketään",
+    "team_take_off": "Poista",
+    "team_drive_short": {
+      "message": "{time} ajo, {n} min vaje",
+      "format": "icu"
+    },
+    "team_drive_leave": {
+      "message": "{time} ajo, lähde {at}",
+      "format": "icu"
+    },
+    "team_off": "Vapaa",
+    "team_booked": {
+      "message": "{busy}/{all}",
+      "format": "icu"
+    },
+    "team_driving": {
+      "message": "{time} ajoa",
+      "format": "icu"
+    },
+    "team_nobody": "Ei vielä ketään aikataulutettavaksi",
+    "team_days": {
+      "message": "{n}/{all} päivää",
+      "format": "icu"
+    },
+    "team_plan": "Suunnittele reitti",
+    "team_map": "Kartta",
+    "team_all_day": "Koko päivä",
+    "team_hand": "Siirrä",
+    "team_short": {
+      "message": "{n} min vaje",
+      "format": "icu"
+    },
+    "team_free": "Vapaa",
+    "team_all_given": "Kaikille on joku",
+    "team_length_days": {
+      "message": "{n} päivää",
+      "format": "icu"
+    },
+    "close": "Sulje",
+    "team_earlier": "Aiemmin",
+    "team_day": "Päivä",
+    "team_time": "Aika",
+    "team_later": "Myöhemmin",
+    "team_save": "Tallenna",
+    "team_busy": "Varattu",
+    "team_why_locked": "Lukittu",
+    "team_why_several": "Useampi henkilö",
+    "team_why_address": "Ei osoitetta",
+    "team_why_map": "Osoitetta ei löytynyt",
+    "team_why_nobody": "Ei vapaana",
+    "team_plan_drive": {
+      "message": "{time} ajoa",
+      "format": "icu"
+    },
+    "team_plan_was": {
+      "message": "oli {time}",
+      "format": "icu"
+    },
+    "team_plan_one": "1 vierailu vaihtaa tekijää",
+    "team_plan_many": {
+      "message": "{n} vierailua vaihtaa tekijää",
+      "format": "icu"
+    },
+    "team_plan_left": {
+      "message": "{n} jätetty pois",
+      "format": "icu"
+    },
+    "team_discard": "Hylkää",
+    "team_apply": "Käytä",
+    "team_plan_failed": "Reittiä ei voitu suunnitella",
+    "team_plan_no_times": "Ajoaikoja ei vielä näille osoitteille",
+    "team_plan_none": "Ei vierailuja suunniteltavaksi",
+    "team_plan_best": "Jo paras reitti",
+    "team_equipment": "Varusteet",
+    "team_free_rows": "Vapaat",
+    "assign": "Määritä",
+    "calendar_missing": "Kalenteria ei voitu ladata",
+    "undo": "Kumoa",
+    "not_saved": "Ei tallennettu",
+    "saved": "Tallennettu",
+    "also_on": {
+      "message": "{who} on myös {what}",
+      "format": "icu"
+    },
+    "moved_to": {
+      "message": "Siirretty {when}",
+      "format": "icu"
+    },
+    "given_to": {
+      "message": "Annettu {who}",
+      "format": "icu"
+    },
+    "nobody_on": "Ei kukaan nyt",
+    "placed_on": {
+      "message": "Aikataulutettu {when}",
+      "format": "icu"
+    },
+    "unscheduled": "Odottaa aikataulua",
+    "locked": "Lukittu",
+    "unlocked": "Avattu",
+    "linked": "Linkitetty",
+    "unlinked": "Linkki poistettu",
+    "equipment_off": "Poistettu",
+    "not_opened": "Ei voitu avata",
+    "route_plan": "Reittisuunnitelma",
+    "route_planned": "Reitti suunniteltu",
+    "range_day": "Päivä",
+    "range_day_short": "P",
+    "range_3day": "3 päivää",
+    "range_3day_short": "3P",
+    "range_4day": "4 päivää",
+    "range_4day_short": "4P",
+    "range_week": "Viikko",
+    "range_week_short": "V",
+    "range_2week": "2 viikkoa",
+    "range_2week_short": "2V",
+    "range_6week": "6 viikkoa",
+    "range_6week_short": "6V",
+    "range_month": "Kuukausi",
+    "range_month_short": "Kk",
+    "range_quarter": "3 kk",
+    "range_quarter_short": "3Kk",
+    "days_count": {
+      "message": "{count, plural, one {# päivä} other {# päivää}}",
+      "format": "icu"
+    },
+    "days_late": {
+      "message": "{count, plural, one {# päivä myöhässä} other {# päivää myöhässä}}",
+      "format": "icu"
+    },
+    "team_map_none": "Kartta ei latautunut"
   }
 }

@@ -4381,7 +4381,143 @@
     "m_125c945f2583c5": {
       "message": "Dostawa: {v0}",
       "format": "icu"
-    }
+    },
+    "m_project_deleted_not_saved": "Ten projekt został usunięty przez kogoś innego, więc ten element nie został zapisany.",
+    "m_timeline_undo_move": "Przenieś",
+    "m_timeline_undo_place": "Umieszczenie",
+    "m_timeline_undo_link": "Połącz",
+    "m_timeline_finished": "Zakończone",
+    "m_timeline_not_finished": "Niezakończone",
+    "m_timeline_undo": "Cofnij",
+    "m_timeline_view_options": "Opcje widoku",
+    "m_aa7528e9ac1a3a": " Wizyta",
+    "m_643c70118f1f36": "Zablokowane pozostają",
+    "m_3e2669e7323610": "Umieszczanie",
+    "m_94b49089150e50": "Sprzęt na część tej pozycji",
+    "m_78b3c6c37fa9c0": "Dodaj na część tej pozycji",
+    "m_b39841dc162a29": {
+      "message": "{v0} dla {v1}",
+      "format": "icu"
+    },
+    "m_4c1d73d5ab79d1": {
+      "message": "{v0} Wybierz inny termin lub kogoś innego.",
+      "format": "icu"
+    },
+    "m_3857d0627a9a94": "Osoba już zajęta",
+    "m_ad0f31306728f6": "Przeciągnij paski na zdarzeniu, aby zmienić długość.",
+    "m_ec09e8718c9fed": "Nie można zapisać zmiany harmonogramu.",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} dni",
+      "format": "icu"
+    },
+    "m_8b01958ce966ea": {
+      "message": "{v1} trwa {v2}. Zmień liczbę dni",
+      "format": "icu"
+    },
+    "m_8441977801a24a": "1 dzień",
+    "m_c0c4660a17eb91": "Pokaż inne projekty",
+    "m_706382522db0c5": "Odblokuj pozycję przed zmianą czasu trwania.",
+    "m_29c41c89d5fb81": "Dodaj sekcję",
+    "m_391edfb5b7d1b1": "Już umieszczone",
+    "m_d9a86fd7f6df2c": {
+      "message": "Wybierz spośród {v0} dostępnych {v1} dla tego typu wydarzenia.",
+      "format": "icu"
+    },
+    "m_afdcb90e88cf30": "Pozwól klientowi wybrać inny dostępny termin",
+    "m_4657bb8aa4b1c4": " Nowa grupa",
+    "m_6c097c79cef08a": "Anuluj serię",
+    "m_c83325bf2fc045": "Uwzględnij elementy",
+    "m_6af109c4fd5ab7": " Zablokuj termin spotkania",
+    "m_05017f54f07448": "Bez tytułu",
+    "m_3e1b4ef605ff70": "Nie można odświeżyć harmonogramu",
+    "m_0a3808dc05779a": "Rezerwacje innych projektów pochodzą z ostatniego udanego wczytania, więc dostępność może być nieaktualna. Spróbuj ponownie za chwilę.",
+    "m_77706675a65db9": "Wycofane",
+    "m_03c3f3ccac1e9c": "Przenieść do przeszłości?",
+    "m_1c8ce9b3d5f4ac": "Umieścić w przeszłości?",
+    "m_ff3beb82997ed7": "nowa praca",
+    "m_5b52226e8794e0": {
+      "message": "Umieszczanie {v0}",
+      "format": "icu"
+    },
+    "m_599ee0337c48ca": "Odrzuć umieszczenie",
+    "m_586f9a248e27e5": "Sekcja",
+    "m_13540205c8d584": "Już zarezerwowane",
+    "m_fcb3e75345929b": "Odblokuj element przed usunięciem z kalendarza.",
+    "m_7da73fd0d4e5ff": "Usuń element z harmonogramu",
+    "m_16908dda963dfb": "Odblokuj element przed usunięciem.",
+    "m_f3d1e253b03fec": {
+      "message": "{v0} usunięto z harmonogramu.",
+      "format": "icu"
+    },
+    "m_5077e1ccd2528c": "Pomiń to wystąpienie",
+    "m_47d3ac4604e4e7": "Wystąpienie pominięte",
+    "m_a6239fa7d881e6": "Pozostała część serii pozostaje bez zmian.",
+    "m_03e6d946504c88": "Nie można pominąć wystąpienia",
+    "m_3412d5ecfb9426": "+ Spotkanie",
+    "m_d2439aea71763b": " Dodaj sekcję",
+    "m_7ab592d7f0ac31": "Nie można otworzyć rezerwacji",
+    "m_8e790a3da446b3": "Podwójna rezerwacja",
+    "m_0d9ab74b01176d": {
+      "message": "{v0} ma już „{v1}” w tym czasie.",
+      "format": "icu"
+    },
+    "m_1beb27943ccbcc": "Przenieś mimo to",
+    "m_f7f2316ad1ab84": "Konflikt zależności",
+    "m_d365ffcceeefb8": "Umieść mimo to",
+    "m_1d65c1825d9900": {
+      "message": "Przenieś też {v0}",
+      "format": "icu"
+    },
+    "m_097dfe32460ffa": "Nie można przenieść serii",
+    "m_1e0aba808770e4": "Serie cykliczne są niedostępne.",
+    "m_7953331a751749": "Zmienione wystąpienia zachowują własne terminy.",
+    "m_bfdc1fdb3f0455": "Cofnięto planowanie",
+    "m_8efc96f3923e56": {
+      "message": "„{v0}” oczekuje na ponowne zaplanowanie.{v1}",
+      "format": "icu"
+    },
+    "m_8afdc8d5f49750": "Sekcja przeniesiona",
+    "m_89253006d613b2": {
+      "message": "Sekcja {v0}",
+      "format": "icu"
+    },
+    "m_7b78fd90e05b38": "Usuń sekcję",
+    "m_63ed89896ca1fd": "Sekcja usunięta",
+    "m_2b971ca1f6d266": "Nie usunięto sekcji",
+    "m_d8055d301e18f0": "Połącz mimo to",
+    "m_f0c597ac4d6e6a": {
+      "message": "Połącz i przesuń {v0} później (na {v1})",
+      "format": "icu"
+    },
+    "m_392c706a57bff2": "Połączenie poza kolejnością",
+    "m_20e20e12123c05": "Usuń zależność",
+    "m_e4eb7cc1c4acdc": "Zachowaj link",
+    "m_9fcf53a8fbd1f1": "Odłącz",
+    "m_59ef362ab40231": "Nazwa sekcji",
+    "m_12fe95478537e0": "Wpisz nazwę sekcji.",
+    "m_97813e82c67c81": {
+      "message": "&nbsp; {v0}",
+      "format": "icu"
+    },
+    "m_d674899969da48": "Dni",
+    "m_aa9428964b380c": " Cały dzień",
+    "m_7dec6cba9a431a": "Ładowanie dostępnych osób…",
+    "m_a52fa801b453f7": "Zapisz szczegóły projektu przed zaplanowaniem.",
+    "m_1c904017c39da4": "Najpierw wybierz datę.",
+    "m_e4cb1e86316568": "Sprzęt wyłączony do serwisu",
+    "m_ea600c018fb36c": "Zapisywanie…",
+    "m_7f346af890d26b": {
+      "message": "Ktoś inny zmienił ten element (teraz „{v0}”, {v1}). Twoje zmiany są zachowane — sprawdź je i zapisz ponownie.",
+      "format": "icu"
+    },
+    "m_9646d025bd1c50": {
+      "message": "{v0} Usuń sprzęt lub wybierz inny termin.",
+      "format": "icu"
+    },
+    "m_7ccde50eeb747e": "Konflikt sprzętu",
+    "m_546d5605db6182": "Prace tego projektu",
+    "m_f90e85dc0a1229": "Umieszczanie ",
+    "m_f304934ce256cb": "Dowolna jednostka"
   },
   "projects": {
     "m_f6128467e18fe0": "Uwaga:",
@@ -5345,7 +5481,7 @@
     "m_b3e9ab9f7ab3c0": "Dodano spotkanie do projektu.",
     "m_9e8700da1990da": "Zaplanowano prace",
     "m_c0406f40f63018": "Zaktualizowano harmonogram produkcji.",
-    "m_ab2a08d55b6265": "Pozycja harmonogramu",
+    "m_ab2a08d55b6265": "Element harmonogramu",
     "m_5f33d082e19857": "Umieszczono harmonogram projektu",
     "m_84d1c4fbb42b86": "Nie udało się zaplanować pakietu",
     "m_0c0a1a5bde2186": "Zaplanowano dostawę",
@@ -5405,7 +5541,795 @@
       "message": "Dostawa: {v0}",
       "format": "icu"
     },
-    "m_8441977801a24a": "1 dzień"
+    "m_8441977801a24a": "1 dzień",
+    "set_add": "Dodaj",
+    "set_who_assigned": "Kto może być przypisany",
+    "set_own_off": "Użyj firmowych",
+    "set_can_book": "Można rezerwować",
+    "set_any_person": "Dowolna osoba",
+    "set_any_group": "Dowolna grupa",
+    "set_companies": "Firmy zewnętrzne",
+    "set_nobody": "Nikt",
+    "set_someone": "Pozwól przypisać kogoś lub zostawić bez przypisania.",
+    "set_unassigned": "Można zostawić bez przypisania",
+    "set_one_way": "Wybierz SMS, e-mail lub oba.",
+    "set_when_before": {
+      "message": "{time} przed",
+      "format": "icu"
+    },
+    "set_when_day_before": {
+      "message": "Dzień wcześniej o {at}",
+      "format": "icu"
+    },
+    "set_when_days_before": {
+      "message": "{time} przed o {at}",
+      "format": "icu"
+    },
+    "set_when_same_day": {
+      "message": "Tego dnia o {at}",
+      "format": "icu"
+    },
+    "set_text_waiting": "SMS czeka na zatwierdzenie",
+    "set_text_attention": "SMS wymaga zmiany",
+    "set_text_off": "SMS-y nie są skonfigurowane",
+    "set_pending": "Oczekuje",
+    "set_set_up": "Skonfiguruj",
+    "set_email_off": "E-mail nie jest skonfigurowany",
+    "set_not_written": "Nie napisano",
+    "set_ask_confirm": "Poproś o potwierdzenie",
+    "set_booked": "Zarezerwowano",
+    "set_way_when": "Gdy ktoś kliknie",
+    "set_the_visit": "Wizyta",
+    "set_follow_up": "Kontynuacja",
+    "set_follow_when": "Pyta, jak poszło",
+    "set_off": "Wyłączone",
+    "set_send": "Wyślij",
+    "set_send_days": "Dni przed",
+    "set_send_day": "Tego dnia",
+    "set_send_before": "Tuż przed",
+    "set_at": "O",
+    "set_how_long": "Ile czasu przed",
+    "set_none_keep": "Zachowaj wizytę",
+    "set_none_tell": "Powiadom zespół",
+    "set_none_release": "Usuń z harmonogramu",
+    "set_none_cancel": "Anuluj wizytę",
+    "set_no_answer": "Jeśli nie odbiorą",
+    "set_then": "Następnie",
+    "set_wait_for": "Daj im",
+    "set_wait_until": "Ale nie później niż",
+    "set_before_visit": "przed wizytą",
+    "set_who_sees": "Kto widzi potwierdzenie",
+    "set_everyone": "Wszyscy",
+    "set_only_some": "Tylko niektórzy",
+    "set_when": "Kiedy",
+    "set_which_visits": "Które wizyty",
+    "set_every_visit": "Każda wizyta",
+    "set_some_types": "Niektóre typy",
+    "set_message": "Wiadomość",
+    "set_by_text": "SMS",
+    "set_by_email": "E-mail",
+    "set_portal_link": "Dodaj link do portalu",
+    "set_write_text": "Napisz tekst",
+    "set_w_intro": "Gdy zaczynają przenosić wizytę",
+    "set_w_choose": "Z wyborem terminów",
+    "set_w_none": "Gdy nic nie jest dostępne",
+    "set_w_moved": "Gdy została przeniesiona",
+    "set_w_requested": "Gdy poprosili",
+    "set_w_approved": "Gdy zatwierdzisz",
+    "set_w_declined": "Gdy odrzucisz",
+    "set_rescheduling": "Zmiana terminu",
+    "set_customers_can": "Klienci mogą",
+    "set_can_move": "Przenieść wizytę",
+    "set_can_cancel": "Anulować wizytę",
+    "set_until": "Do",
+    "set_until_when": "Nie później niż",
+    "set_how": "Jak",
+    "set_in_portal": "W ich portalu",
+    "set_then_what": "Co się dzieje",
+    "set_tell_team": "Powiadom zespół",
+    "set_a_move": "Przeniesienie",
+    "set_at_once": "Dzieje się od razu",
+    "set_waits": "Czeka na Twoje OK",
+    "set_todo_for": "Dla",
+    "set_tell_customer": "Powiadom klienta przez",
+    "set_portal_only": "Tylko portal",
+    "set_text_email": "SMS i e-mail",
+    "set_words": "Co widzą klienci",
+    "set_the_time": "nowy termin",
+    "m_deleted_elsewhere_body": "Element usunięto w innym oknie, więc zmiany nie zostały zapisane.",
+    "m_changed_elsewhere_body": "Ktoś inny zmienił ten element. Pokazano najnowszy harmonogram — zastosuj zmianę ponownie, jeśli jest nadal potrzebna.",
+    "m_changed_elsewhere_delete": "Zmienione przez kogoś innego — usunąć mimo to?",
+    "sch_undo_lock": "Zablokuj",
+    "sch_locked": "Zablokowane",
+    "sch_unlocked": "Odblokowane",
+    "sch_undo_finish": "Zakończ",
+    "sch_finished": "Zakończone",
+    "sch_not_finished": "Niezakończone",
+    "m_undo": "Cofnij",
+    "sch_unscheduled": {
+      "message": "Wróć do {column}",
+      "format": "icu"
+    },
+    "sch_undo_days": "Dni",
+    "sch_column": "Do zaplanowania",
+    "sch_unassigned_tag": "Nieprzypisane",
+    "sch_ordered": "Zamówione",
+    "sch_not_ordered": "Niezamówione",
+    "sch_under": {
+      "message": "{count, plural, one {# element} few {# elementy} many {# elementów} other {# elementów}} pod {name}",
+      "format": "icu"
+    },
+    "sch_group_sales": "Sprzedaż",
+    "sch_group_production": "Produkcja",
+    "sch_search": "Szukaj",
+    "sch_no_match": "Brak wyników",
+    "sch_nothing": "Nic do zaplanowania",
+    "m_deleted_elsewhere": "Usunięte przez kogoś innego",
+    "m_changed_elsewhere": "Zmienione przez kogoś innego",
+    "m_saving": "Zapisywanie…",
+    "m_recurrence_summary": {
+      "message": "{cadence} · {ending}",
+      "format": "icu"
+    },
+    "m_event_not_found": "Nie znaleziono wydarzenia",
+    "m_event_not_found_detail": "Może zostało usunięte lub nie jest na harmonogramie, który widzisz.",
+    "sch_options": "Opcje",
+    "sch_set_up": "Ustawienia",
+    "sch_equipment_filled": {
+      "message": "{count} z {needed} przypisanych",
+      "format": "icu"
+    },
+    "sch_part_of_time": "Tylko część czasu",
+    "sch_needs": "Wymaga",
+    "sch_needs_type": "Wymaga…",
+    "sch_add_equipment": "Dodaj sprzęt",
+    "m_equipment_details": "Szczegóły sprzętu",
+    "sch_pick_a_day": "Wybierz dzień",
+    "sch_unlock_time": "Odblokuj",
+    "sch_lock_time": "Zablokuj",
+    "sch_confirm_reset": "Oznacz jako niepotwierdzone",
+    "sch_confirm_yes": "Potwierdzone",
+    "sch_confirm_no": "Odrzucone",
+    "sch_confirm_again": "Zapytaj ponownie",
+    "sch_confirm_ask": "Zapytaj teraz",
+    "sch_confirm_waiting": "Oczekiwanie na odpowiedź",
+    "sch_text": "SMS",
+    "sch_portal_link": "Link do portalu",
+    "sch_send": "Wyślij",
+    "sch_send_morning": "Tego ranka",
+    "sch_send_time": "Tego dnia, o czasie",
+    "sch_send_before": "Godziny przed",
+    "sch_send_days": "Dni przed",
+    "sch_hours": "Godziny",
+    "sch_days": "Dni",
+    "sch_answer_by": "Odpowiedź do, minuty przed",
+    "sch_no_reply_keep": "Zachowaj",
+    "sch_no_reply_tell": "Powiadom nas",
+    "sch_no_reply_release": "Usuń z harmonogramu",
+    "sch_no_reply_cancel": "Anuluj",
+    "sch_ask_confirm": "Poproś o potwierdzenie",
+    "sch_asked": "Zapytano",
+    "sch_unconfirmed": "Niepotwierdzone",
+    "sch_not_saved": "Niezapisane",
+    "sch_notice": "Powiadomienie, minuty",
+    "sch_ahead": "Dni wcześniej",
+    "sch_max_changes": "Liczba zmian",
+    "sch_goes": "Kto jedzie",
+    "sch_goes_same": "Ta sama osoba",
+    "sch_goes_choice": "Klient wybiera",
+    "sch_review_no": "Niepotrzebne",
+    "sch_review_yes": "Przez nas",
+    "sch_tell_customer": "Powiadom ich przez",
+    "sch_text_email": "SMS i e-mail",
+    "sch_tell_staff": "Powiadom zespół",
+    "sch_review_todo": "Dodaj zadanie",
+    "sch_asked_for": {
+      "message": "Klient poprosił o {when}",
+      "format": "icu"
+    },
+    "sch_accept": "Akceptuj",
+    "sch_decline": "Odrzuć",
+    "sch_show_title": "Tytuł",
+    "sch_show_who": "Kto przyjeżdża",
+    "sch_customer_note": "Notatka dla klienta",
+    "sch_accepted": "Zaakceptowane",
+    "sch_declined": "Odrzucone",
+    "sch_try_that_again": "To najnowsza wersja. Spróbuj ponownie.",
+    "sch_discard": "Odrzucić zmiany?",
+    "sch_discard_ok": "Odrzuć",
+    "sch_keep_editing": "Kontynuuj edycję",
+    "sch_scope_keep": "Zachowaj powtarzanie",
+    "sch_scope_end": "Zakończ serię tutaj",
+    "sch_scope_this": "Tylko to",
+    "sch_scope_following": "To i późniejsze",
+    "sch_scope_all": "Wszystkie",
+    "sch_scope": "Zapisz dla",
+    "m_readonly_schedule": "Możesz przeglądać harmonogram, ale nie masz uprawnień do jego zmiany.",
+    "m_layer_hide": {
+      "message": "Ukryj {layer}",
+      "format": "icu"
+    },
+    "m_layer_show": {
+      "message": "Pokaż {layer}",
+      "format": "icu"
+    },
+    "m_view_only": "Tylko podgląd",
+    "m_type_equipment_maintenance": "Konserwacja sprzętu",
+    "m_type_equipment_reservation": "Rezerwacja sprzętu",
+    "m_type_vehicle_booking": "Rezerwacja pojazdu",
+    "m_type_event": "Wydarzenie",
+    "m_undo_move": "Przesunięcie",
+    "m_scheduling_settings": "Ustawienia harmonogramu",
+    "m_undo_assign": "Przypisanie",
+    "m_assignee_toggle_hint": "Kliknij, aby dodać lub usunąć",
+    "m_undo_route": "Plan trasy",
+    "m_route_applied": "Trasa zaplanowana",
+    "m_undo_many": "Zmiana harmonogramu",
+    "m_undo_equipment": "Sprzęt",
+    "m_equipment_off": "Zdjęto",
+    "m_undo_unschedule": "Usuń z harmonogramu",
+    "m_link_circle": "Będą na siebie czekać",
+    "m_undo_link": "Połączenie",
+    "m_linked": "Połączone",
+    "m_unlinked": "Połączenie usunięte",
+    "m_view_short": "Widok",
+    "m_refreshing": "Odświeżanie…",
+    "m_clear_filter": "Wyczyść filtr",
+    "m_all_day_continues": "Cały dzień (kontynuacja)",
+    "m_until": "Do",
+    "m_onward": "i dalej",
+    "m_close": "Zamknij",
+    "m_nothing_scheduled_day": "Nic nie jest zaplanowane na ten dzień.",
+    "m_loading_schedule": "Ładowanie harmonogramu…",
+    "m_all_types_hidden": "Wszystkie harmonogramy są ukryte. Włącz Sprzedaż, Produkcję lub Inne, aby zobaczyć elementy.",
+    "m_schedule_load_offline": "Nie można połączyć się z serwerem. Sprawdź połączenie.",
+    "m_schedule_load_slow": "Serwer odpowiada zbyt długo.",
+    "m_schedule_load_failed": "Serwer nie zwrócił harmonogramu.",
+    "m_retrying": "Ponawianie…",
+    "m_retry": "Ponów",
+    "m_schedule_load_error": "Nie można załadować harmonogramu",
+    "sch_linked_moved": {
+      "message": "{count, plural, one {# powiązany element też przeniesiono} few {# powiązane elementy też przeniesiono} many {# powiązanych elementów też przeniesiono} other {# powiązanych elementów też przeniesiono}}",
+      "format": "icu"
+    },
+    "sch_assigned_to": {
+      "message": "Przypisano do {name}",
+      "format": "icu"
+    },
+    "sch_unassigned": "Nieprzypisane",
+    "sch_now_when": {
+      "message": "Teraz {when}",
+      "format": "icu"
+    },
+    "sch_moved_to_with": {
+      "message": "Przeniesiono na {when}, {name}",
+      "format": "icu"
+    },
+    "sch_moved_to": {
+      "message": "Przeniesiono na {when}",
+      "format": "icu"
+    },
+    "m_scope_all": "Wszystkie wydarzenia",
+    "m_scope_following_short": "To i kolejne",
+    "m_scope_this": "To wydarzenie",
+    "m_scope_move_title": "Przenieś wydarzenie cykliczne",
+    "sch_following_moved": "To i kolejne przeniesiono",
+    "sch_all_moved": "Wszystkie przeniesiono",
+    "sch_undo_series": "Przesunięcie serii",
+    "sch_removed_name": {
+      "message": "Usunięto {name}",
+      "format": "icu"
+    },
+    "set_move_name": {
+      "message": "Przenieś {name}",
+      "format": "icu"
+    },
+    "set_new": "Nowy",
+    "set_no_types": "Brak typów wizyt",
+    "set_archived": "Zarchiwizowane",
+    "set_restore": "Przywróć",
+    "set_archive_sure": "Zarchiwizować?",
+    "set_counts_visit": "Wizyta",
+    "set_counts_sales": "Spotkanie sprzedażowe",
+    "set_counts_follow": "Kontynuacja sprzedaży",
+    "set_counts_work": "Praca nad projektem",
+    "set_length": "Czas trwania",
+    "set_new_type": "Nowy typ wizyty",
+    "set_copy": "Kopiuj",
+    "set_archive": "Archiwizuj",
+    "set_time": "Czas",
+    "set_books": "Rezerwuje",
+    "set_books_time": "Czas",
+    "set_books_days": "Całe dni",
+    "set_customer_told": "Klient jest informowany",
+    "set_exact": "Dokładny czas",
+    "set_window": "Okno",
+    "set_window_length": "Okno",
+    "set_starts_every": "Godziny rozpoczęcia co",
+    "set_repeats": "Powtarza się",
+    "set_every": "Co",
+    "set_quarters": "kwartały",
+    "set_quarter": "kwartał",
+    "set_visits_in_all": "wszystkich wizyt",
+    "set_belongs": "Należy do",
+    "set_where": "Gdzie",
+    "set_place": "Miejsce",
+    "set_place_project": "Adres projektu",
+    "set_place_office": "Nasze biuro",
+    "set_place_other": "Inny adres",
+    "set_place_none": "Brak miejsca",
+    "set_address": "Adres",
+    "set_no_office": "Twoja firma nie ma jeszcze adresu",
+    "set_needs_project": "Musi być dla projektu",
+    "set_counts_as": "Liczy się jako",
+    "set_delivery": "To jest dostawa",
+    "set_timed_by": "Przyjazd i wyjazd oznaczany przez",
+    "set_timed_person": "Osoba",
+    "set_timed_phone": "Lokalizacja telefonu",
+    "set_timed_first": "Pierwsze z nich",
+    "set_online": "Klienci mogą rezerwować online",
+    "set_no_forms": "Brak formularzy na stronie",
+    "set_customer_gets": "Klient otrzymuje",
+    "set_msg_confirm": "Potwierdzenie",
+    "set_msg_reminder": "Przypomnienie",
+    "set_msg_way": "W drodze",
+    "set_messages": "Wiadomości do klienta",
+    "set_hours_wrong": "Koniec musi być po początku.",
+    "set_overlap_warn": "Ostrzeż",
+    "set_overlap_block": "Zablokuj",
+    "set_overlap_allow": "Zezwól",
+    "set_not_bookable": "Nie można rezerwować",
+    "set_extra_between": {
+      "message": "{time} więcej między",
+      "format": "icu"
+    },
+    "set_no_travel": "Brak czasu dojazdu",
+    "set_double": "Podwójna rezerwacja",
+    "set_rules": "Zasady rezerwacji",
+    "set_hours": "Godziny",
+    "set_between": "Czas między wizytami",
+    "set_one_day": "Zostaw co najmniej jeden dzień wolny.",
+    "set_visits_from": "Wizyty są między",
+    "set_from": "Od",
+    "set_to": "Do",
+    "set_by_day": "Różne godziny w niektóre dni",
+    "set_limits_team": "Rezerwacje zespołu też podlegają tym zasadom",
+    "set_fit": "Jak pasują wizyty",
+    "set_travel": "Zostaw czas na dojazd",
+    "set_speed": "Średnia prędkość",
+    "set_mph": "km/h",
+    "set_road": "Drogi są dłuższe niż linia prosta",
+    "set_drive_least": "Najkrótszy dojazd",
+    "set_drive_spare": "Zapas czasu na każdy dojazd",
+    "set_drive_unknown": "Gdy brakuje adresu",
+    "set_when_customers": "Gdy klienci rezerwują",
+    "set_soonest": "Nie wcześniej niż",
+    "set_from_now": "od teraz",
+    "set_furthest": "Do",
+    "set_days_ahead": "dni do przodu",
+    "set_daily": "Limit wizyt dziennie",
+    "set_daily_most": "Najwięcej dziennie",
+    "set_back": "Zostaw miejsca dla zespołu",
+    "set_back_none": "Brak",
+    "set_back_count": "Liczba",
+    "set_back_share": "Udział",
+    "set_back_each": "Zostawiane przy każdym czasie",
+    "set_own_rules": "Osoby i grupy z własnymi zasadami",
+    "set_own_none": "Wszyscy stosują powyższe zasady",
+    "sch_back": "Wstecz",
+    "sch_series_ended": "Seria zakończona",
+    "sch_following_saved": "Zapisano to i późniejsze",
+    "sch_all_saved": "Wszystko zapisane",
+    "sch_skip_ask": {
+      "message": "Pominąć „{name}” w dniu {day}?",
+      "format": "icu"
+    },
+    "sch_skip_ok": "Pomiń",
+    "sch_keep": "Zachowaj",
+    "sch_skipped": "Pominięto",
+    "sch_undo_edit": "Edytuj",
+    "m_title_required": "Dodaj tytuł",
+    "sch_pick_first_day": "Wybierz pierwszy dzień",
+    "sch_saved": "Zapisano",
+    "sch_linked_not_moved": "Niektóre powiązane nie przeniesione",
+    "sch_undo_delete": "Usuń",
+    "sch_deleted": "Usunięto",
+    "sch_not_deleted": "Nie usunięto",
+    "sch_this_event": "to wydarzenie",
+    "sch_delete": "Usuń",
+    "sch_delete_occurrence": {
+      "message": "Usunąć tylko „{name}”? Nie można cofnąć.",
+      "format": "icu"
+    },
+    "sch_delete_changed": {
+      "message": "Ktoś inny zmienił „{name}”. Usunąć mimo to?",
+      "format": "icu"
+    },
+    "sch_no_answer": "Nie można połączyć się z serwerem",
+    "sch_also_booked": "Zarezerwowane o tej porze",
+    "sch_not_eligible": "Nie dla tego typu",
+    "sch_booked": "Zarezerwowane",
+    "sch_assign": "Przypisz",
+    "sch_nobody_else": "Nikt inny",
+    "m_event_editor_load_failed": "Nie można otworzyć wydarzenia",
+    "sch_lock_ordered": "Materiały zamówione",
+    "sch_notes": "Notatki",
+    "sch_repeat": "Powtórz",
+    "sch_equipment": "Sprzęt",
+    "sch_customer": "Klient",
+    "m_event_editor": "Szczegóły wydarzenia",
+    "m_close_discard": "Zamknij bez zapisywania",
+    "sch_type_sales": "Sprzedaż",
+    "sch_type_work": "Praca",
+    "sch_type_delivery": "Dostawa",
+    "m_event_type": "Typ wydarzenia",
+    "sch_cancelled": "Anulowano",
+    "sch_changed_elsewhere": "Zmienione przez kogoś innego. Twoje zmiany są nadal tutaj.",
+    "sch_add_project": "Dodaj projekt",
+    "sch_more": {
+      "message": "+{count} więcej",
+      "format": "icu"
+    },
+    "sch_skip": "Pomiń to",
+    "sch_daily": "Codziennie",
+    "sch_after_times": "Po",
+    "sch_times": "Razy",
+    "sch_charge_each": "Opłata za każdym razem",
+    "sch_billed": "Rozliczone",
+    "sch_cost_each": "Koszt za każdym razem",
+    "m_undo_place": "Umieszczenie",
+    "sch_pick_day": "Wybierz dzień dla",
+    "m_placement_saving": "Zapisywanie…",
+    "sch_placed_on": {
+      "message": "Umieszczono {when}",
+      "format": "icu"
+    },
+    "sch_try_again": "Spróbuj ponownie",
+    "sch_follows_waiting": {
+      "message": "{name} jest pierwszy i nie ma jeszcze daty",
+      "format": "icu"
+    },
+    "sch_not_assigned": {
+      "message": "Nie można przypisać {name}",
+      "format": "icu"
+    },
+    "set_not_loaded": "Nie można załadować tych ustawień.",
+    "set_from_to": {
+      "message": "Od {min} do {max}",
+      "format": "icu"
+    },
+    "set_day_from": {
+      "message": "{day} od",
+      "format": "icu"
+    },
+    "set_day_to": {
+      "message": "{day} do",
+      "format": "icu"
+    },
+    "set_gone": "Już nie tutaj",
+    "set_remove_name": {
+      "message": "Usuń {name}",
+      "format": "icu"
+    },
+    "set_anyone": "Ktokolwiek",
+    "set_a_person": "Osoba",
+    "set_a_group": "Grupa",
+    "set_choose_who": "Wybierz kto",
+    "set_all_of_them": "Wszyscy",
+    "set_members_all": "Cała grupa wolna",
+    "set_members_free": {
+      "message": "{share} grupy wolna",
+      "format": "icu"
+    },
+    "set_members_any": "Cała grupa liczy się jako jeden",
+    "set_people_groups": "Osoby lub grupy",
+    "set_people": "Osoby",
+    "set_groups": "Grupy",
+    "set_nobody_goes": "Nikt nie musi iść",
+    "set_add_who": "Dodaj kto idzie",
+    "set_departments": "Działy",
+    "set_who": "Kto może wziąć",
+    "set_how_many": "Ile",
+    "set_icon_colour": "Ikona i kolor",
+    "set_type_name": "Nazwij tę wizytę",
+    "set_name": "Nazwa",
+    "set_colour": "Kolor",
+    "set_other_colour": "Inny kolor",
+    "set_icon": "Ikona",
+    "settings_title": "Harmonogram",
+    "set_name_first": "Nadaj nazwę, aby zapisać.",
+    "set_address_first": "Wprowadź adres.",
+    "set_types": "Typy wizyt",
+    "set_nobody_yet": "Nikt nie może wziąć",
+    "set_booked_online": "Zarezerwowane online",
+    "m_407444280ca9bb": {
+      "message": "{v21} zaawansowanych pól wydarzenia",
+      "format": "icu"
+    },
+    "m_85c85d8d0ddcb3": "Brak dostaw materiałów oczekujących na zaplanowanie.",
+    "m_788928fd084fda": "Brak dostępnych pojazdów.",
+    "m_c71ee644be52a3": "Zarezerwowane gdzie indziej w tym oknie",
+    "m_e97309f102e999": "Brak sprzętu w tym wydarzeniu.",
+    "m_c637d35dfeb2ed": "Dodaj sprzęt…",
+    "m_f22c771a404a1e": "Wymagaj typu bez wybierania jednostki. Zestawy mogą wypełnić pola wymagań.",
+    "m_9f3d23d05302f4": "Wymagany typ sprzętu…",
+    "m_00ee416bc52e89": "Wymagana ilość",
+    "m_1794d866e6d945": "Dodaj wymaganie sprzętu",
+    "m_1c69c58f6eed2f": "Dodaj wymaganie",
+    "m_e9f168b05e36e6": "Godziny przed",
+    "m_3b546ab0f78697": "O",
+    "m_8af1d7ae3a4dbf": "Klient prosi o zmianę",
+    "m_ca28a4d7fe5428": {
+      "message": "Prośba o {v0}. Bieżąca wizyta pozostaje zarezerwowana do rozpatrzenia.",
+      "format": "icu"
+    },
+    "m_0bba16c1fd1444": "Odrzuć",
+    "m_b7af2068fe4024": "Zatwierdź zmianę",
+    "m_746250c5372a9a": " Udostępnij wizytę klientowi, aby pokazać akcję w portalu.",
+    "m_0a906f5bfd87a7": "Nikt inny nie kwalifikuje się do tego typu wydarzenia.",
+    "m_14bec9b094ca21": "Cykliczne",
+    "m_477ebb1c6c5f83": "Powtarza się",
+    "m_093d55e6272fc0": "Co tydzień",
+    "m_d7014f792d2583": "Co miesiąc",
+    "m_03e59d03617275": "Co kwartał",
+    "m_ef289ba5429ef5": "Co rok",
+    "m_aa2628166dd6f2": "Codziennie",
+    "m_b25bba33f32e79": "Co",
+    "m_949158d13efad4": "Kończy się",
+    "m_35304e673f218d": "Nigdy",
+    "m_ab4cb92c128c9b": "W określonym dniu",
+    "m_58e24f3e842b25": "Po określonej liczbie powtórzeń",
+    "m_75319fcfef3f5e": "Data zakończenia",
+    "m_328e02d666e842": "Wystąpienia",
+    "m_0c10cb9ccabd39": "Jeszcze nie zamówione",
+    "m_a043dc814fd7c4": "Udostępnij klientowi",
+    "m_ab1e5a7c9771dd": "Domyślnie wyłączone. Wybierz dokładnie, co ma się pokazać w portalu klienta.",
+    "m_aa81c572cfc2fb": "Pokaż tytuł wydarzenia ",
+    "m_8e8f7e1056f5d2": {
+      "message": "(wyłącz, aby pokazać tylko „{v5}”)",
+      "format": "icu"
+    },
+    "m_0a4066db1bfb68": "Pokaż przypisaną załogę lub członka zespołu",
+    "m_413958fd110fa8": "Notatka dla klienta",
+    "m_447a66c6fb0f03": "Szczegóły udostępniania klientowi",
+    "m_3bfd292017bba4": "Dodaj szczegóły, które klient powinien zobaczyć po otwarciu wydarzenia",
+    "m_90a374781263be": "Wyszukaj, aby przypisać projekt",
+    "m_89250227eee734": "Utwórz nowy projekt",
+    "m_90e27d705bee80": " Usuń",
+    "m_438062886ff2f5": "Zobacz projekt",
+    "m_8b9aa12deed5b3": "Brak projektów oczekujących na umieszczenie.",
+    "m_80fdf3a3a8501b": "Wyświetlane elementy",
+    "m_4a04382820d2e1": "Inne",
+    "m_92e47dd97f2a57": "Harmonogramy do pokazania",
+    "m_3955ac79d2d28d": "Dni przed",
+    "m_07092d81e20aa1": "Pobieraj opłatę przy każdej wizycie",
+    "m_8392c3fac72956": "Częstotliwość rozliczeń",
+    "m_1afa80926cecc4": "Koszt za wizytę",
+    "m_50ffa923d4cef5": "Przypisz projekt, aby dodać rozliczenia cykliczne i koszty za wizytę.",
+    "m_cea9172cdfbc16": "To część istniejącej serii. Zapisywanie zmian aktualizuje przyszłe wystąpienia.",
+    "m_74a7e43c28372e": " Data jest w przeszłości",
+    "m_f69f05e2099da1": "· Esc",
+    "m_79a5da2157852d": "Odrzucić niezapisane umieszczenie?",
+    "m_f56e0b51fbba19": "Ładowanie oczekującej pracy…",
+    "m_f0efcaaf4e06b5": "Włącz Sprzedaż lub Produkcję, aby zobaczyć pracę oczekującą na zaplanowanie.",
+    "m_a9b0d9bd44a601": "Tylko podgląd — możesz zobaczyć oczekującą pracę, ale nie możesz jej zaplanować.",
+    "m_e1310df1f3dc43": {
+      "message": "Umieść {v0} na {v1}",
+      "format": "icu"
+    },
+    "m_1beb27943ccbcc": "Przenieś mimo to",
+    "m_f7f2316ad1ab84": "Konflikt zależności",
+    "m_812cece55bd2b8": "Przenoszenie powiązanych elementów…",
+    "m_8615af9bed16e7": {
+      "message": "{v0} z {v1}: {v2}",
+      "format": "icu"
+    },
+    "m_8afdc8d5f49750": "Sekcja przeniesiona",
+    "m_d24ceb31a473cf": "Sekcja nie została przeniesiona",
+    "m_27dda9a550dc57": "Wystąpienia zmienione indywidualnie zachowują własne zmiany.",
+    "m_55fc0d3f9b2c46": "Niektóre powiązane elementy nie zostały przeniesione",
+    "m_c0f01c57e4f867": {
+      "message": "W dół do {v0}",
+      "format": "icu"
+    },
+    "m_df409d3af8ced4": "Przypisz mimo to",
+    "m_542b8612dae1ec": "Sprzęt do przypisania",
+    "m_2bec0ed8287112": {
+      "message": "{v0} Czy na pewno chcesz przypisać ten sprzęt do wydarzenia?",
+      "format": "icu"
+    },
+    "m_4d82f3aea25496": {
+      "message": "Masz niezapisane zmiany w „{v0}”. Odrzucić je?",
+      "format": "icu"
+    },
+    "m_b3ebdfc21e717e": "Niezapisane zmiany",
+    "m_1e0aba808770e4": "Serie cykliczne są niedostępne.",
+    "m_e41dbeb6f22070": {
+      "message": "Pominąć „{v0}” w dniu {v1}? Reszta serii pozostanie bez zmian.",
+      "format": "icu"
+    },
+    "m_5077e1ccd2528c": "Pomiń to wystąpienie",
+    "m_47d3ac4604e4e7": "Wystąpienie pominięte",
+    "m_a6239fa7d881e6": "Reszta serii pozostaje bez zmian.",
+    "m_03e6d946504c88": "Nie można pominąć wystąpienia",
+    "m_1427f74f754212": "Utworzono element cykliczny",
+    "m_7b78fd90e05b38": "Usuń sekcję",
+    "m_63ed89896ca1fd": "Sekcja usunięta",
+    "m_2b971ca1f6d266": "Sekcja nie została usunięta",
+    "m_6e7186064bbc75": {
+      "message": "„{v0}” został już usunięty w innym oknie.",
+      "format": "icu"
+    },
+    "m_71141eb1007090": "ciąg",
+    "m_29a71fe4dadd97": {
+      "message": "{v4} (Esc)",
+      "format": "icu"
+    },
+    "m_305bbbf2643e91": "Masz niezapisane zmiany. Odrzucić i otworzyć projekt?",
+    "m_c3610f5f3af0f8": "Odblokuj element, by zmienić czas.",
+    "m_e76e4878d86c79": "Zapisywanie — nie można anulować",
+    "m_f916517a1f1eb2": "Jeszcze nie zapisano",
+    "m_58fcdc22aa8983": "Serwer nie odpowiedział. Szkic zapisany — sprawdź połączenie i kliknij ✓.",
+    "m_98bdc875e93de4": "Nie zapisano",
+    "m_52f3cd56e20ee6": "Nie można połączyć z serwerem. Szkic zapisany — sprawdź połączenie i kliknij ✓.",
+    "m_726e40e486f63a": "Już zaplanowane przez kogoś innego",
+    "m_a3b2dbc414d7d8": {
+      "message": "{v0} otrzymał {v1} podczas umieszczania. Kalendarz pokazuje aktualny stan — nic nowego nie utworzono.",
+      "format": "icu"
+    },
+    "m_9223fd1d01ad28": {
+      "message": "{v0} jest zablokowany i nie można go umieścić.",
+      "format": "icu"
+    },
+    "m_00d4dd1a0bf4b8": "Umieszczanie harmonogramu",
+    "m_ba7a6f1ef4e1b3": {
+      "message": "Zapisywanie {v0} elementów w kolejności zależności… Nie zamykaj strony.",
+      "format": "icu"
+    },
+    "m_fcd2a4ca25df12": {
+      "message": "Zapisywanie „{v0}”…",
+      "format": "icu"
+    },
+    "m_d365ffcceeefb8": "Umieść mimo to",
+    "m_1d65c1825d9900": {
+      "message": "Przenieś też {v0}",
+      "format": "icu"
+    },
+    "m_1219b46c201c34": "Brak działu",
+    "m_2f05ff9564e552": "Ładowanie harmonogramu…",
+    "m_bb8ee09b13e870": "Pojazd niedostępny",
+    "m_7503e4e8892296": {
+      "message": "{v0} jest {v1} w tym czasie. Wybierz inny czas lub pojazd.",
+      "format": "icu"
+    },
+    "m_d4e0a2cef4011f": "Podwójna rezerwacja pojazdu",
+    "m_31bcae20c663ab": {
+      "message": "{v0} jest już zarezerwowany w tym czasie.",
+      "format": "icu"
+    },
+    "m_69878b6870022c": {
+      "message": "Rezerwacja {v0} została zaktualizowana.",
+      "format": "icu"
+    },
+    "m_ff7a9cdc44bd95": {
+      "message": "Nie można zarezerwować: {v0}",
+      "format": "icu"
+    },
+    "m_53ae351f59cfcf": "Sekcja nie zapisana",
+    "m_373593db262784": "Edytuj sekcję",
+    "m_59ef362ab40231": "Nazwa sekcji",
+    "m_02e5d73573e1b7": "Elementy pracy w tej sekcji",
+    "m_97ea26e2b745cd": " Usuń sekcję",
+    "m_05a530a278e186": "Sekcja wymaga nazwy.",
+    "m_080251dc92d47a": "Nazwij nową sekcję. Daty będą zgodne z elementami pracy.",
+    "m_29c41c89d5fb81": "Dodaj sekcję",
+    "m_7e40041cb4b04d": "Sekcja dodana",
+    "m_33c913b12ba42f": {
+      "message": "„{v0}” dodano do {v1}.",
+      "format": "icu"
+    },
+    "m_8f7bd25fc8e34c": "Nie dodano sekcji",
+    "m_d7e76eafafa320": "Wszystkie zaplanowane elementy są zablokowane lub ukończone.",
+    "m_aeee8bdaefab0d": "Przenoszenie projektu",
+    "m_e905f3d5f84abc": {
+      "message": "Zapisywanie {v0} elementów pracy…",
+      "format": "icu"
+    },
+    "m_624835a2490de8": {
+      "message": "„{v0}” zaplanowano na {v1}.{v2}{v3}",
+      "format": "icu"
+    },
+    "m_bfdc1fdb3f0455": "Cofnięto planowanie",
+    "m_8efc96f3923e56": {
+      "message": "„{v0}” czeka na ponowne zaplanowanie.{v1}",
+      "format": "icu"
+    },
+    "m_08791bb06c9b3b": "Cofnięcie nie powiodło się",
+    "m_d8055d301e18f0": "Połącz mimo to",
+    "m_6251178cdf890f": {
+      "message": "Połącz i przesuń {v0} później",
+      "format": "icu"
+    },
+    "m_392c706a57bff2": "Połączenie poza kolejnością",
+    "m_20e20e12123c05": "Usuń zależność",
+    "m_e4eb7cc1c4acdc": "Zachowaj link",
+    "m_9fcf53a8fbd1f1": "Odłącz",
+    "m_570d421382fbed": "Działy",
+    "m_aa7528e9ac1a3a": " Spotkanie",
+    "m_8a2ab0215efd91": "Nowe spotkanie",
+    "m_7b687eb499330d": {
+      "message": "Pokaż wszystko na {v0}",
+      "format": "icu"
+    },
+    "m_c13764a781fee4": "Pokaż wszystko tego dnia",
+    "m_4bf3626be3cad1": "Tylko podgląd",
+    "m_6ec55d8773a9d1": "Automatyczne wyznaczanie tras spotkań handlowych?",
+    "m_bf4010451a9318": "Już wyznaczono",
+    "m_16a303a7c9343f": {
+      "message": "Wszystkie spotkania na {v0} mają już sprzedawcę z najkrótszą trasą.{v1}",
+      "format": "icu"
+    },
+    "m_5d03d08c601e54": "Rezerwacja spotkania",
+    "m_26d9e056b279d8": "Dodano element wyposażenia",
+    "m_d7659962c79d05": {
+      "message": "{v0} jest teraz osobnym elementem pod „{v1}”{v2}{v3}",
+      "format": "icu"
+    },
+    "m_4270355cef79db": "Zarezerwowano na cały element.",
+    "m_40bd76c4ba8e58": "Na część elementu",
+    "m_82ee0192780622": {
+      "message": "{v0} Nic nie umieszczono.",
+      "format": "icu"
+    },
+    "m_135d97ee2b122e": "Nazwij sekcję. Umieść w niej elementy pracy, potem ustaw daty na osi czasu.",
+    "m_19b0fb98166c35": {
+      "message": "„{v0}” zaplanowano na {v1}.{v2}{v3}{v4}{v5}",
+      "format": "icu"
+    },
+    "m_a5481224995f93": "Skonfiguruj spotkania",
+    "m_7142a3b1d07f95": "Projekt połączony",
+    "m_55919a4199d793": {
+      "message": "{v0} jest teraz na {v1}.",
+      "format": "icu"
+    },
+    "m_14ae42747fae7c": "Nie połączono projektu",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} dni",
+      "format": "icu"
+    },
+    "m_8b01958ce966ea": {
+      "message": "{v1} trwa {v2}. Zmień liczbę dni",
+      "format": "icu"
+    },
+    "m_706382522db0c5": "Odblokuj element przed zmianą czasu trwania.",
+    "m_c770b54361b506": "Nie przypisano ekipy",
+    "m_a334ca06e1243a": "Nie przypisano sprzedawcy",
+    "m_489747e3974c8a": "Nie przypisano osoby ani zespołu",
+    "m_9e7e19c9e64a14": "Zapisz to umiejscowienie",
+    "m_2d8510904d5879": "Dopasuj",
+    "m_99c5499a328704": "Dopasuj wszystkie zaplanowane prace",
+    "m_aaebd7ccba0b30": "Projekt",
+    "m_3b6f930315dd91": "Zasób",
+    "m_b1ff370fe0ed2e": "Jeden wiersz na ekipę, osobę lub jednostkę. Przeciągnięcie zmienia daty; otwórz element, by zmienić przypisanie.",
+    "m_4b99865b7d9e8d": "Typy spotkań",
+    "m_78b3c6c37fa9c0": "Dodaj na część elementu",
+    "m_324a23dfd3aab8": "Projekt nie ma jeszcze elementów pracy. Dodaj je najpierw.",
+    "set_extra": "Więcej czasu między wizytami",
+    "set_as_company": "Jak w firmie",
+    "set_with_role": "Z jednym z tych uprawnień",
+    "set_only_these": "Tylko ci ludzie",
+    "set_any_match": "Każdy pasujący",
+    "set_with_tags": "Z tymi tagami",
+    "set_of_kind": "Tych rodzajów",
+    "set_only_groups": "Tylko te grupy",
+    "set_any_match_group": "Dowolna pasująca grupa",
+    "set_times": "Ile razy można przesunąć wizytę",
+    "set_by_reply": "Przez odpowiedź SMS/e-mail",
+    "set_agent_read": "Agenci AI widzą wolne terminy",
+    "set_agent_write": "Agenci AI przesuwają wizyty",
+    "set_offered_every": "Oferuj terminy co",
+    "set_hold": "Zablokuj wybrany termin na",
+    "set_todo": "Utwórz zadanie"
   },
   "settings": {
     "m_a54bc20fe42cea": " Ładowanie tablicy…",
@@ -9647,12 +10571,12 @@
     "m_61df468d92e238": "Wszystko",
     "m_0cd216c9c0268f": "dzień",
     "m_38fb2efd2cc400": {
-      "message": "Pokaż jeszcze {v0}: {v1}",
+      "message": "Pokaż {v0} więcej {v1}",
       "format": "icu"
     },
     "m_4c1e003542095e": "Pokaż mniej pozycji",
     "m_df608fef6e546a": {
-      "message": "Pokaż jeszcze całodzienne {v0}: {v1}",
+      "message": "Pokaż {v0} więcej całodniowych {v1}",
       "format": "icu"
     },
     "m_3935fe13124b65": "Pokaż mniej całodziennych pozycji",
@@ -9681,7 +10605,62 @@
     "m_048b624b01eed1": "Wybierz miesiąc",
     "m_c7c9d0d1ba2803": "Przejdź do dzisiaj",
     "m_bb31fd73cbfe3b": "Poprzedni",
-    "m_5e03a7c216f500": "Następny"
+    "m_5e03a7c216f500": "Następny",
+    "m_place_hint_month": "Kliknij puste miejsce w dniu, aby je umieścić",
+    "m_place_hint_timed": "Kliknij pusty czas lub dzień, aby je umieścić",
+    "m_place_hint_cancel": "anuluje",
+    "m_empty_section": "Brak elementów",
+    "m_empty_section_hint": "Ta sekcja nie ma jeszcze elementów pracy.",
+    "roster_on_event": {
+      "message": "W tym wydarzeniu: {names}",
+      "format": "icu"
+    },
+    "roster_nobody": "nikt",
+    "roster_more": {
+      "message": "(+{count} więcej)",
+      "format": "icu"
+    },
+    "roster_warning_count": {
+      "message": "{count, plural, one {# ostrzeżenie} few {# ostrzeżenia} many {# ostrzeżeń} other {# ostrzeżeń}}",
+      "format": "icu"
+    },
+    "m_locked_drag_hint": "Zablokowane — odblokuj przed przeniesieniem.",
+    "m_lane_drop_hint": "Nie można umieścić w tym wierszu.",
+    "m_viewonly_drag_hint": "Tylko podgląd — nie można tu przenosić elementów.",
+    "m_readonly_drag_hint": "Nie można przenieść tego elementu.",
+    "m_open_day": "Otwarty dzień",
+    "m_c59e80991af608": "Wybierz miesiąc i rok",
+    "m_f9835510940421": "Miesiąc",
+    "m_844068116c424b": "Rok",
+    "m_79049afed663af": "Zablokowane",
+    "m_4f7747b8977b82": "&lsaquo;",
+    "m_6e4c87d6b652fd": "Esc",
+    "m_2d8510904d5879": "Dopasuj",
+    "m_99c5499a328704": "Dopasuj wszystkie zaplanowane prace",
+    "m_3e2669e7323610": "Umieszczanie",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} dni",
+      "format": "icu"
+    },
+    "m_ff5b026d658a09": {
+      "message": "Trwa {v1}. Zmień liczbę dni",
+      "format": "icu"
+    },
+    "m_8441977801a24a": "1 dzień",
+    "m_a7e16b714f986f": "Liczba dni",
+    "m_b33a6c1de6132d": "Nowe wydarzenie",
+    "m_09d2ce75222919": "Do umieszczenia",
+    "m_cdb081a86dd93c": "Pokaż oczekujące na umieszczenie",
+    "m_6804c109e7c6ba": "Ukryj oczekujące na umieszczenie",
+    "m_570d421382fbed": "Działy",
+    "m_a99f089bfd8ec8": "Widoki kalendarza",
+    "m_3742924668fb10": "Zamknij",
+    "m_2cb5f708daae7f": "Inne projekty",
+    "m_c0c4660a17eb91": "Pokaż inne projekty",
+    "m_a95b910c2fc5aa": "Ukryj inne projekty",
+    "m_c84f58ddcb713c": "Nic nie oczekuje na umieszczenie",
+    "m_6af109c4fd5ab7": " Zablokuj czas spotkania",
+    "m_87d3f1a9ae9c3e": " Inteligentne przewijanie"
   },
   "doc-widgets": {
     "m_3742924668fb10": "Zamknij",
@@ -11111,7 +12090,13 @@
     "m_5800ed31fbc525": "Potwierdzone przez klienta",
     "m_4ec26f7d4fc657": "Klient poprosił o zmianę terminu",
     "m_d1169ea1ee5bd9": "Nie udało się wysłać prośby o potwierdzenie",
-    "m_7aa5218edc4733": "Cofnięto potwierdzenie"
+    "m_7aa5218edc4733": "Cofnięto potwierdzenie",
+    "m_schedule_source_failed": "Nie można załadować niektórych danych harmonogramu.",
+    "m_stale_event_deleted": "Ten element został usunięty przez kogoś innego.",
+    "m_stale_event": "Zmienione przez kogoś innego. Ten element został zmieniony w innym oknie; przeładuj go i zastosuj zmianę ponownie.",
+    "m_save_timeout": "Serwer odpowiada zbyt długo. Twoja zmiana może być nadal zapisana — odśwież, aby sprawdzić przed ponowną próbą.",
+    "m_project_missing": "Nie można znaleźć projektu, więc zmiana nie została zapisana.",
+    "m_calendar_save_failed": "Nie można zapisać wydarzenia w kalendarzu."
   },
   "platform-ui": {
     "m_8cb6b086a0e69c": "Gotowe"
@@ -15368,5 +16353,223 @@
     "sign_need_consent": "Zaznacz pole, aby zgodzić się na podpis elektroniczny.",
     "sign_need_name": "Wpisz imię i nazwisko.",
     "sign_need_drawing": "Narysuj podpis lub przełącz na Wpisz."
+  },
+  "schedule-views": {
+    "layout_calendar": "Kalendarz",
+    "layout_team": "Zespół",
+    "layout_timeline": "Oś czasu",
+    "loading": "Ładowanie…",
+    "source_failed": "Nie można załadować harmonogramu",
+    "view_options": "Opcje widoku",
+    "view_options_short": "Widok",
+    "today": "Dzisiaj",
+    "tomorrow": "Jutro",
+    "all_day": "Cały dzień",
+    "now": "Teraz",
+    "directions": "Wskazówki",
+    "nothing_next": "Nic w planie",
+    "days_short": {
+      "message": "{count}d",
+      "format": "icu"
+    },
+    "minutes_short": {
+      "message": "{count}min",
+      "format": "icu"
+    },
+    "hours_short": {
+      "message": "{count}g",
+      "format": "icu"
+    },
+    "search": "Szukaj",
+    "nobody": "Nikt",
+    "no_match": "Brak dopasowań",
+    "nothing_waiting": "Nic do zaplanowania",
+    "nothing_scheduled": "Nic zaplanowanego",
+    "group_other": "Inne",
+    "double_booked": "Podwójna rezerwacja",
+    "starts_before": {
+      "message": "Zaczyna się przed zakończeniem {title}",
+      "format": "icu"
+    },
+    "no_date": "Brak daty",
+    "finished": "Zakończone",
+    "extend": "Wydłuż",
+    "not_finished": "Niezakończone",
+    "ended_yesterday": "Zakończono wczoraj",
+    "ended_on": {
+      "message": "Zakończono {day}",
+      "format": "icu"
+    },
+    "open_project": "Otwórz projekt",
+    "link_remove": {
+      "message": "Usuń powiązanie: {from} z {to}",
+      "format": "icu"
+    },
+    "group_department": "Dział",
+    "group_stage": "Etap",
+    "sort": "Sortuj",
+    "sort_start": "Następne do rozpoczęcia",
+    "sort_finish": "Najpóźniejsze zakończenie",
+    "sort_crew": "Załoga",
+    "group": "Grupuj",
+    "group_none": "Brak",
+    "team_min": {
+      "message": "{n} min",
+      "format": "icu"
+    },
+    "team_hour_min": {
+      "message": "{h} g {n}",
+      "format": "icu"
+    },
+    "team_hour": {
+      "message": "{h} g",
+      "format": "icu"
+    },
+    "team_unassigned": "Nieprzypisane",
+    "team_late": {
+      "message": "{n} min spóźnienia po {name}",
+      "format": "icu"
+    },
+    "team_clash": "Zarezerwowane dwa razy",
+    "team_locked": "Zablokowane",
+    "team_leaves": {
+      "message": "Przenosi się do {name}",
+      "format": "icu"
+    },
+    "team_comes": {
+      "message": "Z {name}",
+      "format": "icu"
+    },
+    "team_comes_new": "Było wolne",
+    "team_take_off": "Zdejmij",
+    "team_drive_short": {
+      "message": "{time} jazdy, {n} min brakuje",
+      "format": "icu"
+    },
+    "team_drive_leave": {
+      "message": "{time} jazdy, wyjedź do {at}",
+      "format": "icu"
+    },
+    "team_off": "Wolne",
+    "team_booked": {
+      "message": "{busy} z {all}",
+      "format": "icu"
+    },
+    "team_driving": {
+      "message": "{time} jazdy",
+      "format": "icu"
+    },
+    "team_nobody": "Jeszcze nikt do zaplanowania",
+    "team_days": {
+      "message": "{n} z {all} dni",
+      "format": "icu"
+    },
+    "team_plan": "Zaplanuj trasę",
+    "team_map": "Mapa",
+    "team_all_day": "Cały dzień",
+    "team_hand": "Przenieś",
+    "team_short": {
+      "message": "Brakuje {n} min",
+      "format": "icu"
+    },
+    "team_free": "Wolne",
+    "team_all_given": "Wszystko ma przypisane osoby",
+    "team_length_days": {
+      "message": "{n} dni",
+      "format": "icu"
+    },
+    "close": "Zamknij",
+    "team_earlier": "Wcześniej",
+    "team_day": "Dzień",
+    "team_time": "Czas",
+    "team_later": "Później",
+    "team_save": "Zapisz",
+    "team_busy": "Zajęty",
+    "team_why_locked": "Zablokowane",
+    "team_why_several": "Więcej niż jedna osoba",
+    "team_why_address": "Brak adresu",
+    "team_why_map": "Nie znaleziono adresu",
+    "team_why_nobody": "Nikt wolny",
+    "team_plan_drive": {
+      "message": "{time} jazdy",
+      "format": "icu"
+    },
+    "team_plan_was": {
+      "message": "było {time}",
+      "format": "icu"
+    },
+    "team_plan_one": "1 wizyta zmienia ręce",
+    "team_plan_many": {
+      "message": "{n} wizyt zmienia ręce",
+      "format": "icu"
+    },
+    "team_plan_left": {
+      "message": "{n} pominiętych",
+      "format": "icu"
+    },
+    "team_discard": "Odrzuć",
+    "team_apply": "Zastosuj",
+    "team_plan_failed": "Nie można zaplanować trasy",
+    "team_plan_no_times": "Brak czasów przejazdu dla tych adresów",
+    "team_plan_none": "Brak wizyt do zaplanowania",
+    "team_plan_best": "Już najlepsza trasa",
+    "team_equipment": "Sprzęt",
+    "team_free_rows": "Wolne osoby",
+    "assign": "Przypisz",
+    "calendar_missing": "Nie można załadować kalendarza",
+    "undo": "Cofnij",
+    "not_saved": "Nie zapisano",
+    "saved": "Zapisano",
+    "also_on": {
+      "message": "{who} jest też na {what}",
+      "format": "icu"
+    },
+    "moved_to": {
+      "message": "Przeniesiono na {when}",
+      "format": "icu"
+    },
+    "given_to": {
+      "message": "Przydzielono do {who}",
+      "format": "icu"
+    },
+    "nobody_on": "Nikt nie jest teraz przypisany",
+    "placed_on": {
+      "message": "Zaplanowano na {when}",
+      "format": "icu"
+    },
+    "unscheduled": "Oczekuje na zaplanowanie",
+    "locked": "Zablokowane",
+    "unlocked": "Odblokowane",
+    "linked": "Połączone",
+    "unlinked": "Połączenie usunięte",
+    "equipment_off": "Zdjęto",
+    "not_opened": "Nie można otworzyć",
+    "route_plan": "Plan trasy",
+    "route_planned": "Trasa zaplanowana",
+    "range_day": "Dzień",
+    "range_day_short": "D",
+    "range_3day": "3 dni",
+    "range_3day_short": "3D",
+    "range_4day": "4 dni",
+    "range_4day_short": "4D",
+    "range_week": "Tydzień",
+    "range_week_short": "T",
+    "range_2week": "2 tygodnie",
+    "range_2week_short": "2T",
+    "range_6week": "6 tygodni",
+    "range_6week_short": "6T",
+    "range_month": "Miesiąc",
+    "range_month_short": "M",
+    "range_quarter": "3 miesiące",
+    "range_quarter_short": "3M",
+    "days_count": {
+      "message": "{count, plural, one {# dzień} few {# dni} many {# dni} other {# dni}}",
+      "format": "icu"
+    },
+    "days_late": {
+      "message": "{count, plural, one {# dzień spóźnienia} few {# dni spóźnienia} many {# dni spóźnienia} other {# dni spóźnienia}}",
+      "format": "icu"
+    },
+    "team_map_none": "Mapa nie została załadowana"
   }
 }

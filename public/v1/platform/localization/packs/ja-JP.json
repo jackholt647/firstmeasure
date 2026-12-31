@@ -4518,7 +4518,7 @@
     "m_467e6db386c0e7": "このプロジェクトのスケジュールツールを読み込めませんでした。",
     "m_e936b49093ae54": "空き状況を読み込み中...",
     "m_d9a86fd7f6df2c": {
-      "message": "この予定種別で許可されている担当者{v1}のうち、{v0}名から選択してください。",
+      "message": "このイベントタイプで許可された {v0} 個の適格な {v1} から選択。",
       "format": "icu"
     },
     "m_138872c73d447c": {
@@ -4533,7 +4533,139 @@
     "m_125c945f2583c5": {
       "message": "{v0}の納品",
       "format": "icu"
-    }
+    },
+    "m_project_deleted_not_saved": "このプロジェクトは他のユーザーにより削除されたため、保存されませんでした。",
+    "m_timeline_undo_move": "移動",
+    "m_timeline_undo_place": "配置",
+    "m_timeline_undo_link": "リンク",
+    "m_timeline_finished": "完了",
+    "m_timeline_not_finished": "未完了",
+    "m_timeline_undo": "元に戻す",
+    "m_timeline_view_options": "表示オプション",
+    "m_aa7528e9ac1a3a": " 予定",
+    "m_643c70118f1f36": "ロック項目は残ります",
+    "m_3e2669e7323610": "配置中",
+    "m_94b49089150e50": "この項目の一部に機材",
+    "m_78b3c6c37fa9c0": "この項目の一部に追加",
+    "m_b39841dc162a29": {
+      "message": "{v0} ({v1} 用)",
+      "format": "icu"
+    },
+    "m_4c1d73d5ab79d1": {
+      "message": "{v0} 別の時間か担当者を選んでください。",
+      "format": "icu"
+    },
+    "m_3857d0627a9a94": "担当者予約済み",
+    "m_ad0f31306728f6": "バーをドラッグして長さを変更",
+    "m_ec09e8718c9fed": "変更を保存できません",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} 日",
+      "format": "icu"
+    },
+    "m_8b01958ce966ea": {
+      "message": "{v1} は {v2} 実行。日数を変更",
+      "format": "icu"
+    },
+    "m_8441977801a24a": "1 日",
+    "m_c0c4660a17eb91": "他のプロジェクトを表示",
+    "m_706382522db0c5": "期間変更前にロック解除",
+    "m_29c41c89d5fb81": "セクション追加",
+    "m_391edfb5b7d1b1": "配置済み",
+    "m_afdcb90e88cf30": "顧客が別の利用可能な時間を選択できるようにする",
+    "m_4657bb8aa4b1c4": " 新規グループ",
+    "m_6c097c79cef08a": "シリーズをキャンセル",
+    "m_c83325bf2fc045": "アイテムを含む",
+    "m_6af109c4fd5ab7": " 予定時間をロック",
+    "m_05017f54f07448": "無題",
+    "m_3e1b4ef605ff70": "スケジュールを更新できませんでした",
+    "m_0a3808dc05779a": "他のプロジェクトの予約は最後に正常に読み込まれたもので、可用性が古い可能性があります。少ししてからもう一度お試しください。",
+    "m_77706675a65db9": "廃止済み",
+    "m_03c3f3ccac1e9c": "過去に移動しますか？",
+    "m_1c8ce9b3d5f4ac": "過去に配置しますか？",
+    "m_ff3beb82997ed7": "新規作業",
+    "m_5b52226e8794e0": {
+      "message": "{v0} を配置中",
+      "format": "icu"
+    },
+    "m_599ee0337c48ca": "配置を破棄",
+    "m_586f9a248e27e5": "セクション",
+    "m_13540205c8d584": "すでに予約済み",
+    "m_fcb3e75345929b": "カレンダーから削除する前にこのアイテムのロックを解除してください。",
+    "m_7da73fd0d4e5ff": "アイテムのスケジュール解除",
+    "m_16908dda963dfb": "削除する前にこのアイテムのロックを解除してください。",
+    "m_f3d1e253b03fec": {
+      "message": "{v0} がスケジュールから削除されました。",
+      "format": "icu"
+    },
+    "m_5077e1ccd2528c": "この回をスキップ",
+    "m_47d3ac4604e4e7": "回をスキップしました",
+    "m_a6239fa7d881e6": "シリーズの残りは変更されません。",
+    "m_03e6d946504c88": "回をスキップできませんでした",
+    "m_3412d5ecfb9426": "+ 予定",
+    "m_d2439aea71763b": " セクションを追加",
+    "m_7ab592d7f0ac31": "予約を開けませんでした",
+    "m_8e790a3da446b3": "二重予約",
+    "m_0d9ab74b01176d": {
+      "message": "{v0} はすでにその時間に「{v1}」があります。",
+      "format": "icu"
+    },
+    "m_1beb27943ccbcc": "とにかく移動",
+    "m_f7f2316ad1ab84": "依存関係の競合",
+    "m_d365ffcceeefb8": "とにかく配置",
+    "m_1d65c1825d9900": {
+      "message": "{v0} も移動",
+      "format": "icu"
+    },
+    "m_097dfe32460ffa": "シリーズを移動できませんでした",
+    "m_1e0aba808770e4": "繰り返しシリーズは利用できません。",
+    "m_7953331a751749": "個別に変更した回は独自の時間を保持します。",
+    "m_bfdc1fdb3f0455": "スケジューリングを元に戻しました",
+    "m_8efc96f3923e56": {
+      "message": "「{v0}」は再スケジュール待ちです。{v1}",
+      "format": "icu"
+    },
+    "m_8afdc8d5f49750": "セクションを移動しました",
+    "m_89253006d613b2": {
+      "message": "{v0} セクション",
+      "format": "icu"
+    },
+    "m_7b78fd90e05b38": "セクションを削除",
+    "m_63ed89896ca1fd": "セクションを削除しました",
+    "m_2b971ca1f6d266": "セクションは削除されませんでした",
+    "m_d8055d301e18f0": "とにかくリンク",
+    "m_f0c597ac4d6e6a": {
+      "message": "リンクして {v0} を後で移動 ({v1} へ)",
+      "format": "icu"
+    },
+    "m_392c706a57bff2": "順序外のリンク",
+    "m_20e20e12123c05": "依存関係を削除",
+    "m_e4eb7cc1c4acdc": "リンクを保持",
+    "m_9fcf53a8fbd1f1": "リンク解除",
+    "m_59ef362ab40231": "セクション名",
+    "m_12fe95478537e0": "セクション名を入力してください。",
+    "m_97813e82c67c81": {
+      "message": "&nbsp; {v0}",
+      "format": "icu"
+    },
+    "m_d674899969da48": "日数",
+    "m_aa9428964b380c": " 終日",
+    "m_7dec6cba9a431a": "割り当て可能な人を読み込み中…",
+    "m_a52fa801b453f7": "スケジュールする前にプロジェクトの詳細を保存してください。",
+    "m_1c904017c39da4": "最初に日付を選択してください。",
+    "m_e4cb1e86316568": "サービスのため設備停止中",
+    "m_ea600c018fb36c": "保存中…",
+    "m_7f346af890d26b": {
+      "message": "他の誰かがこのアイテムを変更しました（現在は「{v0}」、{v1}）。編集内容はここに保持されています — 確認して再度保存してください。",
+      "format": "icu"
+    },
+    "m_9646d025bd1c50": {
+      "message": "{v0} 設備を削除するか、別の時間を選択してください。",
+      "format": "icu"
+    },
+    "m_7ccde50eeb747e": "設備の競合",
+    "m_546d5605db6182": "このプロジェクトの作業",
+    "m_f90e85dc0a1229": "配置中 ",
+    "m_f304934ce256cb": "任意のユニット"
   },
   "projects": {
     "m_f6128467e18fe0": "メモ：",
@@ -5489,7 +5621,7 @@
     "m_304d419cb3596b": "予定をキャンセル",
     "m_aa136ecb65672f": "説明",
     "m_407444280ca9bb": {
-      "message": "{v21}詳細項目",
+      "message": "{v21} の詳細イベント項目",
       "format": "icu"
     },
     "m_bec5274b269a70": "予定の詳細項目",
@@ -5593,7 +5725,791 @@
       "message": "{v0}の納品",
       "format": "icu"
     },
-    "m_8441977801a24a": "1日後"
+    "m_8441977801a24a": "1日後",
+    "set_add": "追加",
+    "set_who_assigned": "割り当て可能",
+    "set_own_off": "会社設定を使用",
+    "set_can_book": "予約可能",
+    "set_any_person": "全員",
+    "set_any_group": "グループ",
+    "set_companies": "外部会社",
+    "set_nobody": "なし",
+    "set_someone": "割り当て可、または未割り当て可",
+    "set_unassigned": "未割り当て可",
+    "set_one_way": "テキスト・メール・両方を選択",
+    "set_when_before": {
+      "message": "{time}前",
+      "format": "icu"
+    },
+    "set_when_day_before": {
+      "message": "前日の{at}",
+      "format": "icu"
+    },
+    "set_when_days_before": {
+      "message": "{time}前 {at}",
+      "format": "icu"
+    },
+    "set_when_same_day": {
+      "message": "当日{at}",
+      "format": "icu"
+    },
+    "set_text_waiting": "テキスト承認待ち",
+    "set_text_attention": "テキスト要変更",
+    "set_text_off": "テキスト未設定",
+    "set_pending": "保留中",
+    "set_set_up": "設定済み",
+    "set_email_off": "メール未設定",
+    "set_not_written": "未作成",
+    "set_ask_confirm": "確認を求める",
+    "set_booked": "予約済み",
+    "set_way_when": "タップ時",
+    "set_the_visit": "訪問",
+    "set_follow_up": "フォロー",
+    "set_follow_when": "結果を聞く",
+    "set_off": "オフ",
+    "set_send": "送信",
+    "set_send_days": "日前",
+    "set_send_day": "当日",
+    "set_send_before": "直前",
+    "set_at": "時刻",
+    "set_how_long": "何分前",
+    "set_none_keep": "訪問を保持",
+    "set_none_tell": "チームに通知",
+    "set_none_release": "予定から外す",
+    "set_none_cancel": "訪問をキャンセル",
+    "set_no_answer": "未回答の場合",
+    "set_then": "次に",
+    "set_wait_for": "待機時間",
+    "set_wait_until": "最長",
+    "set_before_visit": "訪問前",
+    "set_who_sees": "確認状況の閲覧者",
+    "set_everyone": "全員",
+    "set_only_some": "一部のみ",
+    "set_when": "タイミング",
+    "set_which_visits": "対象訪問",
+    "set_every_visit": "全訪問",
+    "set_some_types": "一部の種類",
+    "set_message": "メッセージ",
+    "set_by_text": "SMS",
+    "set_by_email": "メール",
+    "set_portal_link": "ポータルリンクを追加",
+    "set_write_text": "本文作成",
+    "set_w_intro": "訪問移動開始時",
+    "set_w_choose": "選択可能時間付き",
+    "set_w_none": "空きなし時",
+    "set_w_moved": "移動完了時",
+    "set_w_requested": "依頼受領時",
+    "set_w_approved": "承認時",
+    "set_w_declined": "却下時",
+    "set_rescheduling": "再スケジュール",
+    "set_customers_can": "顧客操作",
+    "set_can_move": "訪問移動",
+    "set_can_cancel": "訪問キャンセル",
+    "set_until": "期限",
+    "set_until_when": "最短",
+    "set_how": "方法",
+    "set_in_portal": "ポータル内",
+    "set_then_what": "その後の処理",
+    "set_tell_team": "チームに通知",
+    "set_a_move": "移動",
+    "set_at_once": "即時反映",
+    "set_waits": "承認待ち",
+    "set_todo_for": "対象",
+    "set_tell_customer": "顧客通知",
+    "set_portal_only": "ポータルのみ",
+    "set_text_email": "テキストとメール",
+    "set_words": "顧客向け文言",
+    "set_the_time": "新時刻",
+    "m_deleted_elsewhere_body": "別ウィンドウで削除されたため、変更は保存されませんでした。",
+    "m_changed_elsewhere_body": "他者が変更しました。最新予定を表示 — 必要なら再度変更してください。",
+    "m_changed_elsewhere_delete": "他者が変更 — 削除しますか？",
+    "set_move_name": {
+      "message": "{name}を移動",
+      "format": "icu"
+    },
+    "set_new": "新規",
+    "set_no_types": "予定の種類がまだありません",
+    "set_archived": "アーカイブ済み",
+    "set_restore": "復元",
+    "set_archive_sure": "アーカイブしますか？",
+    "set_counts_visit": "訪問",
+    "set_counts_sales": "営業アポイント",
+    "set_counts_follow": "営業フォロー",
+    "set_counts_work": "工事",
+    "set_length": "所要時間",
+    "set_new_type": "新しい予定の種類",
+    "set_copy": "コピー",
+    "set_archive": "アーカイブ",
+    "set_time": "時間",
+    "set_books": "予約枠",
+    "set_books_time": "時間枠",
+    "set_books_days": "丸一日",
+    "set_customer_told": "顧客への通知",
+    "set_exact": "確定時間",
+    "set_window": "時間帯",
+    "set_window_length": "時間帯の長さ",
+    "set_starts_every": "開始間隔",
+    "set_repeats": "繰り返し",
+    "set_every": "間隔",
+    "set_quarters": "四半期",
+    "set_quarter": "四半期",
+    "set_visits_in_all": "訪問の合計",
+    "set_belongs": "所属",
+    "set_where": "場所",
+    "set_place": "場所",
+    "set_place_project": "工事先住所",
+    "set_place_office": "自社オフィス",
+    "set_place_other": "その他の住所",
+    "set_place_none": "場所なし",
+    "set_address": "住所",
+    "set_no_office": "会社住所がまだ登録されていません",
+    "set_needs_project": "工事に紐付ける必要があります",
+    "set_counts_as": "分類",
+    "set_delivery": "配送です",
+    "set_timed_by": "到着・出発の記録方法",
+    "set_timed_person": "担当者",
+    "set_timed_phone": "携帯の位置情報",
+    "set_timed_first": "いずれか早い方",
+    "set_online": "顧客が予約可能",
+    "set_no_forms": "ウェブフォームがまだありません",
+    "set_customer_gets": "顧客へのメッセージ",
+    "set_msg_confirm": "確認",
+    "set_msg_reminder": "リマインダー",
+    "set_msg_way": "出発通知",
+    "set_messages": "顧客向けメッセージ",
+    "set_hours_wrong": "終了時刻は開始時刻より後にしてください。",
+    "set_overlap_warn": "警告",
+    "set_overlap_block": "ブロック",
+    "set_overlap_allow": "許可",
+    "set_not_bookable": "予約不可",
+    "set_extra_between": {
+      "message": "間に{time}追加",
+      "format": "icu"
+    },
+    "set_no_travel": "移動時間なし",
+    "set_double": "ダブルブッキング",
+    "set_rules": "予約ルール",
+    "set_hours": "営業時間",
+    "set_between": "訪問間の間隔",
+    "set_one_day": "1日は空けておく",
+    "set_visits_from": "訪問可能時間",
+    "set_from": "開始",
+    "set_to": "終了",
+    "set_by_day": "曜日ごとに異なる時間",
+    "set_limits_team": "チームの予約もこのルールに従います",
+    "set_fit": "訪問の配置方法",
+    "set_travel": "移動時間を確保",
+    "set_speed": "平均速度",
+    "set_mph": "時速",
+    "set_road": "道路は直線より長い",
+    "set_drive_least": "最短ルート",
+    "set_drive_spare": "各移動に余裕時間",
+    "set_drive_unknown": "住所不明の場合",
+    "set_when_customers": "顧客予約時の制限",
+    "set_soonest": "最短",
+    "set_from_now": "後から",
+    "set_furthest": "最長",
+    "set_days_ahead": "日先まで",
+    "set_daily": "1日の訪問上限",
+    "set_daily_most": "1日の上限",
+    "set_back": "チーム用に空けておく",
+    "set_back_none": "なし",
+    "set_back_count": "件数",
+    "set_back_share": "割合",
+    "set_back_each": "各時間枠で確保",
+    "set_own_rules": "独自ルールを持つ人・グループ",
+    "set_own_none": "全員が上のルールに従う",
+    "sch_undo_lock": "ロック",
+    "sch_locked": "ロック中",
+    "sch_unlocked": "ロック解除",
+    "sch_undo_finish": "完了",
+    "sch_finished": "完了",
+    "sch_not_finished": "未完了",
+    "m_undo": "元に戻す",
+    "sch_unscheduled": {
+      "message": "{column}に戻す",
+      "format": "icu"
+    },
+    "sch_undo_days": "日数",
+    "sch_column": "スケジュールへ",
+    "sch_unassigned_tag": "未割り当て",
+    "sch_ordered": "発注済み",
+    "sch_not_ordered": "未発注",
+    "sch_under": {
+      "message": "{count, plural, other {# 件}} が {name} の下",
+      "format": "icu"
+    },
+    "sch_group_sales": "営業",
+    "sch_group_production": "工事",
+    "sch_search": "検索",
+    "sch_no_match": "該当なし",
+    "sch_nothing": "スケジュール対象なし",
+    "m_deleted_elsewhere": "他のユーザーが削除しました",
+    "m_changed_elsewhere": "他のユーザーが変更しました",
+    "m_saving": "保存中…",
+    "m_recurrence_summary": {
+      "message": "{cadence} · {ending}",
+      "format": "icu"
+    },
+    "m_event_not_found": "予定が見つかりません",
+    "m_event_not_found_detail": "削除されたか、表示できないスケジュール上の予定です。",
+    "sch_options": "オプション",
+    "sch_set_up": "設定",
+    "sch_equipment_filled": {
+      "message": "{count}/{needed} 割当済み",
+      "format": "icu"
+    },
+    "sch_part_of_time": "時間の一部のみ",
+    "sch_needs": "必要",
+    "sch_needs_type": "必要…",
+    "sch_add_equipment": "機材を追加",
+    "m_equipment_details": "機材詳細",
+    "sch_pick_a_day": "日付を選択",
+    "sch_unlock_time": "ロック解除",
+    "sch_lock_time": "ロック",
+    "sch_confirm_reset": "未確認にする",
+    "sch_confirm_yes": "確認済み",
+    "sch_confirm_no": "辞退",
+    "sch_confirm_again": "再確認",
+    "sch_confirm_ask": "今すぐ確認",
+    "sch_confirm_waiting": "回答待ち",
+    "sch_text": "SMS",
+    "sch_portal_link": "ポータルリンク",
+    "sch_send": "送信",
+    "sch_send_morning": "当日朝",
+    "sch_send_time": "当日 時刻指定",
+    "sch_send_before": "時間前",
+    "sch_send_days": "日前",
+    "sch_hours": "時間",
+    "sch_days": "日",
+    "sch_answer_by": "回答期限（分前）",
+    "sch_no_reply_keep": "そのまま",
+    "sch_no_reply_tell": "通知",
+    "sch_no_reply_release": "スケジュールから外す",
+    "sch_no_reply_cancel": "キャンセル",
+    "sch_ask_confirm": "確認を依頼",
+    "sch_asked": "依頼済み",
+    "sch_unconfirmed": "未確認",
+    "sch_not_saved": "未保存",
+    "sch_notice": "通知（分前）",
+    "sch_ahead": "日数前",
+    "sch_max_changes": "回数",
+    "sch_goes": "担当者",
+    "sch_goes_same": "同じ人",
+    "sch_goes_choice": "お客様が選択",
+    "sch_review_no": "不要",
+    "sch_review_yes": "自社で",
+    "sch_tell_customer": "お客様への連絡方法",
+    "sch_text_email": "SMSとメール",
+    "sch_tell_staff": "スタッフに通知",
+    "sch_review_todo": "ToDoを追加",
+    "sch_asked_for": {
+      "message": "お客様のリクエスト: {when}",
+      "format": "icu"
+    },
+    "sch_accept": "承諾",
+    "sch_decline": "辞退",
+    "sch_show_title": "タイトル",
+    "sch_show_who": "担当者",
+    "sch_customer_note": "お客様向けメモ",
+    "sch_accepted": "承諾済み",
+    "sch_declined": "辞退済み",
+    "sch_try_that_again": "最新です。再度お試しください。",
+    "sch_discard": "変更を破棄しますか？",
+    "sch_discard_ok": "破棄",
+    "sch_keep_editing": "編集を続ける",
+    "sch_scope_keep": "繰り返しを維持",
+    "sch_scope_end": "ここで繰り返しを終了",
+    "sch_scope_this": "この予定のみ",
+    "sch_scope_following": "この予定以降",
+    "sch_scope_all": "すべて",
+    "sch_scope": "保存対象",
+    "m_readonly_schedule": "閲覧のみ可能です。変更権限がありません。",
+    "m_layer_hide": {
+      "message": "{layer}を非表示",
+      "format": "icu"
+    },
+    "m_layer_show": {
+      "message": "{layer}を表示",
+      "format": "icu"
+    },
+    "m_view_only": "表示のみ",
+    "m_type_equipment_maintenance": "設備メンテ",
+    "m_type_equipment_reservation": "設備予約",
+    "m_type_vehicle_booking": "車両予約",
+    "m_type_event": "イベント",
+    "m_undo_move": "移動",
+    "m_scheduling_settings": "スケジュール設定",
+    "m_undo_assign": "割り当て",
+    "m_assignee_toggle_hint": "追加/削除を選択",
+    "m_undo_route": "ルート計画",
+    "m_route_applied": "ルート計画済み",
+    "m_undo_many": "スケジュール変更",
+    "m_undo_equipment": "設備",
+    "m_equipment_off": "外しました",
+    "m_undo_unschedule": "予定から外す",
+    "m_link_circle": "相互依存になります",
+    "m_undo_link": "リンク",
+    "m_linked": "リンク済み",
+    "m_unlinked": "リンク解除",
+    "m_view_short": "表示",
+    "m_refreshing": "更新中…",
+    "m_clear_filter": "フィルター解除",
+    "m_all_day_continues": "終日（継続）",
+    "m_until": "まで",
+    "m_onward": "以降",
+    "m_close": "閉じる",
+    "m_nothing_scheduled_day": "この日の予定はありません。",
+    "m_loading_schedule": "スケジュール読込中…",
+    "m_all_types_hidden": "すべての予定が非表示です。営業・施工・その他を表示してください。",
+    "m_schedule_load_offline": "サーバーに接続できません。通信を確認してください。",
+    "m_schedule_load_slow": "サーバーの応答が遅れています。",
+    "m_schedule_load_failed": "スケジュールを取得できませんでした。",
+    "m_retrying": "再試行中…",
+    "m_retry": "再試行",
+    "m_schedule_load_error": "スケジュールを読み込めませんでした",
+    "sch_linked_moved": {
+      "message": "{count, plural, other {リンク済み#件も移動}}",
+      "format": "icu"
+    },
+    "sch_assigned_to": {
+      "message": "{name}に割り当て",
+      "format": "icu"
+    },
+    "sch_unassigned": "未割り当て",
+    "sch_now_when": {
+      "message": "現在{when}",
+      "format": "icu"
+    },
+    "sch_moved_to_with": {
+      "message": "{when}、{name}に移動",
+      "format": "icu"
+    },
+    "sch_moved_to": {
+      "message": "{when}に移動",
+      "format": "icu"
+    },
+    "m_scope_all": "すべての予定",
+    "m_scope_following_short": "今回以降",
+    "m_scope_this": "この予定のみ",
+    "m_scope_move_title": "繰り返し予定の移動",
+    "sch_following_moved": "今回以降を移動",
+    "sch_all_moved": "すべて移動",
+    "sch_undo_series": "繰り返し移動",
+    "sch_removed_name": {
+      "message": "{name}を削除",
+      "format": "icu"
+    },
+    "sch_back": "戻る",
+    "sch_series_ended": "シリーズ終了",
+    "sch_following_saved": "これ以降を保存",
+    "sch_all_saved": "すべて保存",
+    "sch_skip_ask": {
+      "message": "{name} を {day} にスキップしますか？",
+      "format": "icu"
+    },
+    "sch_skip_ok": "スキップ",
+    "sch_keep": "保持",
+    "sch_skipped": "スキップ済み",
+    "sch_undo_edit": "編集",
+    "m_title_required": "タイトルを追加",
+    "sch_pick_first_day": "初日を選択",
+    "sch_saved": "保存済み",
+    "sch_linked_not_moved": "リンクされた一部が移動しませんでした",
+    "sch_undo_delete": "削除",
+    "sch_deleted": "削除済み",
+    "sch_not_deleted": "削除されませんでした",
+    "sch_this_event": "このイベント",
+    "sch_delete": "削除",
+    "sch_delete_occurrence": {
+      "message": "この「{name}」のみ削除しますか？ 元に戻せません。",
+      "format": "icu"
+    },
+    "sch_delete_changed": {
+      "message": "誰かが「{name}」を変更しました。削除しますか？",
+      "format": "icu"
+    },
+    "sch_no_answer": "サーバーに接続できませんでした",
+    "sch_also_booked": "この時間は予約済み",
+    "sch_not_eligible": "この種類のイベントには対応していません",
+    "sch_booked": "予約済み",
+    "sch_assign": "割り当て",
+    "sch_nobody_else": "他に誰も",
+    "m_event_editor_load_failed": "イベントを開けませんでした",
+    "sch_lock_ordered": "資材が発注済み",
+    "sch_notes": "メモ",
+    "sch_repeat": "繰り返し",
+    "sch_equipment": "機材",
+    "sch_customer": "顧客",
+    "m_event_editor": "イベントの詳細",
+    "m_close_discard": "保存せずに閉じる",
+    "sch_type_sales": "営業",
+    "sch_type_work": "作業",
+    "sch_type_delivery": "配送",
+    "m_event_type": "イベントの種類",
+    "sch_cancelled": "キャンセル済み",
+    "sch_changed_elsewhere": "誰かが変更しました。編集内容は残っています。",
+    "sch_add_project": "プロジェクトを追加",
+    "sch_more": {
+      "message": "+{count} 件",
+      "format": "icu"
+    },
+    "sch_skip": "この回をスキップ",
+    "sch_daily": "毎日",
+    "sch_after_times": "後",
+    "sch_times": "回",
+    "sch_charge_each": "毎回請求",
+    "sch_billed": "請求済み",
+    "sch_cost_each": "毎回費用",
+    "m_undo_place": "配置",
+    "sch_pick_day": "日を選択:",
+    "m_placement_saving": "保存中…",
+    "sch_placed_on": {
+      "message": "{when} に配置",
+      "format": "icu"
+    },
+    "sch_try_again": "再試行",
+    "sch_follows_waiting": {
+      "message": "{name} が先で日付がありません",
+      "format": "icu"
+    },
+    "sch_not_assigned": {
+      "message": "{name} を割り当てられませんでした",
+      "format": "icu"
+    },
+    "set_not_loaded": "設定を読み込めませんでした。",
+    "set_from_to": {
+      "message": "{min} から {max} まで",
+      "format": "icu"
+    },
+    "set_day_from": {
+      "message": "{day} から",
+      "format": "icu"
+    },
+    "set_day_to": {
+      "message": "{day} まで",
+      "format": "icu"
+    },
+    "set_gone": "もういません",
+    "set_remove_name": {
+      "message": "{name} を削除",
+      "format": "icu"
+    },
+    "set_anyone": "誰でも",
+    "set_a_person": "個人",
+    "set_a_group": "グループ",
+    "set_choose_who": "選択",
+    "set_all_of_them": "全員",
+    "set_members_all": "グループ全員空き",
+    "set_members_free": {
+      "message": "グループの{share}が空き",
+      "format": "icu"
+    },
+    "set_members_any": "グループ全体を1人分として",
+    "set_people_groups": "人またはグループ",
+    "set_people": "人",
+    "set_groups": "グループ",
+    "set_nobody_goes": "誰も行かなくてよい",
+    "set_add_who": "参加者を追加",
+    "set_departments": "部署",
+    "set_who": "担当可能者",
+    "set_how_many": "人数",
+    "set_icon_colour": "アイコンと色",
+    "set_type_name": "予定名",
+    "set_name": "名前",
+    "set_colour": "色",
+    "set_other_colour": "別の色",
+    "set_icon": "アイコン",
+    "settings_title": "スケジュール",
+    "set_name_first": "保存するには名前を付けてください。",
+    "set_address_first": "住所を入力してください。",
+    "set_types": "予定の種類",
+    "set_nobody_yet": "担当可能者がいません",
+    "set_booked_online": "オンライン予約",
+    "m_71141eb1007090": "文字列",
+    "m_29a71fe4dadd97": {
+      "message": "{v4} (Esc)",
+      "format": "icu"
+    },
+    "m_305bbbf2643e91": "このイベントに未保存の変更があります。破棄してプロジェクトを開きますか？",
+    "m_c3610f5f3af0f8": "時刻を変更するにはロックを解除してください。",
+    "m_e76e4878d86c79": "保存中 — 今はキャンセルできません",
+    "m_f916517a1f1eb2": "未保存",
+    "m_58fcdc22aa8983": "サーバーの応答がありませんでした。ドラフトは保持されています。接続を確認し、✓ をクリックして再試行してください。",
+    "m_98bdc875e93de4": "未保存",
+    "m_52f3cd56e20ee6": "サーバーに接続できませんでした。ドラフトは保持されています。接続を確認し、✓ をクリックして再試行してください。",
+    "m_726e40e486f63a": "すでに他のユーザーが予定しています",
+    "m_a3b2dbc414d7d8": {
+      "message": "{v0} は配置中に {v1} になりました。カレンダーを更新しました。新規作成はありません。",
+      "format": "icu"
+    },
+    "m_9223fd1d01ad28": {
+      "message": "{v0} はロックされているため配置できませんでした。何も配置されていません。",
+      "format": "icu"
+    },
+    "m_00d4dd1a0bf4b8": "スケジュールを配置中",
+    "m_ba7a6f1ef4e1b3": {
+      "message": "{v0} 件を依存順に保存しています… 完了するまでページを開いたままにしてください。",
+      "format": "icu"
+    },
+    "m_fcd2a4ca25df12": {
+      "message": "「{v0}」を保存中…",
+      "format": "icu"
+    },
+    "m_d365ffcceeefb8": "それでも配置",
+    "m_1d65c1825d9900": {
+      "message": "{v0} も移動",
+      "format": "icu"
+    },
+    "m_1219b46c201c34": "部署なし",
+    "m_2f05ff9564e552": "スケジュールを読み込み中…",
+    "m_bb8ee09b13e870": "車両がその時間に空いていません",
+    "m_7503e4e8892296": {
+      "message": "{v0} はその時間に {v1} です。別の時間または車両を選択してください。",
+      "format": "icu"
+    },
+    "m_d4e0a2cef4011f": "車両が二重予約されています",
+    "m_31bcae20c663ab": {
+      "message": "{v0} はその時間にすでに予約されています。",
+      "format": "icu"
+    },
+    "m_69878b6870022c": {
+      "message": "{v0} の予約を更新しました。",
+      "format": "icu"
+    },
+    "m_ff7a9cdc44bd95": {
+      "message": "予約できません: {v0}",
+      "format": "icu"
+    },
+    "m_53ae351f59cfcf": "セクションを保存できませんでした",
+    "m_373593db262784": "セクションを編集",
+    "m_59ef362ab40231": "セクション名",
+    "m_02e5d73573e1b7": "このセクション内の作業項目",
+    "m_97ea26e2b745cd": " セクションを削除",
+    "m_05a530a278e186": "セクションには名前が必要です。",
+    "m_080251dc92d47a": "新しいセクションに名前を付けてください。日付は含まれる作業項目に連動します。",
+    "m_29c41c89d5fb81": "セクションを追加",
+    "m_7e40041cb4b04d": "セクションを追加しました",
+    "m_33c913b12ba42f": {
+      "message": "「{v0}」を {v1} に追加しました。",
+      "format": "icu"
+    },
+    "m_8f7bd25fc8e34c": "セクションを追加できませんでした",
+    "m_d7e76eafafa320": "このプロジェクトの予定済み項目はすべてロック済みまたは完了済みです。",
+    "m_aeee8bdaefab0d": "プロジェクトを移動中",
+    "m_e905f3d5f84abc": {
+      "message": "{v0} 件の作業項目を保存中…",
+      "format": "icu"
+    },
+    "m_624835a2490de8": {
+      "message": "「{v0}」は {v1} に予定されています。{v2}{v3}",
+      "format": "icu"
+    },
+    "m_bfdc1fdb3f0455": "スケジュールの取り消しを元に戻しました",
+    "m_8efc96f3923e56": {
+      "message": "「{v0}」は再スケジュール待ちです。{v1}",
+      "format": "icu"
+    },
+    "m_08791bb06c9b3b": "元に戻せませんでした",
+    "m_d8055d301e18f0": "それでもリンク",
+    "m_6251178cdf890f": {
+      "message": "リンクして {v0} を後ろに移動",
+      "format": "icu"
+    },
+    "m_392c706a57bff2": "順序外のリンク",
+    "m_20e20e12123c05": "依存関係を削除",
+    "m_e4eb7cc1c4acdc": "リンクを保持",
+    "m_9fcf53a8fbd1f1": "リンクを解除",
+    "m_570d421382fbed": "部署",
+    "m_aa7528e9ac1a3a": " アポイントメント",
+    "m_8a2ab0215efd91": "新しいアポイントメント",
+    "m_7b687eb499330d": {
+      "message": "{v0} のすべてを表示",
+      "format": "icu"
+    },
+    "m_c13764a781fee4": "この日のすべてを表示",
+    "m_4bf3626be3cad1": "表示のみ",
+    "m_6ec55d8773a9d1": "営業アポイントメントを自動ルートしますか？",
+    "m_bf4010451a9318": "すでにルート済み",
+    "m_16a303a7c9343f": {
+      "message": "{v0} のすべてのアポイントメントはすでに最短移動の営業担当者が割り当て済みです。変更はありません。{v1}",
+      "format": "icu"
+    },
+    "m_5d03d08c601e54": "アポイントメントの予約",
+    "m_26d9e056b279d8": "機材項目を追加しました",
+    "m_d7659962c79d05": {
+      "message": "{v0} を「{v1}」の下の独立した項目にしました{v2}{v3}",
+      "format": "icu"
+    },
+    "m_4270355cef79db": "項目全体を保留。",
+    "m_40bd76c4ba8e58": "この項目の一部",
+    "m_82ee0192780622": {
+      "message": "{v0} 配置されませんでした。",
+      "format": "icu"
+    },
+    "m_135d97ee2b122e": "新しいセクションに名前を付けてください。作業項目を追加後、タイムラインで日付を設定すると項目が連動して移動します。",
+    "m_19b0fb98166c35": {
+      "message": "「{v0}」は {v1} に予定されています。{v2}{v3}{v4}{v5}",
+      "format": "icu"
+    },
+    "m_a5481224995f93": "アポイントメントを設定",
+    "m_7142a3b1d07f95": "プロジェクトをリンクしました",
+    "m_55919a4199d793": {
+      "message": "{v0} を {v1} に移動しました。",
+      "format": "icu"
+    },
+    "m_14ae42747fae7c": "プロジェクトをリンクできませんでした",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} 日間",
+      "format": "icu"
+    },
+    "m_8b01958ce966ea": {
+      "message": "{v1} は {v2} に実行されます。日数を変更",
+      "format": "icu"
+    },
+    "m_706382522db0c5": "期間を変更するにはロックを解除してください。",
+    "m_c770b54361b506": "クルーが割り当てられていません",
+    "m_a334ca06e1243a": "営業担当者が割り当てられていません",
+    "m_489747e3974c8a": "担当者またはチームが割り当てられていません",
+    "m_9e7e19c9e64a14": "この配置を保存",
+    "m_2d8510904d5879": "合わせる",
+    "m_99c5499a328704": "予定済み作業をすべて合わせる",
+    "m_aaebd7ccba0b30": "プロジェクト",
+    "m_3b6f930315dd91": "リソース",
+    "m_b1ff370fe0ed2e": "クルー・担当者・ユニットごとに1行。バーをドラッグで日付変更、割り当て変更は項目を開いてください。",
+    "m_4b99865b7d9e8d": "アポイントメントの種類",
+    "m_78b3c6c37fa9c0": "この項目の一部に追加",
+    "m_324a23dfd3aab8": "このプロジェクトにはまだ作業項目がありません。まず作業項目を追加してください。",
+    "m_85c85d8d0ddcb3": "スケジュール待ちの資材配送はありません。",
+    "m_788928fd084fda": "利用可能な車両はありません。",
+    "m_c71ee644be52a3": "この時間枠で他に予約済み",
+    "m_e97309f102e999": "このイベントに設備はありません。",
+    "m_c637d35dfeb2ed": "設備を追加…",
+    "m_f22c771a404a1e": "特定のユニットを選択せずにタイプを必須にします。スコープセットで同じ必須項目を設定できます。",
+    "m_9f3d23d05302f4": "必須設備タイプ…",
+    "m_00ee416bc52e89": "必須数量",
+    "m_1794d866e6d945": "設備要件を追加",
+    "m_1c69c58f6eed2f": "要件を追加",
+    "m_e9f168b05e36e6": "時間前",
+    "m_3b546ab0f78697": "時刻",
+    "m_8af1d7ae3a4dbf": "顧客が変更をリクエストしました",
+    "m_ca28a4d7fe5428": {
+      "message": "{v0} をリクエストしました。確認されるまで現在の予約は保持されます。",
+      "format": "icu"
+    },
+    "m_0bba16c1fd1444": "却下",
+    "m_b7af2068fe4024": "変更を承認",
+    "m_746250c5372a9a": " 顧客ポータルに表示するアクションを共有します。",
+    "m_0a906f5bfd87a7": "このイベントタイプに該当する他の担当者はいません。",
+    "m_14bec9b094ca21": "繰り返し",
+    "m_477ebb1c6c5f83": "繰り返し",
+    "m_093d55e6272fc0": "毎週",
+    "m_d7014f792d2583": "毎月",
+    "m_03e59d03617275": "四半期ごと",
+    "m_ef289ba5429ef5": "毎年",
+    "m_aa2628166dd6f2": "毎日",
+    "m_b25bba33f32e79": "間隔",
+    "m_949158d13efad4": "終了",
+    "m_35304e673f218d": "なし",
+    "m_ab4cb92c128c9b": "日付指定",
+    "m_58e24f3e842b25": "回数指定",
+    "m_75319fcfef3f5e": "終了日",
+    "m_328e02d666e842": "回数",
+    "m_0c10cb9ccabd39": "未発注",
+    "m_a043dc814fd7c4": "顧客と共有",
+    "m_ab1e5a7c9771dd": "デフォルトでオフ。顧客ポータルに表示する内容を選択します。",
+    "m_aa81c572cfc2fb": "イベントタイトルを表示 ",
+    "m_8e8f7e1056f5d2": {
+      "message": "(オフにすると「{v5}」のみ表示)",
+      "format": "icu"
+    },
+    "m_0a4066db1bfb68": "担当クルーまたはチームメンバーを表示",
+    "m_413958fd110fa8": "顧客向けメモ",
+    "m_447a66c6fb0f03": "顧客共有の詳細",
+    "m_3bfd292017bba4": "このイベントを開いたときに顧客に表示する詳細を追加",
+    "m_90a374781263be": "プロジェクトを検索して割り当て",
+    "m_89250227eee734": "新しいプロジェクトを作成",
+    "m_90e27d705bee80": " 削除",
+    "m_438062886ff2f5": "プロジェクトを表示",
+    "m_8b9aa12deed5b3": "配置待ちのプロジェクトはありません。",
+    "m_80fdf3a3a8501b": "表示項目",
+    "m_4a04382820d2e1": "その他",
+    "m_92e47dd97f2a57": "表示するスケジュール",
+    "m_3955ac79d2d28d": "日前",
+    "m_07092d81e20aa1": "毎回請求",
+    "m_8392c3fac72956": "請求周期",
+    "m_1afa80926cecc4": "訪問ごとの費用",
+    "m_50ffa923d4cef5": "繰り返し請求と訪問ごとの費用を追加するにはプロジェクトを割り当てます。",
+    "m_cea9172cdfbc16": "これは既存のシリーズの一部です。変更を保存すると今後の発生が更新されます。",
+    "m_74a7e43c28372e": " 日付が過去です",
+    "m_f69f05e2099da1": "· Esc",
+    "m_79a5da2157852d": "保存されていない配置を破棄しますか？",
+    "m_f56e0b51fbba19": "待機中の作業を読み込み中…",
+    "m_f0efcaaf4e06b5": "営業または生産をオンにすると、待機中の作業が表示されます。",
+    "m_a9b0d9bd44a601": "表示のみ — 待機中の作業は表示できますが、スケジュールはできません。",
+    "m_e1310df1f3dc43": {
+      "message": "{v0} を {v1} に配置",
+      "format": "icu"
+    },
+    "m_1beb27943ccbcc": "それでも移動",
+    "m_f7f2316ad1ab84": "依存関係の競合",
+    "m_812cece55bd2b8": "リンクされた項目を移動中…",
+    "m_8615af9bed16e7": {
+      "message": "{v0} / {v1}: {v2}",
+      "format": "icu"
+    },
+    "m_8afdc8d5f49750": "セクションを移動しました",
+    "m_d24ceb31a473cf": "セクションを移動できませんでした",
+    "m_27dda9a550dc57": "個別に変更した発生は独自の変更を保持します。",
+    "m_55fc0d3f9b2c46": "一部のリンクされた項目は移動されませんでした",
+    "m_c0f01c57e4f867": {
+      "message": "{v0} まで非表示",
+      "format": "icu"
+    },
+    "m_df409d3af8ced4": "それでも割り当て",
+    "m_542b8612dae1ec": "割り当てる設備",
+    "m_2bec0ed8287112": {
+      "message": "{v0} この設備をイベントに割り当ててよろしいですか？",
+      "format": "icu"
+    },
+    "m_4d82f3aea25496": {
+      "message": "「{v0}」の未保存の変更を破棄しますか？",
+      "format": "icu"
+    },
+    "m_b3ebdfc21e717e": "未保存の変更",
+    "m_1e0aba808770e4": "繰り返しシリーズは利用できません。",
+    "m_e41dbeb6f22070": {
+      "message": "{v1} の「{v0}」をスキップしますか？ 残りのシリーズはそのままです。",
+      "format": "icu"
+    },
+    "m_5077e1ccd2528c": "この発生をスキップ",
+    "m_47d3ac4604e4e7": "発生をスキップしました",
+    "m_a6239fa7d881e6": "残りのシリーズは変更されていません。",
+    "m_03e6d946504c88": "発生をスキップできませんでした",
+    "m_1427f74f754212": "繰り返し項目を作成しました",
+    "m_7b78fd90e05b38": "セクションを削除",
+    "m_63ed89896ca1fd": "セクションを削除しました",
+    "m_2b971ca1f6d266": "セクションを削除できませんでした",
+    "m_6e7186064bbc75": {
+      "message": "「{v0}」は別のウィンドウで既に削除されています。",
+      "format": "icu"
+    },
+    "set_extra": "訪問間の余裕時間",
+    "set_as_company": "会社と同じ",
+    "set_with_role": "これらの権限セットのいずれか",
+    "set_only_these": "これらの人のみ",
+    "set_any_match": "一致する人",
+    "set_with_tags": "これらのタグ付き",
+    "set_of_kind": "これらの種類",
+    "set_only_groups": "これらのグループのみ",
+    "set_any_match_group": "一致するグループ",
+    "set_times": "訪問の移動可能回数",
+    "set_by_reply": "テキスト/メールで回答",
+    "set_agent_read": "AIが空き時間を表示",
+    "set_agent_write": "AIが訪問を移動",
+    "set_offered_every": "提示間隔",
+    "set_hold": "選択時間を保持",
+    "set_todo": "ToDoを作成"
   },
   "settings": {
     "m_a54bc20fe42cea": " ボードを読み込み中…",
@@ -9859,12 +10775,12 @@
     "m_61df468d92e238": "終日",
     "m_0cd216c9c0268f": "終日",
     "m_38fb2efd2cc400": {
-      "message": "{v0}件の{v1}をさらに表示",
+      "message": "{v0} 件の {v1} をさらに表示",
       "format": "icu"
     },
     "m_4c1e003542095e": "表示する項目を減らす",
     "m_df608fef6e546a": {
-      "message": "終日{v0}件の{v1}をさらに表示",
+      "message": "終日 {v1} をさらに {v0} 件表示",
       "format": "icu"
     },
     "m_3935fe13124b65": "終日の項目を折りたたむ",
@@ -9882,7 +10798,7 @@
     },
     "m_29c41c89d5fb81": "セクションを追加",
     "m_bc0ff2f99b0574": {
-      "message": "グループを{v1}",
+      "message": "{v1} グループ",
       "format": "icu"
     },
     "m_05017f54f07448": "無題",
@@ -9893,7 +10809,62 @@
     "m_048b624b01eed1": "月を選択",
     "m_c7c9d0d1ba2803": "今日に移動",
     "m_bb31fd73cbfe3b": "前へ",
-    "m_5e03a7c216f500": "次へ"
+    "m_5e03a7c216f500": "次へ",
+    "m_locked_drag_hint": "ロック中 — 解除してから移動してください。",
+    "m_lane_drop_hint": "この行には配置できません。",
+    "m_viewonly_drag_hint": "閲覧専用 — ここには移動できません。",
+    "m_readonly_drag_hint": "この項目は移動できません。",
+    "m_open_day": "営業日",
+    "m_place_hint_month": "空いている場所をクリックして配置",
+    "m_place_hint_timed": "空の時間または日をクリックして配置",
+    "m_place_hint_cancel": "キャンセル",
+    "m_empty_section": "アイテムなし",
+    "m_empty_section_hint": "このセクションにはまだ作業アイテムがありません。",
+    "roster_on_event": {
+      "message": "このイベント: {names}",
+      "format": "icu"
+    },
+    "roster_nobody": "なし",
+    "roster_more": {
+      "message": "(+{count} 件)",
+      "format": "icu"
+    },
+    "roster_warning_count": {
+      "message": "{count, plural, other {# 警告}}",
+      "format": "icu"
+    },
+    "m_6af109c4fd5ab7": " アポイントメント時刻をロック",
+    "m_87d3f1a9ae9c3e": " スマートスクロール",
+    "m_c59e80991af608": "月と年を選択",
+    "m_f9835510940421": "月",
+    "m_844068116c424b": "年",
+    "m_79049afed663af": "ロック済み",
+    "m_4f7747b8977b82": "&lsaquo;",
+    "m_6e4c87d6b652fd": "Esc",
+    "m_2d8510904d5879": "フィット",
+    "m_99c5499a328704": "すべての予定作業にフィット",
+    "m_3e2669e7323610": "配置中",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} 日",
+      "format": "icu"
+    },
+    "m_ff5b026d658a09": {
+      "message": "{v1} で実行。日数を変更",
+      "format": "icu"
+    },
+    "m_8441977801a24a": "1 日",
+    "m_a7e16b714f986f": "日数",
+    "m_b33a6c1de6132d": "新規イベント",
+    "m_09d2ce75222919": "配置する",
+    "m_cdb081a86dd93c": "配置待ちを表示",
+    "m_6804c109e7c6ba": "配置待ちを非表示",
+    "m_570d421382fbed": "部署",
+    "m_a99f089bfd8ec8": "カレンダービュー",
+    "m_3742924668fb10": "閉じる",
+    "m_2cb5f708daae7f": "他のプロジェクト",
+    "m_c0c4660a17eb91": "他のプロジェクトを表示",
+    "m_a95b910c2fc5aa": "他のプロジェクトを非表示",
+    "m_c84f58ddcb713c": "配置待ちなし"
   },
   "doc-widgets": {
     "m_3742924668fb10": "閉じる",
@@ -11323,7 +12294,13 @@
     "m_5800ed31fbc525": "顧客が確認済み",
     "m_4ec26f7d4fc657": "顧客から日程変更の依頼がありました",
     "m_d1169ea1ee5bd9": "確認を送信できませんでした",
-    "m_7aa5218edc4733": "確認を取り消しました"
+    "m_7aa5218edc4733": "確認を取り消しました",
+    "m_schedule_source_failed": "一部のスケジュールデータを読み込めませんでした。",
+    "m_stale_event_deleted": "このアイテムは他のユーザーにより削除されました。",
+    "m_stale_event": "他のユーザーにより変更されました。別のウィンドウで変更されたため、リロードして変更を再度適用してください。",
+    "m_save_timeout": "サーバーの応答が遅すぎます。変更は保存されている可能性があります — 再度試す前に更新して確認してください。",
+    "m_project_missing": "プロジェクトが見つからなかったため、変更は保存されませんでした。",
+    "m_calendar_save_failed": "カレンダーイベントを保存できませんでした。"
   },
   "platform-ui": {
     "m_8cb6b086a0e69c": "完了"
@@ -15580,5 +16557,223 @@
     "sign_need_consent": "電子署名に同意するチェックボックスをオンにしてください。",
     "sign_need_name": "氏名を入力してください。",
     "sign_need_drawing": "署名を手書きするか、入力に切り替えてください。"
+  },
+  "schedule-views": {
+    "layout_calendar": "カレンダー",
+    "layout_team": "チーム",
+    "layout_timeline": "タイムライン",
+    "loading": "読み込み中…",
+    "source_failed": "スケジュールを読み込めませんでした",
+    "view_options": "表示オプション",
+    "view_options_short": "表示",
+    "today": "今日",
+    "tomorrow": "明日",
+    "all_day": "終日",
+    "now": "現在",
+    "directions": "ルート",
+    "nothing_next": "予定なし",
+    "days_short": {
+      "message": "{count}日",
+      "format": "icu"
+    },
+    "minutes_short": {
+      "message": "{count}分",
+      "format": "icu"
+    },
+    "hours_short": {
+      "message": "{count}時間",
+      "format": "icu"
+    },
+    "search": "検索",
+    "nobody": "担当なし",
+    "no_match": "一致なし",
+    "nothing_waiting": "予定待ちなし",
+    "nothing_scheduled": "予定なし",
+    "group_other": "その他",
+    "double_booked": "二重予約",
+    "starts_before": {
+      "message": "{title}終了前に開始",
+      "format": "icu"
+    },
+    "no_date": "日付なし",
+    "finished": "完了",
+    "extend": "延長",
+    "not_finished": "未完了",
+    "ended_yesterday": "昨日終了",
+    "ended_on": {
+      "message": "{day}終了",
+      "format": "icu"
+    },
+    "open_project": "プロジェクトを開く",
+    "link_remove": {
+      "message": "リンク解除: {from} → {to}",
+      "format": "icu"
+    },
+    "group_department": "部署",
+    "group_stage": "段階",
+    "sort": "並べ替え",
+    "sort_start": "開始順",
+    "sort_finish": "終了順",
+    "sort_crew": "担当者",
+    "group": "グループ",
+    "group_none": "なし",
+    "team_min": {
+      "message": "{n}分",
+      "format": "icu"
+    },
+    "team_hour_min": {
+      "message": "{h}時間 {n}分",
+      "format": "icu"
+    },
+    "team_hour": {
+      "message": "{h}時間",
+      "format": "icu"
+    },
+    "team_unassigned": "未割り当て",
+    "team_late": {
+      "message": "{name}後 {n}分不足",
+      "format": "icu"
+    },
+    "team_clash": "二重予約",
+    "team_locked": "ロック中",
+    "team_leaves": {
+      "message": "{name}へ移動",
+      "format": "icu"
+    },
+    "team_comes": {
+      "message": "{name}から",
+      "format": "icu"
+    },
+    "team_comes_new": "担当なし",
+    "team_take_off": "外す",
+    "team_drive_short": {
+      "message": "{time} 移動、{n}分不足",
+      "format": "icu"
+    },
+    "team_drive_leave": {
+      "message": "{time} 移動、{at}まで",
+      "format": "icu"
+    },
+    "team_off": "休み",
+    "team_booked": {
+      "message": "{busy}/{all}",
+      "format": "icu"
+    },
+    "team_driving": {
+      "message": "{time} 移動中",
+      "format": "icu"
+    },
+    "team_nobody": "予定待ちなし",
+    "team_days": {
+      "message": "{all}日中{n}日",
+      "format": "icu"
+    },
+    "team_plan": "ルート計画",
+    "team_map": "地図",
+    "team_all_day": "終日",
+    "team_hand": "移動",
+    "team_short": {
+      "message": "{n}分不足",
+      "format": "icu"
+    },
+    "team_free": "空き",
+    "team_all_given": "全員割り当て済み",
+    "team_length_days": {
+      "message": "{n}日間",
+      "format": "icu"
+    },
+    "close": "閉じる",
+    "team_earlier": "前へ",
+    "team_day": "日",
+    "team_time": "時刻",
+    "team_later": "後へ",
+    "team_save": "保存",
+    "team_busy": "予定あり",
+    "team_why_locked": "ロック中",
+    "team_why_several": "複数人",
+    "team_why_address": "住所なし",
+    "team_why_map": "住所不明",
+    "team_why_nobody": "空きなし",
+    "team_plan_drive": {
+      "message": "{time} 移動",
+      "format": "icu"
+    },
+    "team_plan_was": {
+      "message": "前回 {time}",
+      "format": "icu"
+    },
+    "team_plan_one": "1件の訪問を変更",
+    "team_plan_many": {
+      "message": "{n}件の訪問を変更",
+      "format": "icu"
+    },
+    "team_plan_left": {
+      "message": "{n}件未計画",
+      "format": "icu"
+    },
+    "team_discard": "破棄",
+    "team_apply": "適用",
+    "team_plan_failed": "ルート計画に失敗しました",
+    "team_plan_no_times": "所要時間未算出",
+    "team_plan_none": "計画対象なし",
+    "team_plan_best": "最適ルート済み",
+    "team_equipment": "機材",
+    "team_free_rows": "空きメンバー",
+    "assign": "割り当て",
+    "calendar_missing": "カレンダーを読み込めませんでした",
+    "undo": "元に戻す",
+    "not_saved": "未保存",
+    "saved": "保存済み",
+    "also_on": {
+      "message": "{who}は{what}にも登録済み",
+      "format": "icu"
+    },
+    "moved_to": {
+      "message": "{when}に移動",
+      "format": "icu"
+    },
+    "given_to": {
+      "message": "{who}に割り当て",
+      "format": "icu"
+    },
+    "nobody_on": "現在担当なし",
+    "placed_on": {
+      "message": "{when}に予定",
+      "format": "icu"
+    },
+    "unscheduled": "予定待ち",
+    "locked": "ロック中",
+    "unlocked": "ロック解除",
+    "linked": "リンク済み",
+    "unlinked": "リンク解除",
+    "equipment_off": "外しました",
+    "not_opened": "開けませんでした",
+    "route_plan": "ルート計画",
+    "route_planned": "ルート計画済み",
+    "range_day": "日",
+    "range_day_short": "D",
+    "range_3day": "3日",
+    "range_3day_short": "3D",
+    "range_4day": "4日",
+    "range_4day_short": "4D",
+    "range_week": "週",
+    "range_week_short": "W",
+    "range_2week": "2週",
+    "range_2week_short": "2W",
+    "range_6week": "6週",
+    "range_6week_short": "6W",
+    "range_month": "月",
+    "range_month_short": "M",
+    "range_quarter": "3ヶ月",
+    "range_quarter_short": "3M",
+    "days_count": {
+      "message": "{count, plural, other {#日}}",
+      "format": "icu"
+    },
+    "days_late": {
+      "message": "{count, plural, other {#日遅れ}}",
+      "format": "icu"
+    },
+    "team_map_none": "地図を読み込めませんでした"
   }
 }
