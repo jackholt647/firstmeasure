@@ -335,6 +335,14 @@ export type AgentTurnInput = {
  * The files a person attached to a message, by media id, so a tool can act on them later in the conversation
  * (GP-595: "file these receipts" hands each picture to receipts.file). The bytes reach the model as content parts.
  */
+/** A model now and then ends its words with a slip of its own notation ("{tool?}", a bold never closed, a note to itself like
+ * "[Need tool calls suggest_replies then report_result]"): never something to read. */
+export function withoutNotation(reply: string) {
+  const text = reply.replace(/\s*\{tool\w*\??\}/g, "")
+    .replace(/(?:^|\n)[ \t]*[[(][^\]\n]*\b(?:suggest_replies|report_result)\b[^\]\n]*[\])][ \t]*(?=\n|$)/g, "").trim();
+  return (text.match(/\*\*/g) || []).length % 2 ? text.replace(/\s*\*\*$/, "") : text;
+}
+
 function attachmentNote(message: JsonObject) {
   if (cleanText(message.role) !== "user") return "";
   const files = (Array.isArray(asObject(message.data).attachments) ? asObject(message.data).attachments as unknown[] : [])
@@ -467,9 +475,7 @@ async function runClaimedAgentTurn(agentId: string, turn: AgentTurnInput, checkL
     });
   let finalText = loopError ? "" : loopText;
   if (finalText && definition.finishReply) finalText = await definition.finishReply(run, finalText);
-  // A model now and then ends its words with a slip of its own notation ("{tool?}", a bold never closed): never something to read.
-  finalText = finalText.replace(/\s*\{tool\w*\??\}/g, "").trim();
-  if ((finalText.match(/\*\*/g) || []).length % 2) finalText = finalText.replace(/\s*\*\*$/, "");
+  finalText = withoutNotation(finalText);
 
   const failed = loopError !== "" || (reported ? reported.status === "failed" : false);
   let reverted: string[] = [];

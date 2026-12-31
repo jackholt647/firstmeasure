@@ -136,3 +136,11 @@ test("a turn ends with the reply that came with report_result, and its last roun
   assert.equal(long.result.status, "success"); assert.equal(long.result.assistant_message.data.status, "needs_input");
   assert.equal(long.result.assistant_message.content, "I set Jamie's rate. The refresh is still to do.");
 });
+
+test("a note the model wrote to itself is never part of the reply (GP-775)", async () => {
+  const { withoutNotation } = await import("../agents/runtime.ts");
+  assert.equal(withoutNotation("Shall I save it?\n\n[Need tool calls suggest_replies then report_result]"), "Shall I save it?");
+  assert.equal(withoutNotation("Done. {tool?}"), "Done.");
+  assert.equal(withoutNotation("Moved to **Thursday**. **"), "Moved to **Thursday**.");
+  assert.equal(withoutNotation("See [the job](https://a.b/c) and [2 more]."), "See [the job](https://a.b/c) and [2 more].");
+});
