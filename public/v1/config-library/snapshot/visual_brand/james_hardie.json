@@ -1,0 +1,23 @@
+{
+  "kind": "visual_brand",
+  "id": "james_hardie",
+  "revision": 2,
+  "sha256": "6dfa300b4009a99f4a2b991e266529fe745f720d7df1468bf05d06ea5cf35a13",
+  "title": "James Hardie",
+  "updated_at": "2026-12-31T07:52:47.321Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "James Hardie",
+    "logo": "asset:187a3f3f3d4ac7ef2cd8c1c551ab20c346caa5077aa6fb1a7a72c528c04dc6cc",
+    "url": "https://www.jameshardie.com/",
+    "trades": [
+      "siding"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "James Hardie",
+      "url": "https://www.jameshardie.com/",
+      "permission": "ask"
+    }
+  }
+}

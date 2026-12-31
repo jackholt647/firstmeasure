@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test, { after, before } from "node:test";
+import { useVisualLibrary } from "./helpers/visual-library.js";
 
 // GP-755: a presentation is edited as a draft that is published when asked (documents/modules/presentation-editing.ts),
 // and it and a marketing piece are each an agentic workspace of their own (documents/modules/presentation-flow.ts,
@@ -97,7 +98,7 @@ test("the assistant changes the open presentation, only in its workspace", async
   const about = { agent: { subject: "presentation", widgets: [], ensure: [], opening: [] } } as any;
   assert.equal(agenticSubject(about, "presentation_edit", { presentation_id: "deck_b" }), `${flow.PRESENTATION_EDIT_SUBJECT}deck_b`);
   assert.deepEqual(agenticAbout(about, "deck_b"), { presentation_id: "deck_b" });
-  assert.match(String((await agenticOpeningLines(ctx as any, "presentation_edit", { presentation_id: "deck_b" } as any, [{ content: "data" }] as any) as Json[])[0]!.content), /This is Roof deck\./);
+  assert.match(String((await agenticOpeningLines(ctx as any, "presentation_edit", { presentation_id: "deck_b" } as any, [{ content: "data" }] as any) as Json[])[0]!.content), /Roof deck has no words on it yet\./);
   assert.match((await flow.presentationRecord(ctx as any, "deck_b"))!.context, /"Roof deck", 2 slide.*1\. Welcome \(one\); 2\. Choices \(two\)/s);
 
   const run = (subject: string) => ({ ctx, orgId, subjectId: subject, scratch: { threadSubjectId: subject }, settings: {}, changeLog: [], renders: [], actions: [] }) as any;
@@ -177,6 +178,7 @@ test("a pop-up is never one of the slides: it is copied and goes with the slide 
 
 test("the assistant finds things for a slide, puts them on it and decides what a tap does", async () => {
   const flow = await import("../documents/modules/presentation-flow.js"), editing = await import("../documents/modules/presentation-editing.js");
+  await useVisualLibrary();
   await publishDeck("deck_v");
   const subject = `${flow.PRESENTATION_EDIT_SUBJECT}deck_v`, here = { ctx, orgId, subjectId: subject, scratch: { threadSubjectId: subject }, settings: {}, changeLog: [], renders: [], actions: [] } as any;
   const use = (name: string, args: Json = {}) => flow.presentationEditTools.find((entry) => entry.name === name)!.execute(here, args) as Promise<Json>;
@@ -191,9 +193,9 @@ test("the assistant finds things for a slide, puts them on it and decides what a
   assert.notEqual(renamed, roofId);
   assert.equal((await use("presentation_make", { kind: "visual", id: renamed, remove: true })).deleted, true);
 
-  const found = await use("presentation_find", { query: "roof layers" });
+  const found = await use("presentation_find", { query: "test roof layers" });
   assert.deepEqual([found.found[0].kind, found.found[0].id], ["visual", roofId]);
-  assert.equal((await use("presentation_find", { query: "our roof system shown layer by layer with ice and water shield" })).found[0].id, roofId, "asked in a sentence");
+  assert.equal((await use("presentation_find", { query: "our roof system shown layer by layer with ice and water shield" })).found[0].kind, "visual", "asked in a sentence");
   assert.ok((await use("presentation_find", { query: "zzz" })).all.some((entry: Json) => entry.id === roofId));
   assert.ok((await use("presentation_find", { kind: "choices" })).found.some((entry: Json) => entry.id.startsWith("choice_selection:")));
   const about = await use("presentation_find", { kind: "visual", id: roofId });

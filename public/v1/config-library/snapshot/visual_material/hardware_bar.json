@@ -1,0 +1,57 @@
+{
+  "kind": "visual_material",
+  "id": "hardware_bar",
+  "revision": 1,
+  "sha256": "d8db149cfb4c42605fdb3685c9f1e5f625b5b2efa3867d924f29d87eb4e3602e",
+  "title": "Bar pulls",
+  "updated_at": "2026-12-31T07:09:42.623Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Bar pulls",
+    "about": "Easy to grab",
+    "trades": [
+      "kitchen",
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "handles",
+      "pulls"
+    ],
+    "sort": "cabinet_hardware",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "matte_black",
+        "name": "Matte black",
+        "hex": "#26282a"
+      },
+      {
+        "id": "brushed_nickel",
+        "name": "Brushed nickel",
+        "hex": "#b4b0a8"
+      },
+      {
+        "id": "brushed_brass",
+        "name": "Brushed brass",
+        "hex": "#b8935a"
+      },
+      {
+        "id": "chrome",
+        "name": "Chrome",
+        "hex": "#d6d9dc"
+      }
+    ],
+    "finish": {
+      "roughness": 0.28,
+      "metalness": 0.8,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0,
+    "matches": []
+  }
+}

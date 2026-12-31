@@ -1,0 +1,24 @@
+{
+  "kind": "visual_brand",
+  "id": "certainteed",
+  "revision": 2,
+  "sha256": "7f9dedbfa956607127d4b0d523f8410ad5779a2b7177fee968baa8de1358f15e",
+  "title": "CertainTeed",
+  "updated_at": "2026-12-31T07:52:45.417Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "CertainTeed",
+    "logo": "asset:1b48146cfca12d966d6fbf607fd24ef81e0a936f1cf0d99d1dd02cf46faed480",
+    "url": "https://www.certainteed.com/products/residential-roofing-products",
+    "trades": [
+      "roofing",
+      "siding"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "CertainTeed",
+      "url": "https://www.certainteed.com/products/residential-roofing-products",
+      "permission": "ask"
+    }
+  }
+}

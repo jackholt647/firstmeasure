@@ -1,0 +1,52 @@
+{
+  "kind": "visual_material",
+  "id": "msi_carrara_subway",
+  "revision": 1,
+  "sha256": "933e8f700150a6feed050825e458bd2e181696fb93a18605b907d4f6fcfce0fe",
+  "title": "MSI Carrara marble 3 x 6",
+  "updated_at": "2026-12-31T07:09:56.909Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "MSI Carrara marble 3 x 6",
+    "brand": "msi",
+    "about": "Real marble in a subway shape",
+    "trades": [
+      "kitchen",
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "marble",
+      "subway tile"
+    ],
+    "sort": "wall_tile",
+    "look": {
+      "type": "image",
+      "image": "asset:c7fb0f86a3d504843991d31a7b4d5542e715bca66d4cbce6865827cd0f910d66",
+      "w": 3,
+      "h": 2,
+      "normal": "asset:b24aec20c36dc850df989ee0ee6597f3d4378759f328b63817e68c06fb556ea1",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "arabescato_carrara",
+        "name": "Arabescato Carrara",
+        "hex": "#d3d3d1"
+      }
+    ],
+    "finish": {
+      "roughness": 0.25,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.375,
+    "matches": []
+  }
+}

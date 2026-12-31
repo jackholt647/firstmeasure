@@ -1,0 +1,226 @@
+{
+  "kind": "visual_material",
+  "id": "atlas_stormmaster_shake",
+  "revision": 1,
+  "sha256": "a07098f20ae8f0e405077cfc42c8c2ce693cea67eb8f0ea378dbcf75ba23ffaf",
+  "title": "Atlas Roofing StormMaster Shake",
+  "updated_at": "2026-12-31T07:09:20.879Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Atlas Roofing StormMaster Shake",
+    "brand": "atlas",
+    "about": "Designer shake-style shingle with a Class 4 impact rating",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "impact",
+      "designer"
+    ],
+    "terms": [
+      "asphalt",
+      "architectural",
+      "laminate",
+      "composition"
+    ],
+    "sort": "shingle",
+    "look": {
+      "type": "image",
+      "image": "asset:31a855e7bbf414d24c28bedf6c1a7ed016c8619c944fe8861cc904dfa1abe847",
+      "w": 6.5625,
+      "h": 4,
+      "normal": "asset:5f17363f2872017f699650b6b339b0fe4c2d3bb77314cce48cc7625403c4a948",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "moonlight_beach",
+        "name": "Moonlight Beach",
+        "hex": "#95958f",
+        "look": {
+          "type": "image",
+          "image": "asset:31a855e7bbf414d24c28bedf6c1a7ed016c8619c944fe8861cc904dfa1abe847",
+          "w": 6.5625,
+          "h": 4,
+          "normal": "asset:5f17363f2872017f699650b6b339b0fe4c2d3bb77314cce48cc7625403c4a948",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "midnight_lake",
+        "name": "Midnight Lake",
+        "hex": "#46403e",
+        "look": {
+          "type": "image",
+          "image": "asset:499a0c8a51346e33b71e8a903ce53d6f8475411fe367fa07db31e302088fd75e",
+          "w": 6.5625,
+          "h": 4,
+          "normal": "asset:5f17363f2872017f699650b6b339b0fe4c2d3bb77314cce48cc7625403c4a948",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "grand_teton",
+        "name": "Grand Teton",
+        "hex": "#818585",
+        "look": {
+          "type": "image",
+          "image": "asset:ac35c2f615b46fcec73ea937ca555968d5a7c04405ddaeb5f587fff5e30833a8",
+          "w": 6.5625,
+          "h": 4,
+          "normal": "asset:5f17363f2872017f699650b6b339b0fe4c2d3bb77314cce48cc7625403c4a948",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "aspen_grove",
+        "name": "Aspen Grove",
+        "hex": "#8c847e",
+        "look": {
+          "type": "image",
+          "image": "asset:5e3fbf14e8db5452afa8cf3c4af29eb0fc9e9f8bc64e3362f729601656a699a7",
+          "w": 6.5625,
+          "h": 4,
+          "normal": "asset:5f17363f2872017f699650b6b339b0fe4c2d3bb77314cce48cc7625403c4a948",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "black_shadow",
+        "name": "Black Shadow",
+        "hex": "#363d40",
+        "look": {
+          "type": "image",
+          "image": "asset:bbc55f033693eb6223e6326483dadc73e7f90d40b4f33a49d7500a3550ba69c4",
+          "w": 6.5625,
+          "h": 4,
+          "normal": "asset:5f17363f2872017f699650b6b339b0fe4c2d3bb77314cce48cc7625403c4a948",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "pewter",
+        "name": "Pewter",
+        "hex": "#5a5d5e",
+        "look": {
+          "type": "image",
+          "image": "asset:b50d2a96b1dd6af0af6d7eaed6352b3ce9fff63e82f78ef8bda06187d9e8ef21",
+          "w": 6.5625,
+          "h": 4,
+          "normal": "asset:5f17363f2872017f699650b6b339b0fe4c2d3bb77314cce48cc7625403c4a948",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "chestnut",
+        "name": "Chestnut",
+        "hex": "#44362a",
+        "look": {
+          "type": "image",
+          "image": "asset:afdcf79f3697d22c96781f7e67bb0123aadd03be534496bd3cd46651ab820309",
+          "w": 6.5625,
+          "h": 4,
+          "normal": "asset:5f17363f2872017f699650b6b339b0fe4c2d3bb77314cce48cc7625403c4a948",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "weathered_wood",
+        "name": "Weathered Wood",
+        "hex": "#625c58",
+        "look": {
+          "type": "image",
+          "image": "asset:83f434b3b5a1eaeebc11195eb216b6f3dc3b678319a8d3e32bb62158005ad981",
+          "w": 6.5625,
+          "h": 4,
+          "normal": "asset:5f17363f2872017f699650b6b339b0fe4c2d3bb77314cce48cc7625403c4a948",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "copper_canyon",
+        "name": "Copper Canyon",
+        "hex": "#594e40",
+        "look": {
+          "type": "image",
+          "image": "asset:a858265cab7e070bdabd040bc4dbf4d7224d7b5970d96be7fd9933a3d97bbc0e",
+          "w": 6.5625,
+          "h": 4,
+          "normal": "asset:5f17363f2872017f699650b6b339b0fe4c2d3bb77314cce48cc7625403c4a948",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "morning_harvest",
+        "name": "Morning Harvest",
+        "hex": "#796048",
+        "look": {
+          "type": "image",
+          "image": "asset:f6ce6b3c8615427d3d5803e5bc63b3199f8d7230a779eac0d36d3e3a4c0c9f94",
+          "w": 6.5625,
+          "h": 4,
+          "normal": "asset:5f17363f2872017f699650b6b339b0fe4c2d3bb77314cce48cc7625403c4a948",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.25,
+    "matches": [
+      "atlas roofing stormmaster shake",
+      "atlas shake",
+      "stormmaster",
+      "stormmaster shake"
+    ]
+  }
+}

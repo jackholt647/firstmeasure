@@ -1,0 +1,151 @@
+{
+  "kind": "visual_set",
+  "id": "siding_system",
+  "revision": 1,
+  "sha256": "1c78d8a658d93622917f8750c678e1e00cde181d75bd243fd5f7a9e34a4a529b",
+  "title": "Siding, layer by layer",
+  "updated_at": "2026-12-31T09:12:50.127Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Siding, layer by layer",
+    "about": "What keeps the wall dry behind the boards",
+    "trades": [
+      "siding"
+    ],
+    "tags": [
+      "layers",
+      "siding"
+    ],
+    "terms": [
+      "house wrap",
+      "weather barrier",
+      "sheathing",
+      "rot",
+      "re-side",
+      "fiber cement"
+    ],
+    "source": "property",
+    "scene": "house_two_story",
+    "choices": [
+      {
+        "id": "siding",
+        "name": "Siding",
+        "options": [
+          "jh_hardieplank",
+          "jh_hardiepanel",
+          "jh_hardieshingle",
+          "lp_smartside_lap",
+          "lp_smartside_panel",
+          "lp_smartside_shake",
+          "alside_vinyl",
+          "ct_monogram",
+          "ct_monogram_dutch",
+          "ct_cedar_impressions"
+        ],
+        "sorts": [
+          "siding"
+        ],
+        "start": "jh_hardieplank#boothbay_blue"
+      },
+      {
+        "id": "wrap",
+        "name": "House wrap",
+        "options": [
+          "tyvek_homewrap",
+          "jh_hardiewrap"
+        ],
+        "sorts": [],
+        "start": "tyvek_homewrap"
+      },
+      {
+        "id": "trim",
+        "name": "Trim",
+        "options": [
+          "trim_plain"
+        ],
+        "sorts": [],
+        "start": "trim_plain#white"
+      }
+    ],
+    "layers": [
+      {
+        "id": "old",
+        "name": "Old siding",
+        "about": "Off it comes, so nothing hides",
+        "on": {
+          "surface": "walls",
+          "cover": "all"
+        },
+        "material": "siding_old",
+        "old": true
+      },
+      {
+        "id": "sheathing",
+        "name": "Sheathing",
+        "about": "Soft spots replaced",
+        "on": {
+          "surface": "walls",
+          "cover": "all"
+        },
+        "material": "osb_wall"
+      },
+      {
+        "id": "wrap",
+        "name": "House wrap",
+        "about": "Sheds water, lets the wall dry",
+        "on": {
+          "surface": "walls",
+          "cover": "all"
+        },
+        "choice": "wrap"
+      },
+      {
+        "id": "siding",
+        "name": "Siding",
+        "about": "The part you see",
+        "on": {
+          "surface": "walls",
+          "cover": "all"
+        },
+        "choice": "siding"
+      },
+      {
+        "id": "corners",
+        "name": "Corners",
+        "about": "",
+        "on": {
+          "surface": "walls",
+          "cover": "corners",
+          "width_in": 5
+        },
+        "choice": "trim"
+      },
+      {
+        "id": "casing",
+        "name": "Window trim",
+        "about": "",
+        "on": {
+          "surface": "walls",
+          "cover": "around_openings",
+          "width_in": 4
+        },
+        "choice": "trim"
+      },
+      {
+        "id": "fascia",
+        "name": "Roof edge",
+        "about": "",
+        "on": {
+          "surface": "trim",
+          "piece": "fascia"
+        },
+        "choice": "trim"
+      }
+    ],
+    "views": [],
+    "start": {
+      "show": "finished",
+      "view": "front"
+    }
+  }
+}

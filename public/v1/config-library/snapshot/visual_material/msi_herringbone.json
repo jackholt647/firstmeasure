@@ -1,0 +1,57 @@
+{
+  "kind": "visual_material",
+  "id": "msi_herringbone",
+  "revision": 1,
+  "sha256": "e4e1cdb72270f89a5d2efe3d465aa73f12100c997f2623186e8a644ab7760081",
+  "title": "MSI Herringbone",
+  "updated_at": "2026-12-31T07:09:57.555Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "MSI Herringbone",
+    "brand": "msi",
+    "about": "Small tiles in a zigzag",
+    "trades": [
+      "kitchen",
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "herringbone",
+      "mosaic"
+    ],
+    "sort": "backsplash",
+    "look": {
+      "type": "image",
+      "image": "asset:1a7a839cc0a9d06c2e84ee9bb77c92ac4bae8e3092be2b298e40e52b6b817e96",
+      "w": 2,
+      "h": 2,
+      "normal": "asset:3f91e154fd40bfd919c92edcb262e307a42abe365c8f144b452c1f3619f39c69",
+      "tint": true,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "white_glossy",
+        "name": "White Glossy",
+        "hex": "#ddd9d4"
+      },
+      {
+        "id": "gray_glossy",
+        "name": "Gray Glossy",
+        "hex": "#aeaca8"
+      }
+    ],
+    "finish": {
+      "roughness": 0.18,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.375,
+    "matches": []
+  }
+}

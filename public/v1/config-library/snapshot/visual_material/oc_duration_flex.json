@@ -1,0 +1,209 @@
+{
+  "kind": "visual_material",
+  "id": "oc_duration_flex",
+  "revision": 1,
+  "sha256": "92899cd5501c9a968514a9c7aa01b66b95e0a86f40bb78f2fb99d3d8005def92",
+  "title": "Owens Corning Duration FLEX",
+  "updated_at": "2026-12-31T07:10:02.651Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Owens Corning Duration FLEX",
+    "brand": "owens_corning",
+    "about": "SBS polymer-modified asphalt shingle with a Class 4 impact rating",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "impact",
+      "architectural"
+    ],
+    "terms": [
+      "asphalt",
+      "architectural",
+      "laminate",
+      "composition"
+    ],
+    "sort": "shingle",
+    "look": {
+      "type": "image",
+      "image": "asset:461ee683649d1f6d503a553527e684713b1554e751c897e6486d4867bdf32d53",
+      "w": 6.5625,
+      "h": 3.75,
+      "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "black_sable",
+        "name": "Black Sable",
+        "hex": "#716b65",
+        "look": {
+          "type": "image",
+          "image": "asset:461ee683649d1f6d503a553527e684713b1554e751c897e6486d4867bdf32d53",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "brownwood",
+        "name": "Brownwood",
+        "hex": "#634e46",
+        "look": {
+          "type": "image",
+          "image": "asset:cd3a5c78a0e36fcabba7c49151ffdb756746063c19771be69c60443c08616dff",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "driftwood",
+        "name": "Driftwood",
+        "hex": "#79746c",
+        "look": {
+          "type": "image",
+          "image": "asset:c943ac85b951c7de413071fe0dde968644b566063f8035c488db9aa73b865392",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "estate_gray",
+        "name": "Estate Gray",
+        "hex": "#63686a",
+        "look": {
+          "type": "image",
+          "image": "asset:f41a9801cc271881cdb4f36c7f872a3dbf2e5f4f3b4786c67e8cfea80e9501da",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "onyx_black",
+        "name": "Onyx Black",
+        "hex": "#363b3e",
+        "look": {
+          "type": "image",
+          "image": "asset:15e1fc141318837cbfab37b4c7a8a386ef8c583d8ac9ccf8dfff43602481abd0",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "sand_dune",
+        "name": "Sand Dune",
+        "hex": "#84796d",
+        "look": {
+          "type": "image",
+          "image": "asset:404eaa98c149c97da50d1bef6f6bcbef64b52847b13eb3c82a04465dd430584e",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "storm_cloud",
+        "name": "Storm Cloud",
+        "hex": "#63605f",
+        "look": {
+          "type": "image",
+          "image": "asset:119abe4cc02423c2db93e62262d3464bbdfa08df1620ee9a6b25a62ccb0946d8",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "summer_harvest",
+        "name": "Summer Harvest",
+        "hex": "#8e827a",
+        "look": {
+          "type": "image",
+          "image": "asset:d2d854d044f8f303d26e1e1f26110ed1cf3f77261ef2dff4fa6323eff7afc75a",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "teak",
+        "name": "Teak",
+        "hex": "#66564f",
+        "look": {
+          "type": "image",
+          "image": "asset:e0ae72d644894d712618e098d8317351e6bc9d9269d8180de9774e70bb3a9036",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.25,
+    "matches": [
+      "duration flex",
+      "oc flex",
+      "owens corning duration flex",
+      "trudefinition duration flex"
+    ]
+  }
+}

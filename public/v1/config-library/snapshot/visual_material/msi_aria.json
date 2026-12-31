@@ -1,0 +1,82 @@
+{
+  "kind": "visual_material",
+  "id": "msi_aria",
+  "revision": 1,
+  "sha256": "98df37d0763c697bd17b36068c0ac5238e20f504167cc023cdcb76948b1d3057",
+  "title": "MSI Aria 12 x 24",
+  "updated_at": "2026-12-31T07:09:56.035Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "MSI Aria 12 x 24",
+    "brand": "msi",
+    "about": "Polished porcelain, large and calm",
+    "trades": [
+      "kitchen",
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "porcelain",
+      "marble look",
+      "large format"
+    ],
+    "sort": "floor_tile",
+    "look": {
+      "type": "image",
+      "image": "asset:5829978264dc0c39009822628126c80867ba567f42a75f782e19f12d9f4b75a0",
+      "w": 6,
+      "h": 6,
+      "normal": "asset:61da3dbcba83df9402e0e9f8769d48003695527910840c5b0c5263b270f2b9ec",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "aria_bianco",
+        "name": "Bianco",
+        "hex": "#f1f0ed",
+        "look": {
+          "type": "image",
+          "image": "asset:7706b12dd3082dbd98e1ea1a39be28bec6799cf8a10b95a792375f9d686ad90a",
+          "w": 6,
+          "h": 6,
+          "normal": "asset:61da3dbcba83df9402e0e9f8769d48003695527910840c5b0c5263b270f2b9ec",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "aria_ice",
+        "name": "Ice",
+        "hex": "#ece9e4",
+        "look": {
+          "type": "image",
+          "image": "asset:d0b6529ff9e2d26f55ffeb4f08bd2b6d986ab3f36ebf0b61a4dcf8296fdbaf9e",
+          "w": 6,
+          "h": 6,
+          "normal": "asset:61da3dbcba83df9402e0e9f8769d48003695527910840c5b0c5263b270f2b9ec",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.2,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.375,
+    "matches": []
+  }
+}

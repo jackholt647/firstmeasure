@@ -1,0 +1,177 @@
+{
+  "kind": "visual_set",
+  "id": "owens_corning_roof",
+  "revision": 1,
+  "sha256": "e29c7476db01ad0a0012292ef3dc2a4ef669a4f9a8fc81d4e3502ce02c111831",
+  "title": "Owens Corning roof",
+  "updated_at": "2026-12-31T07:54:45.615Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Owens Corning roof",
+    "about": "Every layer from Owens Corning, down to the starter strip",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "layers",
+      "shingle"
+    ],
+    "terms": [
+      "roof system",
+      "tear off",
+      "underlayment",
+      "ice and water",
+      "replacement",
+      "new roof",
+      "owens corning"
+    ],
+    "source": "property",
+    "scene": "house_gable",
+    "choices": [
+      {
+        "id": "shingle",
+        "name": "Shingle",
+        "options": [
+          "oc_oakridge",
+          "oc_duration",
+          "oc_duration_flex",
+          "oc_duration_storm",
+          "oc_duration_designer"
+        ],
+        "sorts": [],
+        "start": "oc_oakridge#driftwood"
+      },
+      {
+        "id": "underlayment",
+        "name": "Underlayment",
+        "options": [
+          "oc_proarmor",
+          "oc_deckdefense",
+          "oc_rhinoroof_u20",
+          "oc_titanium_udl30"
+        ],
+        "sorts": [],
+        "start": "oc_proarmor"
+      },
+      {
+        "id": "ice_water",
+        "name": "Ice and water",
+        "options": [
+          "oc_weatherlock_g",
+          "oc_weatherlock_flex",
+          "oc_weatherlock_mat"
+        ],
+        "sorts": [],
+        "start": "oc_weatherlock_g"
+      },
+      {
+        "id": "vent",
+        "name": "Ridge vent",
+        "options": [
+          "oc_ventsure_4ft",
+          "oc_ventsure_ridgecat",
+          "oc_ventsure_rigid_roll"
+        ],
+        "sorts": [],
+        "start": "oc_ventsure_4ft"
+      }
+    ],
+    "layers": [
+      {
+        "id": "deck",
+        "name": "Solid deck",
+        "about": "Sound wood for the nails to hold",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "material": "plywood_new"
+      },
+      {
+        "id": "ice_water",
+        "name": "Ice and water",
+        "about": "At the eaves and valleys, where leaks start",
+        "on": {
+          "surface": "roof",
+          "cover": "edges",
+          "edges": [
+            "eave",
+            "valley"
+          ],
+          "width_in": 36
+        },
+        "choice": "ice_water"
+      },
+      {
+        "id": "underlayment",
+        "name": "Underlayment",
+        "about": "A second roof under the shingles",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "choice": "underlayment"
+      },
+      {
+        "id": "drip_edge",
+        "name": "Drip edge",
+        "about": "Sends water into the gutter",
+        "on": {
+          "surface": "trim",
+          "piece": "drip_edge"
+        },
+        "material": "drip_edge#white"
+      },
+      {
+        "id": "starter",
+        "name": "Starter strip",
+        "about": "Sticks the edges down against the wind",
+        "on": {
+          "surface": "roof",
+          "cover": "edges",
+          "edges": [
+            "eave",
+            "rake"
+          ],
+          "width_in": 8
+        },
+        "material": "oc_starter_strip_plus"
+      },
+      {
+        "id": "shingles",
+        "name": "Shingles",
+        "about": "The part you see",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "choice": "shingle"
+      },
+      {
+        "id": "ridge_vent",
+        "name": "Ridge vent",
+        "about": "Hot air leaves at the peak",
+        "on": {
+          "surface": "trim",
+          "piece": "ridge_vent"
+        },
+        "choice": "vent"
+      },
+      {
+        "id": "ridge_caps",
+        "name": "Ridge caps",
+        "about": "Covers the peak in the same color",
+        "on": {
+          "surface": "trim",
+          "piece": "ridge_cap"
+        },
+        "choice": "shingle"
+      }
+    ],
+    "views": [],
+    "start": {
+      "show": "finished",
+      "view": "front"
+    }
+  }
+}

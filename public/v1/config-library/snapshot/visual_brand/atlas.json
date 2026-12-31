@@ -1,0 +1,23 @@
+{
+  "kind": "visual_brand",
+  "id": "atlas",
+  "revision": 2,
+  "sha256": "e614f382b5e63f2dab68fa579d469d00afa0d522c95e3a87da4f5655c977eb5a",
+  "title": "Atlas Roofing",
+  "updated_at": "2026-12-31T07:52:45.260Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Atlas Roofing",
+    "logo": "asset:656d1668d523b5778643c74dd552032d01dd1be08628a924fd98ea89c3ceaeb7",
+    "url": "https://www.atlasroofing.com/",
+    "trades": [
+      "roofing"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "Atlas Roofing",
+      "url": "https://www.atlasroofing.com/",
+      "permission": "ask"
+    }
+  }
+}

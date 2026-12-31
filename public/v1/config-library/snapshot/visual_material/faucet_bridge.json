@@ -1,0 +1,56 @@
+{
+  "kind": "visual_material",
+  "id": "faucet_bridge",
+  "revision": 1,
+  "sha256": "4961c443aaa2127cd83240a727911075ac2c07e04b27b3e5018020dbac0cf4ce",
+  "title": "Bridge faucet",
+  "updated_at": "2026-12-31T07:09:35.035Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Bridge faucet",
+    "about": "Two handles on an open bar",
+    "trades": [
+      "kitchen"
+    ],
+    "tags": [],
+    "terms": [
+      "two handle",
+      "traditional"
+    ],
+    "sort": "faucet",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "chrome",
+        "name": "Chrome",
+        "hex": "#d6d9dc"
+      },
+      {
+        "id": "brushed_brass",
+        "name": "Brushed brass",
+        "hex": "#b8935a"
+      },
+      {
+        "id": "brushed_nickel",
+        "name": "Brushed nickel",
+        "hex": "#b4b0a8"
+      },
+      {
+        "id": "matte_black",
+        "name": "Matte black",
+        "hex": "#26282a"
+      }
+    ],
+    "finish": {
+      "roughness": 0.28,
+      "metalness": 0.8,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0,
+    "matches": []
+  }
+}

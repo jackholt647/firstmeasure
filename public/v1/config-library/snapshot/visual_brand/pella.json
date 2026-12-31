@@ -1,0 +1,22 @@
+{
+  "kind": "visual_brand",
+  "id": "pella",
+  "revision": 1,
+  "sha256": "eb6b044a9f3f7dd4a49f083a7f0bffad7b3d122440c948e340eaa3a6b10abb4f",
+  "title": "Pella",
+  "updated_at": "2026-12-31T07:09:14.077Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Pella",
+    "url": "https://www.pella.com/",
+    "trades": [
+      "windows_doors"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "Pella",
+      "url": "https://www.pella.com/",
+      "permission": "ask"
+    }
+  }
+}

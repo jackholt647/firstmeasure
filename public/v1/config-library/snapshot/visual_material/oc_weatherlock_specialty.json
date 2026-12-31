@@ -1,0 +1,55 @@
+{
+  "kind": "visual_material",
+  "id": "oc_weatherlock_specialty",
+  "revision": 1,
+  "sha256": "b1bf1f5c59d0771dfaa46b1eaea3746ab9f7be517708f4afd480842df46f42dc",
+  "title": "Owens Corning WeatherLock Specialty Tile & Metal",
+  "updated_at": "2026-12-31T07:10:12.586Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Owens Corning WeatherLock Specialty Tile & Metal",
+    "brand": "owens_corning",
+    "about": "Sticks down and seals round every nail; takes the heat under metal and tile",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "leak barrier",
+      "ice and water shield",
+      "membrane",
+      "peel and stick",
+      "high temperature"
+    ],
+    "sort": "ice_water",
+    "look": {
+      "type": "image",
+      "image": "asset:4080b4b6a999854b288b4eb438ef65b75442690d4783cbc86abaacd7d08b7235",
+      "w": 6,
+      "h": 6,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "sheet",
+        "name": "Sheet",
+        "hex": "#7b7871"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.06,
+    "matches": [
+      "weatherlock specialty tile & metal"
+    ]
+  }
+}

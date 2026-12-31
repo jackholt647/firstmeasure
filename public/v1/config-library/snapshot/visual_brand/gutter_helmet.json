@@ -1,0 +1,22 @@
+{
+  "kind": "visual_brand",
+  "id": "gutter_helmet",
+  "revision": 1,
+  "sha256": "48e31c959a382fdf9e82090ba9c9f97e64af25e1e8b46fa090bcbe1650992a72",
+  "title": "Gutter Helmet",
+  "updated_at": "2026-12-31T07:09:08.757Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Gutter Helmet",
+    "url": "https://www.gutterhelmet.com",
+    "trades": [
+      "gutters"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "Gutter Helmet",
+      "url": "https://www.gutterhelmet.com",
+      "permission": "ask"
+    }
+  }
+}

@@ -1,0 +1,134 @@
+{
+  "kind": "visual_material",
+  "id": "jh_hardieplank",
+  "revision": 1,
+  "sha256": "90ed970e709f6a40ca29c428c4d7a5872f10b5b34def06a82f1cb3ec9cd414c4",
+  "title": "HardiePlank lap siding",
+  "updated_at": "2026-12-31T07:09:46.761Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "HardiePlank lap siding",
+    "brand": "james_hardie",
+    "about": "Fiber cement boards with baked-on color",
+    "trades": [
+      "siding"
+    ],
+    "tags": [
+      "lap"
+    ],
+    "terms": [
+      "fiber cement",
+      "hardie board",
+      "james hardie",
+      "clapboard"
+    ],
+    "sort": "siding",
+    "look": {
+      "type": "image",
+      "image": "asset:57f53497e02344b8458df298457c5fa1faee752c1445cd09e13d01eb4248ab78",
+      "w": 8,
+      "h": 3.5,
+      "normal": "asset:b79215dffb2c933de56cab7110ebcab380372259665d345b9b52e4e03a6bbdee",
+      "tint": true,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "arctic_white",
+        "name": "Arctic White",
+        "hex": "#cbcec5"
+      },
+      {
+        "id": "cobble_stone",
+        "name": "Cobble Stone",
+        "hex": "#b8b4a6"
+      },
+      {
+        "id": "navajo_beige",
+        "name": "Navajo Beige",
+        "hex": "#cfc2af"
+      },
+      {
+        "id": "khaki_brown",
+        "name": "Khaki Brown",
+        "hex": "#9e8d7b"
+      },
+      {
+        "id": "monterey_taupe",
+        "name": "Monterey Taupe",
+        "hex": "#999280"
+      },
+      {
+        "id": "timber_bark",
+        "name": "Timber Bark",
+        "hex": "#7d705e"
+      },
+      {
+        "id": "mountain_sage",
+        "name": "Mountain Sage",
+        "hex": "#65634d"
+      },
+      {
+        "id": "boothbay_blue",
+        "name": "Boothbay Blue",
+        "hex": "#6f787f"
+      },
+      {
+        "id": "light_mist",
+        "name": "Light Mist",
+        "hex": "#9fa49e"
+      },
+      {
+        "id": "pearl_gray",
+        "name": "Pearl Gray",
+        "hex": "#aaa69d"
+      },
+      {
+        "id": "aged_pewter",
+        "name": "Aged Pewter",
+        "hex": "#877e77"
+      },
+      {
+        "id": "evening_blue",
+        "name": "Evening Blue",
+        "hex": "#6e7176"
+      },
+      {
+        "id": "iron_gray",
+        "name": "Iron Gray",
+        "hex": "#505453"
+      },
+      {
+        "id": "countrylane_red",
+        "name": "Countrylane Red",
+        "hex": "#6e4842"
+      },
+      {
+        "id": "deep_ocean",
+        "name": "Deep Ocean",
+        "hex": "#515865"
+      },
+      {
+        "id": "midnight_black",
+        "name": "Midnight Black",
+        "hex": "#303030"
+      }
+    ],
+    "finish": {
+      "roughness": 0.85,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.31,
+    "matches": [
+      "hardie lap siding",
+      "fiber cement lap siding",
+      "colorplus statement collection"
+    ]
+  }
+}

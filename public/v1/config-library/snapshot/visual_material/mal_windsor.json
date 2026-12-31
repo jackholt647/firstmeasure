@@ -1,0 +1,174 @@
+{
+  "kind": "visual_material",
+  "id": "mal_windsor",
+  "revision": 1,
+  "sha256": "f4fb8fd48bc40eca46af81f2bd4baa7b8b5313ed4434f5a9dc375c539b69ecbf",
+  "title": "Malarkey Windsor",
+  "updated_at": "2026-12-31T07:09:52.194Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Malarkey Windsor",
+    "brand": "malarkey",
+    "about": "Designer rubberized asphalt shingle with a Class 4 impact rating",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "impact",
+      "designer"
+    ],
+    "terms": [
+      "asphalt",
+      "architectural",
+      "laminate",
+      "composition"
+    ],
+    "sort": "shingle",
+    "look": {
+      "type": "image",
+      "image": "asset:a8d50e5035ea66985c5bb4dc7e47da7bae1054da53ce52a7dffc7e32b1d231af",
+      "w": 6.5625,
+      "h": 3.75,
+      "normal": "asset:c88811c1d20ea2cfebe17fdbf3c7cb6af92fedcbc476b3ba48fc681b7ac3e596",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "antique_brown",
+        "name": "Antique Brown",
+        "hex": "#736255",
+        "look": {
+          "type": "image",
+          "image": "asset:a8d50e5035ea66985c5bb4dc7e47da7bae1054da53ce52a7dffc7e32b1d231af",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:c88811c1d20ea2cfebe17fdbf3c7cb6af92fedcbc476b3ba48fc681b7ac3e596",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "black_oak",
+        "name": "Black Oak",
+        "hex": "#59595c",
+        "look": {
+          "type": "image",
+          "image": "asset:f4d349a0f220fc7f97b0f50af2d25dfc8742b2bfa077a2ddc89b600bdb329119",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:c88811c1d20ea2cfebe17fdbf3c7cb6af92fedcbc476b3ba48fc681b7ac3e596",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "heather",
+        "name": "Heather",
+        "hex": "#706761",
+        "look": {
+          "type": "image",
+          "image": "asset:0bb3828d59336b004ed388346f1bfe794f4df76d8ba1be290a66e4759f3e8787",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:c88811c1d20ea2cfebe17fdbf3c7cb6af92fedcbc476b3ba48fc681b7ac3e596",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "midnight_black",
+        "name": "Midnight Black",
+        "hex": "#595a5b",
+        "look": {
+          "type": "image",
+          "image": "asset:826d7de6e6e27ebb34228b14ce26e90e54a6190d805ce9cb9e5da02aad422e41",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:c88811c1d20ea2cfebe17fdbf3c7cb6af92fedcbc476b3ba48fc681b7ac3e596",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "natural_wood",
+        "name": "Natural Wood",
+        "hex": "#7a726c",
+        "look": {
+          "type": "image",
+          "image": "asset:f944b0a63f6a3c6ba25f3d0248a443c8f39fdc1d7fa361e3e657b0bdd1704cfe",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:c88811c1d20ea2cfebe17fdbf3c7cb6af92fedcbc476b3ba48fc681b7ac3e596",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "storm_grey",
+        "name": "Storm Grey",
+        "hex": "#6f706d",
+        "look": {
+          "type": "image",
+          "image": "asset:ac429e8f6a1115eb5595de17f883339931c8f08d3dd3581e72925eb0656b619b",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:c88811c1d20ea2cfebe17fdbf3c7cb6af92fedcbc476b3ba48fc681b7ac3e596",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "weathered_wood",
+        "name": "Weathered Wood",
+        "hex": "#7b7b76",
+        "look": {
+          "type": "image",
+          "image": "asset:3eb92f840cb6bd978b9ca09af65e34967e490767fbe86e505bb2434f7bae97dd",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:c88811c1d20ea2cfebe17fdbf3c7cb6af92fedcbc476b3ba48fc681b7ac3e596",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.25,
+    "matches": [
+      "malarkey windsor",
+      "windsor",
+      "windsor scotchgard"
+    ]
+  }
+}

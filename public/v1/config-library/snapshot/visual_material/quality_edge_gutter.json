@@ -1,0 +1,110 @@
+{
+  "kind": "visual_material",
+  "id": "quality_edge_gutter",
+  "revision": 1,
+  "sha256": "0e71b5ffb0ed99bfbc90aaf6a0d7381f7bb486445bf1fb978b47332183c39890",
+  "title": "Quality Edge gutter coil",
+  "updated_at": "2026-12-31T07:10:14.055Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Quality Edge gutter coil",
+    "brand": "quality_edge",
+    "about": "Painted aluminum in colors that match the trim",
+    "trades": [
+      "gutters",
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "k-style",
+      "seamless"
+    ],
+    "sort": "gutter",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "snowmist",
+        "name": "Snowmist",
+        "hex": "#eaeeef"
+      },
+      {
+        "id": "eggshell",
+        "name": "Eggshell",
+        "hex": "#e4e1d4"
+      },
+      {
+        "id": "wicker",
+        "name": "Wicker",
+        "hex": "#d5c9af"
+      },
+      {
+        "id": "norwood",
+        "name": "Norwood",
+        "hex": "#b49f8a"
+      },
+      {
+        "id": "clay",
+        "name": "Clay",
+        "hex": "#aca48f"
+      },
+      {
+        "id": "pewter",
+        "name": "Pewter",
+        "hex": "#bbbbbb"
+      },
+      {
+        "id": "eldridge_gray",
+        "name": "Eldridge Gray",
+        "hex": "#888983"
+      },
+      {
+        "id": "terratone",
+        "name": "Terratone",
+        "hex": "#7e7468"
+      },
+      {
+        "id": "musket",
+        "name": "Musket",
+        "hex": "#665445"
+      },
+      {
+        "id": "brown",
+        "name": "Brown",
+        "hex": "#483932"
+      },
+      {
+        "id": "ironstone",
+        "name": "Ironstone",
+        "hex": "#383a39"
+      },
+      {
+        "id": "black",
+        "name": "Black",
+        "hex": "#00040d"
+      },
+      {
+        "id": "cottage_red",
+        "name": "Cottage Red",
+        "hex": "#6a2a28"
+      },
+      {
+        "id": "forest",
+        "name": "Forest",
+        "hex": "#233226"
+      }
+    ],
+    "finish": {
+      "roughness": 0.4,
+      "metalness": 0.2,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.032,
+    "matches": [
+      "quality edge"
+    ]
+  }
+}

@@ -1,0 +1,293 @@
+{
+  "kind": "visual_material",
+  "id": "ct_landmark_pro",
+  "revision": 1,
+  "sha256": "b10761fd261a824169cd359631027396e70c5000c9b7ab88d307a9a452ce3dbf",
+  "title": "CertainTeed Landmark PRO",
+  "updated_at": "2026-12-31T07:09:28.276Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "CertainTeed Landmark PRO",
+    "brand": "certainteed",
+    "about": "Multi-layer asphalt shingle with richer Max Def color blends",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "architectural"
+    ],
+    "terms": [
+      "asphalt",
+      "architectural",
+      "laminate",
+      "composition"
+    ],
+    "sort": "shingle",
+    "look": {
+      "type": "image",
+      "image": "asset:a98d8299110bb04fa3584196e9ab6e7a4e7ae34d4af0c888cb4b9c944a61dc43",
+      "w": 6.5625,
+      "h": 3.75,
+      "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "max_def_weathered_wood",
+        "name": "Max Def Weathered Wood",
+        "hex": "#675e55",
+        "look": {
+          "type": "image",
+          "image": "asset:a98d8299110bb04fa3584196e9ab6e7a4e7ae34d4af0c888cb4b9c944a61dc43",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "max_def_moire_black",
+        "name": "Max Def Moire Black",
+        "hex": "#3e3c3b",
+        "look": {
+          "type": "image",
+          "image": "asset:bd31aab13d929a72b2d549b71e3d7fc63e6dc5cd5c33208c53a0a4da9c502e21",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "max_def_charcoal_black",
+        "name": "Max Def Charcoal Black",
+        "hex": "#464444",
+        "look": {
+          "type": "image",
+          "image": "asset:e7697b6e7993567fb3376f7b08e6e636e22c5985d7d08f6eff078709fe208da0",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "max_def_pewterwood",
+        "name": "Max Def Pewterwood",
+        "hex": "#50504d",
+        "look": {
+          "type": "image",
+          "image": "asset:c6b45b5101b71317274c42053af2a3598e182dcd05ca324b30bdd5c389d28ccd",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "max_def_georgetown_gray",
+        "name": "Max Def Georgetown Gray",
+        "hex": "#64635d",
+        "look": {
+          "type": "image",
+          "image": "asset:39b888ca3cecc5e385ec7cc26c2d6ed62a9319403f99e16b91b1b639781e7373",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "max_def_driftwood",
+        "name": "Max Def Driftwood",
+        "hex": "#514f49",
+        "look": {
+          "type": "image",
+          "image": "asset:ad5ee4ebdf863ea13d1b3363b44a02e83d97856618f60bb8c8bd3a89e88f9f2b",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "max_def_heather_blend",
+        "name": "Max Def Heather Blend",
+        "hex": "#584b40",
+        "look": {
+          "type": "image",
+          "image": "asset:09e76f515d4c12f45eeab14a145a6822f5d4f88a83bbd42d928024001c0732c3",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "max_def_resawn_shake",
+        "name": "Max Def Resawn Shake",
+        "hex": "#876c52",
+        "look": {
+          "type": "image",
+          "image": "asset:4b8e1fd92e2aaea40cdc4ca392d76dc0722ff9a4f382f5c6c005c582a89b838b",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "max_def_burnt_sienna",
+        "name": "Max Def Burnt Sienna",
+        "hex": "#554b3d",
+        "look": {
+          "type": "image",
+          "image": "asset:42c27d2c0dd6e9f663da03b09d762540a96f98bf337fb44db8d1f72e4597b79c",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "max_def_colonial_slate",
+        "name": "Max Def Colonial Slate",
+        "hex": "#535352",
+        "look": {
+          "type": "image",
+          "image": "asset:c7a2cca6a33696f96fbb09cd0cdbdbde14f2217b98f1a1fbe8c7a777affc460e",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "max_def_cobblestone_gray",
+        "name": "Max Def Cobblestone Gray",
+        "hex": "#7e7f77",
+        "look": {
+          "type": "image",
+          "image": "asset:9be3a74008033c21e716711fc862921be8c68efa92f7208b221d566d04898e90",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "max_def_prairie_wood",
+        "name": "Max Def Prairie Wood",
+        "hex": "#63544e",
+        "look": {
+          "type": "image",
+          "image": "asset:22e5ebe4adf5319633f6ccbdad53ee13cb07f5a0e9d19832b11844a87eba4548",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "max_def_shenandoah",
+        "name": "Max Def Shenandoah",
+        "hex": "#4b4139",
+        "look": {
+          "type": "image",
+          "image": "asset:b7059fc72f68043ef9417a1ad604a6600298382fd1c5ccec56a332f848d46c9b",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "max_def_pewter",
+        "name": "Max Def Pewter",
+        "hex": "#4d514d",
+        "look": {
+          "type": "image",
+          "image": "asset:9250063eebf6b03a3e7299e3fc026abeb5ccf123c51916c48f7b2ea1fe9da5f8",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.25,
+    "matches": [
+      "certainteed landmark pro",
+      "landmark premium",
+      "landmark pro",
+      "landmark pro max def"
+    ]
+  }
+}

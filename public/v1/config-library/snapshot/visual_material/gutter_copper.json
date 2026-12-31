@@ -1,0 +1,51 @@
+{
+  "kind": "visual_material",
+  "id": "gutter_copper",
+  "revision": 1,
+  "sha256": "08983ce72fb40f2dbf308d9b89952c0d91d2e3708bba78ffd7dd5ae5c6921357",
+  "title": "Copper gutters",
+  "updated_at": "2026-12-31T07:09:42.088Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Copper gutters",
+    "about": "Lasts for generations and ages with the house",
+    "trades": [
+      "gutters",
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "half round"
+    ],
+    "sort": "gutter",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "new",
+        "name": "New copper",
+        "hex": "#b06a42"
+      },
+      {
+        "id": "aged",
+        "name": "Aged copper",
+        "hex": "#6b4a38"
+      },
+      {
+        "id": "patina",
+        "name": "Patina",
+        "hex": "#6f9484"
+      }
+    ],
+    "finish": {
+      "roughness": 0.35,
+      "metalness": 0.6,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.04,
+    "matches": []
+  }
+}

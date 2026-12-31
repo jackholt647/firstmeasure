@@ -1,0 +1,292 @@
+{
+  "kind": "visual_material",
+  "id": "iko_dynasty",
+  "revision": 1,
+  "sha256": "7bf4a546c2e5eb623f650bfaa0b3d6e2c366a486663393fa02c50075556a40d9",
+  "title": "IKO Dynasty",
+  "updated_at": "2026-12-31T07:09:44.517Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "IKO Dynasty",
+    "brand": "iko",
+    "about": "Laminated shingle with a wide woven nailing area, Class 3 impact rated",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "impact",
+      "architectural"
+    ],
+    "terms": [
+      "asphalt",
+      "architectural",
+      "laminate",
+      "composition"
+    ],
+    "sort": "shingle",
+    "look": {
+      "type": "image",
+      "image": "asset:1220976af8116fe34c902835d67193d172a47de6eb21b94de289c411fba0a3e8",
+      "w": 6.5625,
+      "h": 3.9167,
+      "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "olde_style_weatherwood",
+        "name": "Olde Style Weatherwood",
+        "hex": "#5f5a53",
+        "look": {
+          "type": "image",
+          "image": "asset:1220976af8116fe34c902835d67193d172a47de6eb21b94de289c411fba0a3e8",
+          "w": 6.5625,
+          "h": 3.9167,
+          "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "granite_black",
+        "name": "Granite Black",
+        "hex": "#3f4343",
+        "look": {
+          "type": "image",
+          "image": "asset:dc740f45cd5629520620ecf98f7e8ac9bf088968fe886d52ca7609432aeb1931",
+          "w": 6.5625,
+          "h": 3.9167,
+          "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "cornerstone",
+        "name": "Cornerstone",
+        "hex": "#797169",
+        "look": {
+          "type": "image",
+          "image": "asset:af1a3723bcf8ad9fa2f354f0717d2fbfa3e92cfed44f8321284509fa61ca882f",
+          "w": 6.5625,
+          "h": 3.9167,
+          "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "atlantic_blue",
+        "name": "Atlantic Blue",
+        "hex": "#3e5059",
+        "look": {
+          "type": "image",
+          "image": "asset:daa6ef2cd39be54294a81e1d68cb5d8f2e2a6dd55f8a8d2ce327812c33591425",
+          "w": 6.5625,
+          "h": 3.9167,
+          "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "glacier",
+        "name": "Glacier",
+        "hex": "#3e3d36",
+        "look": {
+          "type": "image",
+          "image": "asset:bd681e5e83c57bc690698baf16a57b25cba2d505886dfba6cc5483ad6b02429e",
+          "w": 6.5625,
+          "h": 3.9167,
+          "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "shadow_brown",
+        "name": "Shadow Brown",
+        "hex": "#63564e",
+        "look": {
+          "type": "image",
+          "image": "asset:538b11761aece87347e3010a3a2d272cafa714a023b153e9c8d11981d4161365",
+          "w": 6.5625,
+          "h": 3.9167,
+          "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "summit_grey",
+        "name": "Summit Grey",
+        "hex": "#666867",
+        "look": {
+          "type": "image",
+          "image": "asset:f0f124b13928c587746d0fc54a69b3af313c64b99504b7ec8b132ca6ce34e99c",
+          "w": 6.5625,
+          "h": 3.9167,
+          "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "biscayne",
+        "name": "Biscayne",
+        "hex": "#797670",
+        "look": {
+          "type": "image",
+          "image": "asset:38813ab40151e2a93da8e209233344004aebed5af828851f52a6d80354082d9c",
+          "w": 6.5625,
+          "h": 3.9167,
+          "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "monaco_red",
+        "name": "Monaco Red",
+        "hex": "#623f36",
+        "look": {
+          "type": "image",
+          "image": "asset:cf2d6146eaeba46f0a27ea8198d0fd11bf39ddaeb9f43ac9a02abfaa091abc0a",
+          "w": 6.5625,
+          "h": 3.9167,
+          "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "frostone_grey",
+        "name": "Frostone Grey",
+        "hex": "#979e9c",
+        "look": {
+          "type": "image",
+          "image": "asset:5df1a6700499fd037a23dcef462548ec2c88745f25710be1aa843e3ff1b56b75",
+          "w": 6.5625,
+          "h": 3.9167,
+          "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "emerald_green",
+        "name": "Emerald Green",
+        "hex": "#484d46",
+        "look": {
+          "type": "image",
+          "image": "asset:5b628e068eb350450b64c2dc6f0821a3d42814081949d3f95abbd191cc127f3c",
+          "w": 6.5625,
+          "h": 3.9167,
+          "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "driftshake",
+        "name": "Driftshake",
+        "hex": "#5b574d",
+        "look": {
+          "type": "image",
+          "image": "asset:3e0510720571afe95dfe5152361112028e62cc0e161566ad6a8639f12267fc10",
+          "w": 6.5625,
+          "h": 3.9167,
+          "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "brownstone",
+        "name": "Brownstone",
+        "hex": "#594f43",
+        "look": {
+          "type": "image",
+          "image": "asset:99665f8c3adea0246d2536ef3b5610ebb806f6ce65c6e69b7dc22eae93ed8b54",
+          "w": 6.5625,
+          "h": 3.9167,
+          "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "blackstone",
+        "name": "Blackstone",
+        "hex": "#40413f",
+        "look": {
+          "type": "image",
+          "image": "asset:1a7dc72146d7040a2dcf5b93878c262a201a1f5fc047893be45f7a7c6a81fc95",
+          "w": 6.5625,
+          "h": 3.9167,
+          "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.25,
+    "matches": [
+      "dynasty",
+      "iko dynasty"
+    ]
+  }
+}

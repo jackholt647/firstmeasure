@@ -1,0 +1,50 @@
+{
+  "kind": "visual_material",
+  "id": "shingles_old",
+  "revision": 1,
+  "sha256": "7a526c2e81e56c307dea904595caf94f5b67e9a1d570eac7e89cef068d9dd611",
+  "title": "Worn shingles",
+  "updated_at": "2026-12-31T07:10:16.562Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Worn shingles",
+    "about": "Granules gone, tabs curling",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "tear off",
+      "three tab",
+      "bald"
+    ],
+    "sort": "old_roof",
+    "look": {
+      "type": "image",
+      "image": "asset:88f852773012ecd2032d1ed59e8834a9b2e644cb69083e5583df1caf61a69ac7",
+      "w": 6.5625,
+      "h": 3.75,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "worn",
+        "name": "Worn",
+        "hex": "#6f6a63"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0,
+    "matches": []
+  }
+}

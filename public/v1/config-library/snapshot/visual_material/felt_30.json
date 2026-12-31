@@ -1,0 +1,49 @@
+{
+  "kind": "visual_material",
+  "id": "felt_30",
+  "revision": 1,
+  "sha256": "4752abb2f49c30f0915621c8c5fa1d2392a077cb31e99406750ae49354e88872",
+  "title": "#30 felt",
+  "updated_at": "2026-12-31T07:09:35.356Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "#30 felt",
+    "about": "Heavy asphalt felt",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "tar paper",
+      "felt"
+    ],
+    "sort": "underlayment",
+    "look": {
+      "type": "image",
+      "image": "asset:370e5331f76524b9d00ca9cb53d547bd1ab33429b130552169f75387a4e20301",
+      "w": 6,
+      "h": 6,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "black",
+        "name": "Black",
+        "hex": "#35332f"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.06,
+    "matches": []
+  }
+}

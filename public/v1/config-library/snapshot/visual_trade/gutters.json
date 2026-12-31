@@ -1,0 +1,22 @@
+{
+  "kind": "visual_trade",
+  "id": "gutters",
+  "revision": 1,
+  "sha256": "7e82ed65a7fd64a294aea864e25109c49e79fba0eb66fbac617bef4e13672c42",
+  "title": "Gutters",
+  "updated_at": "2026-12-31T06:19:30.631Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Gutters",
+    "icon": "fa-droplet",
+    "order": 30,
+    "services": [
+      "gutters",
+      "gutter_guards",
+      "gutter_cleaning"
+    ],
+    "terms": [
+      "downspouts"
+    ]
+  }
+}

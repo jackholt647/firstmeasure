@@ -1,0 +1,119 @@
+{
+  "kind": "visual_set",
+  "id": "gutters_house",
+  "revision": 1,
+  "sha256": "12e565d7576d66fa44aa6ca10594cb18c5ac727d5298d064fe69e60966aa4330",
+  "title": "Gutters",
+  "updated_at": "2026-12-31T09:12:48.188Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Gutters",
+    "about": "Gutters and downspouts on the house",
+    "trades": [
+      "gutters"
+    ],
+    "tags": [
+      "gutters",
+      "colors",
+      "choices"
+    ],
+    "terms": [
+      "downspouts",
+      "seamless",
+      "k-style",
+      "fascia"
+    ],
+    "source": "property",
+    "scene": "house_two_story",
+    "choices": [
+      {
+        "id": "gutters",
+        "name": "Gutters",
+        "options": [
+          "gutter_aluminum",
+          "quality_edge_gutter",
+          "gutter_copper"
+        ],
+        "sorts": [
+          "gutter"
+        ],
+        "start": "gutter_aluminum#white"
+      },
+      {
+        "id": "trim",
+        "name": "Trim",
+        "options": [
+          "trim_plain"
+        ],
+        "sorts": [],
+        "start": "trim_plain#white"
+      },
+      {
+        "id": "siding",
+        "name": "House color",
+        "options": [
+          "siding_plain"
+        ],
+        "sorts": [],
+        "start": "siding_plain#blue_gray"
+      }
+    ],
+    "layers": [
+      {
+        "id": "siding",
+        "name": "House",
+        "about": "",
+        "on": {
+          "surface": "walls",
+          "cover": "all"
+        },
+        "choice": "siding"
+      },
+      {
+        "id": "fascia",
+        "name": "Fascia",
+        "about": "",
+        "on": {
+          "surface": "trim",
+          "piece": "fascia"
+        },
+        "choice": "trim"
+      },
+      {
+        "id": "soffit",
+        "name": "Soffit",
+        "about": "",
+        "on": {
+          "surface": "trim",
+          "piece": "soffit"
+        },
+        "choice": "trim"
+      },
+      {
+        "id": "gutters",
+        "name": "Gutters",
+        "about": "Sloped to the downspouts",
+        "on": {
+          "surface": "trim",
+          "piece": "gutters"
+        },
+        "choice": "gutters"
+      },
+      {
+        "id": "downspouts",
+        "name": "Downspouts",
+        "about": "Carry water away from the house",
+        "on": {
+          "surface": "trim",
+          "piece": "downspouts"
+        },
+        "choice": "gutters"
+      }
+    ],
+    "views": [],
+    "start": {
+      "show": "finished",
+      "view": "front"
+    }
+  }
+}

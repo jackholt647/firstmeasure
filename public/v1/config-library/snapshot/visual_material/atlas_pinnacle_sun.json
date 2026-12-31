@@ -1,0 +1,174 @@
+{
+  "kind": "visual_material",
+  "id": "atlas_pinnacle_sun",
+  "revision": 1,
+  "sha256": "565fbaba2f2b0333e7543fcc63bbb991b773e3dc10f8f45b6b45b4db5728ddbe",
+  "title": "Atlas Roofing Pinnacle Sun",
+  "updated_at": "2026-12-31T07:09:20.723Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Atlas Roofing Pinnacle Sun",
+    "brand": "atlas",
+    "about": "Architectural shingle with sun-reflecting cooling granules",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "architectural"
+    ],
+    "terms": [
+      "asphalt",
+      "architectural",
+      "laminate",
+      "composition"
+    ],
+    "sort": "shingle",
+    "look": {
+      "type": "image",
+      "image": "asset:63ddbb131ec507e0b135e9f015c35625d91b09dde2257bf5309cc87afa57ff23",
+      "w": 6.5625,
+      "h": 3.75,
+      "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "cool_oyster_2_0",
+        "name": "Cool Oyster 2.0",
+        "hex": "#a0a3a4",
+        "look": {
+          "type": "image",
+          "image": "asset:63ddbb131ec507e0b135e9f015c35625d91b09dde2257bf5309cc87afa57ff23",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "cool_driftwood_2_0",
+        "name": "Cool Driftwood 2.0",
+        "hex": "#7f7971",
+        "look": {
+          "type": "image",
+          "image": "asset:cf08cd0d1438a20ab7f59788ba54018c2302349e2b7d1af5fff960f64e4ad975",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "cool_surf_2_0",
+        "name": "Cool Surf 2.0",
+        "hex": "#7c8587",
+        "look": {
+          "type": "image",
+          "image": "asset:1f8db0fb33de0780f7aa0eb123308497c79c9d030282aee17e75689ddcb407ab",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "cool_sand_2_0",
+        "name": "Cool Sand 2.0",
+        "hex": "#918b80",
+        "look": {
+          "type": "image",
+          "image": "asset:9ae040d20ee5ada89b3fcd5b77d39078d330677a78c65c140b981cb594e2c671",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "cool_moonlight_beach_2_0",
+        "name": "Cool Moonlight Beach 2.0",
+        "hex": "#88837b",
+        "look": {
+          "type": "image",
+          "image": "asset:04a688e5236474a97811e6475188a32a1f81d6bec0b577398cc4ca9eb299ebef",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "cool_coral_canyon_2_0",
+        "name": "Cool Coral Canyon 2.0",
+        "hex": "#887763",
+        "look": {
+          "type": "image",
+          "image": "asset:931fe4267b47298b6cb7eea1fef9a07c548cfe873536d460623f3384fc584200",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "cool_coastal_cliffs_2_0",
+        "name": "Cool Coastal Cliffs 2.0",
+        "hex": "#7d8281",
+        "look": {
+          "type": "image",
+          "image": "asset:c7c728ad7b0187d8c045ed810f32150d5f126810641c171dbf1315f3da357827",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.25,
+    "matches": [
+      "atlas roofing pinnacle sun",
+      "atlas sun",
+      "pinnacle cool roof",
+      "pinnacle sun"
+    ]
+  }
+}

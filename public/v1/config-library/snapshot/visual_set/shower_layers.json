@@ -1,0 +1,180 @@
+{
+  "kind": "visual_set",
+  "id": "shower_layers",
+  "revision": 1,
+  "sha256": "8a5e482575db3d461ab2e8d906d9a9e6397a69205879f0be445ad71144131757",
+  "title": "Shower build-up",
+  "updated_at": "2026-12-31T07:54:46.618Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Shower build-up",
+    "about": "What keeps water out of the wall, from the studs to the tile",
+    "trades": [
+      "bath"
+    ],
+    "tags": [
+      "layers",
+      "shower",
+      "waterproofing"
+    ],
+    "terms": [
+      "cement board",
+      "kerdi",
+      "membrane",
+      "leak",
+      "behind the tile"
+    ],
+    "source": "scene",
+    "scene": "shower_wall",
+    "choices": [
+      {
+        "id": "membrane",
+        "name": "Waterproofing",
+        "options": [
+          "schluter_kerdi",
+          "redgard"
+        ],
+        "sorts": [],
+        "start": "schluter_kerdi"
+      },
+      {
+        "id": "tile",
+        "name": "Tile",
+        "options": [
+          "msi_subway_4x12",
+          "msi_subway_3x6",
+          "msi_zest",
+          "msi_carrara_subway"
+        ],
+        "sorts": [],
+        "start": "msi_subway_4x12#white_glossy"
+      },
+      {
+        "id": "floor",
+        "name": "Shower floor",
+        "options": [
+          "msi_hex_2in",
+          "msi_penny"
+        ],
+        "sorts": [],
+        "start": "msi_hex_2in"
+      },
+      {
+        "id": "fixtures",
+        "name": "Fixtures",
+        "options": [
+          "delta_finishes",
+          "kohler_finishes",
+          "moen_finishes"
+        ],
+        "sorts": [],
+        "start": "delta_finishes#chrome"
+      }
+    ],
+    "layers": [
+      {
+        "id": "framing",
+        "name": "Framing",
+        "about": "Straight, dry studs",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "studs",
+            "subfloor"
+          ]
+        },
+        "material": "wood_framing"
+      },
+      {
+        "id": "backer",
+        "name": "Backer board",
+        "about": "Cement board, not drywall",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "backer"
+          ]
+        },
+        "material": "hardiebacker"
+      },
+      {
+        "id": "base",
+        "name": "Sloped base",
+        "about": "Falls to the drain",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "pan"
+          ]
+        },
+        "material": "mortar_bed"
+      },
+      {
+        "id": "membrane",
+        "name": "Waterproofing",
+        "about": "The layer that keeps the wall dry",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "membrane",
+            "pan_membrane"
+          ]
+        },
+        "choice": "membrane"
+      },
+      {
+        "id": "mortar",
+        "name": "Mortar",
+        "about": "Holds the whole tile",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "thinset"
+          ]
+        },
+        "material": "thinset"
+      },
+      {
+        "id": "tile",
+        "name": "Tile",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "tile"
+          ]
+        },
+        "choice": "tile"
+      },
+      {
+        "id": "floor",
+        "name": "Floor tile",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "floor_tile"
+          ]
+        },
+        "choice": "floor"
+      },
+      {
+        "id": "fixtures",
+        "name": "Fixtures",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "fix_shower"
+          ]
+        },
+        "choice": "fixtures"
+      }
+    ],
+    "views": [],
+    "start": {
+      "show": "finished",
+      "view": "corner"
+    }
+  }
+}

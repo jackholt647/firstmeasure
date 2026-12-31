@@ -1,0 +1,24 @@
+{
+  "kind": "visual_brand",
+  "id": "huber",
+  "revision": 2,
+  "sha256": "394647c1cf70abd92c740f00a0cc73260bc787fa2e57b8ae3265475940f84e7b",
+  "title": "ZIP System",
+  "updated_at": "2026-12-31T07:52:46.420Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "ZIP System",
+    "logo": "asset:ede8ccf5d9866052ec1bd083d8d6ab9e82d1f226ad07ce73cee1be4576302e42",
+    "url": "https://www.huberwood.com/zip-system",
+    "trades": [
+      "roofing",
+      "siding"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "ZIP System",
+      "url": "https://www.huberwood.com/zip-system",
+      "permission": "ask"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "kind": "visual_brand",
+  "id": "delta",
+  "revision": 1,
+  "sha256": "93630cc9f00d0998e39ecc8eb45936acfe3fca95b85cbdfadb35b9d76280e39e",
+  "title": "Delta Faucet",
+  "updated_at": "2026-12-31T07:09:06.174Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Delta Faucet",
+    "url": "https://www.deltafaucet.com",
+    "trades": [
+      "kitchen",
+      "bath"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "Delta Faucet",
+      "url": "https://www.deltafaucet.com",
+      "permission": "ask"
+    }
+  }
+}

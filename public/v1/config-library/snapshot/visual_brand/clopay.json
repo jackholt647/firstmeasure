@@ -1,0 +1,23 @@
+{
+  "kind": "visual_brand",
+  "id": "clopay",
+  "revision": 2,
+  "sha256": "367b111183dfd757f57c8ea8c03960a3ed016972d577c61e4b9635f1de72527d",
+  "title": "Clopay",
+  "updated_at": "2026-12-31T07:52:46.266Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Clopay",
+    "logo": "asset:9e7b00ee68d1e20f987bf902e8c58199815d2bdb491fdca74e01773d00f3c092",
+    "url": "https://www.clopaydoor.com/",
+    "trades": [
+      "windows_doors"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "Clopay",
+      "url": "https://www.clopaydoor.com/",
+      "permission": "ask"
+    }
+  }
+}

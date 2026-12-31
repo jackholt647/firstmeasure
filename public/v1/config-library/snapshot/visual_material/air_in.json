@@ -1,0 +1,38 @@
+{
+  "kind": "visual_material",
+  "id": "air_in",
+  "revision": 1,
+  "sha256": "bbafb0d4dbfa97447941089d6c894adc4758460e84cba66bb12153e330077b98",
+  "title": "Cool air in",
+  "updated_at": "2026-12-31T07:09:18.485Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Cool air in",
+    "about": "Drawn in low, at the eaves",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [],
+    "sort": "air",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "blue",
+        "name": "Cool",
+        "hex": "#3f8fd0"
+      }
+    ],
+    "finish": {
+      "roughness": 0.6,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0.35
+    },
+    "thickness_in": 0,
+    "matches": []
+  }
+}

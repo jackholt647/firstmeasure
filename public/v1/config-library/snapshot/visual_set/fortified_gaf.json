@@ -1,0 +1,190 @@
+{
+  "kind": "visual_set",
+  "id": "fortified_gaf",
+  "revision": 1,
+  "sha256": "5d24a821e9674432e5637fd48adc8256c313b92d56ae877ee1bf5f7d0b0b71bf",
+  "title": "Fortified roof with GAF",
+  "updated_at": "2026-12-31T07:54:41.500Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Fortified roof with GAF",
+    "about": "The fortified layers, built with GAF products",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "fortified",
+      "layers",
+      "wind"
+    ],
+    "terms": [
+      "roof system",
+      "tear off",
+      "underlayment",
+      "ice and water",
+      "replacement",
+      "new roof",
+      "ibhs",
+      "sealed deck",
+      "insurance",
+      "gaf"
+    ],
+    "source": "property",
+    "scene": "house_gable",
+    "choices": [
+      {
+        "id": "shingle",
+        "name": "Shingle",
+        "options": [
+          "gaf_timberline_ns",
+          "gaf_timberline_hdz",
+          "gaf_timberline_uhdz",
+          "gaf_timberline_as_ii",
+          "gaf_camelot_ii"
+        ],
+        "sorts": [],
+        "start": "gaf_timberline_ns#charcoal"
+      },
+      {
+        "id": "underlayment",
+        "name": "Underlayment",
+        "options": [
+          "gaf_tiger_paw",
+          "gaf_feltbuster",
+          "gaf_deck_armor"
+        ],
+        "sorts": [],
+        "start": "gaf_tiger_paw"
+      },
+      {
+        "id": "ice_water",
+        "name": "Ice and water",
+        "options": [
+          "gaf_weatherwatch",
+          "gaf_stormguard"
+        ],
+        "sorts": [],
+        "start": "gaf_weatherwatch"
+      },
+      {
+        "id": "vent",
+        "name": "Ridge vent",
+        "options": [
+          "gaf_cobra_exhaust",
+          "gaf_cobra_rigid_vent_3",
+          "gaf_cobra_snowcountry_adv"
+        ],
+        "sorts": [],
+        "start": "gaf_cobra_exhaust"
+      }
+    ],
+    "layers": [
+      {
+        "id": "deck",
+        "name": "Nailed deck",
+        "about": "Ring-shank nails every 4 inches hold the deck down",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "material": "deck_nailed"
+      },
+      {
+        "id": "tape",
+        "name": "Sealed seams",
+        "about": "If the shingles ever blow off, rain still stays out",
+        "on": {
+          "surface": "roof",
+          "cover": "joints",
+          "width_in": 4
+        },
+        "material": "seam_tape"
+      },
+      {
+        "id": "ice_water",
+        "name": "Ice and water",
+        "about": "At the eaves and valleys, where leaks start",
+        "on": {
+          "surface": "roof",
+          "cover": "edges",
+          "edges": [
+            "eave",
+            "valley"
+          ],
+          "width_in": 36
+        },
+        "choice": "ice_water"
+      },
+      {
+        "id": "underlayment",
+        "name": "Underlayment",
+        "about": "A second roof under the shingles",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "choice": "underlayment"
+      },
+      {
+        "id": "drip_edge",
+        "name": "Drip edge",
+        "about": "Sends water into the gutter",
+        "on": {
+          "surface": "trim",
+          "piece": "drip_edge"
+        },
+        "material": "drip_edge#white"
+      },
+      {
+        "id": "starter",
+        "name": "Starter strip",
+        "about": "Sticks the edges down against the wind",
+        "on": {
+          "surface": "roof",
+          "cover": "edges",
+          "edges": [
+            "eave",
+            "rake"
+          ],
+          "width_in": 8
+        },
+        "material": "gaf_pro_start"
+      },
+      {
+        "id": "shingles",
+        "name": "Shingles",
+        "about": "The part you see",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "choice": "shingle"
+      },
+      {
+        "id": "ridge_vent",
+        "name": "Ridge vent",
+        "about": "Hot air leaves at the peak",
+        "on": {
+          "surface": "trim",
+          "piece": "ridge_vent"
+        },
+        "choice": "vent"
+      },
+      {
+        "id": "ridge_caps",
+        "name": "Ridge caps",
+        "about": "Covers the peak in the same color",
+        "on": {
+          "surface": "trim",
+          "piece": "ridge_cap"
+        },
+        "choice": "shingle"
+      }
+    ],
+    "views": [],
+    "start": {
+      "show": "finished",
+      "view": "front"
+    }
+  }
+}

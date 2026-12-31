@@ -1,0 +1,287 @@
+{
+  "kind": "visual_material",
+  "id": "provia_six_panel",
+  "revision": 1,
+  "sha256": "d4a21f40a7dc6218d470bff73d94db7b333bd61495399a45c83ffd2aa4ba311c",
+  "title": "ProVia door, six panel",
+  "updated_at": "2026-12-31T09:12:44.595Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "ProVia door, six panel",
+    "brand": "provia",
+    "about": "The classic front door",
+    "trades": [
+      "windows_doors"
+    ],
+    "tags": [
+      "entry"
+    ],
+    "terms": [
+      "entry door",
+      "front door",
+      "painted"
+    ],
+    "sort": "front_door",
+    "look": {
+      "type": "image",
+      "image": "asset:57446b4e9a4519c1791e10b86efc72f2f08108b0136ac9db80f2ec53af28ed4d",
+      "w": 3,
+      "h": 6.667,
+      "tint": false,
+      "fit": true,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "snow_mist",
+        "name": "Snow Mist",
+        "hex": "#ffffff",
+        "look": {
+          "type": "image",
+          "image": "asset:57446b4e9a4519c1791e10b86efc72f2f08108b0136ac9db80f2ec53af28ed4d",
+          "w": 3,
+          "h": 6.667,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "sandstone",
+        "name": "Sandstone",
+        "hex": "#a29c8c",
+        "look": {
+          "type": "image",
+          "image": "asset:4cf5c61c3729eaf28cf1e9bf09d042649d430dfb9e725ccc7dcd15ca125fdbe1",
+          "w": 3,
+          "h": 6.667,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "tudor_brown",
+        "name": "Tudor Brown",
+        "hex": "#543a23",
+        "look": {
+          "type": "image",
+          "image": "asset:dc47fa6d1cf911c66a7171725c183defd8ebc2a64543a236142d576ab1b5981f",
+          "w": 3,
+          "h": 6.667,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "rustic_bronze",
+        "name": "Rustic Bronze",
+        "hex": "#362f2d",
+        "look": {
+          "type": "image",
+          "image": "asset:3983368ae60db493104e6ff9402d8b1e6d6e0becd95a39170315904b1dbeb75b",
+          "w": 3,
+          "h": 6.667,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "nightfall",
+        "name": "Nightfall",
+        "hex": "#505557",
+        "look": {
+          "type": "image",
+          "image": "asset:3344c09c48ab7a5e4189c810eba1cc7b2a3333bebdd147753d264e64e4749244",
+          "w": 3,
+          "h": 6.667,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "coal_black",
+        "name": "Coal Black",
+        "hex": "#000000",
+        "look": {
+          "type": "image",
+          "image": "asset:a9d7d345eedf5940089cdb971000282bf98786f4ce8afeb8c159c79cbac19063",
+          "w": 3,
+          "h": 6.667,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "sterling_gray",
+        "name": "Sterling Gray",
+        "hex": "#b5b6b6",
+        "look": {
+          "type": "image",
+          "image": "asset:41fff2e2709b70efab6672942bd3bf344b4fbb9d234a8e5da5f07d1da9f1dc73",
+          "w": 3,
+          "h": 6.667,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "geneva_blue",
+        "name": "Geneva Blue",
+        "hex": "#5d7784",
+        "look": {
+          "type": "image",
+          "image": "asset:51c1e9b341c538288306e80c034665d7ab9029f929cdb3d22a1e3ab9b26c3b16",
+          "w": 3,
+          "h": 6.667,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "deep_waters",
+        "name": "Deep Waters",
+        "hex": "#304857",
+        "look": {
+          "type": "image",
+          "image": "asset:6216d927bff3bb4ae04ba73c52ce46c0697045e8537a77c059a1f2bed5c0c0d8",
+          "w": 3,
+          "h": 6.667,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "forest_green",
+        "name": "Forest Green",
+        "hex": "#00463c",
+        "look": {
+          "type": "image",
+          "image": "asset:31c6e085326a836395efe73c278bd20e4bcaca4202a20add872c5366cd1883ea",
+          "w": 3,
+          "h": 6.667,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "evergreen",
+        "name": "Evergreen",
+        "hex": "#414a37",
+        "look": {
+          "type": "image",
+          "image": "asset:9983f2b71377d3da35785185068af292afaeaf96a25b349097eca6ac5b2c31b9",
+          "w": 3,
+          "h": 6.667,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "autumn_red",
+        "name": "Autumn Red",
+        "hex": "#813828",
+        "look": {
+          "type": "image",
+          "image": "asset:8ed79ce4171b3416adca1fefe1b4ea7fe658731077f20132bfc861859372ef07",
+          "w": 3,
+          "h": 6.667,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "mountain_berry",
+        "name": "Mountain Berry",
+        "hex": "#652d25",
+        "look": {
+          "type": "image",
+          "image": "asset:353c0d0eb14320b33771136bfd463328bd5a4de4804504879d0d2024d3f3c3af",
+          "w": 3,
+          "h": 6.667,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "vallis_red",
+        "name": "Vallis Red",
+        "hex": "#a1211f",
+        "look": {
+          "type": "image",
+          "image": "asset:3a2742536621af98b4495d45ac6c9c5c092f442cd28ca0099bb95e241fb63778",
+          "w": 3,
+          "h": 6.667,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.55,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 1.75,
+    "matches": []
+  }
+}

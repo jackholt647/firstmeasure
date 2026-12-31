@@ -1,0 +1,63 @@
+{
+  "kind": "visual_material",
+  "id": "jm_epdm",
+  "revision": 1,
+  "sha256": "0265dc29f5c67a31633c5b1508f16b9c8edbe1b43ea37c6fa3bc5efd619d57c7",
+  "title": "Johns Manville JM EPDM",
+  "updated_at": "2026-12-31T07:09:47.984Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Johns Manville JM EPDM",
+    "brand": "jm",
+    "about": "Rubber in wide sheets",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "epdm"
+    ],
+    "terms": [
+      "epdm",
+      "rubber",
+      "flat roof",
+      "single ply",
+      "membrane"
+    ],
+    "sort": "membrane",
+    "look": {
+      "type": "image",
+      "image": "asset:0fbca64415ad62fcbcc8b49c65423160d089c9184016cc1a2a662da6467c685a",
+      "w": 10,
+      "h": 10,
+      "tint": true,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "black",
+        "name": "Black",
+        "hex": "#2c2d2e"
+      },
+      {
+        "id": "white",
+        "name": "White",
+        "hex": "#e6e8e7"
+      }
+    ],
+    "finish": {
+      "roughness": 0.7,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.06,
+    "matches": [
+      "epdm",
+      "jm epdm"
+    ]
+  }
+}

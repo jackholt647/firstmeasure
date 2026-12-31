@@ -1,0 +1,107 @@
+{
+  "kind": "visual_set",
+  "id": "garage_doors",
+  "revision": 1,
+  "sha256": "bc6c73d3e5b2dfc62bf4407ae803cabb73a23bc4bdd4e249f1a84d8888eb050b",
+  "title": "Garage doors",
+  "updated_at": "2026-12-31T09:12:47.735Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Garage doors",
+    "about": "Try styles and colors on the house",
+    "trades": [
+      "windows_doors"
+    ],
+    "tags": [
+      "garage",
+      "choices"
+    ],
+    "terms": [
+      "garage door",
+      "overhead door",
+      "carriage house",
+      "wood look"
+    ],
+    "source": "property",
+    "scene": "house_two_story",
+    "choices": [
+      {
+        "id": "garage",
+        "name": "Garage door",
+        "options": [
+          "clopay_classic",
+          "clopay_gallery",
+          "clopay_coachman",
+          "clopay_canyonridge"
+        ],
+        "sorts": [
+          "garage_door"
+        ],
+        "start": "clopay_gallery"
+      },
+      {
+        "id": "trim",
+        "name": "Trim",
+        "options": [
+          "trim_plain"
+        ],
+        "sorts": [],
+        "start": "trim_plain#white"
+      },
+      {
+        "id": "siding",
+        "name": "House color",
+        "options": [
+          "siding_plain"
+        ],
+        "sorts": [],
+        "start": "siding_plain#light_gray"
+      }
+    ],
+    "layers": [
+      {
+        "id": "siding",
+        "name": "House",
+        "about": "",
+        "on": {
+          "surface": "walls",
+          "cover": "all"
+        },
+        "choice": "siding"
+      },
+      {
+        "id": "casing",
+        "name": "Trim",
+        "about": "",
+        "on": {
+          "surface": "openings",
+          "types": [
+            "window",
+            "door",
+            "garage"
+          ],
+          "piece": "trim"
+        },
+        "choice": "trim"
+      },
+      {
+        "id": "garage",
+        "name": "Garage door",
+        "about": "",
+        "on": {
+          "surface": "openings",
+          "types": [
+            "garage"
+          ],
+          "piece": "panel"
+        },
+        "choice": "garage"
+      }
+    ],
+    "views": [],
+    "start": {
+      "show": "finished",
+      "view": "front"
+    }
+  }
+}

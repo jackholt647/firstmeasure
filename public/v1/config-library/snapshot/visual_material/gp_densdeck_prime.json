@@ -1,0 +1,54 @@
+{
+  "kind": "visual_material",
+  "id": "gp_densdeck_prime",
+  "revision": 1,
+  "sha256": "7c2bee28d06e9f4f09278a41a93592f04c512bd31f499f7ef7f9566976388733",
+  "title": "DensDeck Prime cover board",
+  "updated_at": "2026-12-31T07:09:41.116Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "DensDeck Prime cover board",
+    "brand": "georgia_pacific",
+    "about": "Hard board that protects the foam from hail and feet",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "gypsum",
+      "cover board"
+    ],
+    "sort": "cover_board",
+    "look": {
+      "type": "image",
+      "image": "asset:8a76346f1d58dc95d411f2ce2e2c6ba8378b2822375f322fc81c5b0919cbdcda",
+      "w": 8,
+      "h": 8,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "gray",
+        "name": "Gray",
+        "hex": "#a9adad"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.5,
+    "matches": [
+      "densdeck",
+      "densdeck prime",
+      "gypsum cover board"
+    ]
+  }
+}

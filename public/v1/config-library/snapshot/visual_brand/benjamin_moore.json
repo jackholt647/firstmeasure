@@ -1,0 +1,25 @@
+{
+  "kind": "visual_brand",
+  "id": "benjamin_moore",
+  "revision": 2,
+  "sha256": "6e28c2be8e5b85d8f518b00d7c4ef579839af82f4a11ae4f96ca8092d451097e",
+  "title": "Benjamin Moore",
+  "updated_at": "2026-12-31T07:52:45.331Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Benjamin Moore",
+    "logo": "asset:c872a0a03840a3874189df6329407f4ea8e2c3680ec1f738e8bf7a89427d094d",
+    "url": "https://www.benjaminmoore.com/",
+    "trades": [
+      "painting",
+      "siding",
+      "kitchen"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "Benjamin Moore",
+      "url": "https://www.benjaminmoore.com/",
+      "permission": "ask"
+    }
+  }
+}

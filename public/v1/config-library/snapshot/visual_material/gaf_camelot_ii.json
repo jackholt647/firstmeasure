@@ -1,0 +1,140 @@
+{
+  "kind": "visual_material",
+  "id": "gaf_camelot_ii",
+  "revision": 1,
+  "sha256": "9b092ffeb525bedc60aeb5e7056a6268288b062c5feb53936a01a0e0eaa0c3c5",
+  "title": "GAF Camelot II",
+  "updated_at": "2026-12-31T07:09:36.444Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "GAF Camelot II",
+    "brand": "gaf",
+    "about": "Designer asphalt shingle styled after hand-cut European shingles",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "designer"
+    ],
+    "terms": [
+      "asphalt",
+      "architectural",
+      "laminate",
+      "composition"
+    ],
+    "sort": "shingle",
+    "look": {
+      "type": "image",
+      "image": "asset:694dfb5b2e05488d83a70c42694a3d6196e3d1344b8bf132072c6cd8e97f2ab8",
+      "w": 6.5625,
+      "h": 3.75,
+      "normal": "asset:ed3cb9ee34511669122b0a040e323c75e43626bf030dba9c5d02ace537f4e9ec",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "antique_slate",
+        "name": "Antique Slate",
+        "hex": "#525351",
+        "look": {
+          "type": "image",
+          "image": "asset:694dfb5b2e05488d83a70c42694a3d6196e3d1344b8bf132072c6cd8e97f2ab8",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:ed3cb9ee34511669122b0a040e323c75e43626bf030dba9c5d02ace537f4e9ec",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "barkwood",
+        "name": "Barkwood",
+        "hex": "#5e4e3b",
+        "look": {
+          "type": "image",
+          "image": "asset:754ef2b9728f7f293692cba72f9830f3b6dce339e8d64962067e456d66e38d2d",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:ed3cb9ee34511669122b0a040e323c75e43626bf030dba9c5d02ace537f4e9ec",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "charcoal",
+        "name": "Charcoal",
+        "hex": "#3e3e40",
+        "look": {
+          "type": "image",
+          "image": "asset:7e30e0c01c3412bf48744fdb64688ac7902220be15b152239cfa29d38ec01230",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:ed3cb9ee34511669122b0a040e323c75e43626bf030dba9c5d02ace537f4e9ec",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "royal_slate",
+        "name": "Royal Slate",
+        "hex": "#4c5251",
+        "look": {
+          "type": "image",
+          "image": "asset:322e95479acd281dfe8ce49294f11fe822fa579c02642c8a4311153d1279b200",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:ed3cb9ee34511669122b0a040e323c75e43626bf030dba9c5d02ace537f4e9ec",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "weathered_timber",
+        "name": "Weathered Timber",
+        "hex": "#797060",
+        "look": {
+          "type": "image",
+          "image": "asset:37e862a52ae9be42c5e423145de95ea905d1743922bd26bcc850b0b4d038f3f5",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:ed3cb9ee34511669122b0a040e323c75e43626bf030dba9c5d02ace537f4e9ec",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.25,
+    "matches": [
+      "camelot ii",
+      "designer shingle",
+      "gaf camelot",
+      "gaf camelot ii"
+    ]
+  }
+}

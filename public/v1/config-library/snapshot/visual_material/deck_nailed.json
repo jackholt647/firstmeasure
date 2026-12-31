@@ -1,0 +1,53 @@
+{
+  "kind": "visual_material",
+  "id": "deck_nailed",
+  "revision": 1,
+  "sha256": "5dd6276abc0931a0ec722936056584eee6231a3dd085875be71d8bc1b14b3c68",
+  "title": "Deck, nailed down hard",
+  "updated_at": "2026-12-31T07:09:31.205Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Deck, nailed down hard",
+    "about": "Ring-shank nails every 4 inches",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "fortified"
+    ],
+    "terms": [
+      "ring shank",
+      "renail",
+      "re-nail",
+      "sheathing"
+    ],
+    "sort": "decking",
+    "look": {
+      "type": "image",
+      "image": "asset:e0ed2b4940d5486cc297563b34692e295aff3875cc25462365e1cd14db604101",
+      "w": 8,
+      "h": 8,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "new",
+        "name": "New",
+        "hex": "#d8b987"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.5,
+    "matches": []
+  }
+}

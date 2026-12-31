@@ -1,0 +1,171 @@
+{
+  "kind": "visual_material",
+  "id": "sherwin_williams_walls",
+  "revision": 1,
+  "sha256": "9d5077ac742d2d6de02606515ffc21cd2162adf472bfe1bd6ad42e4a7fb43577",
+  "title": "Sherwin-Williams interior",
+  "updated_at": "2026-12-31T07:10:16.720Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Sherwin-Williams interior",
+    "brand": "sherwin_williams",
+    "about": "Walls",
+    "trades": [
+      "painting",
+      "kitchen",
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "paint",
+      "wall color"
+    ],
+    "sort": "wall_paint",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "sea_salt",
+        "name": "Sea Salt SW 6204",
+        "hex": "#cdd2ca"
+      },
+      {
+        "id": "rainwashed",
+        "name": "Rainwashed SW 6211",
+        "hex": "#c2cdc5"
+      },
+      {
+        "id": "worldly_gray",
+        "name": "Worldly Gray SW 7043",
+        "hex": "#cec6bb"
+      },
+      {
+        "id": "passive",
+        "name": "Passive SW 7064",
+        "hex": "#cbccc9"
+      },
+      {
+        "id": "on_the_rocks",
+        "name": "On the Rocks SW 7671",
+        "hex": "#d0cec8"
+      },
+      {
+        "id": "dovetail",
+        "name": "Dovetail SW 7018",
+        "hex": "#908a83"
+      },
+      {
+        "id": "caviar",
+        "name": "Caviar SW 6990",
+        "hex": "#313031"
+      },
+      {
+        "id": "high_reflective_white",
+        "name": "High Reflective White SW 7757",
+        "hex": "#f7f7f1"
+      },
+      {
+        "id": "origami_white",
+        "name": "Origami White SW 7636",
+        "hex": "#e5e2da"
+      },
+      {
+        "id": "natural_linen",
+        "name": "Natural Linen SW 9109",
+        "hex": "#dfd3c3"
+      },
+      {
+        "id": "quietude",
+        "name": "Quietude SW 6212",
+        "hex": "#adbbb2"
+      },
+      {
+        "id": "clary_sage",
+        "name": "Clary Sage SW 6178",
+        "hex": "#acad97"
+      },
+      {
+        "id": "westchester_gray",
+        "name": "Westchester Gray SW 2849",
+        "hex": "#797978"
+      },
+      {
+        "id": "extra_white",
+        "name": "Extra White SW 7006",
+        "hex": "#eeefea"
+      },
+      {
+        "id": "pure_white",
+        "name": "Pure White SW 7005",
+        "hex": "#edece6"
+      },
+      {
+        "id": "alabaster",
+        "name": "Alabaster SW 7008",
+        "hex": "#edeae0"
+      },
+      {
+        "id": "snowbound",
+        "name": "Snowbound SW 7004",
+        "hex": "#edeae5"
+      },
+      {
+        "id": "greek_villa",
+        "name": "Greek Villa SW 7551",
+        "hex": "#f0ece2"
+      },
+      {
+        "id": "shoji_white",
+        "name": "Shoji White SW 7042",
+        "hex": "#e6dfd3"
+      },
+      {
+        "id": "accessible_beige",
+        "name": "Accessible Beige SW 7036",
+        "hex": "#d1c7b8"
+      },
+      {
+        "id": "agreeable_gray",
+        "name": "Agreeable Gray SW 7029",
+        "hex": "#d1cbc1"
+      },
+      {
+        "id": "repose_gray",
+        "name": "Repose Gray SW 7015",
+        "hex": "#ccc9c0"
+      },
+      {
+        "id": "mindful_gray",
+        "name": "Mindful Gray SW 7016",
+        "hex": "#bcb7ad"
+      },
+      {
+        "id": "dorian_gray",
+        "name": "Dorian Gray SW 7017",
+        "hex": "#aca79e"
+      },
+      {
+        "id": "balanced_beige",
+        "name": "Balanced Beige SW 7037",
+        "hex": "#c0b2a2"
+      },
+      {
+        "id": "kilim_beige",
+        "name": "Kilim Beige SW 6106",
+        "hex": "#d7c5ae"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.02,
+    "matches": [
+      "sherwin-williams"
+    ]
+  }
+}

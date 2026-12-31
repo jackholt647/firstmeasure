@@ -1,0 +1,221 @@
+{
+  "kind": "visual_material",
+  "id": "clopay_canyonridge",
+  "revision": 1,
+  "sha256": "d22011610bd870630256102516727058e1fca6d9cb6664d7af83e90064d8d02e",
+  "title": "Clopay Canyon Ridge",
+  "updated_at": "2026-12-31T09:12:38.356Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Clopay Canyon Ridge",
+    "brand": "clopay",
+    "about": "The look of stained wood, without the upkeep",
+    "trades": [
+      "windows_doors"
+    ],
+    "tags": [
+      "garage"
+    ],
+    "terms": [
+      "garage door",
+      "overhead door",
+      "carriage house"
+    ],
+    "sort": "garage_door",
+    "look": {
+      "type": "image",
+      "image": "asset:fbba591e077054720ebf0459b5f93174106fbbb6a061fae2b69cc4e79fac94a7",
+      "w": 16,
+      "h": 7,
+      "tint": false,
+      "fit": true,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "natural",
+        "name": "Natural",
+        "hex": "#c7b8a1",
+        "look": {
+          "type": "image",
+          "image": "asset:fbba591e077054720ebf0459b5f93174106fbbb6a061fae2b69cc4e79fac94a7",
+          "w": 16,
+          "h": 7,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "medium",
+        "name": "Medium",
+        "hex": "#a56e2d",
+        "look": {
+          "type": "image",
+          "image": "asset:ea039493abba64aa4615a8269b28aae00f46ce239c13fdf7247bd203aae4e12d",
+          "w": 16,
+          "h": 7,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "dark",
+        "name": "Dark",
+        "hex": "#854f30",
+        "look": {
+          "type": "image",
+          "image": "asset:cdce52ccaadfea48645bf637bb24f50d010e30b7afba9f079cc4f5a733b1dc6b",
+          "w": 16,
+          "h": 7,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "walnut",
+        "name": "Walnut",
+        "hex": "#603e25",
+        "look": {
+          "type": "image",
+          "image": "asset:953567321f03f412b97f6b17e677cf3093cdcaa17a93997b29b128256a62d58f",
+          "w": 16,
+          "h": 7,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "espresso",
+        "name": "Espresso",
+        "hex": "#332b27",
+        "look": {
+          "type": "image",
+          "image": "asset:7324f9d88bc6b46b434cce30627b42964c7fd4763815ae860cf81047848abab8",
+          "w": 16,
+          "h": 7,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "slate",
+        "name": "Slate",
+        "hex": "#615b56",
+        "look": {
+          "type": "image",
+          "image": "asset:abca7859d20e30590912b0bebf99b82ce19a0dfa05cc0b951e82c53baae42ada",
+          "w": 16,
+          "h": 7,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "black",
+        "name": "Black",
+        "hex": "#262624",
+        "look": {
+          "type": "image",
+          "image": "asset:e66b65075fcb95bdf55f23140daf4383146f3094425f1253caea2452a4f1c6c3",
+          "w": 16,
+          "h": 7,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "white",
+        "name": "White",
+        "hex": "#d7d6da",
+        "look": {
+          "type": "image",
+          "image": "asset:66c3adab8b89b6a7b32861cb8be4f4c7c3bea4e6fdb53c9a49320d207ad022ce",
+          "w": 16,
+          "h": 7,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "bronze",
+        "name": "Bronze",
+        "hex": "#6e6c5d",
+        "look": {
+          "type": "image",
+          "image": "asset:02d45a14fca2482d0720cfb394389006b6fb4b993a8fff58ead3498cbb990386",
+          "w": 16,
+          "h": 7,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "charcoal",
+        "name": "Charcoal",
+        "hex": "#565656",
+        "look": {
+          "type": "image",
+          "image": "asset:eec79499a980a4292bc9a6cff9ea7365734ac2462dba2af06fe6bd074a94fce1",
+          "w": 16,
+          "h": 7,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.55,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 2,
+    "matches": [
+      "faux wood garage door"
+    ]
+  }
+}

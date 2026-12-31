@@ -1,0 +1,43 @@
+{
+  "kind": "visual_material",
+  "id": "redgard",
+  "revision": 1,
+  "sha256": "78cb9c95c87f8a45c45c5ca5da67d23734f7a43b54f90357f04b463cb830ef3f",
+  "title": "RedGard",
+  "updated_at": "2026-12-31T07:10:13.964Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "RedGard",
+    "brand": "redgard",
+    "about": "Rolled on; dries to a waterproof skin",
+    "trades": [
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "membrane",
+      "liquid",
+      "waterproofing"
+    ],
+    "sort": "waterproofing",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "cured",
+        "name": "Cured red",
+        "hex": "#a8262b"
+      }
+    ],
+    "finish": {
+      "roughness": 0.45,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0,
+    "matches": []
+  }
+}

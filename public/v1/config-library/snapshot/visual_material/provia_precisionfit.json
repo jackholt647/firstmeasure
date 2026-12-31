@@ -1,0 +1,156 @@
+{
+  "kind": "visual_material",
+  "id": "provia_precisionfit",
+  "revision": 1,
+  "sha256": "5b96a98d26ded148e5960253f9cdf767cf8e7840d9cb9e3bfe5c9de84e9b4bdd",
+  "title": "ProVia PrecisionFit stone",
+  "updated_at": "2026-12-31T07:10:12.785Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "ProVia PrecisionFit stone",
+    "brand": "provia",
+    "about": "Slim ledge stones stacked tight",
+    "trades": [
+      "siding"
+    ],
+    "tags": [
+      "masonry"
+    ],
+    "terms": [
+      "stone veneer",
+      "ledge stone",
+      "cultured stone"
+    ],
+    "sort": "masonry",
+    "look": {
+      "type": "image",
+      "image": "asset:3b333375d26b9a64cc18cf46f535ce53af46edbbc6962ff36f1eb2c29fdeb8b7",
+      "w": 6,
+      "h": 4,
+      "normal": "asset:85c159cf7eccde40bb757d07b4a81d93266a782a566e4410c84a5aa4bd47208d",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "alpine",
+        "name": "Alpine",
+        "hex": "#9b958a",
+        "look": {
+          "type": "image",
+          "image": "asset:3b333375d26b9a64cc18cf46f535ce53af46edbbc6962ff36f1eb2c29fdeb8b7",
+          "w": 6,
+          "h": 4,
+          "normal": "asset:85c159cf7eccde40bb757d07b4a81d93266a782a566e4410c84a5aa4bd47208d",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "arctic",
+        "name": "Arctic",
+        "hex": "#b2afaa",
+        "look": {
+          "type": "image",
+          "image": "asset:1f4f13a47a664b941767e2a550e3c9b29ead147d525d0f57943c30949364a899",
+          "w": 6,
+          "h": 4,
+          "normal": "asset:85c159cf7eccde40bb757d07b4a81d93266a782a566e4410c84a5aa4bd47208d",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "adobe_sands",
+        "name": "Adobe Sands",
+        "hex": "#9c9383",
+        "look": {
+          "type": "image",
+          "image": "asset:dc2adad7a20d25db17697dc9918bfa8ceaaaa5a8648e698c17c0a04a4a89569d",
+          "w": 6,
+          "h": 4,
+          "normal": "asset:85c159cf7eccde40bb757d07b4a81d93266a782a566e4410c84a5aa4bd47208d",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "driftwood",
+        "name": "Driftwood",
+        "hex": "#7d6c5a",
+        "look": {
+          "type": "image",
+          "image": "asset:a85899c25c6a12d0dc6fb702cf1c65cdf68632a5a7e5970266775fdfc4d310cd",
+          "w": 6,
+          "h": 4,
+          "normal": "asset:85c159cf7eccde40bb757d07b4a81d93266a782a566e4410c84a5aa4bd47208d",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "sage_gray",
+        "name": "Sage Gray",
+        "hex": "#605f5e",
+        "look": {
+          "type": "image",
+          "image": "asset:cd9fa6f55c41745c0abe505a444f22927268e983eaefcf723489602bdf320b14",
+          "w": 6,
+          "h": 4,
+          "normal": "asset:85c159cf7eccde40bb757d07b4a81d93266a782a566e4410c84a5aa4bd47208d",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "onyx",
+        "name": "Onyx",
+        "hex": "#3e3d3a",
+        "look": {
+          "type": "image",
+          "image": "asset:79e46e7482f0a2de9ca83c67984df4d4da367f77dbc445b8b18519dad6e4887f",
+          "w": 6,
+          "h": 4,
+          "normal": "asset:85c159cf7eccde40bb757d07b4a81d93266a782a566e4410c84a5aa4bd47208d",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.85,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 1.75,
+    "matches": [
+      "stone veneer",
+      "cultured stone",
+      "manufactured stone",
+      "dry stack"
+    ]
+  }
+}

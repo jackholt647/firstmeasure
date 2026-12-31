@@ -1,0 +1,95 @@
+{
+  "kind": "visual_material",
+  "id": "butcher_block",
+  "revision": 1,
+  "sha256": "6487b6f315619d8da1679c2f8137cbfdabffe751706a3b6bc08aa96e282a891b",
+  "title": "Butcher block",
+  "updated_at": "2026-12-31T07:09:24.103Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Butcher block",
+    "about": "Solid wood strips, warm underhand",
+    "trades": [
+      "kitchen",
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "wood",
+      "edge grain"
+    ],
+    "sort": "countertop",
+    "look": {
+      "type": "image",
+      "image": "asset:f9dd195fa48a55574ffc48fc6c3a28c182b2a30d64d0ce2f7aafb9446c669a23",
+      "w": 4,
+      "h": 3,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "hard_maple",
+        "name": "Hard Maple",
+        "hex": "#f4ddc3",
+        "look": {
+          "type": "image",
+          "image": "asset:f9dd195fa48a55574ffc48fc6c3a28c182b2a30d64d0ce2f7aafb9446c669a23",
+          "w": 4,
+          "h": 3,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "walnut",
+        "name": "Walnut",
+        "hex": "#6f4537",
+        "look": {
+          "type": "image",
+          "image": "asset:431bb40a66bf37ba2720aeefe97e06b57b77e15f280b2b2ae93ec2a86e0adbd5",
+          "w": 4,
+          "h": 3,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "white_oak",
+        "name": "White Oak",
+        "hex": "#e6b679",
+        "look": {
+          "type": "image",
+          "image": "asset:63c1e00baf76f286a162d0e7c795824bbe9e76817c02de856a54e9b2d3781109",
+          "w": 4,
+          "h": 3,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.55,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 1.25,
+    "matches": [
+      "butcher block"
+    ]
+  }
+}

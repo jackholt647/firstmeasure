@@ -1,0 +1,151 @@
+{
+  "kind": "visual_material",
+  "id": "formica_laminate",
+  "revision": 1,
+  "sha256": "df79234fe52785410b2cb070c90e64f9740a641b3bb96510d34fddc4172f7dff",
+  "title": "Formica Laminate",
+  "updated_at": "2026-12-31T07:09:35.933Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Formica Laminate",
+    "brand": "formica",
+    "about": "Stone, wood and solid patterns",
+    "trades": [
+      "kitchen",
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "laminate"
+    ],
+    "sort": "countertop",
+    "look": {
+      "type": "image",
+      "image": "asset:045953be679c634a60298fbc1fa7dfba119b651e1021541d9b356d6a7f66972c",
+      "w": 9,
+      "h": 5,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "altissimo_marble",
+        "name": "Altissimo Marble",
+        "hex": "#e0dcd1",
+        "look": {
+          "type": "image",
+          "image": "asset:045953be679c634a60298fbc1fa7dfba119b651e1021541d9b356d6a7f66972c",
+          "w": 9,
+          "h": 5,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "belmonte_granite",
+        "name": "Belmonte Granite",
+        "hex": "#b5a79a",
+        "look": {
+          "type": "image",
+          "image": "asset:e22cc104b047f4d44883e074a79970a98e2772116157a96298b3c29d2c36bbf7",
+          "w": 5,
+          "h": 4,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "black_shalestone",
+        "name": "Black Shalestone",
+        "hex": "#3a3b3a",
+        "look": {
+          "type": "image",
+          "image": "asset:3b61a83c1df7ebb9464f1cc23c059011d502881e428da9946ffbf966dab38e11",
+          "w": 6,
+          "h": 5,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "basalt_slate",
+        "name": "Basalt Slate",
+        "hex": "#22272a",
+        "look": {
+          "type": "image",
+          "image": "asset:3a304f6727babea07054d5dab4faf3bf2a45f289a3b32381ed329218575b8c6c",
+          "w": 6,
+          "h": 5,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "antique_white",
+        "name": "Antique White",
+        "hex": "#f8f4e9",
+        "look": {
+          "type": "color"
+        }
+      },
+      {
+        "id": "amber_maple",
+        "name": "Amber Maple",
+        "hex": "#e2b589",
+        "look": {
+          "type": "image",
+          "image": "asset:7c759ab3dfab82b85a0a9136ebd46566bd7fb4cbdae6467d57eda63235e6071b",
+          "w": 4,
+          "h": 8,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "aged_ash",
+        "name": "Aged Ash",
+        "hex": "#b88f67",
+        "look": {
+          "type": "image",
+          "image": "asset:db9cc46f64583f9d3f62614a6a7779d5e730f86567023c32b047a18fac2c52f2",
+          "w": 4,
+          "h": 8,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.45,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 1.25,
+    "matches": [
+      "formica laminate"
+    ]
+  }
+}

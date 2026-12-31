@@ -1,0 +1,73 @@
+{
+  "kind": "visual_material",
+  "id": "delta_finishes",
+  "revision": 1,
+  "sha256": "8ea5d923b47532b4fa96f5721f33288e5ffb4b8b257593eed67bfd18472bd69d",
+  "title": "Delta finishes",
+  "updated_at": "2026-12-31T07:09:32.318Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Delta finishes",
+    "brand": "delta",
+    "about": "One finish for faucets, shower and rails",
+    "trades": [
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "fixtures",
+      "trim",
+      "finish"
+    ],
+    "sort": "bath_fixture",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "chrome",
+        "name": "Chrome",
+        "hex": "#c9ccce"
+      },
+      {
+        "id": "arctic_stainless",
+        "name": "Arctic Stainless",
+        "hex": "#b4b3ae"
+      },
+      {
+        "id": "spotshield_stainless",
+        "name": "SpotShield Stainless",
+        "hex": "#aaa7a1"
+      },
+      {
+        "id": "champagne_bronze",
+        "name": "Champagne Bronze",
+        "hex": "#c3a979"
+      },
+      {
+        "id": "matte_black",
+        "name": "Matte Black",
+        "hex": "#1f1f20"
+      },
+      {
+        "id": "venetian_bronze",
+        "name": "Venetian Bronze",
+        "hex": "#3a2a22"
+      },
+      {
+        "id": "polished_nickel",
+        "name": "Polished Nickel",
+        "hex": "#cbc5b8"
+      }
+    ],
+    "finish": {
+      "roughness": 0.28,
+      "metalness": 0.8,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0,
+    "matches": []
+  }
+}

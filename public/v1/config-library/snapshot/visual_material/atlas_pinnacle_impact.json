@@ -1,0 +1,158 @@
+{
+  "kind": "visual_material",
+  "id": "atlas_pinnacle_impact",
+  "revision": 1,
+  "sha256": "f715df4b37619897c2a530f26cb482823ef2ffe3a589d47c161196c788efada0",
+  "title": "Atlas Roofing Pinnacle Impact",
+  "updated_at": "2026-12-31T07:09:19.615Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Atlas Roofing Pinnacle Impact",
+    "brand": "atlas",
+    "about": "Class 4 impact-rated architectural shingle with algae resistance",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "impact",
+      "architectural"
+    ],
+    "terms": [
+      "asphalt",
+      "architectural",
+      "laminate",
+      "composition"
+    ],
+    "sort": "shingle",
+    "look": {
+      "type": "image",
+      "image": "asset:e84fab3c5744a2577eaf1f8ef27440bebb2b464be8650c486c4f0b456e1ac1d0",
+      "w": 6.5625,
+      "h": 3.75,
+      "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "rustic_highland_ir",
+        "name": "Rustic Highland IR",
+        "hex": "#6b5a49",
+        "look": {
+          "type": "image",
+          "image": "asset:e84fab3c5744a2577eaf1f8ef27440bebb2b464be8650c486c4f0b456e1ac1d0",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "morning_harvest_ir",
+        "name": "Morning Harvest IR",
+        "hex": "#81674e",
+        "look": {
+          "type": "image",
+          "image": "asset:858c3619d0ed473e9f8d2ae9307e5b09c258eb51d6953ce27b5f34dd3eb7096d",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "hearthstone_ir",
+        "name": "Hearthstone IR",
+        "hex": "#5d5f5a",
+        "look": {
+          "type": "image",
+          "image": "asset:6c7b0efc5393aa1fdc7a475987920ecbe7cd436fc169d07bf8e66e9f663168ec",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "pewter_ir",
+        "name": "Pewter IR",
+        "hex": "#616260",
+        "look": {
+          "type": "image",
+          "image": "asset:0c6d063c1c94d19e3e89c5b8c4625186b95c4f63a8182948fa966d2c4af2ed3a",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "black_shadow_ir",
+        "name": "Black Shadow IR",
+        "hex": "#44484b",
+        "look": {
+          "type": "image",
+          "image": "asset:8cf613422cca0df60768edf12220e73b2d1a6657afc1950e8afa642775e66c2f",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "weathered_wood_ir",
+        "name": "Weathered Wood IR",
+        "hex": "#686255",
+        "look": {
+          "type": "image",
+          "image": "asset:b074582d0bcada03c30a83cd93027219d6b54fcc7ebdaa1c0ac06c7106b482e1",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.25,
+    "matches": [
+      "atlas impact",
+      "atlas roofing pinnacle impact",
+      "pinnacle impact",
+      "pinnacle impact ir"
+    ]
+  }
+}

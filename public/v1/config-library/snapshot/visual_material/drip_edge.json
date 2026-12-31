@@ -1,0 +1,66 @@
+{
+  "kind": "visual_material",
+  "id": "drip_edge",
+  "revision": 2,
+  "sha256": "5d9c316fef0a5429949e1c19bf56885830f13b8f5a10393d3f5eb5394612ae88",
+  "title": "Drip edge",
+  "updated_at": "2026-12-31T07:26:42.647Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Drip edge",
+    "about": "Metal that sends water into the gutter, not behind it",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "edge metal",
+      "flashing"
+    ],
+    "sort": "drip_edge",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "white",
+        "name": "White",
+        "hex": "#e8e9e7"
+      },
+      {
+        "id": "brown",
+        "name": "Brown",
+        "hex": "#4b3a2f"
+      },
+      {
+        "id": "black",
+        "name": "Black",
+        "hex": "#26282a"
+      },
+      {
+        "id": "bronze",
+        "name": "Dark bronze",
+        "hex": "#3b342d"
+      },
+      {
+        "id": "almond",
+        "name": "Almond",
+        "hex": "#d8cdb4"
+      },
+      {
+        "id": "mill",
+        "name": "Mill finish",
+        "hex": "#b9bec2"
+      }
+    ],
+    "finish": {
+      "roughness": 0.52,
+      "metalness": 0.12,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.03,
+    "matches": []
+  }
+}

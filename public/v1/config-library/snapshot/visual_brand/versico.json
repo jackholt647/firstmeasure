@@ -1,0 +1,22 @@
+{
+  "kind": "visual_brand",
+  "id": "versico",
+  "revision": 1,
+  "sha256": "96b75fea3cbc84982b6e84da163dbd6c9cb9774612eb2a9ecead4bd6dd30e299",
+  "title": "Versico",
+  "updated_at": "2026-12-31T07:09:17.290Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Versico",
+    "url": "https://www.versico.com/",
+    "trades": [
+      "roofing"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "Versico",
+      "url": "https://www.versico.com/",
+      "permission": "ask"
+    }
+  }
+}

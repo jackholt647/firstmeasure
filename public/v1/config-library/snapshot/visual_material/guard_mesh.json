@@ -1,0 +1,50 @@
+{
+  "kind": "visual_material",
+  "id": "guard_mesh",
+  "revision": 1,
+  "sha256": "7afd667025c7e354e701a76da5b28de421db7e21e98ab7f55f442fdc99c4a11a",
+  "title": "Micro-mesh guard",
+  "updated_at": "2026-12-31T07:09:41.233Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Micro-mesh guard",
+    "about": "Water through, leaves and grit off",
+    "trades": [
+      "gutters"
+    ],
+    "tags": [],
+    "terms": [
+      "gutter guard",
+      "micro mesh",
+      "leaves"
+    ],
+    "sort": "gutter_guard",
+    "look": {
+      "type": "image",
+      "image": "asset:26800b0b738bc84bceeb490964f7c0d2530c1862e0dbf8ede8383ba254b080d6",
+      "w": 0.5,
+      "h": 0.5,
+      "tint": true,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "steel",
+        "name": "Steel",
+        "hex": "#b4b9bd"
+      }
+    ],
+    "finish": {
+      "roughness": 0.4,
+      "metalness": 0.4,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.05,
+    "matches": []
+  }
+}

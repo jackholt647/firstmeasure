@@ -1,0 +1,141 @@
+{
+  "kind": "visual_set",
+  "id": "tamko_roof",
+  "revision": 1,
+  "sha256": "c46b427fb109e95f30023bd967916a14c649fb715986e88b97598d81a1827df2",
+  "title": "TAMKO roof",
+  "updated_at": "2026-12-31T07:54:46.766Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "TAMKO roof",
+    "about": "Every layer from TAMKO, down to the starter strip",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "layers",
+      "shingle"
+    ],
+    "terms": [
+      "roof system",
+      "tear off",
+      "underlayment",
+      "ice and water",
+      "replacement",
+      "new roof",
+      "tamko"
+    ],
+    "source": "property",
+    "scene": "house_gable",
+    "choices": [
+      {
+        "id": "shingle",
+        "name": "Shingle",
+        "options": [
+          "tamko_heritage",
+          "tamko_titan_xt",
+          "tamko_stormfighter_flex"
+        ],
+        "sorts": [],
+        "start": "tamko_heritage#rustic_black"
+      }
+    ],
+    "layers": [
+      {
+        "id": "deck",
+        "name": "Solid deck",
+        "about": "Sound wood for the nails to hold",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "material": "plywood_new"
+      },
+      {
+        "id": "ice_water",
+        "name": "Ice and water",
+        "about": "At the eaves and valleys, where leaks start",
+        "on": {
+          "surface": "roof",
+          "cover": "edges",
+          "edges": [
+            "eave",
+            "valley"
+          ],
+          "width_in": 36
+        },
+        "material": "tamko_moisture_guard"
+      },
+      {
+        "id": "underlayment",
+        "name": "Underlayment",
+        "about": "A second roof under the shingles",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "material": "tamko_synthetic_guard_plus"
+      },
+      {
+        "id": "drip_edge",
+        "name": "Drip edge",
+        "about": "Sends water into the gutter",
+        "on": {
+          "surface": "trim",
+          "piece": "drip_edge"
+        },
+        "material": "drip_edge#white"
+      },
+      {
+        "id": "starter",
+        "name": "Starter strip",
+        "about": "Sticks the edges down against the wind",
+        "on": {
+          "surface": "roof",
+          "cover": "edges",
+          "edges": [
+            "eave",
+            "rake"
+          ],
+          "width_in": 8
+        },
+        "material": "tamko_shingle_starter"
+      },
+      {
+        "id": "shingles",
+        "name": "Shingles",
+        "about": "The part you see",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "choice": "shingle"
+      },
+      {
+        "id": "ridge_vent",
+        "name": "Ridge vent",
+        "about": "Hot air leaves at the peak",
+        "on": {
+          "surface": "trim",
+          "piece": "ridge_vent"
+        },
+        "material": "ridge_vent"
+      },
+      {
+        "id": "ridge_caps",
+        "name": "Ridge caps",
+        "about": "Covers the peak in the same color",
+        "on": {
+          "surface": "trim",
+          "piece": "ridge_cap"
+        },
+        "choice": "shingle"
+      }
+    ],
+    "views": [],
+    "start": {
+      "show": "finished",
+      "view": "front"
+    }
+  }
+}

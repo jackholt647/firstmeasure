@@ -1,0 +1,144 @@
+{
+  "kind": "visual_material",
+  "id": "msi_granite",
+  "revision": 1,
+  "sha256": "c4962d1ce897b7df96d6f65b4e0438df9ece162a466549db01784ed01b6c50c8",
+  "title": "MSI Granite",
+  "updated_at": "2026-12-31T07:09:57.161Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "MSI Granite",
+    "brand": "msi",
+    "about": "Natural stone; every slab is its own",
+    "trades": [
+      "kitchen",
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "granite",
+      "natural stone"
+    ],
+    "sort": "countertop",
+    "look": {
+      "type": "image",
+      "image": "asset:336a0388b06d3bf29986800db1d739f9e1ec993d4f3857b1431e876dba34e65a",
+      "w": 5,
+      "h": 4,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "absolute_black",
+        "name": "Absolute Black",
+        "hex": "#080807",
+        "look": {
+          "type": "image",
+          "image": "asset:336a0388b06d3bf29986800db1d739f9e1ec993d4f3857b1431e876dba34e65a",
+          "w": 5,
+          "h": 4,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "black_pearl",
+        "name": "Black Pearl",
+        "hex": "#171713",
+        "look": {
+          "type": "image",
+          "image": "asset:410304f559f9faabfae9fc9b051989aa32d08bcc165f263ac0cfaf71c149882a",
+          "w": 5,
+          "h": 4,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "colonial_white",
+        "name": "Colonial White",
+        "hex": "#c2baa7",
+        "look": {
+          "type": "image",
+          "image": "asset:8cf7398dd09a7e978ae8296b849611dac682a356d5078b02be254046bc4d6511",
+          "w": 5,
+          "h": 4,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "luna_pearl",
+        "name": "Luna Pearl",
+        "hex": "#969492",
+        "look": {
+          "type": "image",
+          "image": "asset:7392505dedaeed3221f0fe962f159dbef76ca4f67097a9f5a21e2df25849dd8d",
+          "w": 5,
+          "h": 4,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "giallo_ornamental",
+        "name": "Giallo Ornamental",
+        "hex": "#b19c89",
+        "look": {
+          "type": "image",
+          "image": "asset:b2740a18965c56f50c430eb678e7767195324f26de812df2a76c6a4b252ab2be",
+          "w": 5,
+          "h": 4,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "coffee_brown",
+        "name": "Coffee Brown",
+        "hex": "#392b1f",
+        "look": {
+          "type": "image",
+          "image": "asset:ee099d29973a5941d676f4ffbda30d3e709d80dbed27c9d5f5cbc180ba18b6de",
+          "w": 5,
+          "h": 4,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.22,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 1.25,
+    "matches": [
+      "msi granite"
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "kind": "visual_brand",
+  "id": "andersen",
+  "revision": 1,
+  "sha256": "b3a151a8b7cf099f51976525e55d2c37988bed25193b693459582a704ae0de58",
+  "title": "Andersen",
+  "updated_at": "2026-12-31T07:09:03.839Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Andersen",
+    "url": "https://www.andersenwindows.com/",
+    "trades": [
+      "windows_doors"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "Andersen",
+      "url": "https://www.andersenwindows.com/",
+      "permission": "ask"
+    }
+  }
+}

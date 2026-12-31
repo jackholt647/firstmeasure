@@ -1,0 +1,239 @@
+{
+  "kind": "flow_template",
+  "id": "presentation_edit",
+  "revision": 2,
+  "sha256": "4d956521720b669fa94c002ad46ace5081afedc2225515ea595c9161adbcc47d",
+  "title": "Presentation",
+  "updated_at": "2026-12-31T09:13:08.153Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Presentation",
+    "description": "Change the slides a rep presents with the assistant, with the presentation beside you.",
+    "category": "Workflows",
+    "sort_order": 66,
+    "plays": true,
+    "definition": {
+      "schema_version": 2,
+      "name": "Presentation",
+      "description": "Change the slides a rep presents with the assistant, with the presentation beside you.",
+      "icon": "fa-desktop",
+      "color": "#7a5af8",
+      "kind": "agentic",
+      "audience": "staff",
+      "style": {
+        "id": "agentic_workspace",
+        "params": {
+          "container": "host",
+          "chat_side": "left"
+        }
+      },
+      "start": "change",
+      "steps": [
+        {
+          "id": "change",
+          "title": "Change it",
+          "blocks": [],
+          "agent": {
+            "say": [],
+            "instructions": "Do what they ask on the slides. \"This slide\" is ui_context.slide_id. What the rep says out loud goes in a slide's notes, never on the slide. Names and prices they give you go on the slide as they gave them.",
+            "widgets": [
+              "presentation"
+            ]
+          },
+          "next": null
+        }
+      ],
+      "outcomes": [],
+      "entry": {},
+      "agent": {
+        "title": "Presentation",
+        "icon": "fa-desktop",
+        "instructions": "You change a sales presentation with the person: the slides a rep shows a homeowner at the kitchen table. One idea per slide, large words, few of them.",
+        "open": "presentation",
+        "opening": [
+          {
+            "content": "This is {name}. What should change?",
+            "composer_placeholder": "Say what to change..."
+          }
+        ],
+        "widgets": [
+          {
+            "id": "presentation",
+            "label": "Presentation",
+            "icon": "fa-desktop",
+            "source": "host",
+            "description": "The slides in their editor: click anything to change it, drag slides to reorder them, Present to play it.",
+            "layout": "expanded"
+          }
+        ],
+        "ensure": [],
+        "editor": {
+          "opening": [
+            {
+              "when": {
+                "field": "words",
+                "operator": "less_than",
+                "value": 5
+              },
+              "content": "{name} has no words on it yet. What is it about? I'll make the first slides.",
+              "composer_placeholder": "Say what it is about..."
+            },
+            {
+              "when": {
+                "field": "slides",
+                "operator": "greater_than",
+                "value": 1
+              },
+              "content": "This is {name}, {slides} slides. Tell me what to change, or click it on the slide.",
+              "composer_placeholder": "Say what to change..."
+            },
+            {
+              "content": "This is {name}. Tell me what to change, or click it on the slide.",
+              "composer_placeholder": "Say what to change..."
+            }
+          ],
+          "reopen": "What should change in {name}?",
+          "suggestions": [
+            {
+              "say": "Make five slides about who we are",
+              "when": {
+                "field": "words",
+                "operator": "less_than",
+                "value": 5
+              }
+            },
+            {
+              "say": "Show our work in 3D and let them pick colors",
+              "when": {
+                "match": "all",
+                "rules": [
+                  {
+                    "field": "visuals",
+                    "operator": "equals",
+                    "value": 0
+                  },
+                  {
+                    "field": "slides",
+                    "operator": "greater_than",
+                    "value": 1
+                  }
+                ]
+              }
+            },
+            {
+              "say": "Open a pop-up when they tap something",
+              "when": {
+                "match": "all",
+                "rules": [
+                  {
+                    "field": "popups",
+                    "operator": "equals",
+                    "value": 0
+                  },
+                  {
+                    "field": "slides",
+                    "operator": "greater_than",
+                    "value": 1
+                  }
+                ]
+              }
+            },
+            {
+              "say": "Add a slide about our warranty",
+              "when": {
+                "field": "text",
+                "operator": "not_contains",
+                "value": [
+                  "warrant",
+                  "guarantee"
+                ]
+              }
+            },
+            {
+              "say": "Add a slide with before and after photos",
+              "when": {
+                "field": "text",
+                "operator": "not_contains",
+                "value": [
+                  "before and after"
+                ]
+              }
+            },
+            {
+              "say": "Add a slide on what happens next",
+              "when": {
+                "field": "text",
+                "operator": "not_contains",
+                "value": [
+                  "next step",
+                  "what happens",
+                  "what to expect"
+                ]
+              }
+            },
+            {
+              "say": "Bring the points in one at a time",
+              "when": {
+                "match": "all",
+                "rules": [
+                  {
+                    "field": "moving",
+                    "operator": "equals",
+                    "value": 0
+                  },
+                  {
+                    "field": "slides",
+                    "operator": "greater_than",
+                    "value": 1
+                  }
+                ]
+              }
+            },
+            {
+              "say": "Write notes for me to say on each slide",
+              "when": {
+                "field": "notes",
+                "operator": "equals",
+                "value": 0
+              }
+            },
+            {
+              "say": "Add a slide with our reviews",
+              "when": {
+                "field": "text",
+                "operator": "not_contains",
+                "value": [
+                  "review"
+                ]
+              }
+            },
+            {
+              "say": "Put fewer words on this slide",
+              "when": {
+                "field": "words",
+                "operator": "greater_than",
+                "value": 60
+              }
+            },
+            {
+              "say": "Make the titles bigger"
+            }
+          ]
+        },
+        "subject": "presentation"
+      },
+      "metadata": {
+        "code_files": [
+          {
+            "label": "Presentations, server",
+            "path": "public/v1/documents/modules/presentation-flow.ts"
+          },
+          {
+            "label": "Presentation editor",
+            "path": "public/libraries/apps/documents/presentation-editor.js"
+          }
+        ]
+      }
+    }
+  }
+}

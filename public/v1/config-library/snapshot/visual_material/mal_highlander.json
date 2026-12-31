@@ -1,0 +1,208 @@
+{
+  "kind": "visual_material",
+  "id": "mal_highlander",
+  "revision": 1,
+  "sha256": "3c277dae1ff90696c23e8ba922ae97d9a5292b90896eceae5451ff5d5108104a",
+  "title": "Malarkey Highlander AR",
+  "updated_at": "2026-12-31T07:09:50.982Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Malarkey Highlander AR",
+    "brand": "malarkey",
+    "about": "Architectural shingle made with rubberized asphalt, algae resistant",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "architectural"
+    ],
+    "terms": [
+      "asphalt",
+      "architectural",
+      "laminate",
+      "composition"
+    ],
+    "sort": "shingle",
+    "look": {
+      "type": "image",
+      "image": "asset:a726c78a4b34fc8cf69e863627a5967588406a544aabd5e81f36c494a78504fe",
+      "w": 6.5625,
+      "h": 3.75,
+      "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "antique_brown",
+        "name": "Antique Brown",
+        "hex": "#765f4e",
+        "look": {
+          "type": "image",
+          "image": "asset:a726c78a4b34fc8cf69e863627a5967588406a544aabd5e81f36c494a78504fe",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "black_oak",
+        "name": "Black Oak",
+        "hex": "#4c4b4d",
+        "look": {
+          "type": "image",
+          "image": "asset:14dd616aaf3c4bb6c0c92e95c5365056a7e63847a348f15cbb22c597c89b3821",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "brilliant_black",
+        "name": "Brilliant Black",
+        "hex": "#414447",
+        "look": {
+          "type": "image",
+          "image": "asset:08e162d76b90ab6030f71366d4584ac39eb588080d5c56a79913237bd18d1a01",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "heather",
+        "name": "Heather",
+        "hex": "#736058",
+        "look": {
+          "type": "image",
+          "image": "asset:a2dc8e5869935e920d13572af4f521cf57dc6a534578e115ec248cbedf5fd92c",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "natural_wood",
+        "name": "Natural Wood",
+        "hex": "#756e6a",
+        "look": {
+          "type": "image",
+          "image": "asset:80c8c2fcdd387f6f5968101a82a0cbe17030be6b0573c909226576f9ad4181c2",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "sienna_blend",
+        "name": "Sienna Blend",
+        "hex": "#b39274",
+        "look": {
+          "type": "image",
+          "image": "asset:fbbc36d305da6287241d06bc02100f6ca5f1b799fa4fb7d9b202640aafa08134",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "silverwood",
+        "name": "Silverwood",
+        "hex": "#bec0c0",
+        "look": {
+          "type": "image",
+          "image": "asset:12ba912572d29252cb852259f521200f272eba19459ff3fd3e66b16c8f7c3da5",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "storm_grey",
+        "name": "Storm Grey",
+        "hex": "#717070",
+        "look": {
+          "type": "image",
+          "image": "asset:d13858d574cc6872b77af686fcd66cc6fe3432776085804d90b811b4300b18d3",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "weathered_wood_plus",
+        "name": "Weathered Wood Plus",
+        "hex": "#756f69",
+        "look": {
+          "type": "image",
+          "image": "asset:bef45d7960eb2a41d8c909e2480e00b26a36fdbaf99c18b6ed20d3427f8eb7f5",
+          "w": 6.5625,
+          "h": 3.75,
+          "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.25,
+    "matches": [
+      "highlander",
+      "highlander ar",
+      "malarkey highlander",
+      "malarkey highlander ar"
+    ]
+  }
+}

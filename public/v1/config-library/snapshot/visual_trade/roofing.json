@@ -1,0 +1,27 @@
+{
+  "kind": "visual_trade",
+  "id": "roofing",
+  "revision": 1,
+  "sha256": "fad252c16970dc42d4bb3ee42f91767bc675717f07739f168888fcd7b1f9c9c7",
+  "title": "Roofing",
+  "updated_at": "2026-12-31T06:19:32.691Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Roofing",
+    "icon": "fa-house-chimney",
+    "order": 10,
+    "services": [
+      "roof_replacement",
+      "roof_repair",
+      "roof_inspection",
+      "storm_insurance",
+      "commercial_low_slope",
+      "skylights"
+    ],
+    "terms": [
+      "roof",
+      "shingles",
+      "reroof"
+    ]
+  }
+}

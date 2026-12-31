@@ -1,0 +1,41 @@
+{
+  "kind": "visual_material",
+  "id": "window_glass",
+  "revision": 1,
+  "sha256": "e63310ca65f06ac0bce5dd16ae87237959a84567e9277224ce81579576396021",
+  "title": "Window glass",
+  "updated_at": "2026-12-31T07:10:23.230Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Window glass",
+    "about": "Double pane",
+    "trades": [
+      "windows_doors"
+    ],
+    "tags": [],
+    "terms": [
+      "low-e",
+      "double pane"
+    ],
+    "sort": "glass",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "clear",
+        "name": "Clear",
+        "hex": "#8fa9b8"
+      }
+    ],
+    "finish": {
+      "roughness": 0.08,
+      "metalness": 0.35,
+      "relief": 1,
+      "opacity": 0.92,
+      "glow": 0
+    },
+    "thickness_in": 0,
+    "matches": []
+  }
+}

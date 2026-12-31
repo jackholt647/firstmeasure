@@ -1,0 +1,156 @@
+{
+  "kind": "visual_material",
+  "id": "iko_nordic",
+  "revision": 1,
+  "sha256": "47969ca9ee321233eeeefb63cbbdb8680f1b3da324a5151616aa82a47d211487",
+  "title": "IKO Nordic",
+  "updated_at": "2026-12-31T07:09:45.322Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "IKO Nordic",
+    "brand": "iko",
+    "about": "Polymer-modified asphalt shingle with a Class 4 impact rating",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "impact",
+      "architectural"
+    ],
+    "terms": [
+      "asphalt",
+      "architectural",
+      "laminate",
+      "composition"
+    ],
+    "sort": "shingle",
+    "look": {
+      "type": "image",
+      "image": "asset:1220976af8116fe34c902835d67193d172a47de6eb21b94de289c411fba0a3e8",
+      "w": 6.5625,
+      "h": 3.9167,
+      "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "olde_style_weatherwood",
+        "name": "Olde Style Weatherwood",
+        "hex": "#5f5a53",
+        "look": {
+          "type": "image",
+          "image": "asset:1220976af8116fe34c902835d67193d172a47de6eb21b94de289c411fba0a3e8",
+          "w": 6.5625,
+          "h": 3.9167,
+          "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "granite_black",
+        "name": "Granite Black",
+        "hex": "#3f4343",
+        "look": {
+          "type": "image",
+          "image": "asset:dc740f45cd5629520620ecf98f7e8ac9bf088968fe886d52ca7609432aeb1931",
+          "w": 6.5625,
+          "h": 3.9167,
+          "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "shadow_brown",
+        "name": "Shadow Brown",
+        "hex": "#63564f",
+        "look": {
+          "type": "image",
+          "image": "asset:78edde46113da0c4795e1917fefc0bdeb4f992e84a43a6358935db190a5533e3",
+          "w": 6.5625,
+          "h": 3.9167,
+          "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "summit_grey",
+        "name": "Summit Grey",
+        "hex": "#666867",
+        "look": {
+          "type": "image",
+          "image": "asset:483ab66944b98a62ca9af29cc0ab80a0372d8d1e5057c148f6fae10d573589d4",
+          "w": 6.5625,
+          "h": 3.9167,
+          "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "glacier",
+        "name": "Glacier",
+        "hex": "#3e3d36",
+        "look": {
+          "type": "image",
+          "image": "asset:511223c7de911f4bbd14d24fc78b1f7db2df686687c4447c2f678c709b549034",
+          "w": 6.5625,
+          "h": 3.9167,
+          "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "driftshake",
+        "name": "Driftshake",
+        "hex": "#5b574d",
+        "look": {
+          "type": "image",
+          "image": "asset:3e0510720571afe95dfe5152361112028e62cc0e161566ad6a8639f12267fc10",
+          "w": 6.5625,
+          "h": 3.9167,
+          "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.25,
+    "matches": [
+      "iko nordic",
+      "nordic"
+    ]
+  }
+}

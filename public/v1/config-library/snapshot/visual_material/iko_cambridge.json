@@ -1,0 +1,189 @@
+{
+  "kind": "visual_material",
+  "id": "iko_cambridge",
+  "revision": 1,
+  "sha256": "e557cb1d413a42a2d88621952b1b2d2b5bcf6a1dc98add26f2b7eb70801a39c2",
+  "title": "IKO Cambridge",
+  "updated_at": "2026-12-31T07:09:44.039Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "IKO Cambridge",
+    "brand": "iko",
+    "about": "Architectural asphalt shingle with a fiberglass core and straight-cut tabs",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [
+      "architectural"
+    ],
+    "terms": [
+      "asphalt",
+      "architectural",
+      "laminate",
+      "composition"
+    ],
+    "sort": "shingle",
+    "look": {
+      "type": "image",
+      "image": "asset:5b76338f5e35b793678524ecf0ec73ff28f9b9c46f33e5e982940046d0b2c899",
+      "w": 6.5625,
+      "h": 3.9167,
+      "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "dual_black",
+        "name": "Dual Black",
+        "hex": "#424746",
+        "look": {
+          "type": "image",
+          "image": "asset:5b76338f5e35b793678524ecf0ec73ff28f9b9c46f33e5e982940046d0b2c899",
+          "w": 6.5625,
+          "h": 3.9167,
+          "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "weatherwood",
+        "name": "Weatherwood",
+        "hex": "#4e4940",
+        "look": {
+          "type": "image",
+          "image": "asset:6640ebd4c45262edaebba835b1b3959364b4ba78a1a692c20adfc11190f77f89",
+          "w": 6.5625,
+          "h": 3.9167,
+          "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "charcoal_grey",
+        "name": "Charcoal Grey",
+        "hex": "#3d4543",
+        "look": {
+          "type": "image",
+          "image": "asset:503c6770113ed3ab427a9b5df1a00a06dba4907da6fb1bbda1a71fd0606d420d",
+          "w": 6.5625,
+          "h": 3.9167,
+          "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "driftwood",
+        "name": "Driftwood",
+        "hex": "#433d37",
+        "look": {
+          "type": "image",
+          "image": "asset:07a21d5a73a3dac02394ace3af9f47d3b5450c3c0fe88fa870d6048ad929ecd7",
+          "w": 6.5625,
+          "h": 3.9167,
+          "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "dual_grey",
+        "name": "Dual Grey",
+        "hex": "#6d726e",
+        "look": {
+          "type": "image",
+          "image": "asset:64d12b030c0bdbda4e6aa7a7ca5532b3d58c4c44f6affdba1c8fcd083d3bd8c3",
+          "w": 6.5625,
+          "h": 3.9167,
+          "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "dual_brown",
+        "name": "Dual Brown",
+        "hex": "#5a4f42",
+        "look": {
+          "type": "image",
+          "image": "asset:52722f87fcbc626a13b553e4e3bbdf732ac994b8639cb08e104ba96540a1aa8c",
+          "w": 6.5625,
+          "h": 3.9167,
+          "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "earthtone_cedar",
+        "name": "Earthtone Cedar",
+        "hex": "#75634c",
+        "look": {
+          "type": "image",
+          "image": "asset:6efa3c2fef7c89d258f5820e3aadb9db3a597e507281f405ade139f14a33df12",
+          "w": 6.5625,
+          "h": 3.9167,
+          "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "harvard_slate",
+        "name": "Harvard Slate",
+        "hex": "#5b5e5b",
+        "look": {
+          "type": "image",
+          "image": "asset:846a41b39395a0ae5ea5895d6c109eb0a05a6ebe42e76614c8c17ca72bdcf8e8",
+          "w": 6.5625,
+          "h": 3.9167,
+          "normal": "asset:f3a1621f3314b08cbc5c9df273f85a7bc27c2e51d458cade649daa146663876a",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.25,
+    "matches": [
+      "cambridge",
+      "iko cambridge"
+    ]
+  }
+}

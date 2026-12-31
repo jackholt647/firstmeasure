@@ -1,0 +1,82 @@
+{
+  "kind": "visual_material",
+  "id": "msi_architecta",
+  "revision": 1,
+  "sha256": "1c496c3bf9a1aba40f2b9113d87f81e492a02661eee32828beff2929bb367b18",
+  "title": "MSI Architecta 12 x 24",
+  "updated_at": "2026-12-31T07:09:56.347Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "MSI Architecta 12 x 24",
+    "brand": "msi",
+    "about": "Matte porcelain with a concrete look",
+    "trades": [
+      "kitchen",
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "porcelain",
+      "concrete look",
+      "large format"
+    ],
+    "sort": "floor_tile",
+    "look": {
+      "type": "image",
+      "image": "asset:25af37005b0ea9ca94fa589a555d1b10cebae036bbdf5808ed38efcb86af7336",
+      "w": 6,
+      "h": 6,
+      "normal": "asset:61da3dbcba83df9402e0e9f8769d48003695527910840c5b0c5263b270f2b9ec",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "greige",
+        "name": "Greige",
+        "hex": "#c4b5a0",
+        "look": {
+          "type": "image",
+          "image": "asset:25af37005b0ea9ca94fa589a555d1b10cebae036bbdf5808ed38efcb86af7336",
+          "w": 6,
+          "h": 6,
+          "normal": "asset:61da3dbcba83df9402e0e9f8769d48003695527910840c5b0c5263b270f2b9ec",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "graphite",
+        "name": "Graphite",
+        "hex": "#454841",
+        "look": {
+          "type": "image",
+          "image": "asset:28532f81da8c922096acdd1d83cb29c9c036632046b2951c581c126baf89cb91",
+          "w": 6,
+          "h": 6,
+          "normal": "asset:61da3dbcba83df9402e0e9f8769d48003695527910840c5b0c5263b270f2b9ec",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.7,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.375,
+    "matches": []
+  }
+}

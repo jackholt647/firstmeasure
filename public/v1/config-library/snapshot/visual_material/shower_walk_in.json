@@ -1,0 +1,41 @@
+{
+  "kind": "visual_material",
+  "id": "shower_walk_in",
+  "revision": 1,
+  "sha256": "1447b3322ff7d39a5b96be2751d6bb60422e97151c450bd7a47d1e965a738163",
+  "title": "Walk-in shower",
+  "updated_at": "2026-12-31T07:10:16.522Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Walk-in shower",
+    "about": "Low curb, clear glass, a bench",
+    "trades": [
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "shower",
+      "curbless"
+    ],
+    "sort": "bathing",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "clear",
+        "name": "Clear glass",
+        "hex": "#eef3f3"
+      }
+    ],
+    "finish": {
+      "roughness": 0.2,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0,
+    "matches": []
+  }
+}

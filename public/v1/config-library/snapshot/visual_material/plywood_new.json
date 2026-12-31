@@ -1,0 +1,50 @@
+{
+  "kind": "visual_material",
+  "id": "plywood_new",
+  "revision": 2,
+  "sha256": "b49d6fc08c9919c434a51dafb8232aba6585b814924e39c06cd4f5ba809fe161",
+  "title": "New plywood",
+  "updated_at": "2026-12-31T07:10:08.968Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "New plywood",
+    "about": "Solid sheets to nail into",
+    "trades": [
+      "roofing"
+    ],
+    "tags": [],
+    "terms": [
+      "osb",
+      "sheathing",
+      "deck"
+    ],
+    "sort": "decking",
+    "look": {
+      "type": "image",
+      "image": "asset:19203083df7b247a45344dfa642487d3c0a91a402962c1c3289de67d48abc7dc",
+      "w": 8,
+      "h": 8,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "new",
+        "name": "New",
+        "hex": "#d8b987"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.5,
+    "matches": []
+  }
+}

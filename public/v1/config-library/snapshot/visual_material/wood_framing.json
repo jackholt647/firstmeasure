@@ -1,0 +1,50 @@
+{
+  "kind": "visual_material",
+  "id": "wood_framing",
+  "revision": 1,
+  "sha256": "59a2b0cfda0d5a8f0dcee23dd05623f9008eb102658d3b5a85dfad8bac1df225",
+  "title": "Wood framing",
+  "updated_at": "2026-12-31T07:10:23.341Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Wood framing",
+    "about": "The studs in the wall",
+    "trades": [
+      "bath",
+      "siding"
+    ],
+    "tags": [],
+    "terms": [
+      "studs",
+      "lumber"
+    ],
+    "sort": "framing",
+    "look": {
+      "type": "image",
+      "image": "asset:7ca525400f26739c84bc8e85555c7fe40ac6e5d29e1b2f1ba5b6a2ebdfe88031",
+      "w": 4,
+      "h": 8,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "spruce",
+        "name": "Spruce",
+        "hex": "#d9b98a"
+      }
+    ],
+    "finish": {
+      "roughness": 0.85,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0,
+    "matches": []
+  }
+}

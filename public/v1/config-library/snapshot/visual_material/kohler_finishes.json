@@ -1,0 +1,68 @@
+{
+  "kind": "visual_material",
+  "id": "kohler_finishes",
+  "revision": 1,
+  "sha256": "e861822c17f566227a091f1d569929539c168b88ab92eb8d01fa22461dffd721",
+  "title": "Kohler finishes",
+  "updated_at": "2026-12-31T07:09:48.718Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Kohler finishes",
+    "brand": "kohler",
+    "about": "One finish for faucets, shower and rails",
+    "trades": [
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "fixtures",
+      "trim",
+      "finish"
+    ],
+    "sort": "bath_fixture",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "polished_chrome",
+        "name": "Polished Chrome",
+        "hex": "#cbced0"
+      },
+      {
+        "id": "vibrant_stainless",
+        "name": "Vibrant Stainless",
+        "hex": "#b1aea7"
+      },
+      {
+        "id": "vibrant_brushed_nickel",
+        "name": "Vibrant Brushed Nickel",
+        "hex": "#b4aea3"
+      },
+      {
+        "id": "vibrant_polished_nickel",
+        "name": "Vibrant Polished Nickel",
+        "hex": "#cdc7ba"
+      },
+      {
+        "id": "vibrant_brushed_moderne_brass",
+        "name": "Vibrant Brushed Moderne Brass",
+        "hex": "#bea46f"
+      },
+      {
+        "id": "matte_black",
+        "name": "Matte Black",
+        "hex": "#202021"
+      }
+    ],
+    "finish": {
+      "roughness": 0.28,
+      "metalness": 0.8,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0,
+    "matches": []
+  }
+}

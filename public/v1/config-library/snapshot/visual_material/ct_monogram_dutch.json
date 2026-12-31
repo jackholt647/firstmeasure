@@ -1,0 +1,123 @@
+{
+  "kind": "visual_material",
+  "id": "ct_monogram_dutch",
+  "revision": 1,
+  "sha256": "6391744c38b12a07507806bec6be3553fc356c427b0286666e0a3822c31b0930",
+  "title": "CertainTeed Monogram, Dutch lap",
+  "updated_at": "2026-12-31T07:09:29.053Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "CertainTeed Monogram, Dutch lap",
+    "brand": "certainteed",
+    "about": "Vinyl with a carved shadow line, double 5 in",
+    "trades": [
+      "siding"
+    ],
+    "tags": [
+      "lap"
+    ],
+    "terms": [
+      "vinyl",
+      "dutch lap",
+      "double 5"
+    ],
+    "sort": "siding",
+    "look": {
+      "type": "image",
+      "image": "asset:69e2b9837da0bac705b825f991857d1d026eb42c2d9b007e0cb1b1345ed8d118",
+      "w": 8,
+      "h": 3.3333,
+      "normal": "asset:50eb1f95a86e8ac074d23f81118a77289b2ca57d5eb036d4ca062ebef376a4dc",
+      "tint": true,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "colonial_white",
+        "name": "Colonial White",
+        "hex": "#f0efec"
+      },
+      {
+        "id": "sandstone_beige",
+        "name": "Sandstone Beige",
+        "hex": "#efece3"
+      },
+      {
+        "id": "desert_tan",
+        "name": "Desert Tan",
+        "hex": "#e2d6bf"
+      },
+      {
+        "id": "savannah_wicker",
+        "name": "Savannah Wicker",
+        "hex": "#c7baa0"
+      },
+      {
+        "id": "natural_clay",
+        "name": "Natural Clay",
+        "hex": "#b3a798"
+      },
+      {
+        "id": "sterling_gray",
+        "name": "Sterling Gray",
+        "hex": "#c1c1bf"
+      },
+      {
+        "id": "granite_gray",
+        "name": "Granite Gray",
+        "hex": "#a7a19b"
+      },
+      {
+        "id": "oxford_blue",
+        "name": "Oxford Blue",
+        "hex": "#aab8bd"
+      },
+      {
+        "id": "cypress",
+        "name": "Cypress",
+        "hex": "#a6a488"
+      },
+      {
+        "id": "castle_stone",
+        "name": "Castle Stone",
+        "hex": "#938b83"
+      },
+      {
+        "id": "charcoal_gray",
+        "name": "Charcoal Gray",
+        "hex": "#838582"
+      },
+      {
+        "id": "flagstone",
+        "name": "Flagstone",
+        "hex": "#7c8689"
+      },
+      {
+        "id": "pacific_blue",
+        "name": "Pacific Blue",
+        "hex": "#606c75"
+      },
+      {
+        "id": "midnight_blue",
+        "name": "Midnight Blue",
+        "hex": "#4f5a69"
+      }
+    ],
+    "finish": {
+      "roughness": 0.85,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.31,
+    "matches": [
+      "certainteed vinyl",
+      "d4 clapboard",
+      "d5 dutch lap"
+    ]
+  }
+}

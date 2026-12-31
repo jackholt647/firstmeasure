@@ -1,0 +1,38 @@
+{
+  "kind": "visual_material",
+  "id": "glass_clear",
+  "revision": 1,
+  "sha256": "57fc84765d7caa051a71815e07e8d9956e8ce8bc664c5f1db9ccecb4cba01f10",
+  "title": "Clear glass",
+  "updated_at": "2026-12-31T07:09:40.807Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Clear glass",
+    "about": "Tempered glass",
+    "trades": [
+      "bath"
+    ],
+    "tags": [],
+    "terms": [],
+    "sort": "glass",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "clear",
+        "name": "Clear",
+        "hex": "#dfeceb"
+      }
+    ],
+    "finish": {
+      "roughness": 0.05,
+      "metalness": 0.1,
+      "relief": 1,
+      "opacity": 0.18,
+      "glow": 0
+    },
+    "thickness_in": 0,
+    "matches": []
+  }
+}

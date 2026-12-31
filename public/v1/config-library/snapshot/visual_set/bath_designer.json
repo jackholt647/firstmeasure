@@ -1,0 +1,246 @@
+{
+  "kind": "visual_set",
+  "id": "bath_designer",
+  "revision": 1,
+  "sha256": "6cefc25e55349bdabf46df0c0e8f256491ff8db23f4495999b9c37c8a3fbb066",
+  "title": "Bath designer",
+  "updated_at": "2026-12-31T07:54:39.772Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Bath designer",
+    "about": "Try the tub or shower, tile, vanity and fixtures in a finished bathroom",
+    "trades": [
+      "bath"
+    ],
+    "tags": [
+      "bathroom",
+      "choices"
+    ],
+    "terms": [
+      "shower",
+      "tub",
+      "vanity",
+      "tile",
+      "remodel",
+      "visualizer"
+    ],
+    "source": "scene",
+    "scene": "bathroom",
+    "choices": [
+      {
+        "id": "bathing",
+        "name": "Tub or shower",
+        "options": [
+          "shower_walk_in",
+          "tub_freestanding",
+          "kohler_archer"
+        ],
+        "sorts": [],
+        "start": "shower_walk_in"
+      },
+      {
+        "id": "wall_tile",
+        "name": "Wall tile",
+        "options": [
+          "msi_subway_3x6",
+          "msi_subway_4x12",
+          "msi_subway_stacked",
+          "msi_zest",
+          "msi_herringbone",
+          "msi_carrara_subway"
+        ],
+        "sorts": [],
+        "start": "msi_subway_stacked#white_glossy"
+      },
+      {
+        "id": "floor",
+        "name": "Floor",
+        "options": [
+          "msi_hex_2in",
+          "msi_penny",
+          "msi_aria",
+          "msi_architecta",
+          "msi_andover"
+        ],
+        "sorts": [],
+        "start": "msi_hex_2in#carrara_white_honed"
+      },
+      {
+        "id": "vanity",
+        "name": "Vanity",
+        "options": [
+          "cabinet_shaker",
+          "fabuwood_galaxy",
+          "cabinet_slab",
+          "fabuwood_luxe"
+        ],
+        "sorts": [],
+        "start": "cabinet_shaker#sage"
+      },
+      {
+        "id": "counter",
+        "name": "Vanity top",
+        "options": [
+          "msi_q_quartz",
+          "msi_marble",
+          "msi_granite"
+        ],
+        "sorts": [],
+        "start": "msi_q_quartz#arctic_white"
+      },
+      {
+        "id": "fixtures",
+        "name": "Fixtures",
+        "options": [
+          "kohler_finishes",
+          "delta_finishes",
+          "moen_finishes"
+        ],
+        "sorts": [],
+        "start": "delta_finishes#champagne_bronze"
+      },
+      {
+        "id": "hardware",
+        "name": "Hardware",
+        "options": [
+          "hardware_bar",
+          "hardware_knob"
+        ],
+        "sorts": [],
+        "start": "hardware_bar#brushed_brass"
+      },
+      {
+        "id": "walls",
+        "name": "Walls",
+        "options": [
+          "wall_paint"
+        ],
+        "sorts": [],
+        "start": "wall_paint#soft_white"
+      }
+    ],
+    "layers": [
+      {
+        "id": "walls",
+        "name": "Walls",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "walls"
+          ]
+        },
+        "choice": "walls"
+      },
+      {
+        "id": "floor",
+        "name": "Floor",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "floor",
+            "shower_floor"
+          ]
+        },
+        "choice": "floor"
+      },
+      {
+        "id": "wall_tile",
+        "name": "Wall tile",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "wall_tile"
+          ]
+        },
+        "choice": "wall_tile"
+      },
+      {
+        "id": "bathing",
+        "name": "Tub",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "tub_free",
+            "tub_alcove"
+          ]
+        },
+        "choice": "bathing"
+      },
+      {
+        "id": "vanity",
+        "name": "Vanity",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "vanity"
+          ]
+        },
+        "choice": "vanity"
+      },
+      {
+        "id": "counter",
+        "name": "Vanity top",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "counter"
+          ]
+        },
+        "choice": "counter"
+      },
+      {
+        "id": "fixtures",
+        "name": "Fixtures",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "fix_sink",
+            "fix_shower",
+            "fix_tub",
+            "fix_small",
+            "glass_rail",
+            "mirror_frame"
+          ]
+        },
+        "choice": "fixtures"
+      },
+      {
+        "id": "hardware",
+        "name": "Hardware",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "pulls_bar",
+            "pulls_knob"
+          ]
+        },
+        "choice": "hardware"
+      },
+      {
+        "id": "glass",
+        "name": "Glass",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "glass"
+          ]
+        },
+        "material": "glass_clear"
+      }
+    ],
+    "views": [],
+    "start": {
+      "show": "finished",
+      "view": "room"
+    }
+  }
+}

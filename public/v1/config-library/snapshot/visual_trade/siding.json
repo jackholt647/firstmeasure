@@ -1,0 +1,23 @@
+{
+  "kind": "visual_trade",
+  "id": "siding",
+  "revision": 1,
+  "sha256": "d1cac773c39c616a08ccea4b7127112fd3afb89aa68e0d273519bb0f862ae784",
+  "title": "Siding",
+  "updated_at": "2026-12-31T06:19:33.323Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Siding",
+    "icon": "fa-layer-group",
+    "order": 20,
+    "services": [
+      "siding",
+      "siding_repair",
+      "soffit_fascia"
+    ],
+    "terms": [
+      "cladding",
+      "exterior"
+    ]
+  }
+}

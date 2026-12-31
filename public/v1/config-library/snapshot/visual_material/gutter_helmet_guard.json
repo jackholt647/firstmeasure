@@ -1,0 +1,50 @@
+{
+  "kind": "visual_material",
+  "id": "gutter_helmet_guard",
+  "revision": 1,
+  "sha256": "78da06f5857c30a12ac5227928b5d03b933f1afa1d1cb5c9ce2a639218c03aed",
+  "title": "Gutter Helmet",
+  "updated_at": "2026-12-31T07:09:42.222Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Gutter Helmet",
+    "brand": "gutter_helmet",
+    "about": "A curved hood: water follows it in, leaves slide off",
+    "trades": [
+      "gutters"
+    ],
+    "tags": [],
+    "terms": [
+      "gutter guard",
+      "gutter cover",
+      "leaves",
+      "clog",
+      "hood"
+    ],
+    "sort": "gutter_guard",
+    "look": {
+      "type": "color"
+    },
+    "colors": [
+      {
+        "id": "white",
+        "name": "White",
+        "hex": "#eceeed"
+      },
+      {
+        "id": "brown",
+        "name": "Brown",
+        "hex": "#4c3b30"
+      }
+    ],
+    "finish": {
+      "roughness": 0.4,
+      "metalness": 0.2,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.05,
+    "matches": []
+  }
+}

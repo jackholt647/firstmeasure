@@ -1,0 +1,131 @@
+{
+  "kind": "visual_material",
+  "id": "lp_smartside_shake",
+  "revision": 1,
+  "sha256": "bfc509ddd5451aa64e800b9154fd605758a6aee288b9b5409fa0ce02d83c6c61",
+  "title": "LP SmartSide shake",
+  "updated_at": "2026-12-31T07:09:50.634Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "LP SmartSide shake",
+    "brand": "lp",
+    "about": "Engineered wood with the look of cedar shake",
+    "trades": [
+      "siding"
+    ],
+    "tags": [
+      "shake"
+    ],
+    "terms": [
+      "engineered wood",
+      "lp smartside",
+      "shake"
+    ],
+    "sort": "siding",
+    "look": {
+      "type": "image",
+      "image": "asset:4caad5306138b949cb0f3fa5c6c5b45428b8355ff4ae5d87b19984788bdabae0",
+      "w": 6,
+      "h": 4.5,
+      "normal": "asset:6315219e0cebe487224c7a87255736154b61a1bed6887ff4c5cc10e954972f68",
+      "tint": true,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "snowscape_white",
+        "name": "Snowscape White",
+        "hex": "#d0cdc8"
+      },
+      {
+        "id": "sand_dunes",
+        "name": "Sand Dunes",
+        "hex": "#c3b9a9"
+      },
+      {
+        "id": "desert_stone",
+        "name": "Desert Stone",
+        "hex": "#bfb8ac"
+      },
+      {
+        "id": "quarry_gray",
+        "name": "Quarry Gray",
+        "hex": "#9c9c90"
+      },
+      {
+        "id": "prairie_clay",
+        "name": "Prairie Clay",
+        "hex": "#9e9680"
+      },
+      {
+        "id": "terra_brown",
+        "name": "Terra Brown",
+        "hex": "#998771"
+      },
+      {
+        "id": "harvest_honey",
+        "name": "Harvest Honey",
+        "hex": "#a98760"
+      },
+      {
+        "id": "timberland_suede",
+        "name": "Timberland Suede",
+        "hex": "#786b59"
+      },
+      {
+        "id": "garden_sage",
+        "name": "Garden Sage",
+        "hex": "#59604c"
+      },
+      {
+        "id": "redwood_red",
+        "name": "Redwood Red",
+        "hex": "#6d3834"
+      },
+      {
+        "id": "tundra_gray",
+        "name": "Tundra Gray",
+        "hex": "#756b64"
+      },
+      {
+        "id": "summit_blue",
+        "name": "Summit Blue",
+        "hex": "#687677"
+      },
+      {
+        "id": "rapids_blue",
+        "name": "Rapids Blue",
+        "hex": "#1f4f62"
+      },
+      {
+        "id": "cavern_steel",
+        "name": "Cavern Steel",
+        "hex": "#565758"
+      },
+      {
+        "id": "midnight_shadow",
+        "name": "Midnight Shadow",
+        "hex": "#3c4441"
+      },
+      {
+        "id": "abyss_black",
+        "name": "Abyss Black",
+        "hex": "#1b2322"
+      }
+    ],
+    "finish": {
+      "roughness": 0.85,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.31,
+    "matches": [
+      "lp cedar shake"
+    ]
+  }
+}

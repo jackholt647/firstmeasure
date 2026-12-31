@@ -1,0 +1,176 @@
+{
+  "kind": "visual_material",
+  "id": "msi_q_quartz",
+  "revision": 1,
+  "sha256": "0d038719651c3d683d43e61fe1dd6a9ec6b5bdf4d1d62a182b4ef9cfd2db9964",
+  "title": "MSI Q Quartz",
+  "updated_at": "2026-12-31T07:09:59.215Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "MSI Q Quartz",
+    "brand": "msi",
+    "about": "Quartz: no sealing, hard to stain",
+    "trades": [
+      "kitchen",
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "quartz",
+      "engineered stone"
+    ],
+    "sort": "countertop",
+    "look": {
+      "type": "image",
+      "image": "asset:0c01d0d36a3bfa4adaf57cd878ea3cd45c922b16606166040ecab6efe18f1355",
+      "w": 9,
+      "h": 5,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "arctic_white",
+        "name": "Arctic White",
+        "hex": "#f7f4ef",
+        "look": {
+          "type": "image",
+          "image": "asset:0c01d0d36a3bfa4adaf57cd878ea3cd45c922b16606166040ecab6efe18f1355",
+          "w": 9,
+          "h": 5,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "calacatta_laza",
+        "name": "Calacatta Laza",
+        "hex": "#fbfcf6",
+        "look": {
+          "type": "image",
+          "image": "asset:a79c31ab234881b44879b8358dee371e2726d441f8f786723536c2ce3d49ecbd",
+          "w": 9,
+          "h": 5,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "calacatta_laza_oro",
+        "name": "Calacatta Laza Oro",
+        "hex": "#e7e5e0",
+        "look": {
+          "type": "image",
+          "image": "asset:2ee7b451e8bc4ebc46e4b03dbb996c140e303feb35ad7a6d961e70c8c2c7e436",
+          "w": 9,
+          "h": 5,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "carrara_mist",
+        "name": "Carrara Mist",
+        "hex": "#c7c3ba",
+        "look": {
+          "type": "image",
+          "image": "asset:f962bc4b2a447d01d09e0af26ae61dd0cdc4409d8228ffeaffcf97cc60d09cf8",
+          "w": 9,
+          "h": 5,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "fossil_gray",
+        "name": "Fossil Gray",
+        "hex": "#8f8784",
+        "look": {
+          "type": "image",
+          "image": "asset:7ec7869f1c7fcc92e20dc25da998c65e10129d6ea994a991207bd2d488621ae4",
+          "w": 9,
+          "h": 5,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "midnight_corvo",
+        "name": "Midnight Corvo",
+        "hex": "#191d1f",
+        "look": {
+          "type": "image",
+          "image": "asset:8152b154a0b7bcf4827428364507e722f6c34fb52dce9be9bf8b575663f7e749",
+          "w": 9,
+          "h": 5,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "bayshore_sand",
+        "name": "Bayshore Sand",
+        "hex": "#c5bcaa",
+        "look": {
+          "type": "image",
+          "image": "asset:9fa5682841aa9ab190a10c2b77d8f48c96f698a9933929fc98ec6ea99ac22acd",
+          "w": 9,
+          "h": 5,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "sparkling_black",
+        "name": "Sparkling Black",
+        "hex": "#1a151a",
+        "look": {
+          "type": "image",
+          "image": "asset:60e9c5a350c8fd920916f9e8e28be10c9b972c8d5811bf3bc4b37e6c2f7c8f99",
+          "w": 9,
+          "h": 5,
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.2,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 1.25,
+    "matches": [
+      "msi q quartz"
+    ]
+  }
+}

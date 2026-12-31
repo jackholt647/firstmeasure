@@ -1,0 +1,289 @@
+{
+  "kind": "visual_material",
+  "id": "clopay_classic",
+  "revision": 1,
+  "sha256": "5bfc7586ca20866efe6b2674eca0f1cb02b028a588f98ca3dc137ffcead769d2",
+  "title": "Clopay Classic Steel",
+  "updated_at": "2026-12-31T09:12:38.971Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Clopay Classic Steel",
+    "brand": "clopay",
+    "about": "Raised panels with a row of windows",
+    "trades": [
+      "windows_doors"
+    ],
+    "tags": [
+      "garage"
+    ],
+    "terms": [
+      "garage door",
+      "overhead door",
+      "raised panel"
+    ],
+    "sort": "garage_door",
+    "look": {
+      "type": "image",
+      "image": "asset:f8e325597e433edd99910b8691c6515cc41f34f92e0b5596ff9b13d1921f170e",
+      "w": 16,
+      "h": 7,
+      "tint": false,
+      "fit": true,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "standard_white",
+        "name": "Standard White",
+        "hex": "#f5f5f5",
+        "look": {
+          "type": "image",
+          "image": "asset:f8e325597e433edd99910b8691c6515cc41f34f92e0b5596ff9b13d1921f170e",
+          "w": 16,
+          "h": 7,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "almond",
+        "name": "Almond",
+        "hex": "#fff2e2",
+        "look": {
+          "type": "image",
+          "image": "asset:c66d7f5981e112a24a5a5e9b41aa5e97af982b943f23a66c7ec3c35dff777a72",
+          "w": 16,
+          "h": 7,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "desert_tan",
+        "name": "Desert Tan",
+        "hex": "#d4c6b5",
+        "look": {
+          "type": "image",
+          "image": "asset:633063ad64673c5a35306497a808f3aea9112c5ebd1fcb1cb7f2f17e167e983d",
+          "w": 16,
+          "h": 7,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "sandtone",
+        "name": "Sandtone",
+        "hex": "#aa9c8c",
+        "look": {
+          "type": "image",
+          "image": "asset:82c009f30e9d407daa428e53f245dc3ed5573b678da489db1b4964d0e33cb6cd",
+          "w": 16,
+          "h": 7,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "chocolate",
+        "name": "Chocolate",
+        "hex": "#42361f",
+        "look": {
+          "type": "image",
+          "image": "asset:870e8e3655bb2281684dd54e6d6af6bd71d7e1271c9159e0c3c44d2cbbfd01ec",
+          "w": 16,
+          "h": 7,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "mocha_brown",
+        "name": "Mocha Brown",
+        "hex": "#453b2e",
+        "look": {
+          "type": "image",
+          "image": "asset:0b7b0e8f0a5c0b3107a44b5d5af79870a37a27708984c77bce08192d85d93b65",
+          "w": 16,
+          "h": 7,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "bronze",
+        "name": "Bronze",
+        "hex": "#6e6c5d",
+        "look": {
+          "type": "image",
+          "image": "asset:73f9f4c12021d5951a42f98f7733e2ce5277a46b5292a443970140ba62f9febc",
+          "w": 16,
+          "h": 7,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "charcoal",
+        "name": "Charcoal",
+        "hex": "#535353",
+        "look": {
+          "type": "image",
+          "image": "asset:bb86977b3f46141cf48e5f304afb00d678b6df02bb5a46790a4c117c9cf68fd9",
+          "w": 16,
+          "h": 7,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "iron_ore",
+        "name": "Iron Ore",
+        "hex": "#424340",
+        "look": {
+          "type": "image",
+          "image": "asset:41ae33426c51b77c4916e07a20e5699a2b7844334520e93d92692b69c70b66bf",
+          "w": 16,
+          "h": 7,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "black",
+        "name": "Black",
+        "hex": "#000000",
+        "look": {
+          "type": "image",
+          "image": "asset:e810f4bbc63fceaef91c8563e5d9ae4d5d8eb4ec43f3879873ca84fee8c340af",
+          "w": 16,
+          "h": 7,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "hunter_green",
+        "name": "Hunter Green",
+        "hex": "#1d503d",
+        "look": {
+          "type": "image",
+          "image": "asset:560d29299fca9c6196d42dd9a4547299712d24961bb2117e0f2ea5db58ccfcd2",
+          "w": 16,
+          "h": 7,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "ultra_grain_medium",
+        "name": "Ultra-Grain Medium",
+        "hex": "#644325",
+        "look": {
+          "type": "image",
+          "image": "asset:342c07c85f536a2e48e1dcd85c6dee4a28c3cccec6877aae694e0cac0c853dd2",
+          "w": 16,
+          "h": 7,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "ultra_grain_cherry",
+        "name": "Ultra-Grain Cherry",
+        "hex": "#4e3227",
+        "look": {
+          "type": "image",
+          "image": "asset:3746a47de10b75782a5365f47fad12da702ea890f38357c5dac027971c20240a",
+          "w": 16,
+          "h": 7,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "ultra_grain_walnut",
+        "name": "Ultra-Grain Walnut",
+        "hex": "#452f22",
+        "look": {
+          "type": "image",
+          "image": "asset:b0c9c6768169c9f4aa9423fdf1b668153bd6826a6b7527ad95c79e25fcd48bb7",
+          "w": 16,
+          "h": 7,
+          "tint": false,
+          "fit": true,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.55,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 2,
+    "matches": [
+      "raised panel garage door"
+    ]
+  }
+}

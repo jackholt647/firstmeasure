@@ -1,0 +1,139 @@
+{
+  "kind": "visual_material",
+  "id": "jh_hardiepanel",
+  "revision": 1,
+  "sha256": "6ec5cb1c504de596b74068be7395f0a3a53bd404e7c085b018cd47f12c64a160",
+  "title": "HardiePanel board and batten",
+  "updated_at": "2026-12-31T09:12:41.234Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "HardiePanel board and batten",
+    "brand": "james_hardie",
+    "about": "Tall fiber cement panels with raised battens",
+    "trades": [
+      "siding"
+    ],
+    "tags": [
+      "board and batten"
+    ],
+    "terms": [
+      "fiber cement",
+      "hardie board",
+      "james hardie",
+      "vertical"
+    ],
+    "sort": "siding",
+    "look": {
+      "type": "image",
+      "image": "asset:39296711785358ebdf79962ee5409c38983f91d8cbcebdcb1ee2f4da418359d3",
+      "w": 4,
+      "h": 8,
+      "normal": "asset:2c0b3b4cdda08a713d85933f573a71cda41afa64cf9fa1da970c53056c9525ab",
+      "tint": true,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "arctic_white",
+        "name": "Arctic White",
+        "hex": "#cbcec5"
+      },
+      {
+        "id": "cobble_stone",
+        "name": "Cobble Stone",
+        "hex": "#b8b4a6"
+      },
+      {
+        "id": "navajo_beige",
+        "name": "Navajo Beige",
+        "hex": "#cfc2af"
+      },
+      {
+        "id": "khaki_brown",
+        "name": "Khaki Brown",
+        "hex": "#9e8d7b"
+      },
+      {
+        "id": "monterey_taupe",
+        "name": "Monterey Taupe",
+        "hex": "#999280"
+      },
+      {
+        "id": "timber_bark",
+        "name": "Timber Bark",
+        "hex": "#7d705e"
+      },
+      {
+        "id": "mountain_sage",
+        "name": "Mountain Sage",
+        "hex": "#65634d"
+      },
+      {
+        "id": "boothbay_blue",
+        "name": "Boothbay Blue",
+        "hex": "#6f787f"
+      },
+      {
+        "id": "light_mist",
+        "name": "Light Mist",
+        "hex": "#9fa49e"
+      },
+      {
+        "id": "pearl_gray",
+        "name": "Pearl Gray",
+        "hex": "#aaa69d"
+      },
+      {
+        "id": "aged_pewter",
+        "name": "Aged Pewter",
+        "hex": "#877e77"
+      },
+      {
+        "id": "evening_blue",
+        "name": "Evening Blue",
+        "hex": "#6e7176"
+      },
+      {
+        "id": "iron_gray",
+        "name": "Iron Gray",
+        "hex": "#505453"
+      },
+      {
+        "id": "countrylane_red",
+        "name": "Countrylane Red",
+        "hex": "#6e4842"
+      },
+      {
+        "id": "deep_ocean",
+        "name": "Deep Ocean",
+        "hex": "#515865"
+      },
+      {
+        "id": "midnight_black",
+        "name": "Midnight Black",
+        "hex": "#303030"
+      }
+    ],
+    "finish": {
+      "roughness": 0.85,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.31,
+    "ribs": {
+      "every_in": 16,
+      "width_in": 2.5,
+      "height_in": 0.75
+    },
+    "matches": [
+      "board and batten",
+      "hardie trim batten",
+      "fiber cement panel"
+    ]
+  }
+}

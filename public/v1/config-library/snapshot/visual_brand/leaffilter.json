@@ -1,0 +1,22 @@
+{
+  "kind": "visual_brand",
+  "id": "leaffilter",
+  "revision": 1,
+  "sha256": "05fdf1fc0b11d4a49715caa66a2a5f2013a49a373379ff1f691b3b9d37825df1",
+  "title": "LeafFilter",
+  "updated_at": "2026-12-31T07:09:10.641Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "LeafFilter",
+    "url": "https://www.leaffilter.com",
+    "trades": [
+      "gutters"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "LeafFilter",
+      "url": "https://www.leaffilter.com",
+      "permission": "ask"
+    }
+  }
+}

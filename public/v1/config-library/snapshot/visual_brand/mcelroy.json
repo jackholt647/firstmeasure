@@ -1,0 +1,22 @@
+{
+  "kind": "visual_brand",
+  "id": "mcelroy",
+  "revision": 1,
+  "sha256": "9fec27751d4710bb4e1da6d6c9c356abed8317b76078460f44fe446b8776eb86",
+  "title": "McElroy Metal",
+  "updated_at": "2026-12-31T07:09:12.388Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "McElroy Metal",
+    "url": "https://www.mcelroymetal.com/",
+    "trades": [
+      "roofing"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "McElroy Metal",
+      "url": "https://www.mcelroymetal.com/",
+      "permission": "ask"
+    }
+  }
+}

@@ -1,0 +1,136 @@
+{
+  "kind": "visual_material",
+  "id": "generic_brick",
+  "revision": 1,
+  "sha256": "569a42c79a929f93cd6c689f0e44ccd6f2ffb54bdbf9b720f2cbae42d2b018e0",
+  "title": "Brick",
+  "updated_at": "2026-12-31T07:09:40.568Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Brick",
+    "about": "Fired clay; never needs paint",
+    "trades": [
+      "siding"
+    ],
+    "tags": [
+      "masonry"
+    ],
+    "terms": [
+      "brick veneer",
+      "masonry"
+    ],
+    "sort": "masonry",
+    "look": {
+      "type": "image",
+      "image": "asset:b95bc6c4c22ec7b7563d886c2516d28c491995c82e0ce2438d22938e2471fabe",
+      "w": 5.3333,
+      "h": 2.6667,
+      "normal": "asset:369317f622f59efd33dfa2bb208e4a98a6cdd5e25b24a8f70d03af03133f7ed0",
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "red",
+        "name": "Red",
+        "hex": "#803b26",
+        "look": {
+          "type": "image",
+          "image": "asset:b95bc6c4c22ec7b7563d886c2516d28c491995c82e0ce2438d22938e2471fabe",
+          "w": 5.3333,
+          "h": 2.6667,
+          "normal": "asset:369317f622f59efd33dfa2bb208e4a98a6cdd5e25b24a8f70d03af03133f7ed0",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "brown",
+        "name": "Brown",
+        "hex": "#6f4b3c",
+        "look": {
+          "type": "image",
+          "image": "asset:2c2e95281ae9aa2c6579cd15237d9826cfbc51eb53fa1e419a57b42d95132f3c",
+          "w": 5.3333,
+          "h": 2.6667,
+          "normal": "asset:369317f622f59efd33dfa2bb208e4a98a6cdd5e25b24a8f70d03af03133f7ed0",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "tan",
+        "name": "Tan",
+        "hex": "#b08355",
+        "look": {
+          "type": "image",
+          "image": "asset:9f1028839734acce0b094c37633d6185f128f7a13343e794877640e3e51f1c64",
+          "w": 5.3333,
+          "h": 2.6667,
+          "normal": "asset:369317f622f59efd33dfa2bb208e4a98a6cdd5e25b24a8f70d03af03133f7ed0",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "gray",
+        "name": "Gray",
+        "hex": "#938d84",
+        "look": {
+          "type": "image",
+          "image": "asset:161c89c21e570c1c946f882ad414ea11386d4e059d177605f8db3a28f0a43b05",
+          "w": 5.3333,
+          "h": 2.6667,
+          "normal": "asset:369317f622f59efd33dfa2bb208e4a98a6cdd5e25b24a8f70d03af03133f7ed0",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      },
+      {
+        "id": "white",
+        "name": "White",
+        "hex": "#e9e4d9",
+        "look": {
+          "type": "image",
+          "image": "asset:e7e35e01dc9221ea5b55afeb8ad9e2d201291ea1cff02c7307db33268ff4989a",
+          "w": 5.3333,
+          "h": 2.6667,
+          "normal": "asset:369317f622f59efd33dfa2bb208e4a98a6cdd5e25b24a8f70d03af03133f7ed0",
+          "tint": false,
+          "credit": {
+            "owner": "FirstMate",
+            "permission": "ours"
+          }
+        }
+      }
+    ],
+    "finish": {
+      "roughness": 0.85,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 3.6,
+    "matches": [
+      "brick veneer",
+      "face brick",
+      "thin brick"
+    ]
+  }
+}

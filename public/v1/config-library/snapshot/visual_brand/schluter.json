@@ -1,0 +1,22 @@
+{
+  "kind": "visual_brand",
+  "id": "schluter",
+  "revision": 1,
+  "sha256": "2269a7b0d71d85b50c6e6a2643beec155af98d37b7b5e6ad92b19cf0fe9c01d8",
+  "title": "Schluter-Systems",
+  "updated_at": "2026-12-31T07:09:16.129Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Schluter-Systems",
+    "url": "https://www.schluter.com",
+    "trades": [
+      "bath"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "Schluter-Systems",
+      "url": "https://www.schluter.com",
+      "permission": "ask"
+    }
+  }
+}

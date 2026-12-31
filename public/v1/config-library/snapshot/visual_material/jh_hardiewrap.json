@@ -1,0 +1,52 @@
+{
+  "kind": "visual_material",
+  "id": "jh_hardiewrap",
+  "revision": 1,
+  "sha256": "4ab922ca922f03b38e1be84b2e68ee81f326f75861f5c19c62b0346a1eb308ce",
+  "title": "Hardie Weather Barrier",
+  "updated_at": "2026-12-31T07:09:47.569Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Hardie Weather Barrier",
+    "brand": "james_hardie",
+    "about": "Stops rain and drafts, lets the wall dry",
+    "trades": [
+      "siding"
+    ],
+    "tags": [],
+    "terms": [
+      "house wrap",
+      "weather barrier"
+    ],
+    "sort": "house_wrap",
+    "look": {
+      "type": "image",
+      "image": "asset:ba698e220af3ab6398f817b01ded99f9e9f9cc958c6a13d9dfe1e4799a362ac0",
+      "w": 9,
+      "h": 9,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "white",
+        "name": "White",
+        "hex": "#e8eae9"
+      }
+    ],
+    "finish": {
+      "roughness": 0.85,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.02,
+    "matches": [
+      "hardiewrap"
+    ]
+  }
+}

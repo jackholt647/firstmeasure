@@ -1,0 +1,23 @@
+{
+  "kind": "visual_brand",
+  "id": "msi",
+  "revision": 1,
+  "sha256": "c77ade2a6b76297a4acb62475474562a56a0e2d3a907dd7323161a04dca61e2e",
+  "title": "MSI Surfaces",
+  "updated_at": "2026-12-31T07:09:13.217Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "MSI Surfaces",
+    "url": "https://www.msisurfaces.com",
+    "trades": [
+      "kitchen",
+      "bath"
+    ],
+    "terms": [],
+    "credit": {
+      "owner": "MSI Surfaces",
+      "url": "https://www.msisurfaces.com",
+      "permission": "ask"
+    }
+  }
+}

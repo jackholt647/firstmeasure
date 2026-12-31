@@ -1,0 +1,49 @@
+{
+  "kind": "visual_material",
+  "id": "mortar_bed",
+  "revision": 1,
+  "sha256": "74c8fddff3f280bc0464ac9d2a0a34e00c76aed1215b35f95919812426e1c122",
+  "title": "Sloped base",
+  "updated_at": "2026-12-31T07:09:55.570Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Sloped base",
+    "about": "Falls to the drain, so water leaves",
+    "trades": [
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "mud pan",
+      "slope"
+    ],
+    "sort": "mortar",
+    "look": {
+      "type": "image",
+      "image": "asset:a7ef811adb8f3bf63b2426dce8e8e015b6c650547e90aa3cdaedb211acfa45b8",
+      "w": 4,
+      "h": 4,
+      "tint": true,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "gray",
+        "name": "Gray",
+        "hex": "#a9a7a1"
+      }
+    ],
+    "finish": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0,
+    "matches": []
+  }
+}
