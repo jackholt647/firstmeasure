@@ -1753,6 +1753,44 @@ test('the pipeline boards: three open pipelines stand beside and below, with a m
   } finally { await browser.close(); }
 });
 
+// Jack, 2026-12-31: two stacked, a third opened and closed again left the two side by side. Checked where two only just
+// stack, which is where it went wrong: the lowest such height is found first, then a few just above it.
+test('the pipeline boards: closing the third pipeline puts the two back as they were (GP-773)', async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+  const TILE = '.fmd-tile[data-kind="pipeline"]';
+  try {
+    const def = { filter: { match: 'all', rules: [] }, sort: [{ key: 'created_at', dir: 'desc' }], group_by: 'stage_id', layout: 'overview', columns: [], search: '', description: '', overview: { widgets: [{ id: 'w1', kind: 'pipeline', style: 'board', span: 12 }] } };
+    await inject('POST', `/v1/crm/organizations/${orgId}/views`, { collection: 'opportunities', name: 'GP-773 closing', visibility: 'private', definition: def });
+    const { page, errors } = await openPage(browser, { width: 1300, height: 760 }, HARNESS, { boards: true });
+    await pickView(page, 'GP-773 closing');
+    await page.waitForSelector(`${TILE} .crm-ov-bd`, { timeout: 20000 });
+    await settle(page);
+    const press = async (at) => { await page.locator(`${TILE} [data-ov-expand="${at}"]`).click(); await page.mouse.move(2, 2); await page.waitForTimeout(450); };
+    const how = () => page.evaluate((T) => { const tile = document.querySelector(T); return `${tile.querySelector('[data-ov-open]').dataset.ovOpen} ${tile.querySelectorAll('.crm-ov-bseg:not(.is-gone)').length}`; }, TILE);
+    const at = async (height) => { await page.setViewportSize({ width: 1300, height }); await page.waitForTimeout(300); };
+    const SECOND = '0|pipeline:test_install', THIRD = '1|pipeline:test_warranty';
+    let low = 600, high = 1000;
+    while (high - low > 8) {
+      const mid = Math.round((low + high) / 2);
+      await at(mid); await press(SECOND);
+      if (await how() === 'below 2') high = mid; else low = mid;
+      await press(SECOND);
+    }
+    assert.ok(low > 600 && high < 1000, `two stack from some height on: ${low} to ${high}`);
+    for (const height of [high, high + 12, low - 8]) {
+      await at(height); await press(SECOND);
+      const two = await how();
+      await press(THIRD);
+      const three = await how();
+      await press(THIRD);
+      assert.deepEqual([three.endsWith(' 3'), await how()], [true, two], `at ${height}: ${two}, then ${three}`);
+      assert.equal(two, height >= high ? 'below 2' : 'right 2', `two at ${height}`);
+      await press(SECOND);
+    }
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 test('the pipeline boards: sources placed under a stage unfold there, and the column counts only its own (BBB Roofing 2)', async () => {
   // Jack, 2026-12-17: six sources into First call, two into Appointment whose group he placed under First call, and a
   // taller board in the second column. Nothing may fold while the row band has room: the column's budget counts only the
