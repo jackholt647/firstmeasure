@@ -32,7 +32,10 @@
   /** The row of chips, '' when the view has none. */
   function tapsHtml({ definition, segment, counts, fields, kind, picks, L, term }){
     // One marked optional shows only while it holds something (or is the one tapped).
-    const segments = arr(definition?.segments).filter((s) => !s.optional || s.id === segment || Number(counts?.[s.id]) > 0), quick = quickFields(definition, kind, fields);
+    // One that asks for something this person has none of to choose (Money on Activity without access to money) is left out.
+    const choices = (key) => { const field = kind?.paged ? arr(fields).find((f) => f.key === key) : null; return field?.type === 'select' ? arr(field.options).map((o) => String(o.value)) : null; };
+    const possible = (s) => arr(s.filter?.rules).every((rule) => { const known = ['in', 'equals'].includes(rule.operator) ? choices(rule.field) : null; return !known?.length || [].concat(rule.value ?? []).some((v) => known.includes(String(v))); });
+    const segments = arr(definition?.segments).filter((s) => (!s.optional || s.id === segment || Number(counts?.[s.id]) > 0) && possible(s)), quick = quickFields(definition, kind, fields);
     if (!segments.length && !quick.length) return '';
     const count = (id) => counts && Number.isFinite(counts[id]) ? `<span class="crm-tap-n">${Number(counts[id]).toLocaleString()}</span>` : '';
     const chip = (id, name, icon) => `<button type="button" class="crm-tap" data-segment="${esc(id)}" aria-pressed="${id === segment}">${icon ? `<i class="fas ${esc(icon)}" aria-hidden="true"></i>` : ''}<span>${esc(name)}</span>${count(id)}</button>`;

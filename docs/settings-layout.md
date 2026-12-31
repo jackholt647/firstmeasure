@@ -19,6 +19,7 @@ All currently reachable broad categories use the shared title/subtitle, sidebar 
 - [x] Notifications — per-app in-app and phone push preferences, including Measurements report events
 - [x] Company
 - [x] Financials — Online payments (with Payment account), Invoices, Payment reminders, Costs, Accounting ([Financials](architecture/financials-app.md)); drawn by `apps/finance/settings.js`, the same pages as the gear in Financials
+- [x] Views — Who gets leads, Lead sources, Forms, Cancellations ([CRM](architecture/crm.md)); drawn by `apps/crm/settings.js`, the same pages as the gear in Views
 - [x] Follow-ups (`calls`) — when nobody answers, call back choices and outcomes, for an organization without Communications: Communications' own Call lists page, alone
 - [x] Contacts — Import contacts, Import history
 - [x] Equipment
@@ -32,7 +33,7 @@ All currently reachable broad categories use the shared title/subtitle, sidebar 
 - [x] Documents
 - [x] Configuration — Custom fields, Terminology, Projects, Celebrations and insights ([settings](architecture/settings.md), `apps/settings/configuration.js`)
 - [x] Scheduling
-- [x] Project Scopes — a kit app ([settings](architecture/settings.md), `apps/settings/scopes.js`): scopes as rows by category with a switch, one scope as rows that open its parts (stages, to-dos, documents, events, automations and the rest), and New projects: where leads start, missed calls, the limit on open sales and the categories (pay comes from [pay rules](architecture/pay-rules.md))
+- [x] Project Scopes — a kit app ([settings](architecture/settings.md), `apps/settings/scopes.js`): scopes as rows by category with a switch, one scope as rows that open its parts (stages, to-dos, documents, events, automations and the rest), and New projects: the categories and, for a company without Views, where leads start, missed calls and the limit on open sales (with Views those are Views › Who gets leads) (pay comes from [pay rules](architecture/pay-rules.md))
 - [x] Storage
 - [x] Texts (`sms`) — carrier registration, for an organization without Communications: Communications' own Texts page, alone
 - [x] Domains & Hosting

@@ -47,10 +47,19 @@ export async function readRescission(orgId: string) {
   catch (error) { if (error instanceof PlatformError && error.statusCode === 404) return normalizeRescission({}); throw error; }
 }
 
+/** The windows with the revision a save names, so two people changing them never undo each other. */
+export async function readRescissionRecord(orgId: string) {
+  const module = await readBranchModule(orgId, "default", RESCISSION_MODULE).catch(error => { if (error instanceof PlatformError && error.statusCode === 404) return null; throw error; });
+  return { ...normalizeRescission(module?.data || {}), revision: Number(module?.revision || 0) };
+}
+
 export async function saveRescission(orgId: string, value: unknown) {
-  const settings = normalizeRescission(object(value).data ?? value);
-  await saveBranchModule(orgId, "default", RESCISSION_MODULE, { data: settings, metadata: { kind: "crm_rescission" } }, { replace: true });
-  return settings;
+  const { revision, ...input } = object(object(value).data ?? value);
+  const settings = normalizeRescission(input);
+  // Storage takes a revision of 0 as "whatever is there": the first save is compared here.
+  if (revision !== undefined && (await readRescissionRecord(orgId)).revision !== Number(revision)) throw conflict("crm_rescission_revision_conflict", "The cancellation windows changed since they were read.");
+  await saveBranchModule(orgId, "default", RESCISSION_MODULE, { data: settings, metadata: { kind: "crm_rescission" }, ...(revision === undefined ? {} : { expected_revision: Number(revision) }) }, { replace: true });
+  return readRescissionRecord(orgId);
 }
 
 // ---- Calendars --------------------------------------------------------------

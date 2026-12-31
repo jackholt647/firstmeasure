@@ -1,7 +1,7 @@
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { badRequest } from "../platform/errors.js";
 import { nextTodos, stageTimes } from "./work-source.js";
-import { appointmentRows, contactRows, crmSources, followUpRows, opportunityRows, projectRows, type CollectionResult, type CrmCollection } from "./records.js";
+import { appointmentRows, contactRows, crmSources, followUpRows, opportunityRows, projectRows, type CollectionResult, type CrmCollection, type CrmSources } from "./records.js";
 import type { CrmReads } from "./views.js";
 import { readSourceCatalog, withPaths } from "./sources.js";
 import { readFunnel, projectMilestones, milestoneFields } from "./funnel.js";
@@ -31,15 +31,16 @@ export class CrmTiming {
 
 /**
  * The rows of one collection, for one viewer. `reads` (views.ts readsFor) leaves out the reads behind fields nothing in
- * the request uses; such a field is then not to be trusted or sent. Without it every field is filled in.
+ * the request uses; such a field is then not to be trusted or sent. Without it every field is filled in. `src` is the
+ * shared reads when the caller has them already (crm/insights.ts reads several collections at once).
  */
-export async function coreRows(ctx: PlatformAuthContext | null, orgId: string, collection: CrmCollection, options: { withMilestones?: boolean; reads?: CrmReads; timing?: CrmTiming } = {}) {
+export async function coreRows(ctx: PlatformAuthContext | null, orgId: string, collection: CrmCollection, options: { withMilestones?: boolean; reads?: CrmReads; timing?: CrmTiming; src?: CrmSources } = {}) {
   const timing = options.timing || new CrmTiming();
   const rowsOf = ["opportunities", "projects"].includes(collection), leads = collection === "opportunities";
   const wants = (read: keyof CrmReads) => rowsOf && (!options.reads || options.reads[read]);
   const none = Promise.resolve(new Map<string, string>());
   const [src, catalog, touches, followUps, stageEntered, milestones] = await Promise.all([
-    timing.time("sources", crmSources(orgId, timing)),
+    options.src || timing.time("sources", crmSources(orgId, timing)),
     leads ? timing.time("source_catalog", readSourceCatalog(orgId)) : null,
     wants("touches") ? timing.time("last_results", lastResults(orgId)) : none,
     wants("follow_ups") ? timing.time("open_nodes", nextTodos(orgId)) : none,

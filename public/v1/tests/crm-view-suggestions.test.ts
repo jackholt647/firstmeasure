@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test, { after, before } from "node:test";
 
-// Making CRM views (docs/architecture/crm.md, "Starting a view"): suggestions to start from (server data), pinning one,
+// Making CRM views (docs/architecture/crm.md, "New view"): ideas to start from (config library data),
 // the Projects collection (every project at any stage, done ones too), changing what a saved view lists, and outreach
 // views that list no rows.
 
@@ -119,56 +119,37 @@ test("the projects collection lists every project, done ones too, with its phase
   }
 });
 
-test("suggestions, pinning one, the projects collection over the API, changing what a view lists, outreach views", async () => {
+test("ideas for New view, the projects collection over the API, changing what a view lists, outreach views", async () => {
   const client = createSessionClient();
   const { orgId, userId } = await register(client);
   const base = `/v1/crm/organizations/${orgId}`;
   const { receiveLead } = await import("../leads/receive.js");
   await receiveLead(orgId, { project_id: "sg_lead", source: { kind: "web_form" }, address: "1 Elm St", contacts: [{ name: "Ada Park", phone: "555-070-1000", email: "ada@example.test" }] });
 
-  // Suggestions are server data with language keys and terms; scratch asks people, projects, to-dos, appointments, outreach.
-  const listed = await client.request("GET", `${base}/view-suggestions`);
-  const ids = listed.suggestions.map((s: any) => s.id);
-  assert.deepEqual(ids, ["leads", "customers", "sell_to", "past_customers", "production", "referrers", "follow_ups_due", "upcoming_appointments"]);
-  assert.deepEqual(listed.scratch.map((c: any) => c.collection), ["contacts", "projects", "follow_ups", "appointments", "outreach"]);
-  const sellTo = listed.suggestions.find((s: any) => s.id === "sell_to");
-  assert.equal(sellTo.collection, "contacts"); assert.equal(sellTo.name.key, "sg_sell_to");
-  assert.equal(sellTo.definition.suggestion, "sell_to");
-  const production = listed.suggestions.find((s: any) => s.id === "production");
-  assert.equal(production.name.terms.projects.term, "projects.projects", "words come from terminology");
-  assert.equal(listed.can_pin_for_everyone, true);
+  // What New view offers to start from: config library entries marked "idea", of the kinds this person may see. They are
+  // copied into no company and saved by nobody until a person saves one.
+  const { ideas } = await client.request("GET", `${base}/view-suggestions`);
+  const { viewIdeas } = await import("../crm/defaults.js");
+  const meta0 = await client.request("GET", `${base}/meta`), offered = new Set(meta0.collections.map((c: any) => c.id));
+  assert.deepEqual(ideas.map((i: any) => i.id), viewIdeas().filter(i => offered.has(i.collection)).map(i => i.key));
+  assert.ok(ideas.length >= 5, "a handful to start from");
+  assert.ok(ideas.every((i: any) => i.name && i.definition.icon && i.definition.suggestion === i.id));
+  const listedViews = (await client.request("GET", `${base}/views`)).views;
+  assert.ok(!listedViews.some((v: any) => ideas.some((i: any) => i.id === v.preset_key)), "an idea is not a view anyone has");
 
-  // Every suggestion's filter is valid for its collection: each one queries.
-  for (const s of listed.suggestions) {
-    const answer = await client.request("POST", `${base}/query`, { collection: s.collection, definition: s.definition, limit: 5 });
+  // Every idea's fields are its kind's, and it reads.
+  for (const idea of ideas) {
+    const answer = await client.request("POST", `${base}/query`, { collection: idea.collection, definition: idea.definition, limit: 5 });
     const keys = new Set(answer.fields.map((f: any) => f.key));
-    const walk = (group: any): string[] => (group.rules || []).flatMap((r: any) => Array.isArray(r.rules) ? walk(r) : [r.field]);
-    for (const field of walk(s.definition.filter)) assert.ok(keys.has(field), `${s.id}: ${field} is a field of ${s.collection}`);
+    const walk = (group: any): string[] => (group?.rules || []).flatMap((r: any) => Array.isArray(r.rules) ? walk(r) : [r.field]);
+    const named = [...walk(idea.definition.filter), ...(idea.definition.segments || []).flatMap((x: any) => walk(x.filter)), ...(idea.definition.quick || []), ...(idea.definition.columns || []), idea.definition.group_by].filter(Boolean);
+    for (const field of named) assert.ok(keys.has(field), `${idea.id}: ${field} is a field of ${idea.collection}`);
   }
-  // "Everyone I sell to" keeps a lead and leaves a supplier-only contact out.
-  const sold = await client.request("POST", `${base}/query`, { collection: "contacts", definition: sellTo.definition });
-  assert.ok(sold.rows.some((r: any) => r.name === "Ada Park"));
-
-  // Pinning a suggestion saves it once as the person's view, pinned; pinning again reuses it; unpinning keeps it.
-  const pinned = await client.request("PUT", `${base}/view-suggestions/sell_to/pin`, { name: "Everyone I sell to" });
-  assert.equal(pinned.created, true); assert.equal(pinned.pinned, true);
-  let views = (await client.request("GET", `${base}/views`)).views;
-  const view = views.find((v: any) => v.id === pinned.view_id);
-  assert.equal(view.pinned, true); assert.equal(view.collection, "contacts"); assert.equal(view.definition.suggestion, "sell_to"); assert.equal(view.visibility, "private");
-  const again = await client.request("PUT", `${base}/view-suggestions/sell_to/pin`, { name: "Everyone I sell to" });
-  assert.equal(again.created, false); assert.equal(again.view_id, pinned.view_id);
-  await client.request("PUT", `${base}/view-suggestions/sell_to/pin`, { name: "Everyone I sell to", pinned: false });
-  views = (await client.request("GET", `${base}/views`)).views;
-  assert.equal(views.find((v: any) => v.id === pinned.view_id).pinned, false);
-  assert.equal((await client.request("GET", `${base}/view-suggestions`)).suggestions.find((s: any) => s.id === "sell_to").pinned, false);
-  // Pinned for everyone: shared, everyone's default, like a preset view.
-  const shared = await client.request("PUT", `${base}/view-suggestions/production/pin`, { name: "Projects in production", everyone: true });
-  views = (await client.request("GET", `${base}/views`)).views;
-  const sharedView = views.find((v: any) => v.id === shared.view_id);
-  assert.equal(sharedView.visibility, "everyone"); assert.deepEqual(sharedView.default_role_ids, ["*"]); assert.equal(sharedView.pinned, true);
-  // Existing preset views are as they were.
+  const production = ideas.find((i: any) => i.id === "idea_production");
+  const shared = { view_id: (await client.request("POST", `${base}/views`, { name: production.name, collection: production.collection, definition: production.definition, visibility: "everyone" })).view.id };
+  const views = (await client.request("GET", `${base}/views`)).views;
+  assert.equal(views.find((v: any) => v.id === shared.view_id).definition.suggestion, "idea_production", "a view remembers what it was started from");
   assert.equal(views.find((v: any) => v.preset_key === "leads").pinned, true);
-  await client.request("PUT", `${base}/view-suggestions/nope/pin`, { name: "x" }, 400);
 
   // The projects collection over the API: the lead is a row, with its phase; a board groups by stage.
   const projects = await client.request("POST", `${base}/query`, { collection: "projects", definition: { layout: "board", group_by: "stage_id" } });
@@ -205,23 +186,22 @@ test("suggestions, pinning one, the projects collection over the API, changing w
   await client.request("POST", `${base}/query`, { collection: "nonsense" }, 400);
 
   // The assistant's view (GP-770): every company has it, pinned and after the others; it lists nothing. Where the
-  // assistant is off the view, its collection and its choice are gone, and they are back when it is.
+  // assistant is off the view, and its kind are gone, and they are back when it is.
   const { saveCapabilityValues } = await import("../platform/capabilities.js");
   const withAssistant = { "apps.assistant": true }, withoutAssistant = { "apps.assistant": false };
   const seen = async () => ({
     view: (await client.request("GET", `${base}/views`)).views.find((v: any) => v.preset_key === "assistant"),
-    collection: (await client.request("GET", `${base}/meta`)).collections.some((c: any) => c.id === "assistant"),
-    choice: (await client.request("GET", `${base}/view-suggestions`)).scratch.some((c: any) => c.id === "assistant")
+    collection: (await client.request("GET", `${base}/meta`)).collections.some((c: any) => c.id === "assistant")
   });
   await saveCapabilityValues(orgId, withAssistant);
   const on = await seen();
-  assert.deepEqual([on.view.collection, on.view.definition.layout, on.view.definition.layouts, on.view.pinned, on.collection, on.choice], ["assistant", "assistant", ["assistant"], true, true, true]);
+  assert.deepEqual([on.view.collection, on.view.definition.layout, on.view.definition.layouts, on.view.pinned, on.collection], ["assistant", "assistant", ["assistant"], true, true]);
   const first = (await client.request("GET", `${base}/views`)).views.find((v: any) => v.pinned);
   assert.notEqual(first.preset_key, "assistant", "the CRM does not open on it");
   assert.deepEqual((await client.request("POST", `${base}/query`, { view_id: on.view.id })).rows, []);
   await saveCapabilityValues(orgId, withoutAssistant);
   const off = await seen();
-  assert.deepEqual([off.view, off.collection, off.choice], [undefined, false, false]);
+  assert.deepEqual([off.view, off.collection], [undefined, false]);
   await saveCapabilityValues(orgId, withAssistant);
   assert.equal((await seen()).view.id, on.view.id);
   void userId;

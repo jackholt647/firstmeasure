@@ -1,0 +1,40 @@
+{
+  "kind": "crm_view_default",
+  "id": "idea_waiting_signature",
+  "revision": 1,
+  "sha256": "02e31231faa251913330d5f816ce10d89a19b1be269cd1690129bae79fe944d0",
+  "title": "Waiting for a signature",
+  "updated_at": "2026-12-31T05:25:33.522Z",
+  "updated_by": "gp-774",
+  "data": {
+    "name": "Waiting for a signature",
+    "use": "idea",
+    "collection": "documents",
+    "order": 28,
+    "pinned": false,
+    "definition": {
+      "icon": "fa-file-signature",
+      "layout": "list",
+      "layouts": [
+        "list",
+        "tiles"
+      ],
+      "filter": {
+        "match": "all",
+        "rules": [
+          {
+            "field": "waiting_for",
+            "operator": "equals",
+            "value": "customer_signature"
+          }
+        ]
+      },
+      "sort": [
+        {
+          "key": "days_waiting",
+          "dir": "desc"
+        }
+      ]
+    }
+  }
+}

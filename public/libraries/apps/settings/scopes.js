@@ -434,15 +434,17 @@
     const doc = startDoc(ctx), value = doc.get(), names = categoriesDoc(ctx).get('list');
     const ruleRow = (rule) => row({ tag:'button', attrs:`data-go="start|rule:${esc(rule.id)}"`, label:rule.title || ruleLine(rule), note:rule.title ? ruleLine(rule) : '', control:rule.enabled ? `<span class="fmst-value scs-to">${esc(rule.to ? scopeName(ctx, rule.to) : t('no_scope', 'No scope yet'))}</span>` : `<span class="fmst-chip">${esc(t('off', 'Off'))}</span>`, chevron:true });
     const used = (id) => ctx.data.scopes.filter((one) => categoriesOf(one).includes(id)).length;
+    // A company with Views decides where leads start and who gets them on one page there (apps/crm/settings-leads.js).
+    const inViews = ctx.options.leadsInViews === true;
     const lead = (path, label) => row({ label, control:seg(path, [['new_lead', t('make_lead', 'Make a lead')], ['log', t('only_log', 'Only log it')]], label) });
     return {
-      html:`<div data-doc="start">
+      html:`${inViews ? group('', row({ tag:'button', icon:'fa-user-check', label:t('who_gets_leads', 'Who gets leads'), attrs:'data-act="who-gets-leads"', chevron:true })) : `<div data-doc="start">
         ${group(t('start_in', 'Where a project starts'), `${row({ icon:'fa-inbox', label:t('leads_start', 'New leads'), control:pick('to', { label:t('leads_start', 'New leads'), items:startItems(ctx, value.to, true) }) })}
           ${row({ icon:'fa-user-pen', label:t('manual_start', 'Projects you make'), control:pick('manual_template_id', { label:t('manual_start', 'Projects you make'), items:startItems(ctx, value.manual_template_id) }) })}
           ${toggle('split', t('split', 'Some leads start somewhere else'), { icon:'fa-shuffle' })}${fold('split', `${value.rules.map(ruleRow).join('')}<div class="fmst-block">${button(t('add_rule', 'Add a rule'), 'data-act="add-rule"', { icon:'fa-plus' })}</div>`)}`)}
         ${group(t('missed_calls', 'Missed calls and voicemail'), `${lead('call_leads.unknown_numbers', t('unknown_number', 'From a new number'))}${lead('call_leads.known_contacts', t('known_number', 'From someone you know'))}`)}
         ${group(t('opportunities', 'Sales'), row({ label:t('limit', 'Open sales a project can have at once'), control:input('limit', { width:'110px', label:t('limit', 'Open sales a project can have at once'), placeholder:t('no_limit', 'No limit'), attrs:'inputmode="numeric" maxlength="3"' }) }))}
-      </div>
+      </div>`}
       <div data-doc="categories">${group(t('categories', 'Categories'), names.map((one, index) => `<div class="fmst-row scs-category">${input(`list.${index}.label`, { label:t('category', 'Category'), attrs:'data-needed maxlength="80"' })}<span class="fmst-value">${used(one.id) ? count(used(one.id)) : ''}</span>${one.builtin ? `<span class="fmst-x" title="${esc(t('built_in', 'FirstMate uses this one, so it stays'))}">${fa('fa-lock')}</span>` : `<button type="button" class="fmst-x" data-act="drop-category" data-id="${esc(one.id)}" aria-label="${esc(t('remove_name', 'Remove {name}', { name:one.label }))}">${fa('fa-xmark')}</button>`}</div>`).join(''), { tools:button(t('add', 'Add'), 'data-act="add-category"', { icon:'fa-plus', tone:'quiet' }), attrs:'data-categories' })}</div>`
     };
   }
@@ -489,6 +491,7 @@
 
   async function act(ctx, name, hit, view){
     const start = () => startDoc(ctx), index = () => start().get('rules').findIndex((one) => `rule:${one.id}` === ctx.data.page);
+    if (name === 'who-gets-leads') return void root.Portal?.navigation?.navigate?.({ tab:'company_settings', sub:'views', settingsView:'leads', settingsEntity:'', scopeTemplateView:'' }, { source:'project-scopes-leads', ownedKeys:['sub', 'settingsView', 'settingsEntity', 'scopeTemplateView'] });
     if (name === 'add-rule') { const id = `intake_rule_${Date.now().toString(36)}`; start().set('rules', [...start().get('rules'), { id, title:'', enabled:true, to:start().get('to'), conditions:{}, formula:{ match:'all', conditions:[{ id:'condition_1', field:'lead_source.kind', operator:'in', value:['web_form'] }] } }]); ctx.go('start', `rule:${id}`); }
     if (name === 'drop-rule') ctx.confirm(hit, t('remove_sure', 'Remove it?'), () => { const at = index(); ctx.go('start', ''); start().set('rules', start().get('rules').filter((one, place) => place !== at)); });
     if (name === 'add-condition') { start().set(`rules.${index()}.formula.conditions`, [...start().get('rules')[index()].formula.conditions, { id:`condition_${Date.now().toString(36)}`, field:'lead_source.kind', operator:'in', value:['web_form'] }]); ctx.refresh(); }

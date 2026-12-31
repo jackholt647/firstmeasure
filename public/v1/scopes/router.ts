@@ -5,6 +5,7 @@ import { readScopeTemplate } from "./storage.js";
 import { instantiateScopeTemplateWorkPlan } from "./service.js";
 import { listPlanRecords } from "../work/storage.js";
 import { isScopePlan } from "../work/opportunities.js";
+import { projectAddress } from "../crm/rescission.js";
 
 export const INTAKE_ROUTING_MODULE_ID = "intake_routing";
 export const DEFAULT_PIPELINE_TEMPLATE_ID = "sales_pipeline";
@@ -160,6 +161,23 @@ export async function saveIntakeRouting(orgId: string, branchId: string, value: 
   };
 }
 
+/**
+ * What a route is called where its people are kept (crm/routing.ts): its rule's id, and in a branch other than the
+ * default one the branch too. No rule is that branch's "everyone else"; the default branch's needs no name.
+ */
+export function routeKey(branchId: string, ruleId: string) {
+  const branch = cleanText(branchId) || "default";
+  return branch === "default" ? cleanText(ruleId) : `${branch}:${cleanText(ruleId) || "*"}`;
+}
+
+/** The project's city, state and postal code as `place`, so a route can say "in Austin". */
+export function placeOf(project: JsonObject) {
+  const known = projectAddress(project);
+  // "123 Main St, Austin, TX 78701, USA": only an address written that way is read.
+  const written = /(?:^|,)\s*([^,\d][^,]*?)\s*,\s*([A-Za-z]{2})\.?(?:\s+(\d{5})(?:-\d{4})?)?\s*(?:,\s*(?:US|USA|United States)\.?)?\s*$/.exec(cleanText(project.address));
+  return { city: known.city || cleanText(written?.[1]), state: known.state || cleanText(written?.[2]).toUpperCase(), zip: known.zip || cleanText(written?.[3]) };
+}
+
 /** Where a lead enters: the first enabled matching rule, else the default. */
 export function resolveIntakeEntry(routing: JsonObject, project: JsonObject): IntakeEntry {
   const rule = matchIntakeRule(routing, project);
@@ -169,7 +187,8 @@ export function resolveIntakeEntry(routing: JsonObject, project: JsonObject): In
 }
 
 /** The first enabled routing rule that matches the project and leads somewhere, or null when the default applies. */
-export function matchIntakeRule(routing: JsonObject, project: JsonObject): JsonObject | null {
+export function matchIntakeRule(routing: JsonObject, projectValue: JsonObject): JsonObject | null {
+  const project: JsonObject = { ...projectValue, place: { ...placeOf(projectValue), ...asObject(projectValue.place) } };
   const rules = cleanText(routing.routing_mode) === "default" ? [] : asArray(routing.rules).map(asObject);
   for (const rule of rules) {
     if (rule.enabled === false) continue;
@@ -201,9 +220,17 @@ export async function routeNewLead(orgId: string, projectValue: JsonObject) {
   const project = asObject(projectValue);
   const projectId = cleanText(project.id || project.project_id);
   if (!projectId) return null;
+  const routedBranch = cleanText(project.branch_id || "default") || "default";
+  const routing = await readIntakeRouting(orgId, routedBranch);
+  // The route it took, before anything reads it: the lead's people come from the same row (crm/lead-routes.ts).
+  const taken = routeKey(routedBranch, cleanText(matchIntakeRule(routing, project)?.id));
+  if (taken) {
+    const { updateProjectData } = await import("../platform/project_document_mutation.js");
+    await updateProjectData(orgId, projectId, (data) => ({ ...data, lead_source: { ...asObject(asObject(data).lead_source), route_id: taken } }));
+  }
   if ((await listPlanRecords(orgId, { project_id: projectId })).some(isScopePlan)) return null;
-  const branchId = cleanText(project.branch_id || "default") || "default";
-  const entry = resolveIntakeEntry(await readIntakeRouting(orgId, branchId), project);
+  const branchId = routedBranch;
+  const entry = resolveIntakeEntry(routing, project);
   if (entry.entry === "unscoped") return null;
   const template: JsonObject = await readScopeTemplate(orgId, branchId, entry.template_id).catch(() => ({} as JsonObject));
   if (!cleanText(template.id) || template.enabled === false || cleanText(template.status) === "archived") {

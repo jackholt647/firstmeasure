@@ -262,6 +262,22 @@ if(sections.some(s=>s.id==='money'))for(const [file,sf]of sources){
   }
  });
 }
+// Views' pages (apps/crm/settings-*.js): define({ id, title, search, find }), and the pages inside one that a row opens, far(icon, label, sub).
+if(sections.some(s=>s.id==='views'))for(const [file,sf]of sources){
+ if(!/apps[\\/]crm[\\/]settings-/.test(file))continue;
+ inputs.push([path.relative(root,file).replaceAll('\\','/'),createHash('sha256').update(sf.text.replaceAll('\r\n','\n')).digest('hex')]);
+ const said=n=>{let found;if(n)visit(n,c=>{if(found||!ts.isCallExpression(c)||c.expression.getText()!=='L')return;const [key,english]=c.arguments;if(ts.isStringLiteralLike(key)&&ts.isStringLiteralLike(english)&&!english.text.includes('{'))found=['crm',key.text,english.text];});return found;};
+ const tab=sections.find(s=>s.id==='views').title,source=path.relative(root,file).replaceAll('\\','/');
+ const add=(view,words,kind,selector='',keywords='')=>{if(words)objects.push({section:'views',tab,view,source,title:words[2],description:'',kind,selector,...(keywords?{keywords}:{}),translation:words});};
+ visit(sf,n=>{
+  if(!ts.isCallExpression(n))return;
+  const called=n.expression.getText();
+  if(called==='far'&&ts.isStringLiteralLike(n.arguments[2]))add('leads',said(n.arguments[1]),'control',`[data-go="leads|${n.arguments[2].text}"]`);
+  if(called!=='S.define'||!ts.isObjectLiteralExpression(n.arguments[0]))return;
+  const props=new Map(n.arguments[0].properties.filter(ts.isPropertyAssignment).map(p=>[p.name.text,p.initializer]));
+  if(!props.has('alone'))add(props.get('id').text,said(props.get('search')||props.get('title')),'view','',props.get('find')?.text||'');
+ });
+}
 // A category in a file of its own (KIT_FILES in company.js): FirstMateSettingsKit.create({ id:'<category>' }) or .app('<category>'),
 // its pages as S.define({ id, title, ... }), and what they draw with toggle, group and row, in the page or in a function it calls.
 for(const [file,sf]of sources){

@@ -1,0 +1,40 @@
+{
+  "kind": "crm_view_default",
+  "id": "idea_overdue_invoices",
+  "revision": 1,
+  "sha256": "cb87c8331c12c517b6a76dbdf1cdee5995460606e2f863140df0339dc2c5d67d",
+  "title": "Overdue invoices",
+  "updated_at": "2026-12-31T05:25:33.509Z",
+  "updated_by": "gp-774",
+  "data": {
+    "name": "Overdue invoices",
+    "use": "idea",
+    "collection": "money",
+    "order": 26,
+    "pinned": false,
+    "definition": {
+      "icon": "fa-file-invoice-dollar",
+      "layout": "list",
+      "layouts": [
+        "list",
+        "tiles"
+      ],
+      "filter": {
+        "match": "all",
+        "rules": [
+          {
+            "field": "overdue",
+            "operator": "equals",
+            "value": true
+          }
+        ]
+      },
+      "sort": [
+        {
+          "key": "open_cents",
+          "dir": "desc"
+        }
+      ]
+    }
+  }
+}

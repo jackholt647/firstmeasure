@@ -2,8 +2,8 @@
 
 One app shows every automation the organization has, in plain English, and lets
 people and the assistant explain, change and question them. It is Settings ›
-**Automations** and CRM settings › **Automations** (the same app, opened on the
-CRM's pipelines). It replaces the per-pipeline list in `crm/automations.js` and
+**Automations**; a stage's menu in Views opens it on that stage
+(`settingsEntity=pipeline:<template>:<stage>`). It replaces the per-pipeline list in `crm/automations.js` and
 the board-scoped assistant screen in `settings/automations.js` as the place to
 see automations; their editors stay and open from it.
 
@@ -184,7 +184,7 @@ published it. An empty string clears a field. Any other field is a 400; a missin
 stage's copy of a CRM automation), an organization rule (switching a platform default off stores it), a
 contact automation, an intake routing rule, a connection automation (through the connection's own
 `saveAutomation`, with its checks). It is refused (400 `automation_switch_unsupported`) for external triggers
-(the engine runs them all), flow outcomes, lead routing and scoring (switched in CRM settings) and the intake
+(the engine runs them all), flow outcomes, lead routing and scoring (switched in Views › Settings › Who gets leads) and the intake
 default. An entry in a disabled template stays `enabled: false` whatever its own switch.
 
 `POST .../conversation` with `{ branch_id?, template_id? }` returns `{ ok, thread }`: the person's own
@@ -249,8 +249,8 @@ branchId, scope, focus })`; `scope` narrows it (`{ template_id }` from the CRM).
   "Ask about this"), in columns as wide as the app allows, and the raw declaration under a fold.
   Clicking the row again, Close or Escape shuts it; one is open at a time. There is no detail
   column.
-- **New automation**: the CRM automation editor (`crm/automations.js`) for the
-  kinds it makes; anything else is asked of the assistant.
+- **New automation**: the pipeline automation editor (`crm/automations.js`) for the kinds it makes, and **For a
+  contact**, a settings kit page that saves itself (`crm/settings-contacts.js`; [CRM](crm.md#contact-automations)); anything else is asked of the assistant.
 - **Published read**: `automations.inventory` (`automations/publication.ts`, same access as the route) is the source
   both widgets name; without it no agent can find or show them.
 - **Widgets**: the list and the detail are platform widgets

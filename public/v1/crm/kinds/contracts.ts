@@ -55,6 +55,8 @@ export type ViewKind = {
   order: number;
   many: KindWord;
   one: KindWord;
+  /** What its rows are counted in ("5 records") when `many` is not a word that counts (Money). */
+  counted?: KindWord;
   icon: string;
   /** The app and feature it belongs to when that is not the CRM: someone with that app has its views without the CRM. */
   home?: { app: string; capability: string };
@@ -79,7 +81,7 @@ export type ViewKind = {
   /** It has no rows of its own: such a view holds something else (what goes out, the assistant). */
   rowless?: boolean;
   /** Rows can be dragged between a board's columns: always, or only when grouped by a field that can be written. */
-  movable?: "always" | "writable_field";
+  movable?: "always" | "writable_field" | "own";
   /** What opens when a row is pressed: "record" is the project and contact drawer, "own" is what the kind's browser file
    *  registers (`open` beside `mount`), "" is nothing. */
   opens: string;

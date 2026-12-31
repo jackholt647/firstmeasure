@@ -127,7 +127,7 @@
     ], { handoff:{ tab:'contacts' } }),
 
     workflow('apps.crm', 'CRM', 'optional', 'fa-filter', 'Choose the pipeline focus, intake ownership, and automation starting point.', [
-      step('pipeline', 'Pipeline', 'Define the first CRM pipeline', 'Use a simple starting point; stages remain editable in CRM settings.', [
+      step('pipeline', 'Pipeline', 'Define the first CRM pipeline', 'Use a simple starting point; stages remain editable in the pipeline.', [
         field('pipeline_name', 'Pipeline name', 'text', { required:true, defaultValue:'Sales pipeline' }),
         field('pipeline_focus', 'Pipeline focus', 'radio', { required:true, defaultValue:'residential', options:[option('residential','Residential sales'),option('commercial','Commercial sales'),option('mixed','Mixed work')] })
       ]),

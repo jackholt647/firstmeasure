@@ -48,8 +48,9 @@ import {
   listAssistantThreads as listLegacyThreads
 } from "./storage.js";
 
-// What the CRM tab shows (FM-551, crm/assistant.ts): the open view and its unsaved definition, as untrusted navigation metadata.
-const crmUiContext = z.object({panel:z.string().max(40).optional(),view_id:z.string().max(120).optional(),view_name:z.string().max(160).optional(),collection:z.string().max(40).optional(),definition:z.record(z.string(),z.unknown()).refine((value) => JSON.stringify(value).length <= 12_000).optional(),search:z.string().max(200).optional(),matching:z.number().int().min(0).optional(),unsaved_changes:z.boolean().optional(),editable:z.boolean().optional(),ai_generated:z.boolean().optional()});
+// What the Views tab shows (crm/assistant.ts): the open view and its unsaved definition, as untrusted navigation metadata. `page` is
+// the browser page, so what the agent shows arrives on the one that asked.
+const crmUiContext = z.object({page:z.string().max(40).optional(),panel:z.string().max(40).optional(),view_id:z.string().max(120).optional(),view_name:z.string().max(160).optional(),collection:z.string().max(40).optional(),definition:z.record(z.string(),z.unknown()).refine((value) => JSON.stringify(value).length <= 12_000).optional(),search:z.string().max(200).optional(),matching:z.number().int().min(0).optional(),unsaved_changes:z.boolean().optional(),editable:z.boolean().optional(),ai_generated:z.boolean().optional()});
 
 const objectSchema = z.object({}).passthrough();
 

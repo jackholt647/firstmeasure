@@ -533,7 +533,7 @@
     // The card (GP-599): a desktop in its opener's container, the widgets in a card beside the agent.
     const card = options.card === true && !phone && !modal && !headless;
     const canvas = card && options.canvas === true;
-    frame.className = `fmaf${modal ? '' : ' is-host'}${phone ? ' is-phone' : inChat ? ' is-inchat' : ''}${headless ? ' is-headless' : ''}${card ? ' is-card' : ''}${canvas ? ' is-canvas' : ''}${canvas && options.ownHead ? ' is-bare' : ''}${barBefore || barAfter ? ' has-bar' : ''}${options.tabs && !(paneFirst && options.tabs.length < 2) ? ' has-tabs' : ''}${paneFirst ? ' is-panefirst' : ''}${options.canvas === true || paneFirst ? ' is-themed' : ''}`;
+    frame.className = `fmaf${modal ? '' : ' is-host'}${phone ? ' is-phone' : inChat ? ' is-inchat' : ''}${headless ? ' is-headless' : ''}${card ? ' is-card' : ''}${canvas ? ' is-canvas' : ''}${canvas && options.ownHead ? ' is-bare' : ''}${barBefore || barAfter ? ' has-bar' : ''}${options.tabs && !(paneFirst && options.tabs.length < 2) ? ' has-tabs' : ''}${paneFirst ? ' is-panefirst' : ''}${options.canvas === true || paneFirst || options.themed === true ? ' is-themed' : ''}`;
     if (phone) frame.dataset.view = 'chat';
     frame.dataset.flow = flowId;
     if (modal) { frame.setAttribute('role', 'dialog'); frame.setAttribute('aria-modal', 'true'); }

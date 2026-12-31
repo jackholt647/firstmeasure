@@ -1,0 +1,239 @@
+{
+  "kind": "flow_template",
+  "id": "view_new",
+  "revision": 1,
+  "sha256": "3c46651544cea710648a0d025e1023a4bddc641f01802014afe639cc2439ed2e",
+  "title": "New view",
+  "updated_at": "2026-12-31T05:48:29.019Z",
+  "updated_by": "gp-774",
+  "data": {
+    "name": "New view",
+    "description": "Make a view in the Views tab by saying what to see: it is drawn beside the conversation from the first message, and every message after changes it.",
+    "category": "Workflows",
+    "sort_order": 68,
+    "plays": true,
+    "definition": {
+      "schema_version": 2,
+      "name": "New view",
+      "description": "Make a view by saying what to see; it is drawn beside the conversation.",
+      "icon": "fa-plus",
+      "color": "#1570ef",
+      "kind": "agentic",
+      "audience": "staff",
+      "style": {
+        "id": "agentic_workspace",
+        "params": {
+          "container": "host",
+          "chat_side": "left"
+        }
+      },
+      "start": "make",
+      "steps": [
+        {
+          "id": "make",
+          "title": "Make the view",
+          "blocks": [],
+          "agent": {
+            "say": [],
+            "instructions": "Draw what they ask for with crm_show, then change it as they say.",
+            "widgets": []
+          },
+          "next": null
+        }
+      ],
+      "outcomes": [],
+      "entry": {},
+      "agent": {
+        "title": "New view",
+        "icon": "fa-plus",
+        "instructions": "You make one view with the person: what it lists, what is left out, how it is drawn.",
+        "opening": [
+          {
+            "content": "What do you want to see?",
+            "suggested_replies": [
+              "Customers I haven't talked to in 30 days",
+              "Open jobs on a map",
+              "My follow-ups this week"
+            ],
+            "composer_placeholder": "Open jobs over $10,000 by stage..."
+          }
+        ],
+        "widgets": [],
+        "ensure": [],
+        "editor": {
+          "opening": [],
+          "reopen": "What do you want to see?",
+          "suggestions": [
+            {
+              "say": "Show it on a map",
+              "when": {
+                "match": "all",
+                "rules": [
+                  {
+                    "field": "started",
+                    "operator": "equals",
+                    "value": true
+                  },
+                  {
+                    "field": "can",
+                    "operator": "contains",
+                    "value": "map"
+                  }
+                ]
+              }
+            },
+            {
+              "say": "Make it a board",
+              "when": {
+                "match": "all",
+                "rules": [
+                  {
+                    "field": "started",
+                    "operator": "equals",
+                    "value": true
+                  },
+                  {
+                    "field": "can",
+                    "operator": "contains",
+                    "value": "board"
+                  }
+                ]
+              }
+            },
+            {
+              "say": "Only mine",
+              "when": {
+                "match": "all",
+                "rules": [
+                  {
+                    "field": "started",
+                    "operator": "equals",
+                    "value": true
+                  },
+                  {
+                    "field": "lists",
+                    "operator": "in",
+                    "value": [
+                      "opportunities",
+                      "projects",
+                      "follow_ups",
+                      "appointments"
+                    ]
+                  },
+                  {
+                    "field": "filtered",
+                    "operator": "equals",
+                    "value": false
+                  }
+                ]
+              }
+            },
+            {
+              "say": "Add numbers at the top",
+              "when": {
+                "match": "all",
+                "rules": [
+                  {
+                    "field": "started",
+                    "operator": "equals",
+                    "value": true
+                  },
+                  {
+                    "field": "can",
+                    "operator": "contains",
+                    "value": "overview"
+                  }
+                ]
+              }
+            },
+            {
+              "say": "Only from the last 30 days",
+              "when": {
+                "match": "all",
+                "rules": [
+                  {
+                    "field": "started",
+                    "operator": "equals",
+                    "value": true
+                  },
+                  {
+                    "field": "filtered",
+                    "operator": "equals",
+                    "value": false
+                  }
+                ]
+              }
+            },
+            {
+              "say": "Group it by person",
+              "when": {
+                "match": "all",
+                "rules": [
+                  {
+                    "field": "started",
+                    "operator": "equals",
+                    "value": true
+                  },
+                  {
+                    "field": "lists",
+                    "operator": "in",
+                    "value": [
+                      "opportunities",
+                      "projects",
+                      "follow_ups",
+                      "appointments"
+                    ]
+                  },
+                  {
+                    "field": "grouped",
+                    "operator": "equals",
+                    "value": false
+                  }
+                ]
+              }
+            },
+            {
+              "say": "Add quick filters",
+              "when": {
+                "match": "all",
+                "rules": [
+                  {
+                    "field": "started",
+                    "operator": "equals",
+                    "value": true
+                  },
+                  {
+                    "field": "segments",
+                    "operator": "equals",
+                    "value": 0
+                  }
+                ]
+              }
+            },
+            {
+              "say": "Show it as tiles",
+              "when": {
+                "match": "all",
+                "rules": [
+                  {
+                    "field": "started",
+                    "operator": "equals",
+                    "value": true
+                  },
+                  {
+                    "field": "can",
+                    "operator": "contains",
+                    "value": "tiles"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "starts_over": true,
+        "subject": "person"
+      },
+      "metadata": {}
+    }
+  }
+}

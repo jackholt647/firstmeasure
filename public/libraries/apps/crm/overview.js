@@ -227,7 +227,7 @@
 .crm-ov-stage-foot{display:flex;flex-wrap:wrap;align-items:center;gap:3px 8px;margin-top:auto;padding-top:2px;color:var(--crm-muted,#536071);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
 .crm-ov-stage-foot>span{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
 .crm-ov-stage-foot i{font-size:9px;color:var(--crm-faint,#98a2b3)}
-.crm-ov-bolt{height:18px;padding:0 6px;border-radius:99px;background:color-mix(in srgb,var(--stage-color,#667085) 10%,var(--fm-surface,#fff));color:color-mix(in srgb,var(--stage-color,#667085) 75%,#101828)}
+.crm-ov-bolt{height:18px;padding:0 6px;border-radius:99px;background:color-mix(in srgb,var(--stage-color,#667085) 10%,var(--fm-surface,#fff));color:color-mix(in srgb,var(--stage-color,#667085) 75%,var(--fm-text,#101828))}
 .crm-ov-stage-foot .crm-ov-bolt i{color:inherit}
 /* Measured (drawArrows): a narrow tile abbreviates its count; a low one drops its footer; a tiny one is one line. */
 .crm-ov-stage.is-narrow .crm-ov-stage-count{font-size:20px}
@@ -240,7 +240,7 @@
 .crm-ov-stage.is-tiny .crm-ov-stage-count{font-size:15px}
 .crm-ov-entry{flex:0 0 auto;align-self:center;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 10px;border:1px dashed var(--crm-line-strong,#d0d5dd);border-radius:12px;color:var(--crm-muted,#667085);font-size:11px;font-weight:700;cursor:pointer;background:var(--fm-surface,#fff)}
 .crm-ov-entry b{font-size:18px;color:var(--fm-text,#101828)}
-.crm-ov-chip{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px;border-radius:99px;background:color-mix(in srgb,var(--stage-color,#667085) 10%,#fff);color:color-mix(in srgb,var(--stage-color,#667085) 75%,#101828);font-size:10.5px;font-weight:800}
+.crm-ov-chip{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px;border-radius:99px;background:color-mix(in srgb,var(--stage-color,#667085) 10%,var(--fm-surface,#fff));color:color-mix(in srgb,var(--stage-color,#667085) 75%,var(--fm-text,#101828));font-size:10.5px;font-weight:800}
 .crm-ov-chip i{font-size:9px}
 .crm-ov-col.is-linked .crm-ov-stage,.crm-ov-fcol.is-linked .crm-ov-node{background:color-mix(in srgb,var(--stage-color,#667085) 4%,var(--fm-surface,#fff))}
 
@@ -248,9 +248,9 @@
 .crm-ov-exits{flex:0 1 auto;display:flex;flex-direction:column;justify-content:center;gap:8px;min-width:96px;max-width:220px}
 .crm-ov-surface.is-open .crm-ov-exits{flex:0 0 auto;min-width:0;max-width:150px}
 @container crm-ov-pipe (max-width:900px){.crm-ov-exits{flex:0 0 auto;min-width:0;max-width:150px}}
-.crm-ov-exit{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:4px 12px 4px 10px;border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:0 99px 99px 0;border-left:3px solid #667085;background:var(--fm-surface,#fff);font:inherit;font-size:12px;font-weight:800;line-height:1.2;color:var(--crm-soft,#344054);cursor:pointer;white-space:nowrap;text-align:left}
-.crm-ov-exit.is-won{border-left-color:#079455;color:#067647}
-.crm-ov-exit.is-lost{border-left-color:#d92d20;color:#b42318}
+.crm-ov-exit{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:4px 12px 4px 10px;border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:0 99px 99px 0;border-left:3px solid var(--fm-text-3,#667085);background:var(--fm-surface,#fff);font:inherit;font-size:12px;font-weight:800;line-height:1.2;color:var(--crm-soft,#344054);cursor:pointer;white-space:nowrap;text-align:left}
+.crm-ov-exit.is-won{border-left-color:var(--fm-success,#079455);color:var(--fm-success,#067647)}
+.crm-ov-exit.is-lost{border-left-color:var(--fm-danger,#d92d20);color:var(--fm-danger,#b42318)}
 .crm-ov-exit:hover,.crm-ov-exit:focus-visible,.crm-ov-exit[aria-expanded="true"]{background:var(--crm-hover,#f2f4f7);outline:none}
 .crm-ov-arrows{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
 .crm-ov-exit-wrap{display:flex;align-items:stretch;min-width:0}
@@ -285,8 +285,8 @@
 .crm-ov-xmenu button>span{flex:1;min-width:0}
 .crm-ov-xmenu button:hover,.crm-ov-xmenu button:focus-visible{background:var(--crm-hover,#f2f4f7);outline:none}
 .crm-ov-xmenu button[aria-checked="true"]{color:var(--crm-accent-ink,#d93025)}
-.crm-ov-xmenu .is-won{color:#067647}
-.crm-ov-xmenu .is-lost{color:#b42318}
+.crm-ov-xmenu .is-won{color:var(--fm-success,#067647)}
+.crm-ov-xmenu .is-lost{color:var(--fm-danger,#b42318)}
 
 /* The seam before an opened level: a thin divider with "<name> pipeline" on it, beside its parent or (wrapped, or down
    the widget) across the top of its own row. Absolutely placed, so it never changes what fits. */
@@ -353,8 +353,8 @@
 /* An exit's name wraps to two lines rather than being cut. */
 .crm-ov-node.is-exit{padding-top:4px;padding-bottom:4px;line-height:1.2}
 .crm-ov-node.is-exit :is(.crm-ov-exit-full,.crm-ov-exit-short){white-space:normal}
-.crm-ov-node.is-won{color:#067647;border-color:#75e0a7}
-.crm-ov-node.is-lost{color:#b42318;border-color:#fda29b}
+.crm-ov-node.is-won{color:var(--fm-success,#067647);border-color:var(--fm-success-line,#75e0a7)}
+.crm-ov-node.is-lost{color:var(--fm-danger,#b42318);border-color:var(--fm-danger-line,#fda29b)}
 .crm-ov-node.is-exit .crm-ov-node-title{color:inherit}
 .crm-ov-node:hover,.crm-ov-node:focus-visible,.crm-ov-node[aria-expanded="true"]{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--stage-color,#667085) 16%,transparent)}
 
@@ -362,23 +362,23 @@
    comes out of the stage columns, never added to the widget. Each stage's "lost from here" count sits under its column;
    down the widget the lane runs beside the stage rows instead. */
 .crm-ov-flow .crm-ov-lost-label{right:auto;left:-1px;justify-content:flex-start;border-radius:7px 0 0 7px}
-.crm-ov-lost{position:absolute;bottom:4px;left:0;width:0;height:22px;border:1px solid color-mix(in srgb,#d92d20 22%,transparent);border-radius:7px;background:color-mix(in srgb,#d92d20 6%,var(--fm-surface,#fff));z-index:1}
+.crm-ov-lost{position:absolute;bottom:4px;left:0;width:0;height:22px;border:1px solid color-mix(in srgb,var(--fm-danger,#d92d20) 22%,transparent);border-radius:7px;background:color-mix(in srgb,var(--fm-danger,#d92d20) 6%,var(--fm-surface,#fff));z-index:1}
 .crm-ov-flow .crm-ov-lost{bottom:6px}
-.crm-ov-lost-label{position:absolute;top:-1px;right:-1px;bottom:-1px;display:inline-flex;align-items:center;justify-content:flex-end;gap:5px;max-width:100%;padding:0 9px;border:0;border-radius:0 7px 7px 0;background:none;font:inherit;font-size:11px;font-weight:800;color:#b42318;cursor:pointer;white-space:nowrap;overflow:hidden}
+.crm-ov-lost-label{position:absolute;top:-1px;right:-1px;bottom:-1px;display:inline-flex;align-items:center;justify-content:flex-end;gap:5px;max-width:100%;padding:0 9px;border:0;border-radius:0 7px 7px 0;background:none;font:inherit;font-size:11px;font-weight:800;color:var(--fm-danger,#b42318);cursor:pointer;white-space:nowrap;overflow:hidden}
 .crm-ov-lost-label i{font-size:10px}
 .crm-ov-lost-label b{font-variant-numeric:tabular-nums}
 .crm-ov-lost-label .is-short{display:none}
 .crm-ov-surface.is-open .crm-ov-lost-label .is-full{display:none}
 .crm-ov-surface.is-open .crm-ov-lost-label .is-short{display:inline}
 .crm-ov-lost-col{position:absolute;top:0;bottom:0;left:0;display:flex;align-items:center;gap:4px;transform:translateX(-50%)}
-.crm-ov-lost-n{display:inline-flex;align-items:center;gap:3px;height:16px;padding:0 6px;border:0;border-radius:99px;background:color-mix(in srgb,#d92d20 13%,var(--fm-surface,#fff));font:inherit;font-size:10.5px;font-weight:800;color:#b42318;font-variant-numeric:tabular-nums;cursor:pointer;transition:transform .16s ease-out,background-color .16s ease-out}
+.crm-ov-lost-n{display:inline-flex;align-items:center;gap:3px;height:16px;padding:0 6px;border:0;border-radius:99px;background:color-mix(in srgb,var(--fm-danger,#d92d20) 13%,var(--fm-surface,#fff));font:inherit;font-size:10.5px;font-weight:800;color:var(--fm-danger,#b42318);font-variant-numeric:tabular-nums;cursor:pointer;transition:transform .16s ease-out,background-color .16s ease-out}
 .crm-ov-lost-n i{font-size:8.5px;opacity:.85}
 .crm-ov-lost-dot{width:6px;height:6px;border-radius:2px;background:var(--stage-color,#667085)}
 .crm-ov-lost-label:hover,.crm-ov-lost-label:focus-visible,.crm-ov-lost-label[aria-expanded="true"]{background:color-mix(in srgb,#d92d20 12%,var(--fm-surface,#fff));outline:none}
 .crm-ov-lost-n:hover,.crm-ov-lost-n:focus-visible,.crm-ov-lost-n[aria-expanded="true"]{background:color-mix(in srgb,#d92d20 24%,var(--fm-surface,#fff));outline:none;transform:translateY(-1px)}
 /* Room for the lane's label under the exits. */
 .crm-ov-board:not(.is-open) .crm-ov-seg.has-lost>.crm-ov-exits{min-width:140px}
-.crm-ov-edge.is-drop{stroke:#d92d20;stroke-width:1.2;stroke-dasharray:2 3;opacity:.3}
+.crm-ov-edge.is-drop{stroke:var(--fm-danger,#d92d20);stroke-width:1.2;stroke-dasharray:2 3;opacity:.3}
 @container crm-ov-pipe (max-width:900px){
   .crm-ov-lost-label .is-full{display:none}
   .crm-ov-lost-label .is-short{display:inline}
@@ -453,10 +453,10 @@
 /* Outcomes: tinted, a side stripe for the top one, a compact head; an open hand-off is selected. */
 .crm-ov-bd.is-outcome{flex:1 1 0;min-height:54px;border-top-width:1px;border-left:4px solid var(--stage-color);background:color-mix(in srgb,var(--stage-color) 6%,var(--fm-surface,#fff))}
 .crm-ov-bd.is-won{--stage-color:#12b76a}
-.crm-ov-bd.is-lost{--stage-color:#d92d20}
+.crm-ov-bd.is-lost{--stage-color:var(--fm-danger,#d92d20)}
 .crm-ov-bd.is-cancelled{--stage-color:#f79009}
 .crm-ov-bd.is-pipeline{--stage-color:#4f46e5}
-.crm-ov-bd.is-field{--stage-color:#667085}
+.crm-ov-bd.is-field{--stage-color:var(--fm-text-3,#667085)}
 .crm-ov-bd.is-outcome .crm-ov-bd-stats>b{font-size:17px}
 .crm-ov-bd.is-outcome{flex-shrink:1}
 /* To the right (default) the levels keep one row and the widget scrolls sideways; below, each level has a row. */
@@ -753,8 +753,8 @@
 .crm-ov-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));grid-auto-rows:minmax(auto,120px);gap:8px;align-content:safe center;height:100%}
 .crm-ov-stat{display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid var(--crm-line,#eaecf0);border-radius:12px;min-width:0}
 .crm-ov-stat-icon{width:32px;height:32px;flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:9px;background:var(--fm-surface-muted,#f2f4f7);color:var(--crm-muted,#667085)}
-.crm-ov-stat.is-won .crm-ov-stat-icon{background:#ecfdf3;color:#067647}
-.crm-ov-stat.is-lost .crm-ov-stat-icon{background:#fef3f2;color:#b42318}
+.crm-ov-stat.is-won .crm-ov-stat-icon{background:var(--fm-success-soft,#ecfdf3);color:var(--fm-success,#067647)}
+.crm-ov-stat.is-lost .crm-ov-stat-icon{background:var(--fm-danger-soft,#fef3f2);color:var(--fm-danger,#b42318)}
 .crm-ov-stat-text{display:flex;flex-direction:column;min-width:0}
 .crm-ov-stat-text b{font-size:18px;font-weight:900;color:var(--fm-text,#101828);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .crm-ov-stat-text small{color:var(--crm-muted,#667085);font-size:11.5px;font-weight:700;line-height:1.25}
@@ -3635,6 +3635,10 @@
       onEdit: (on) => options.onEdit?.(on),
       context: () => ({
         orgId: options.orgId, view: view(), result: options.result(), map, api: window.PlatformAPI, focus,
+        // The view as it is read right now: its filter with what is tapped over it, and the search.
+        filter: options.filter?.() || null, search: text(options.search?.()),
+        // A record from outside the loaded rows, and some records as a list of their own (crm/insight-widgets.js).
+        openRecord: options.openRecord || null, openRows: options.openRows || null,
         openDrawer: (id) => options.openDrawer(id), openAutomations: (scope) => options.openAutomations(scope),
         listActions: window.FirstMateListActions || null,
         showRows: (patch) => showRows(patch), stageRows: options.stageRows || null,
@@ -3692,7 +3696,7 @@
   }
 
   window.FirstMateCrmOverview = Object.assign(window.FirstMateCrmOverview || {}, {
-    registerWidget, mount, widgetsOf, pipelineWidget, defaultWidgets: () => DEFAULT_WIDGETS.map((w) => ({ ...w })), kinds: () => KINDS.slice(),
+    registerWidget, withViewSetting, L: crmL, mount, widgetsOf, pipelineWidget, defaultWidgets: () => DEFAULT_WIDGETS.map((w) => ({ ...w })), kinds: () => KINDS.slice(),
     /** For widget files: the pipelines the view's rows move through (the map's, else from the stage groups). */
     pipelines: pipelinesOf, readInventory
   });
