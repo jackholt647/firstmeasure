@@ -2544,6 +2544,8 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/doc-widgets/firstmate-doc-widgets.js?v=<?= portalAssetVersion('../libraries/doc-widgets/firstmate-doc-widgets.js') ?>"></script>
   <script src="../libraries/doc-renderer/firstmate-doc-renderer.js?v=<?= portalAssetVersion('../libraries/doc-renderer/firstmate-doc-renderer.js') ?>"></script>
   <script src="../libraries/doc-parts/firstmate-doc-parts.js?v=<?= portalAssetVersion('../libraries/doc-parts/firstmate-doc-parts.js') ?>"></script>
+  <script src="../libraries/visuals/firstmate-visuals.js?v=<?= portalAssetVersion('../libraries/visuals/firstmate-visuals.js') ?>"></script>
+  <script src="../libraries/doc-present/firstmate-present-actions.js?v=<?= portalAssetVersion('../libraries/doc-present/firstmate-present-actions.js') ?>"></script>
   <script src="../libraries/doc-present/firstmate-doc-present.js?v=<?= portalAssetVersion('../libraries/doc-present/firstmate-doc-present.js') ?>"></script>
   <script src="../libraries/doc-present/templates/roofing-presentation.js?v=<?= portalAssetVersion('../libraries/doc-present/templates/roofing-presentation.js') ?>"></script>
   <script src="../libraries/doc-present/firstmate-present-signing.js?v=<?= portalAssetVersion('../libraries/doc-present/firstmate-present-signing.js') ?>"></script>
