@@ -322,7 +322,7 @@ test("the assistant's tools: a day off is asked about with who covers it, a yes 
   await setup();
   const storage = await import("../platform/storage.js"), identity = await storage.createIdentity({ email: "olive@example.test", name: "Olive" });
   await storage.addIdentityMembership(String(identity.id), ORG, "owner", "owner");
-  await storage.upsertDocument(ORG, "users", { id: "owner", data: { identity_id: identity.id, email: identity.email, status: "active", role: "owner", role_ids: ["owner"], access_role_ids: ["owner"], org_permissions: { level: "owner", items: {} } } }, { replace: false });
+  await storage.upsertDocument(ORG, "users", { id: "owner", data: { identity_id: identity.id, email: identity.email, status: "active", role: "owner", role_ids: ["super_admin"], access_role_ids: ["super_admin"], org_permissions: { level: "owner", items: {} } } }, { replace: false });
   const { scheduleTools } = await import("../assistant/agent/schedule-tools.js"), { authorizePanelWidget } = await import("../agents/platform_tools.js");
   const turn = (): any => ({ agentId: "assistant", orgId: ORG, userId: "owner", ctx: owner, settings: { data_scope: {} }, scratch: { threadId: "tools", actionsAllowed: true }, renders: [], changeLog: [], suggestedReplies: [] });
   const use = async (run: any, name: string, args: unknown) => await scheduleTools.find((tool) => tool.name === name)!.execute(run, args as any, `${name}:${Math.random()}`) as any;
