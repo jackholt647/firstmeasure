@@ -25,15 +25,18 @@
   const sky = box(0, 0, 480, 320, '#cfe3f1'), wall = box(0, 0, 480, 320, '#ece7df'), lap = box(0, 0, 480, 320, '#dfe5ea') + rows(9, (at) => box(0, 34 + at * 36, 480, 3, '#c3ccd4'));
   const tab = (x, y, tone) => box(x, y, 58, 26, tone), shingles = (top) => rows(8, (row) => rows(10, (at) => tab(at * 60 - (row % 2) * 30 - 10, top + row * 28, ['#4b5058', '#565c65', '#434850'][(row * 3 + at * 2) % 3])));
   const eave = lap + shape('M0 0H480V92H0Z', '#4b5058') + rows(3, (row) => rows(9, (at) => tab(at * 60 - (row % 2) * 30, 4 + row * 29, ['#4b5058', '#5a606a', '#434850'][(row + at) % 3])));
+  const gutter = (deep, tone, line) => eave + box(0, 92, 480, 14, '#fff') + shape(`M0 104H480V${92 + deep}Q480 ${108 + deep} 464 ${108 + deep}H0Z`, tone) + box(0, 104, 480, 5, line) + box(372, 106 + deep, 34, 220, tone) + box(398, 106 + deep, 8, 220, line);
   const window4 = (x, y, w, h) => box(x - 10, y - 10, w + 20, h + 20, '#fff') + box(x, y, w, h, '#8fb3c9') + shape(`M${x} ${y + h}L${x + w * .7} ${y}H${x + w}V${y + h * .2}L${x + w * .3} ${y + h}Z`, '#a9c8da') + box(x + w / 2 - 4, y, 8, h, '#fff') + box(x, y + h / 2 - 4, w, 8, '#fff');
   const door = (x, y, w, h, fill, line) => box(x - 12, y - 12, w + 24, h + 12, '#fff') + box(x, y, w, h, fill) + rows(2, (row) => rows(2, (at) => box(x + 14 + at * (w / 2 - 4), y + 16 + row * (h / 2 - 6), w / 2 - 24, h / 2 - 28, 'none', `stroke="${line}" stroke-width="4"`))) + `<circle cx="${x + w - 12}" cy="${y + h / 2}" r="6" fill="#e0c27a"/>`;
   const planks = (top, tones) => rows(6, (row) => rows(4, (at) => box(at * 170 - (row % 3) * 60, top + row * 34, 168, 32, tones[(row * 2 + at) % tones.length])));
   const tiles = (tone, line) => box(0, 0, 480, 320, line) + rows(7, (row) => rows(5, (at) => box(at * 122 - (row % 2) * 61, row * 48, 118, 44, tone)));
   const OAK = ['#c9a578', '#bf9a6b', '#d2b087'], DRAWN = {
-    gutters: eave + box(0, 92, 480, 14, '#fff') + shape('M0 104H480V126Q480 142 464 142H0Z', '#f7f8f9') + box(0, 104, 480, 5, '#cfd6dc') + box(372, 140, 34, 180, '#f7f8f9') + box(398, 140, 8, 180, '#d5dbe0'),
+    gutters: gutter(38, '#f7f8f9', '#cfd6dc'), gutters_large: gutter(60, '#f7f8f9', '#cfd6dc'), gutters_copper: gutter(60, '#b8703f', '#8d5029'),
+    leaves: gutter(48, '#f7f8f9', '#cfd6dc') + rows(9, (at) => shape(`M${20 + at * 52} ${98 + (at % 3) * 5}q26-30 50-6q-24 26-50 6Z`, ['#c07a35', '#a85f2a', '#8a6b3a'][at % 3])),
+    hood: eave + shape('M0 84Q240 80 480 84V108Q480 128 466 132H0Z', '#eceeed') + box(0, 112, 480, 3, '#c5cbd0') + shape('M0 140H480V160Q480 172 464 172H0Z', '#f7f8f9') + shape('M120 60q26-22 44 4q-24 18-44-4Z', '#c07a35') + shape('M300 170q22 14 20 40q-24-12-20-40Z', '#a85f2a'),
     guards: eave + box(0, 88, 480, 20, '#9aa4ad') + rows(60, (at) => box(at * 8, 88, 2, 20, '#707b85')) + shape('M0 108H480V140Q480 152 464 152H0Z', '#f7f8f9') + shape('M90 70q26-22 44 4q-24 18-44-4Z', '#c07a35') + shape('M286 60q22-24 44-2q-20 22-44 2Z', '#a85f2a'),
     ridge_vent: sky + shape('M240 60L560 320H-80Z', '#4b5058') + rows(6, (at) => shape(`M${240 - 46 * at - 40} ${100 + at * 38}L${240 + 46 * at + 40} ${100 + at * 38}`, 'none', 'stroke="#363a41" stroke-width="4"')) + shape('M240 34L330 104L316 118L240 60L164 118L150 104Z', '#2f3339') + shape('M178 100q-26-30-6-58M302 100q26-30 6-58', 'none', 'stroke="#fff" stroke-width="6" stroke-linecap="round"'),
-    skylight: shingles(40) + shingles(-180) + box(128, 58, 224, 196, '#8a9299') + box(146, 74, 188, 164, '#30353b') + box(158, 86, 164, 140, '#9cc4dc') + shape('M158 226L270 86H322V110L228 226Z', '#bcdaea'),
+    skylight: shingles(96) + shingles(-128) + box(128, 58, 224, 196, '#8a9299') + box(146, 74, 188, 164, '#30353b') + box(158, 86, 164, 140, '#9cc4dc') + shape('M158 226L270 86H322V110L228 226Z', '#bcdaea'),
     fascia: eave + box(0, 92, 480, 62, '#d9bd8f') + rows(3, (at) => box(0, 106 + at * 16, 480, 2, '#c4a573')) + box(0, 154, 480, 24, '#f4f5f6'),
     drains: sky + box(0, 150, 480, 170, '#8a6b4c') + box(0, 134, 480, 26, '#7ea35c') + box(70, 0, 40, 176, '#f4f5f6') + shape('M90 176V214Q90 236 116 236L480 262', 'none', 'stroke="#33383e" stroke-width="30"'),
     stone: box(0, 0, 480, 320, '#dfe5ea') + rows(4, (at) => box(0, 20 + at * 30, 480, 3, '#c3ccd4')) + box(0, 132, 480, 188, '#6f6a63') + rows(7, (row) => rows(6, (at) => box(at * 104 - (row % 2) * 46, 136 + row * 27, 96 - ((row + at) % 3) * 10, 23, ['#a39a8c', '#8d867a', '#b5ab9b', '#978c7c'][(row * 2 + at) % 4], 'rx="4"'))),
@@ -51,8 +54,8 @@
     niche: tiles('#f3f3f0', '#d5d6d2') + box(120, 90, 240, 140, '#b9bcb6') + box(132, 102, 216, 122, '#dfe0db') + box(160, 134, 34, 86, '#3e5a53', 'rx="6"') + box(206, 152, 34, 68, '#c9a578', 'rx="6"') + box(268, 176, 56, 44, '#fff', 'rx="8"'),
     fan: wall + box(130, 60, 220, 200, '#fff', 'rx="18"') + rows(8, (at) => box(156, 86 + at * 20, 168, 8, '#cdd3d9', 'rx="4"'))
   };
-  /** An extra with its drawing. */
-  const extra = (picture, ...rest) => ({ ...card(...rest.slice(0, 4), '', rest[4]), image_url: `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 320" preserveAspectRatio="xMidYMid slice">${DRAWN[picture]}</svg>`)}` });
+  /** A choice with its drawing. */
+  const extra = (picture, id, title, description, details, price_cents, selected) => ({ ...card(id, title, description, details, '', price_cents, selected), image_url: `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 320" preserveAspectRatio="xMidYMid slice">${DRAWN[picture]}</svg>`)}` });
 
   /** Made-up prices for each deck (`metadata.presentation.deck`), so its slides are never empty in the editor. Data, one entry each. */
   const SAMPLES = {
@@ -84,14 +87,14 @@
     addons: [extra('gutters', 'gutters', 'Seamless gutters', 'New aluminum gutters along the eaves.', 'Formed on site in one piece per side.', 282200), extra('guards', 'guards', 'Gutter guards', 'Water in, leaves out.', 'Fine steel mesh over every gutter.', 171000), extra('skylight', 'skylight', 'New skylight flashing', 'Fresh metal around the glass.', 'The skylight stays; the metal around it is new.', 72000)] }),
     gutters: () => ({ base_cents: 61000, groups: [
       { id: 'gutter_size', title: 'Gutters', options: [
-        card('five_inch', '5 in seamless', 'Right for most homes.', 'The common size, formed on site in one piece per side.', '#e3e5e6', 231000, true),
-        card('six_inch', '6 in seamless', 'For big or steep roofs.', 'Carries noticeably more water, with larger downspouts.', '#cfd3d6', 305000),
-        card('copper', '6 in copper', 'Ages with the house.', 'Real copper with soldered corners. It turns brown, then green.', '#b06a42', 960000)
+        extra('gutters', 'five_inch', '5 in seamless', 'Right for most homes.', 'The common size, formed on site in one piece per side.', 231000, true),
+        extra('gutters_large', 'six_inch', '6 in seamless', 'For big or steep roofs.', 'Carries noticeably more water, with larger downspouts.', 305000),
+        extra('gutters_copper', 'copper', '6 in copper', 'Ages with the house.', 'Real copper with soldered corners. It turns brown, then green.', 960000)
       ] },
       { id: 'gutter_guard', title: 'Guards', options: [
-        card('none', 'No guards', 'Cleaned by hand.', 'Fine where there are few trees. Plan on cleaning them each fall.', '#e5e7ea', 0),
-        card('mesh', 'Micro-mesh', 'Water in, grit and leaves out.', 'Fine steel mesh that stops even roof grit.', '#b4b9bd', 171000, true),
-        card('hood', 'Curved hood', 'Leaves slide off the front.', 'Water follows the curve into the gutter; leaves fall to the ground.', '#eceeed', 224000)
+        extra('leaves', 'none', 'No guards', 'Cleaned by hand.', 'Fine where there are few trees. Plan on cleaning them each fall.', 0),
+        extra('guards', 'mesh', 'Micro-mesh', 'Water in, grit and leaves out.', 'Fine steel mesh that stops even roof grit.', 171000, true),
+        extra('hood', 'hood', 'Curved hood', 'Leaves slide off the front.', 'Water follows the curve into the gutter; leaves fall to the ground.', 224000)
       ] }
     ], addons: [extra('fascia', 'fascia', 'New fascia boards', 'Solid wood behind the gutters.', 'We replace the board the gutters hang on, and paint or wrap it.', 88000), extra('drains', 'drains', 'Buried drain lines', 'Water carried to the yard.', 'Downspouts connect to pipe that lets the water out away from the house.', 142000)] }),
     siding: () => ({ base_cents: 0, groups: three('siding_package', 'Your siding',
