@@ -3283,7 +3283,8 @@
 
     function renderElementsPanel(body){
       const q = cleanText(state.chromeSearch.elements).toLowerCase();
-      const cats = elementCategories();
+      // Where the library offers every widget with its name and picture, they are not repeated here.
+      const cats = elementCategories().filter((cat) => cat.id !== 'widgets' || !objectValue(chromeOpts.picker).items);
       const collapsed = collapsedElementGroups();
       const matches = (item, cat) => !q || (item.name + ' ' + cat.name).toLowerCase().includes(q);
       // The sample itself is the button: no border, no label — hover tint +

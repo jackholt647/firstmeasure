@@ -315,6 +315,9 @@ test("public links: org-scoped credentials can be listed, resolved, and revoked"
   const opened = await owner.raw("GET", `/l/${created.token}`);
   assert.equal(opened.statusCode, 302);
   assert.equal(opened.body, "");
+  // Where the web server only passes /v1 on to the app, /l/ is sent there by the front page.
+  const passed = await owner.raw("GET", `/v1/l/${created.token}`);
+  assert.equal(passed.statusCode, 302);
 
   await owner.request("POST", `/v1/public-links/organizations/${orgId}/links/${created.link.id}/revoke`, {});
   const revoked = await owner.raw("GET", `/l/${created.token}`);

@@ -65,7 +65,7 @@ export function validateModuleView(value: unknown): Record<string, unknown> {
     if (!node || typeof node !== "object") return;
     for (const [key, val] of Object.entries(node)) {
       if (/^(html|innerHTML|outerHTML|script|on[a-z]+)$/i.test(key)) throw badRequest("module_view_active_content", "Module views cannot contain executable content.");
-      if (typeof val === "string" && /^(url|src|href)$/i.test(key) && !/^(https:\/\/|\/[^/]|#[\w-]*$)/i.test(val)) throw badRequest("module_view_url", "Module view URLs must use HTTPS or local paths.");
+      if (typeof val === "string" && val && /^(url|src|href)$/i.test(key) && !/^(https:\/\/|\/[^/]|#[\w-]*$)/i.test(val)) throw badRequest("module_view_url", "Module view URLs must use HTTPS or local paths.");
       inspect(val);
     }
   };

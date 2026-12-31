@@ -1,7 +1,7 @@
 {
   "summary": {
     "routes": {
-      "total": 2592,
+      "total": 2593,
       "by_kind": {
         "any:login_only": 228,
         "any:login_only+handler_checks": 500,
@@ -36,7 +36,7 @@
         "mixed(any:login_only,any:permission)": 9,
         "mixed(any:permission,app(contact.media|portal.photos_feed|portal.viewer|project.photos):login_only)": 2,
         "mixed(app(documents.studio|portal.documents|portal.proposals|project.docs|project.documents|project.proposal):login_only,app(documents.studio|portal.documents|portal.proposals|project.docs|project.documents|project.proposal):permission)": 9,
-        "no_platform_session": 504,
+        "no_platform_session": 505,
         "publication_policy": 20
       }
     },
@@ -849,6 +849,7 @@
     "GET /v1/internal/users": {"file":"internal/api.ts","kind":"no_platform_session"},
     "GET /v1/internal/users/:userId": {"file":"internal/api.ts","kind":"no_platform_session"},
     "GET /v1/internal/users/team": {"file":"internal/api.ts","kind":"no_platform_session"},
+    "GET /v1/l/:token": {"file":"public-links/api.ts","kind":"no_platform_session"},
     "GET /v1/lists/organizations/:orgId/lists": {"file":"comms/lists-api.ts","gates":[{"app":"any","permission":"view_projects|view_contacts|manage_projects","csrf":{"dynamic":"request.method !== \"GET\""}}],"checks":["hasPermission(manage_company_settings)","hasPermission(manage_company_user_permissions)","hasPermission(manage_communications|manage_company_settings)"],"kind":"any:permission"},
     "GET /v1/lists/organizations/:orgId/lists/:listKey": {"file":"comms/lists-api.ts","gates":[{"app":"any","permission":"view_projects|view_contacts|manage_projects","csrf":{"dynamic":"request.method !== \"GET\""}}],"checks":["hasPermission(manage_company_settings)","hasPermission(manage_company_user_permissions)","hasPermission(manage_communications|manage_company_settings)"],"kind":"any:permission"},
     "GET /v1/materials": {"file":"materials/api.ts","kind":"no_platform_session"},

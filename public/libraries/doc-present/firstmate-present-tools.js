@@ -171,7 +171,7 @@
     ensureStyles();
     const foot = host.clientWidth < 620, veil = document.createElement('div'), sheet = document.createElement('div');
     veil.className = 'fmdp-veil'; veil.style.zIndex = '45'; veil.dataset.fmdpTool = '';
-    sheet.className = 'fmpsend'; sheet.dataset.fmdpTool = ''; sheet.tabIndex = -1;
+    sheet.className = 'fmpsend'; sheet.dataset.fmdpTool = ''; sheet.dataset.fmEscape = ''; sheet.tabIndex = -1;
     sheet.toggleAttribute('data-foot', foot);
     sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-modal', 'true'); sheet.setAttribute('aria-label', words('send', 'Send'));
     const ways = [['link', words('way_link', 'Link'), ICON.link], ['text', words('way_text', 'Text'), ICON.text], ['email', words('way_email', 'Email'), ICON.email]].filter(([id]) => !send.ways || send.ways.includes(id));
@@ -247,6 +247,7 @@
 
     // ----------------------------------------------------------- slide pictures
     /** A small copy of a slide as it is drawn here, with everything on it there. */
+    let pictures = Promise.resolve();
     function shot(page, width, height) {
       const holder = document.createElement('span');
       holder.className = 'fmdp-shot';
@@ -258,7 +259,12 @@
         inner.lay(slide);
         const layout = inner.layout(), copy = from.cloneNode(true), end = inner.endState(page), waits = new Set();
         inner.model.walkNodes({ pages: [page] }, (node) => { if (obj(node.props).hidden === true) waits.add(String(node.id)); });
-        const canvases = from.querySelectorAll('canvas');
+        const canvases = from.querySelectorAll('canvas'), views = Array.from(from.querySelectorAll('[data-fmdp-commands]')), frames = copy.querySelectorAll('[data-fmdp-commands]');
+        views.forEach((view, index) => {
+          const w = Math.min(420, view.clientWidth || 0), ask = w && typeof view.fmPicture === 'function' ? () => view.fmPicture(w, Math.max(40, Math.round(w * view.clientHeight / Math.max(1, view.clientWidth)))) : null;
+          // One after the other: each is a scene of its own.
+          if (ask) pictures = pictures.then(ask).then((src) => { if (!src || gone) return; const image = document.createElement('img'); image.src = src; image.alt = ''; image.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain'; frames[index].append(image); }).catch(() => {});
+        });
         copy.querySelectorAll('canvas').forEach((canvas, index) => {
           const source = canvases[index];
           let url = '';
@@ -332,7 +338,8 @@
     function menu(from) {
       if (sheet?.name === 'menu') { closeSheet(); return; }
       const column = inner.column(), made = openSheet('menu', column ? 'foot' : 'side', t('slides', 'Slides'), from), box = made.box;
-      const all = presenter ? inner.every() : inner.pages();
+      // A slide that only asks for a choice this estimate does not have is passed over, and is no place to go to.
+      const turned = inner.pages(), all = (presenter ? inner.every() : turned).filter((page) => { const index = turned.findIndex((entry) => entry.id === page.id); return index < 0 || !inner.skipped(index); });
       box.innerHTML = `<div class="fmdp-sheet-head">${all.length > 6 ? `<label class="fmdp-find">${ICON.find}<input type="search" placeholder="${esc(t('find', 'Find a slide'))}" aria-label="${esc(t('find', 'Find a slide'))}" enterkeyhint="search"></label>` : `<h2>${esc(t('slides', 'Slides'))}</h2>`}<button type="button" class="fmdp-btn" data-close aria-label="${esc(t('close', 'Close'))}">${ICON.close}</button></div><div class="fmdp-slides"></div>`;
       const list = box.querySelector('.fmdp-slides'), find = box.querySelector('input');
       const seen = typeof IntersectionObserver === 'function' ? new IntersectionObserver((entries) => entries.forEach((entry) => { if (entry.isIntersecting) { seen.unobserve(entry.target); entry.target.fill(); } }), { root: list, rootMargin: '240px 0px' }) : null;
@@ -394,7 +401,7 @@
         if (keep) keepBack(keep.dataset.keep).then(drawList);
         else if (go) {
           // A slide kept back can still be shown when the rep means it: it is back from then on.
-          const id = go.dataset.go, open = () => { closeSheet(); inner.showPage(id); };
+          const id = go.dataset.go, open = () => { closeSheet(); inner.showPage(id); el.focus({ preventScroll: true }); };
           if (inner.pages().some((page) => page.id === id)) open();
           else if (presenter?.onKeepBack && inner.keptBack().has(id)) keepBack(id).then(open);
         }
@@ -742,6 +749,12 @@
       laid(slide) { drawInk(slide); },
       /** The screen was turned or resized, or the slide zoomed. */
       moved() { if (sheet && sheet.box.hasAttribute('data-column') !== inner.column()) closeSheet(); if (drawing && drawing.column !== undefined && drawing.column !== inner.column()) stopDrawing(); if (drawing) drawing.column = inner.column(); },
+      over: () => !!(dark || sender || sheet || drawing || pointing),
+      /** Put away the one thing that is on top. */
+      dismiss() {
+        if (dark) black(); else if (sender) sender.close(); else if (sheet) closeSheet(); else if (drawing) stopDrawing(); else if (pointing) stopPointing(); else return false;
+        return true;
+      },
       closeAll() { closeSheet(); stopDrawing(); stopPointing(); if (dark) black(); sender?.close(); },
       destroy() { gone = true; try { desk?.win.close(); } catch (e) { /* already closed */ } sheet = null; }
     };

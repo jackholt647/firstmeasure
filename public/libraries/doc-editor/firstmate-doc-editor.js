@@ -16766,7 +16766,7 @@
       const select = el("select", { class: "fmde-input fmde-select" });
       for (const opt of options || []) {
         const v = Array.isArray(opt) ? opt[0] : isObj(opt) ? opt.value : opt;
-        const label = Array.isArray(opt) ? (opt[1] !== undefined ? opt[1] : opt[0]) : isObj(opt) ? (opt.label !== undefined ? opt.label : opt.value) : opt;
+        const label = Array.isArray(opt) ? (opt[1] !== undefined ? opt[1] : opt[0]) : isObj(opt) ? (opt.label !== undefined ? opt.label : opt.value) : String(opt).replace(/^[a-z](?=[a-z]+$)/, function (first) { return first.toUpperCase(); });
         const optionEl = el("option", { value: String(v), text: String(label) });
         if (String(v) === String(value)) optionEl.selected = true;
         select.appendChild(optionEl);
@@ -17408,7 +17408,8 @@
       if (widgetId === "portal.portfolio" && /(source_mode|manual_pairs|before_tag|after_tag|limit)/.test(key)) return "Photos";
       if (widgetId === "portal.activity_feed" && /(source_mode|manual_entries|event_types|days_back|limit)/.test(key)) return "Updates";
       if (widgetId === "portal.nearby_jobs" && /(selection_mode|selected_project_ids|project_types|statuses|radius_miles|limit)/.test(key)) return "Projects";
-      return "Settings";
+      // On a slide what a widget shows comes first; how it looks is the closed part under it.
+      return globalThis.FMSlideWidgets && globalThis.FMSlideWidgets.definitions.some(function (def) { return def.id === widgetId; }) ? "Content" : "Settings";
     }
 
     function renderWidgetInspector(target, node, nodeId) {
@@ -17674,7 +17675,7 @@
           linkBox.body.appendChild(fieldRow("URL", textInputField(link.href || "", function (v) {
             commitLink({ href: String(v || "").trim() });
           }, { placeholder: "https://example.com" })));
-          linkBox.body.appendChild(fieldRow("Page slug", textInputField(link.page || "", function (v) {
+          linkBox.body.appendChild(fieldRow("Page", textInputField(link.page || "", function (v) {
             commitLink({ page: String(v || "").trim() });
           }, { placeholder: (globalThis.PlatformLanguage?.text("doc-editor","m_9feb70fbfee35b","about") ?? "about") })));
           linkBox.body.appendChild(fieldRow("New tab", toggleField(link.target === "_blank", function (v) {

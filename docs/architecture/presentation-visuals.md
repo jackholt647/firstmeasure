@@ -299,6 +299,8 @@ routes below with the entry's `revision`; when somebody else changed it first, t
   the wall they are in, nothing twice, no line that crosses itself, of a window its frame. It is asked in pixels of the picture
   as sent; shares of it came back shifted. Nothing is saved by looking. What the company does starts dressed, each sort a choice
   (`startOwnSet`); the rest stays as photographed. "Outline it myself" stops it, and every corner can still be moved.
+  What stands in front of a surface stays the photo's: the engine takes the colors the surface has not out of its mask
+  (`surfaceOf`, `visual-photo.js`), unless the area is `whole` (a door is, and "Keep what stands in front" off makes one so).
 - **Photo** areas are also outlined by tapping corners; four corners of something square give the plane, and its real width the scale. A new
   area starts with what its name says it wears (`FMFind.wears`: a counter a countertop, a roof shingles).
 - **Views** are where the camera is when "Keep this view" is pressed.

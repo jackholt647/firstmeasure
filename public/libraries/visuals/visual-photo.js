@@ -31,6 +31,28 @@ if(uHasMap>.5)c*=lin(texture2D(uMap,t).rgb);float r=1.;if(uHasRelief>.5){vec3 n=
 float s=exp((texture2D(uLight,at).r-.5)*6.);c*=clamp(s,.08,1.7)*clamp(r,.35,1.5);c=c/(1.+max(0.,max(c.r,max(c.g,c.b))-.92));
 float up=(uLay.y-vAt.y)/max(.0001,uLay.y-uLay.x);a*=(1.-smoothstep(uLaid*1.04-.04,uLaid*1.04,up)*step(uLaid,.9999))*uClear;if(a<.003)discard;gl_FragColor=vec4(shown(c)*a,a);}`;
 
+  /**
+   * What belongs to the surface, 0..255: a shrub, a railing or shutters in front of a wall have colors the wall has not,
+   * and stay the photo's. The colors there are most of are the surface, in the sun and in the shade.
+   */
+  function surfaceOf(data, w, h, on) {
+    const tone = (i) => { const o = i * 4, r = data[o] / 255, g = data[o + 1] / 255, b = data[o + 2] / 255, l = .3 * r + .59 * g + .11 * b, k = 1 / (l + .2); return [l * .55, (r - g) * k, ((r + g) / 2 - b) * k]; };
+    const far = (p, q) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2, all = []; for (let i = 0; i < on.length; i += 1) if (on[i]) all.push(i);
+    const out = new Uint8ClampedArray(w * h); if (all.length < 200) { all.forEach((i) => { out[i] = 255; }); return out; }
+    const step = Math.max(1, Math.floor(all.length / 2500)), some = []; for (let at = 0; at < all.length; at += step) some.push(tone(all[at]));
+    const K = 7, mids = [some[some.length >> 1]], nearest = (p) => { let best = 0, least = 1e9; for (let j = 0; j < mids.length; j += 1) { const d = far(p, mids[j]); if (d < least) { least = d; best = j; } } return best; };
+    while (mids.length < K) { let best = some[0], most = -1; for (const p of some) { let d = 1e9; for (const mid of mids) d = Math.min(d, far(p, mid)); if (d > most) { most = d; best = p; } } mids.push(best); }
+    let share = [];
+    for (let round = 0; round < 9; round += 1) { const sum = mids.map(() => [0, 0, 0, 0]); for (const p of some) { const s = sum[nearest(p)]; s[0] += p[0]; s[1] += p[1]; s[2] += p[2]; s[3] += 1; } sum.forEach((s, j) => { if (s[3]) mids[j] = [s[0] / s[3], s[1] / s[3], s[2] / s[3]]; }); share = sum.map((s) => s[3] / some.length); }
+    const most = share.indexOf(Math.max(...share)), plant = (mid) => mid[1] < -.05 && mid[2] > .1, much = share.map((part, j) => j === most || (part >= .1 && (!plant(mids[j]) || plant(mids[most]))));
+    const kept = mids.map((mid, j) => much[j] || ((!plant(mid) || plant(mids[most])) && mids.some((other, q) => much[q] && far(mid, other) < .04)));
+    if (share.reduce((sum, part, j) => sum + (kept[j] ? part : 0), 0) < .5) { all.forEach((i) => { out[i] = 255; }); return out; }
+    const yes = new Uint8Array(w * h); all.forEach((i) => { yes[i] = kept[nearest(tone(i))] ? 1 : 0; });
+    // A speck is not a thing: what is around decides, and softens the edge.
+    const R = 2; all.forEach((i) => { const x = i % w, y = (i / w) | 0; let sum = 0, count = 0; for (let dy = -R; dy <= R; dy += 1) for (let dx = -R; dx <= R; dx += 1) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h || !on[yy * w + xx]) continue; sum += yes[yy * w + xx]; count += 1; } const t = Math.min(1, Math.max(0, (sum / count - .3) / .4)); out[i] = 255 * t * t * (3 - 2 * t); });
+    return out;
+  }
+
   function create(host, options, kit) {
     const { own, pictures, lookOf, loaded, sample, Glide } = kit, visual = obj(obj(options).visual), set = obj(visual.set), shape = visual.scene.shape, reduced = !!obj(options).reduced, listeners = new Set(), layerList = arr(set.layers), layers = new Map(), chosen = {};
     const canvas = document.createElement('canvas'), paper = canvas.getContext('2d'), scene = new T.Scene(), camera = new T.OrthographicCamera(0, 1, 1, 0, -10, 10);
@@ -54,12 +76,22 @@ float up=(uLay.y-vAt.y)/max(.0001,uLay.y-uLay.x);a*=(1.-smoothstep(uLaid*1.04-.0
       }
       to.putImageData(image, 0, 0); return to.canvas;
     }
+    /** Takes what stands in front of an area out of its mask. */
+    function inFront(rings, mask) {
+      const k = Math.min(1, 640 / Math.max(W, H)), w = Math.max(8, Math.round(W * k)), h = Math.max(8, Math.round(H * k)), c = pixels(w, h), shape_ = pixels(w, h); let data, area;
+      c.drawImage(photo, 0, 0, w, h); shape_.drawImage(mask.canvas, 0, 0, w, h);
+      try { data = c.getImageData(0, 0, w, h).data; area = shape_.getImageData(0, 0, w, h); } catch (e) { return; }
+      const on = new Uint8Array(w * h); for (let i = 0; i < on.length; i += 1) on[i] = area.data[i * 4] > 127 ? 1 : 0;
+      const kept = surfaceOf(data, w, h, on); for (let i = 0; i < on.length; i += 1) { const v = on[i] ? kept[i] : 255; area.data[i * 4] = area.data[i * 4 + 1] = area.data[i * 4 + 2] = v; area.data[i * 4 + 3] = 255; }
+      shape_.putImageData(area, 0, 0); mask.globalCompositeOperation = 'multiply'; mask.imageSmoothingQuality = 'high'; mask.drawImage(shape_.canvas, 0, 0, mask.canvas.width, mask.canvas.height); mask.globalCompositeOperation = 'source-over';
+    }
     function partOf(id) {
       if (parts.has(id)) return parts.get(id);
       const entry = arr(shape.parts).find((part) => part.id === id); if (!entry) return null;
       const flat = entry.outlines.flat(), box = [Math.min(...flat.map((p) => p[0])), Math.min(...flat.map((p) => p[1])), Math.max(...flat.map((p) => p[0])), Math.max(...flat.map((p) => p[1]))], w = entry.w || (entry.h ? entry.h * (box[2] - box[0]) * W / ((box[3] - box[1]) * H) : 10), h = entry.h || w * (box[3] - box[1]) * H / ((box[2] - box[0]) * W);
       const quad = entry.quad || [[box[0], box[1]], [box[2], box[1]], [box[2], box[3]], [box[0], box[3]]], k = Math.min(1, 1600 / Math.max(W, H)), mask = pixels(Math.round(W * k), Math.round(H * k)); mask.fillStyle = '#000'; mask.fillRect(0, 0, mask.canvas.width, mask.canvas.height); mask.fillStyle = '#fff'; mask.beginPath();
       entry.outlines.forEach((ring) => { ring.forEach(([x, y], i) => mask[i ? 'lineTo' : 'moveTo'](x * mask.canvas.width, y * mask.canvas.height)); mask.closePath(); }); mask.fill('evenodd');
+      if (!entry.whole) inFront(entry.outlines, mask);
       const texture = (c) => { const made = new T.CanvasTexture(c); made.minFilter = T.LinearFilter; made.generateMipmaps = false; return made; }, light = lightOf(entry.outlines) || (() => { const c = pixels(1, 1); c.fillStyle = '#808080'; c.fillRect(0, 0, 1, 1); return c.canvas; })();
       const part = { id, rings: entry.outlines, box, w, h, plane: plane(quad, w, h), mask: mask.canvas, light, masked: texture(mask.canvas), lit: texture(light) }; parts.set(id, part); return part;
     }

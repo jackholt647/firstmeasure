@@ -122,7 +122,7 @@
         const row = el('button', `fmvs-look${ref ? '' : ' none'}`), dot = el('b');
         row.dataset.fmvsOption = option.id;
         if (ref) library.paintSwatch(dot, { id, hex: obj(arr(material.colors)[0]).hex, colors: material.colors, image: obj(material.look).type === 'image' && !material.look.tint ? material.look.image : '', look: material.look }, color); else dot.append(icon('fa-exclamation'));
-        row.append(dot, el('span', '', text(option.title) || option.id), el('small', '', ref ? material.name || id : lt('settings_no_look', 'No look')));
+        row.append(dot, el('span', '', text(option.title) || option.id), ...(ref && text(material.name || id) === (text(option.title) || option.id) ? [] : [el('small', '', ref ? material.name || id : lt('settings_no_look', 'No look'))]));
         row.title = ref ? `${text(option.title)} · ${material.name || id}` : lt('settings_no_look_tip', 'The picture does not change when this is chosen. Pick how it looks.');
         row.addEventListener('click', () => root.FMPicker.choose(row, { title: text(option.title), small: true, recentKey: 'material', width: 320, groups: [],
           items: choice.options.flatMap((one) => { const found = obj(obj(visual.materials)[root.FMVisualLibrary.splitRef(one).id]), oneId = root.FMVisualLibrary.splitRef(one).id; if (!found.name) return []; const base = { kind: 'visual_material', name: found.name, terms: [...arr(found.terms), ...arr(found.matches)] };
@@ -151,7 +151,7 @@
           if (link.group && !groups.some((group) => group.id === link.group)) select.append(new Option(link.group.replace(/[_:-]+/g, ' '), link.group));
           select.value = text(link.group); select.dataset.fmvsLink = choice.id; select.setAttribute('aria-label', lt('settings_follows', '{choice} follows', { choice: choice.name }));
           select.addEventListener('change', () => { const links = { ...obj(config.links) }; if (select.value) links[choice.id] = { group: select.value }; else delete links[choice.id]; change({ links }); });
-          row.append(el('span', '', lt('settings_follows', '{choice} follows', { choice: choice.name })), select);
+          row.append(el('span', '', choice.name), select);
           row.title = lt('settings_follows_tip', 'Choosing it here chooses it in the estimate, and the other way around.');
           parts.push(part(parts.some((node) => node.dataset?.fmvsEstimate) ? '' : lt('settings_estimate', 'In the estimate'), row, link.group ? looks(choice, link) : null));
           parts.at(-1).dataset.fmvsEstimate = '1';

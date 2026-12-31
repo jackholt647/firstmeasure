@@ -131,7 +131,7 @@
         read(node.children);
       });
       read(page.children);
-      const same = index === 0 || index === all.length - 1 ? plain(name) : `${plain(name)}|${plain(said.join(' '))}`;
+      const same = index === 0 || index === all.length - 1 ? `${plain(name)}|${arr(deck.data.trades).join(' ')}` : `${plain(name)}|${plain(said.join(' '))}`;
       if (seen.has(same)) return null;
       seen.add(same);
       return drop({ id: `slide:${deck.id}:${page.id}`, kind: 'slide', name, detail: deck.data.name, icon: 'fa-desktop', trades: deck.data.trades, tags: deck.data.tags, terms: [...arr(deck.data.terms), ...said.slice(0, 12)], deck: deck.id, page: page.id });

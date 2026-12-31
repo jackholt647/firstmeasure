@@ -170,6 +170,8 @@
 :is(.fmdp,.fmdp-box)[data-column] [data-bare-card]{height:calc(var(--bare-of) - var(--bare))!important}
 :is(.fmdp,.fmdp-box)[data-column] [data-bare-card]>*{margin-top:calc(-1*var(--bare))!important}
 .fmdp [data-fmdp-wait]{opacity:0}
+.fmdp [data-fmdp-cue]{transition:opacity .3s ease}
+.fmdp [data-fmdp-cue=later]{opacity:.32}
 .fmdp-stage .fmdoc-scale{position:relative}
 .fmdp-stage .fmdoc-page{position:absolute!important;left:0;top:0;margin:0!important;box-shadow:none!important}
 .fmdp-stage [data-fmdp-hidden]:not([data-fmdp-going]),.fmdp-box [data-fmdp-hidden]{visibility:hidden!important;pointer-events:none!important}
@@ -304,6 +306,7 @@
     const el = document.createElement('div');
     el.className = 'fmdp';
     el.tabIndex = 0;
+    el.dataset.fmEscape = ''; // Esc is the player's: the window it is in does not close
     el.setAttribute('role', 'region');
     el.setAttribute('aria-roledescription', t('region', 'presentation'));
     const stage = document.createElement('div');
@@ -473,7 +476,7 @@
       const wasColumn = slide.column;
       slide.laid = layout.key;
       slide.column = !!layout.column;
-      if (layout.column) { slide.handle.setScale(1); slide.handle.layoutSlides?.({ width: layout.width, minHeight: layout.minHeight, zoom: layout.zoom }); }
+      if (layout.column) { slide.handle.setScale(1); slide.handle.layoutSlides?.({ width: layout.width, minHeight: layout.minHeight, zoom: layout.zoom, stay: storyOf(slide).stay }); }
       else {
         if (wasColumn) slide.handle.layoutSlides?.(null);
         slide.handle.setScale(layout.scale);
@@ -579,6 +582,7 @@
       if (!slide?.placed) return;
       const host = slide.host, whole = column();
       const state = stateAtStep(slide.page, whole ? Infinity : count);
+      const told = whole && storyOf(slide).steps.length ? stateAtStep(slide.page, slide.reached || 1) : state;
       host.querySelectorAll('[data-fmdp-hidden],[data-fmdp-off],[data-fmdp-dim],[data-fmdp-highlight],[data-fmdp-wait]').forEach((node) => {
         ['data-fmdp-hidden', 'data-fmdp-off', 'data-fmdp-dim', 'data-fmdp-highlight', 'data-fmdp-wait'].forEach((name) => node.removeAttribute(name));
       });
@@ -590,13 +594,64 @@
         node.toggleAttribute('data-fmdp-dim', !whole && value.dim);
         node.toggleAttribute('data-fmdp-highlight', !whole && value.highlight);
         // Going back over the first command puts it as it was.
-        const ask = value.command || (slide.asked.has(id) ? { do: 'reset' } : null), key = JSON.stringify(value.command || null);
-        if (ask && slide.asked.get(id) !== key) { value.command ? slide.asked.set(id, key) : slide.asked.delete(id); (node.querySelector('[data-fmdp-commands]') || node).dispatchEvent(new CustomEvent('fmdp:command', { detail: ask })); }
+        order(slide, node, id, obj(told[id]).command);
       }
       // What waits for a tap takes no room until it is asked for.
       const hide = (node, on) => { node?.toggleAttribute('data-fmdp-hidden', on); node?.toggleAttribute('data-fmdp-off', on); };
       waiting.forEach((id) => { if (!tapped.has(id)) hide(nodeEl(host, id), true); });
       tapped.forEach((visible, id) => hide(nodeEl(host, id), !visible));
+    }
+    function order(slide, node, id, command) {
+      const ask = command || (slide.asked.has(id) ? { do: 'reset' } : null), key = JSON.stringify(command || null);
+      if (!ask || slide.asked.get(id) === key) return;
+      command ? slide.asked.set(id, key) : slide.asked.delete(id);
+      (node.querySelector('[data-fmdp-commands]') || node).dispatchEvent(new CustomEvent('fmdp:command', { detail: ask }));
+    }
+    /**
+     * A slide that tells its 3D view something at each step (a roof opened layer by layer). In a column the view stays at
+     * the top (`stay`) while the words pass under it, and each step's words tell it when they are reached.
+     */
+    function storyOf(slide) {
+      if (slide.story) return slide.story;
+      const steps = pageSteps(slide.page), told = steps.filter((step) => step.actions.some((action) => action.effect === 'visual'));
+      const stay = Array.from(new Set(told.flatMap((step) => step.actions.filter((action) => action.effect === 'visual').map((action) => action.node))));
+      const cues = steps.map((step) => step.actions.find((action) => EFFECT[action.effect].kind === 'enter')?.node || '');
+      return (slide.story = told.length > 1 && stay.length === 1 && cues.filter(Boolean).length > 1 ? { steps, stay, cues } : { steps: [], stay: [], cues: [] });
+    }
+    let unfollow = null;
+    function follow(slide) {
+      unfollow?.(); unfollow = null;
+      const { steps, stay, cues } = storyOf(slide), host = slide.host;
+      if (!steps.length) return;
+      if (!column()) { host.querySelectorAll('[data-fmdp-cue]').forEach((node) => node.removeAttribute('data-fmdp-cue')); return; }
+      const view = nodeEl(host, stay[0]), nodes = cues.map((id) => (id ? nodeEl(host, id) : null));
+      if (!view) return;
+      const reach = (count) => {
+        nodes.forEach((node, index) => { const say = index < count ? 'now' : 'later'; if (node && node.getAttribute('data-fmdp-cue') !== say) node.setAttribute('data-fmdp-cue', say); });
+        if (slide.reached === count) return;
+        slide.reached = count;
+        order(slide, view, stay[0], obj(stateAtStep(slide.page, count)[stay[0]]).command);
+      };
+      let frame = 0, timer = 0;
+      const look = () => {
+        frame = 0;
+        const room = host.scrollHeight - host.clientHeight, box = host.getBoundingClientRect(), under = Math.max(box.top, Math.min(box.bottom, view.getBoundingClientRect().bottom));
+        // The line that is being read moves down with the slide, so the last words are reached at its end.
+        const line = under + (box.bottom - under) * (0.3 + 0.7 * clamp(host.scrollTop / Math.max(1, room), 0, 1));
+        let count = 1;
+        nodes.forEach((node, index) => { if (node && node.getBoundingClientRect().top <= line) count = Math.max(count, index + 1); });
+        reach(host.scrollTop >= room - 2 ? steps.length : count);
+      };
+      const start = () => {
+        if (host.scrollHeight - host.clientHeight > 24) { look(); host.addEventListener('scroll', later, { passive: true }); return; }
+        // It all fits: the steps go by themselves.
+        reach(slide.reached || 1);
+        const go = () => { if (slide.reached < steps.length) { reach(slide.reached + 1); timer = setTimeout(go, 1800); } };
+        timer = setTimeout(go, 1800);
+      };
+      const later = () => { frame ||= requestAnimationFrame(look); };
+      frame = requestAnimationFrame(() => { frame = 0; start(); });
+      unfollow = () => { cancelAnimationFrame(frame); clearTimeout(timer); host.removeEventListener('scroll', later); };
     }
     /** In a column, what steps would bring in comes in as it is reached. */
     let reveals = null;
@@ -604,7 +659,7 @@
       reveals?.disconnect(); reveals = null;
       if (!column() || slide.seen || reduced() || typeof IntersectionObserver !== 'function') { slide.seen = true; return; }
       slide.seen = true;
-      const nodes = Array.from(new Set(pageSteps(slide.page).flatMap((step) => step.actions).filter((action) => EFFECT[action.effect].kind === 'enter').map((action) => nodeEl(slide.host, action.node)))).filter((node) => node && !node.hasAttribute('data-fmdp-hidden'));
+      const nodes = Array.from(new Set(pageSteps(slide.page).flatMap((step) => step.actions).filter((action) => EFFECT[action.effect].kind === 'enter' && !storyOf(slide).cues.includes(action.node)).map((action) => nodeEl(slide.host, action.node)))).filter((node) => node && !node.hasAttribute('data-fmdp-hidden'));
       if (!nodes.length) return;
       nodes.forEach((node) => node.setAttribute('data-fmdp-wait', ''));
       reveals = new IntersectionObserver((entries) => {
@@ -637,6 +692,8 @@
       const slide = slideOf(index);
       if (!slide?.placed) return;
       if (shown !== slide) {
+        // The keys stay with the player when what was touched goes with its slide.
+        if (shown && !linked && shown.host.contains(document.activeElement)) el.focus({ preventScroll: true });
         if (shown && !shown.gone) { tell(pageElOf(shown), 'fmdp:hidden'); shown.host.removeAttribute('data-on'); pageElOf(shown)?.removeAttribute('data-fmdp-on'); }
         shown = slide;
         slide.host.removeAttribute('data-far');
@@ -648,6 +705,7 @@
       el.style.backgroundColor = around(slide);
       arrange();
       reveal(slide);
+      follow(slide);
     }
 
     // ---------------------------------------------------------- animation
@@ -1211,6 +1269,7 @@
       ({ back, next, 'close-popup': () => closePopup(), restart: () => goTo(0, 0), full: fullscreen, close: exit,
         menu: () => withTools((ready) => ready.menu(button)), more: () => withTools((ready) => ready.more(button)), draw: () => withTools((ready) => ready.draw()) }[button.dataset.fmdp] || (() => {}))();
     }
+    let typed = { text: '', at: 0 }; // a slide's number, then Enter
     function onKey(event) {
       if (linked) return; // it has the keys
       if (event.defaultPrevented) return;
@@ -1227,6 +1286,7 @@
       }
       const host = column() ? slideOf(pageIndex)?.host : null;
       if (host && ['ArrowDown', 'ArrowUp'].includes(key)) { event.preventDefault(); host.scrollBy({ top: (key === 'ArrowDown' ? 1 : -1) * 120, behavior: reduced() ? 'auto' : 'smooth' }); return; }
+      if (key === 'Enter' && !kiosk && typed.text && Date.now() - typed.at < 2500) { event.preventDefault(); goTo(clamp(Number(typed.text) - 1, 0, pages().length - 1), 0); typed = { text: '', at: 0 }; return; }
       if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(key)) { if (key !== 'Enter' || event.target === el) { event.preventDefault(); next(); } }
       else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(key)) { event.preventDefault(); back(); }
       else if (key === 'Home') { event.preventDefault(); goTo(0, 0); }
@@ -1236,10 +1296,22 @@
       else if (key === 'g' || key === 'G') { event.preventDefault(); withTools((ready) => ready.menu(null)); }
       else if (presenter && (key === 'b' || key === 'B' || key === '.')) { event.preventDefault(); withTools((ready) => ready.black()); }
       else if (presenter && (key === 'd' || key === 'D')) { event.preventDefault(); withTools((ready) => ready.draw()); }
+      else if (/^[0-9]$/.test(key)) { typed = { text: (Date.now() - typed.at < 2500 ? typed.text : '') + key, at: Date.now() }; }
+      else if (presenter && (key === 'n' || key === 'N')) { event.preventDefault(); withTools((ready) => ready.notes()); }
       else if (presenter && (key === 'l' || key === 'L')) { event.preventDefault(); withTools((ready) => ready.pointer()); }
-      else if (key === 'Escape' && slideOf(pageIndex)?.parts?.closeDetails()) event.preventDefault();
-      else if (key === 'Escape' && view.k > 1) { event.preventDefault(); resetView(true); }
+      else if (key === 'Escape' && dismiss()) event.preventDefault();
       else if (key === 'Escape' && !document.fullscreenElement) exit();
+    }
+    /** Whether something is over the slide, or it is zoomed: what Esc would put away. */
+    const over = () => (linked ? !!linked.player?.over() : !!(tools?.over() || popup || view.k > 1 || slideOf(pageIndex)?.parts?.detailsOpen?.()));
+    /** Esc puts away one thing at a time, what is on top first. False: there was nothing over the slide. */
+    function dismiss() {
+      if (linked) return !!linked.player?.dismiss();
+      if (tools?.dismiss()) return true;
+      if (closePopup()) return true;
+      if (slideOf(pageIndex)?.parts?.closeDetails()) return true;
+      if (view.k > 1) { resetView(true); return true; }
+      return false;
     }
 
     // ------------------------------------------------- fingers and the mouse
@@ -1524,7 +1596,7 @@
       /** New live state from outside (no re-render), e.g. another device changed a choice. */
       setState(state) { liveState = obj(state); share(null); },
       /** Open or close a pop-up; run any action (firstmate-present-actions.js). */
-      open: (pageId) => openPopup(String(pageId || ''), null), close: () => closePopup(), run: (action) => runAction(action, null),
+      open: (pageId) => openPopup(String(pageId || ''), null), close: () => closePopup(), dismiss, over, run: (action) => runAction(action, null),
       /** One of the presenter's tools: 'menu', 'draw', 'pointer', 'black', 'notes', 'send'. */
       tool: (name) => new Promise((resolve) => withTools((ready) => { ready[name]?.(null); resolve(); })),
       zoom: (k) => { const box = el.getBoundingClientRect(); zoomAt(Number(k) || 1, box.left + box.width / 2, box.top + box.height / 2); },
@@ -1564,7 +1636,7 @@
         destroyed = true;
         stop();
         clearTimeout(hideControls); clearTimeout(idle);
-        reveals?.disconnect();
+        reveals?.disconnect(); unfollow?.();
         tools?.destroy();
         document.removeEventListener('visibilitychange', keepOn);
         try { lock?.release(); } catch (e) { /* already released */ }

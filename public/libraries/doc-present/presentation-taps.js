@@ -156,11 +156,16 @@
       // What reaches the edges goes on reaching them.
       // The rest keeps its place in it: a pop-up turned from a side into a window is not left half empty or cut off.
       const wide = size.w / before.w, tall = size.h / before.h, near = (value) => Math.round(value * 100) / 100;
+      // Words get smaller with it, so they still fit; and larger again on the way back.
+      const lettered = !patch.style || Math.abs(wide - 1) < .1 ? 1 : wide < 1 ? Math.max(.6, wide) : Math.min(1 / .6, wide);
+      const pt = (value) => (typeof value === 'number' ? Math.max(9, Math.round(value * lettered * 2) / 2) : value);
+      const letter = (props) => ({ ...props, blocks: arr(obj(props).blocks).map((block) => ({ ...block, ...(arr(block.runs).length ? { runs: block.runs.map((run) => ('size_pt' in run ? { ...run, size_pt: pt(run.size_pt) } : run)) } : {}) })) });
       const fit = (node) => { const f = obj(node.frame), high = typeof f.h === 'number', still = node.type === 'text'; return { ...f, x: near(f.x * wide), y: near(f.y * tall), w: near(f.w * wide), ...(high ? { h: near(still ? Math.max(f.h, f.h * tall) : f.h * tall) } : {}) }; };
-      const inner = (list) => arr(list).map((child) => ({ ...child, frame: fit(child), ...(arr(child.children).length ? { children: inner(child.children) } : {}) }));
+      const inner = (list) => arr(list).map((child) => ({ ...child, frame: fit(child), ...(child.type === 'text' && lettered !== 1 ? { props: letter(child.props) } : {}), ...(arr(child.children).length ? { children: inner(child.children) } : {}) }));
       if (Math.abs(wide - 1) > .002 || Math.abs(tall - 1) > .002) arr(page.children).forEach((node) => {
         const f = obj(node.frame), whole = Math.abs(f.w - before.w) < 1.5 && !f.x;
         commands.push({ type: 'node.set', node_id: node.id, prop: 'frame', value: { ...fit(node), ...(whole ? { x: 0, w: size.w } : {}), ...(Math.abs(f.h - before.h) < 1.5 && !f.y ? { y: 0, h: size.h } : {}) } });
+        if (node.type === 'text' && lettered !== 1) commands.push({ type: 'node.set', node_id: node.id, prop: 'props.blocks', value: letter(node.props).blocks });
         if (arr(node.children).length && node.type === 'frame') commands.push({ type: 'node.set', node_id: node.id, prop: 'children', value: inner(node.children) });
       });
       apply(commands, 'popup-look');
@@ -320,6 +325,7 @@
       const pageOf = (type) => (type === 'goto' ? text(obj(slides(doc).find((entry) => entry.id !== slideId(doc)) || slides(doc)[0]).id) : text(obj(Actions().popupsOf(doc, slideId(doc)).find((entry) => entry.id !== current()) || Actions().popups(doc)[0]).id));
       const start = { goto: () => ({ page: pageOf('goto') }), open: () => ({ page: pageOf('open') }), show: () => ({ nodes: [], mode: 'toggle' }), visual: () => ({ node: text(obj(three[0]).id), command: { do: 'play' } }), play: () => ({ node: text(obj(playable[0]).id) }), link: () => ({ url: '' }), file: () => ({ file: null }), custom: () => ({ name: '' }), presentation: () => ({ module: '' }) };
       const select = choose(text(action.type), [['', 'Nothing'], ['new', 'New pop-up'], ...offered.map((entry) => [entry.type, entry.name])], (type) => {
+        stopPicking();
         if (type === 'new') { newPopup({}, (open) => ask.commands(open)); return; }
         commit(type ? { type, ...(start[type] ? start[type]() : {}) } : null);
         if (type === 'show') pickNodes();
@@ -375,7 +381,8 @@
         place.setAttribute('data-fmpe-action-presentation', ''); show(others || []); box.appendChild(place);
         if (!others && opts.presentations) Promise.resolve(opts.presentations()).then((list) => { others = arr(list); if (box.isConnected) show(others); }, () => {});
       } else if (action.type === 'custom') {
-        const name = field(text(action.name), (words) => set({ name: text(words) }), 'sign, send\u2026', 'Name'); name.title = 'Handed to whatever is showing the presentation, such as signing or sending the estimate.'; name.setAttribute('data-fmpe-action-name', ''); box.appendChild(name);
+        const known = [['sign', 'Sign the agreement'], ['send', 'Send the estimate']], name = choose(text(action.name), [...(known.some(([id]) => id === action.name) ? [] : [[text(action.name), text(action.name) || 'Choose\u2026']]), ...known], (words) => set({ name: words }), 'What it does');
+        name.setAttribute('data-fmpe-action-name', ''); box.appendChild(name);
       }
       return box;
     }

@@ -261,3 +261,16 @@ test("a theme can set the table header and the total; a theme that does not leav
   styled.tokens.colors.table_header_text = "#7c2d12";
   assert.equal((await looks(styled)).tableThemedText, "rgb(124, 45, 18)");
 });
+
+test("a slide, and a pop-up over one, take only a theme's colors and fonts: never its letterhead or its paper", () => {
+  const theme: Json = { page_masters: [{ id: "std", match: { role: "*" }, orientation: "portrait", chrome: [{ id: "bar", type: "shape", frame: { x: 0, y: 0, w: 612, h: 54 }, style: {}, props: { shape: "rect" } }] }] };
+  const slide: Json = { schema_version: 1, kind: "document", settings: { paper: { size: "slide" } }, pages: [{ id: "s1", role: "custom", children: [] }] };
+  const popup: Json = { schema_version: 1, kind: "document", settings: { paper: { size: { w_pt: 790, h_pt: 440 }, orientation: "portrait" } }, pages: [{ id: "p1", role: "custom", popup: { style: "window", w_pt: 790, h_pt: 440 }, children: [] }] };
+  for (const [doc, w, h] of [[slide, 960, 540], [popup, 790, 440]] as const) {
+    const laid = FMDocModel.applyThemeLayout(doc, theme);
+    const { w_pt, h_pt } = FMDocModel.pagePaper(laid, (laid.pages as Json[])[0]!);
+    assert.deepEqual([w_pt, h_pt], [w, h]);
+    assert.equal(FMDocModel.ownPages(doc), true);
+  }
+  assert.equal(FMDocModel.ownPages(template()), false);
+});
