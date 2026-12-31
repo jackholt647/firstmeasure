@@ -339,8 +339,8 @@ plus the all-day list; the chips plus one row per person), never from the height
 the window: the frame has no padding of its own (the dashboard root carries it), so the widgets fit with no outer
 scroll. The layout is the
 person's (`dashboard_layouts["schedule_day"]`), default the timeline (7 columns) beside Who's on (5) and the numbers
-below. **Agent** docks the shared assistant on the left inside the window (`PlatformAssistant.workspace`) with
-`surface: 'schedule_day'` and the date as its context.
+below. The window has no assistant button of its own. It fades and rises in and goes the same way, and the next day
+comes from the side it lies on (`motion` in `schedule-views/core.js`).
 
 ## Loading
 

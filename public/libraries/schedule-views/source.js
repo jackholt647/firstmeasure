@@ -76,6 +76,8 @@
     /* Views redraw once for everything that lands in the same moment. */
     const tell = () => { if (told) return; told = 1; queueMicrotask(() => { told = 0; [...listeners].forEach((listener) => { try { listener(); } catch (error) { console.error(error); } }); }); };
 
+    const sky = Views.sky({ orgId:() => orgId, changed:() => tell() });
+
     /* ---- Reading ---- */
     const covers = (range, from, until) => !!range && range.from <= from && range.until >= until;
     /** Asks for days that are not here yet. Days next to what is here widen it, so stepping back is instant. */
@@ -216,7 +218,7 @@
         if (listeners.size === 1) follow();
         return () => { listeners.delete(listener); if (!listeners.size) rest(); };
       },
-      forecast:() => null,
+      sky,
       items({ from, until } = {}){
         if (from && until) need(days.dayKey(from), days.dayKey(until > days.startOfDay(until) ? days.addDays(until, 1) : until));
         else if (project && !loadedAt && !reading) void load();

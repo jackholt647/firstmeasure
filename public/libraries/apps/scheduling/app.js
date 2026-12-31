@@ -43,7 +43,6 @@
     const options = ok && typeof ok === 'object' ? ok : { tone:ok === false ? 'error' : (ok === true || ok === undefined ? 'success' : ok) };
     return portalShowToast(title, message, { ...options, compact:true });
   }
-  const SHOW_CALENDAR_STATS = false;
   /** Words of this app: English here, translated by key, `{name}` filled from `values`. */
   function T(key, fallback, values = {}){
     return globalThis.PlatformLanguage?.text?.('scheduling', key, fallback, values) ?? fallback.replace(/\{(\w+)\}/g, (all, name) => values[name] ?? all);
@@ -97,7 +96,6 @@
   let mobileTrayOpen = false;
   let mobileTrayClosing = false;
   let mobileTrayCloseTimer = null;
-  let mobileScheduleMenuOpen = false;
   let mobileLayout = null;
   // GP-479: the person opened (true) or folded (false) the waiting column from the header; null follows
   // GP-354 (folded while nothing waits).
@@ -111,8 +109,6 @@
   // GP-354: the app's own width (px), measured from the page, not the window.
   let appWidth = 0;
   let appWidthObserver = null;
-  let filterMenuOpen = false;
-  let modeMenuOpen = false;
   let appointmentScheduleDraft = null;
   let appointmentScheduleProjectId = '';
   let appointmentScheduleEventId = '';
@@ -185,7 +181,7 @@
     confirmRouteLeavesEditor, deletedElsewhereToast, discardEventEditorDraft, editorAnchorFor,
     editorAssignmentUserList, eventEditorFlow, floatingEventIsDisposableDraft, formatEventDraftTime, groupMemberIds,
     isStaleSaveError, linkCreatedProject, normalizeScheduleRoute, openQueuedScheduleEvents, openScheduleEventEditor,
-    projectEventSavePayload, recurrencePayloadForEvent, reloadAfterStaleChange, rememberScheduleNavDepth,
+    projectEventSavePayload, recurrencePayloadForEvent, refreshEditorSky, reloadAfterStaleChange, rememberScheduleNavDepth,
     renderEventDraftPopover, scheduleItemExists, settleEditorAfterRouteChange, shownScheduleDate, staleScheduleError,
     updateLocalCalendarEvent
   } = window.FirstMateSchedulingEventEditor({
@@ -200,7 +196,7 @@
     mergeSavedCalendarEvent, norm, openDayModal, openPlacedCalendarEvent, openProjectFromEvent, orgId, outOfOrderNote,
     parseRouteDate, persistFloatingEvent, projectAddress, projectScheduleItems, projectTitle,
     refreshActiveScheduleSurface, render, requirementWarningsForEvent, resolveRelatedReschedule, routeDate, sameDay,
-    saveRelatedRescheduleChanges, scheduleReadOnlyMessage, scheduleSaveErrorLines, scheduleSaveErrorMessage,
+    saveRelatedRescheduleChanges, scheduleReadOnlyMessage, scheduleSky, scheduleSaveErrorLines, scheduleSaveErrorMessage,
     scheduleTypeRouteValue, scheduleTypesFromRoute, shouldAutoTitle, showToast, standaloneScheduleSurface, startOfDay,
     syncScheduleRoute, toggleScheduleEventLock, updateFloatingEvent, userDisplayName, validDate, visibleEvents,
     visibleProjects, withScheduleUndo, withTimeout,
@@ -492,9 +488,6 @@
   function appointmentSetupText(){
     return (globalThis.PlatformLanguage?.text("scheduling","m_a5481224995f93","Set up your appointments") ?? "Set up your appointments");
   }
-  function appointmentSetupTagHtml(){
-    return `<span class="dash-setup-pill" aria-hidden="true">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_b06faf127e1505","Setup") ?? "Setup")}</span>`;
-  }
   /* New appointment. While the setup is to do it plays first, every time (force: a skip or a put-off does not stop the
    * next press). The click its before_action trigger held and lets through when the setup ends (a script's click, not
    * the person's) has just seen the setup: it books. Whatever the setup ends with, the booking opens after it, as the
@@ -693,7 +686,6 @@
   function sameDay(a, b){ const left = startOfDay(a); const right = startOfDay(b); return !!left && !!right && left.getTime() === right.getTime(); }
   function weekStart(date){ const d = startOfDay(date) || startOfDay(new Date()); d.setDate(d.getDate() - d.getDay()); return d; }
   function monthStart(date){ return new Date(date.getFullYear(), date.getMonth(), 1); }
-  function monthEnd(date){ return new Date(date.getFullYear(), date.getMonth() + 1, 1); }
   function routeDate(value = anchorDate){
     const date = value instanceof Date ? value : new Date(value);
     if (!Number.isFinite(date.getTime())) return '';
@@ -986,15 +978,6 @@
   function departmentFiltersOffered(){return !crewMode&&schedulingDepartments().length>0;}
   function noDepartmentFilterOffered(){return departmentFiltersOffered()&&(!showOtherSchedule||allEvents.some(event=>!eventDepartments(event).length)||floatingEvents.some(event=>!eventDepartments(event).length)||departmentTypes('other').length>0);}
   function departmentVisible(id){if(!departmentFiltersOffered())return true;if(id!=='other'&&!schedulingDepartments().some(d=>d.id===id))return true;return id==='sales'?showSalesSchedule:id==='production'?showProductionSchedule:id==='other'?showOtherSchedule:!hiddenAppointmentDepartments.has(id);}
-  function departmentFiltersHtml(){
-    if(!departmentFiltersOffered())return '';
-    return departmentFilterItems().map(scheduleFilterChipsHtml).join('')+(schedulingConfig?.appointment_catalog?.groups||[]).map(g=>`<button type="button" class="dash-btn" data-department-group="${escapeHtml(g.id)}">${escapeHtml(g.label)}</button>`).join('');
-  }
-  // A Show menu row as phone chips: the row, then its types indented under it (GP-690).
-  function scheduleFilterChipsHtml(item){
-    const chip=(row,child)=>`<button type="button" class="dash-type-chip${child?' dash-type-chip-child':''}${row.on?' active':''}${row.on==='mixed'?' mixed':''}" ${row.attrs} aria-pressed="${row.on==='mixed'?'mixed':row.on?'true':'false'}"${row.title?` title="${escapeHtml(row.title)}"`:''}>${row.icon?`<i class="fas ${escapeHtml(row.icon)}" aria-hidden="true"></i> `:''}${escapeHtml(row.label)}</button>`;
-    return chip(item,false)+(item.children||[]).map((row)=>chip(row,true)).join('');
-  }
   // The same filters as data for the shared header (GP-479): rows of its Show menu.
   function departmentFilterItems(){
     if(!departmentFiltersOffered())return [];
@@ -1096,9 +1079,6 @@
     });
   }
   // On a phone the layers are chips in the Schedules to show menu, beside the department chips (no room in the row).
-  function scheduleLayerChipsHtml(){
-    return [...appointmentTypeFilterItems(),...scheduleLayerToggles()].map(scheduleFilterChipsHtml).join('');
-  }
   function toggleScheduleLayer(id){
     if(!id)return;
     toggleScheduleParent(`layer:${id}`);
@@ -1296,7 +1276,7 @@
       assignee_label: '',
       awaiting_crew: false,
       icon: event.icon || 'fa-truck-ramp-box',
-      category_color: event.category_color || event.material_delivery_color || event.color || '#0f766e',
+      category_color: event.category_color || event.material_delivery_color || event.color || '',
       material_list_color: event.material_list_color || event.accent_color || event.material_color || event.sub_color || '#f97316',
       ordered
     };
@@ -1364,6 +1344,55 @@
     if (clean(city)) return clean(city);
     const parts = clean(project?.address).split(',').map((part) => part.trim()).filter(Boolean);
     return parts.length >= 2 ? parts[1] : 'Unknown';
+  }
+  // The day window's statistics.
+  function productionStatDefs(){
+    return [
+      { id: 'production_scheduled', label: (globalThis.PlatformLanguage?.text("scheduling","m_c2e6380e130020","Production") ?? "Production"), icon: 'fa-helmet-safety' },
+      { id: 'production_completed', label: (globalThis.PlatformLanguage?.text("scheduling","m_1a818de238a78e","Completed Work") ?? "Completed Work"), icon: 'fa-circle-check' },
+      { id: 'projects_completed', label: (globalThis.PlatformLanguage?.text("scheduling","m_8ab24e0cedffa9","Projects Completed") ?? "Projects Completed"), icon: 'fa-flag-checkered' },
+    ];
+  }
+  function projectCompletedDate(project = {}){
+    const direct = projectLifecycle(project).completed_at;
+    if (direct) {
+      const date = new Date(direct);
+      if (Number.isFinite(date.getTime())) return date;
+    }
+    return null;
+  }
+  function projectLooksCompleted(project = {}){
+    return norm(projectLifecycle(project).status) === 'completed' || !!projectCompletedDate(project);
+  }
+  function productionStatsFor(start, end, scopedEvents = visibleEvents(), scopedProjects = visibleProjects()){
+    const inRangeEvents = scopedEvents.filter((event) => {
+      const startAt = eventStart(event);
+      return startAt >= start && startAt < end;
+    });
+    const completedEvents = inRangeEvents.filter((event) => {
+      const status = norm(event.status);
+      const endAt = eventEnd(event);
+      return ['completed', 'complete', 'done', 'ran', 'finished'].includes(status) || (endAt && endAt <= new Date());
+    });
+    const completedProjects = scopedProjects.filter((project) => {
+      if (!projectLooksCompleted(project)) return false;
+      const completedAt = projectCompletedDate(project);
+      return !completedAt || (completedAt >= start && completedAt < end);
+    });
+    return {
+      production_scheduled: inRangeEvents.length,
+      production_completed: completedEvents.length,
+      projects_completed: completedProjects.length
+    };
+  }
+  function statDefs(){ return scheduleMode === 'production' ? productionStatDefs() : window.PlatformAPI.dashboard.normalizeConfig(dashboardConfig || {}).stats; }
+  function statsFor(start, end, scopedEvents = visibleEvents(), scopedProjects = visibleProjects()){
+    if (scheduleMode === 'production') return productionStatsFor(start, end, scopedEvents, scopedProjects);
+    return window.PlatformAPI.dashboard.statsForRange({ projects: scopedProjects, events: scopedEvents, start, end });
+  }
+  function statValueText(stat, stats){
+    if (scheduleMode === 'production') return Number(stats[stat.id] || 0).toLocaleString(globalThis.PlatformLanguage?.formatLocale?.());
+    return window.PlatformAPI.dashboard.formatStatValue(stat.id, stats[stat.id]);
   }
   function dimensionEntriesForEvent(event, type = breakdownMode){
     const project = eventProject(event);
@@ -1440,145 +1469,10 @@
     const end = addDays(start, viewMode === '4day' ? 3 : 6);
     return `${start.toLocaleDateString([], { month:'short', day:'numeric' })} - ${end.toLocaleDateString([], { month:'short', day:'numeric', year:'numeric' })}`;
   }
-  function productionStatDefs(){
-    return [
-      { id: 'production_scheduled', label: (globalThis.PlatformLanguage?.text("scheduling","m_c2e6380e130020","Production") ?? "Production"), icon: 'fa-helmet-safety' },
-      { id: 'production_completed', label: (globalThis.PlatformLanguage?.text("scheduling","m_1a818de238a78e","Completed Work") ?? "Completed Work"), icon: 'fa-circle-check' },
-      { id: 'projects_completed', label: (globalThis.PlatformLanguage?.text("scheduling","m_8ab24e0cedffa9","Projects Completed") ?? "Projects Completed"), icon: 'fa-flag-checkered' },
-    ];
-  }
   function projectLifecycle(project = {}){
     const projection = project.work_projection && typeof project.work_projection === 'object' ? project.work_projection : {};
     if (projection.lifecycle && typeof projection.lifecycle === 'object') return projection.lifecycle;
     return (project.lifecycle && typeof project.lifecycle === 'object') ? project.lifecycle : {};
-  }
-  function projectCompletedDate(project = {}){
-    const direct = projectLifecycle(project).completed_at;
-    if (direct) {
-      const date = new Date(direct);
-      if (Number.isFinite(date.getTime())) return date;
-    }
-    return null;
-  }
-  function projectLooksCompleted(project = {}){
-    return norm(projectLifecycle(project).status) === 'completed' || !!projectCompletedDate(project);
-  }
-  function productionStatsFor(start, end, scopedEvents = visibleEvents(), scopedProjects = visibleProjects()){
-    const inRangeEvents = scopedEvents.filter((event) => {
-      const startAt = eventStart(event);
-      return startAt >= start && startAt < end;
-    });
-    const completedEvents = inRangeEvents.filter((event) => {
-      const status = norm(event.status);
-      const endAt = eventEnd(event);
-      return ['completed', 'complete', 'done', 'ran', 'finished'].includes(status) || (endAt && endAt <= new Date());
-    });
-    const completedProjects = scopedProjects.filter((project) => {
-      if (!projectLooksCompleted(project)) return false;
-      const completedAt = projectCompletedDate(project);
-      return !completedAt || (completedAt >= start && completedAt < end);
-    });
-    return {
-      production_scheduled: inRangeEvents.length,
-      production_completed: completedEvents.length,
-      projects_completed: completedProjects.length
-    };
-  }
-  function statDefs(){ return scheduleMode === 'production' ? productionStatDefs() : window.PlatformAPI.dashboard.normalizeConfig(dashboardConfig || {}).stats; }
-  function statsFor(start, end, scopedEvents = visibleEvents(), scopedProjects = visibleProjects()){
-    if (scheduleMode === 'production') return productionStatsFor(start, end, scopedEvents, scopedProjects);
-    return window.PlatformAPI.dashboard.statsForRange({ projects: scopedProjects, events: scopedEvents, start, end });
-  }
-  function statValueHtml(stat, stats){
-    if (scheduleMode === 'production') return escapeHtml(Number(stats[stat.id] || 0).toLocaleString(globalThis.PlatformLanguage?.formatLocale?.()));
-    return escapeHtml(window.PlatformAPI.dashboard.formatStatValue(stat.id, stats[stat.id]));
-  }
-  function dimensionLabel(){
-    return FILTER_TYPES[breakdownMode]?.label || 'User';
-  }
-  function allDimensionLabel(){
-    if (breakdownMode === 'lead_source') return 'All Lead Sources';
-    if (breakdownMode === 'city') return 'All Cities';
-    return 'All Users';
-  }
-  function statValueText(stat, stats){
-    if (scheduleMode === 'production') return Number(stats[stat.id] || 0).toLocaleString(globalThis.PlatformLanguage?.formatLocale?.());
-    return window.PlatformAPI.dashboard.formatStatValue(stat.id, stats[stat.id]);
-  }
-  function rangeEvents(start, end, source = allEvents){
-    return source.filter((event) => {
-      const d = eventStart(event);
-      return d >= start && d < end;
-    });
-  }
-  function dimensionRows(start, end){
-    const modeEvents = allEvents.filter(eventMatchesMode);
-    const baseEvents = rangeEvents(start, end, modeEvents);
-    const rows = new Map();
-    baseEvents.forEach((event) => {
-      dimensionEntriesForEvent(event, breakdownMode).forEach((entry) => {
-        const id = clean(entry.id) || norm(entry.label) || 'unknown';
-        if (!rows.has(id)) rows.set(id, { id, label: entry.label || id, events: [] });
-        rows.get(id).events.push(event);
-      });
-    });
-    const defs = statDefs();
-    return [...rows.values()].map((row) => {
-      const scopedProjectIds = new Set(row.events.map((event) => String(event.project_id)));
-      const scopedProjects = projects.filter((project) => scopedProjectIds.has(String(project.id)) || (
-        breakdownMode !== 'user' && row.events.some((event) => String(event.project_id) === String(project.id))
-      ));
-      const stats = statsFor(start, end, row.events, scopedProjects);
-      const sortValue = scheduleMode === 'production' ? Number(stats.production_scheduled || 0) : Number(stats.appointments?.total || 0);
-      return { ...row, stats, sortValue, defs };
-    }).filter((row) => row.sortValue > 0).sort((a, b) => b.sortValue - a.sortValue || a.label.localeCompare(b.label));
-  }
-  function statTipHtml(stat, start, end){
-    const rows = dimensionRows(start, end);
-    const title = `${stat.label || stat.id} by ${dimensionLabel()}`;
-    if (!rows.length) return `<div class="fm-tip-title">${String(escapeHtml(title))}</div><div>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_1a2168116885d3","No data in this range.") ?? "No data in this range.")}</div>`;
-    return `
-      <div class="fm-tip-title">${escapeHtml(title)}</div>
-      ${rows.slice(0, 12).map((row) => `<div class="fm-tip-row"><span class="fm-tip-name">${escapeHtml(row.label)}</span><span class="fm-tip-value">${escapeHtml(statValueText(stat, row.stats))}</span></div>`).join('')}
-    `;
-  }
-  function filterControlsHtml(start, end){
-    const rows = dimensionRows(start, end);
-    const selected = rows.find((row) => norm(row.id) === norm(breakdownValue));
-    const defs = statDefs();
-    const modeEvents = allEvents.filter(eventMatchesMode);
-    const allStats = statsFor(start, end, modeEvents, projects);
-    const modeMeta = FILTER_TYPES[breakdownMode] || FILTER_TYPES.user;
-    const rowCells = (label, stats) => `
-      <span class="dash-filter-statcell"><span class="dash-filter-name"><i class="fas ${escapeHtml(modeMeta.icon)}"></i>${escapeHtml(label)}</span></span>
-      ${defs.map((stat) => `<span class="dash-filter-statcell"><span class="dash-filter-cell">${escapeHtml(statValueText(stat, stats))}</span></span>`).join('')}
-    `;
-    return `
-      <div class="dash-filter-card">
-        <div class="dash-mode-wrap">
-          <button type="button" class="dash-mode-btn" data-mode-menu-toggle aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_788258bf9e693f","Choose dashboard breakdown") ?? "Choose dashboard breakdown")}"><i class="fas ${String(escapeHtml(modeMeta.icon))}"></i></button>
-          ${String(modeMenuOpen ? `<div class="dash-mode-menu">${Object.entries(FILTER_TYPES).map(([id, meta]) => `<button type="button" class="dash-mode-option ${breakdownMode === id ? 'active' : ''}" data-breakdown-mode="${escapeHtml(id)}"><i class="fas ${escapeHtml(meta.icon)}"></i><span>${escapeHtml(meta.label)}</span></button>`).join('')}</div>` : '')}
-        </div>
-        <div class="dash-value-wrap">
-          <button type="button" class="dash-filter-select" data-filter-menu-toggle><span>${String(escapeHtml(selected?.label || allDimensionLabel()))}</span><i class="fas fa-chevron-${String(filterMenuOpen ? 'up' : 'down')}"></i></button>
-        </div>
-      </div>
-      ${String(filterMenuOpen ? `
-        <div class="dash-filter-menu">
-          <div class="dash-filter-table">
-            <button type="button" class="dash-filter-row ${breakdownValue === 'all' ? 'active' : ''}" data-breakdown-value="all">${rowCells(allDimensionLabel(), allStats)}</button>
-            ${rows.map((row) => `<button type="button" class="dash-filter-row ${norm(breakdownValue) === norm(row.id) ? 'active' : ''}" data-breakdown-value="${escapeHtml(row.id)}">${rowCells(row.label, row.stats)}</button>`).join('')}
-          </div>
-        </div>
-      ` : '')}
-    `;
-  }
-  function rangeForView(){
-    if (viewMode === 'month') return [monthStart(anchorDate), monthEnd(anchorDate)];
-    if (viewMode === 'day') return [startOfDay(anchorDate), addDays(anchorDate, 1)];
-    if (viewMode === '4day') return [startOfDay(anchorDate), addDays(startOfDay(anchorDate), 4)];
-    const start = weekStart(anchorDate);
-    return [start, addDays(start, 7)];
   }
   function nav(delta){
     if (isLibraryView()) {
@@ -1689,18 +1583,6 @@
     return [project.address, project.project_address, project.property_address, project.formatted_address, project.manifest?.address, event.project_address]
       .map(clean)
       .find((value) => value && !/^(?:no|missing|unknown|n\/?a)(?:\s+address)?(?:\s+yet)?$/i.test(value)) || '';
-  }
-  function topStatsHtml(){
-    if (!SHOW_CALENDAR_STATS) return '';
-    const [start, end] = rangeForView();
-    const stats = statsFor(start, end);
-    const defs = statDefs();
-    return `<div class="dash-stats-row" style="--dash-stat-count:${Math.max(1, defs.length)};--dash-filter-cols:${Math.max(2, defs.length + 1)}">${filterControlsHtml(start, end)}<div class="dash-stats">${defs.map((stat) => `
-      <div class="dash-stat" data-stat-tip="${escapeHtml(stat.label || stat.id)}" data-stat-id="${escapeHtml(stat.id)}" data-stat-start="${start.toISOString()}" data-stat-end="${end.toISOString()}" tabindex="0">
-        <i class="fas ${escapeHtml(stat.icon || 'fa-chart-simple')}"></i>
-        <div><small>${escapeHtml(stat.label || stat.id)}</small><strong>${statValueHtml(stat, stats)}</strong></div>
-      </div>
-    `).join('')}</div></div>`;
   }
   // The first load has not produced any data yet: rail and Routing show a
   // loading state instead of "0 / nothing waiting".
@@ -1887,6 +1769,8 @@
       customer_description: clean(event.customer_description),
     };
   }
+  // The calendar draws an item in the colour the other views read from the source.
+  const withLook = (event) => ({ ...event, __color:window.PlatformScheduling?.eventPresentation?.(event, schedulingConfig?.appointment_catalog)?.color || '' });
   function eventCalendarItems(){
     return [
       // Sections (schedule groups) decorate as work: no assignee pill.
@@ -1896,7 +1780,7 @@
           ? decorateMaterialEvent(event)
           : decorateSalesEvent(event)),
       ...floatingEvents.filter((event) => !isVehicleBooking(event) && !['cancelled', 'canceled'].includes(clean(event.status).toLowerCase())).filter(eventMatchesMode).filter(eventMatchesBreakdown).map(decorateFloatingEvent)
-    ];
+    ].map(withLook);
   }
   function updateFloatingEvent(next = {}){
     const id = String(next.id || eventDraftPopoverId || floatingEventId());
@@ -2379,6 +2263,8 @@
             : {}),
           updated_at: new Date().toISOString()
         };
+    // Work that goes on past now is not finished.
+    if (payload.end > new Date() && ['completed', 'complete', 'done'].includes(clean(next.status).toLowerCase())) Object.assign(next, Scheduling.eventFinishedFields(false));
     const relatedChanges = related.changes;
     const changes = [next, ...relatedChanges];
     // The children show where the save will put them right away; only the
@@ -3147,6 +3033,7 @@
     const bundleDrafts = placementKind === 'production' && productionScheduleBundleDrafts.length
       ? productionScheduleBundleDrafts
       : (activeDraft ? [activeDraft] : []);
+    let skyItems = null; // read once a drawing, and only for the forecast
     window.PlatformScheduleView.renderProjectRangeScheduler(mount, {
       Scheduling: window.PlatformScheduling,
       config: schedulingConfig,
@@ -3215,6 +3102,7 @@
       },
       expandedMonthDates,
       onMonthExpansionChange(nextDates){ expandedMonthDates = Array.isArray(nextDates) ? nextDates : []; },
+      daySky:(day, density) => { const sky = scheduleSky(); return sky.on() ? sky.html(sky.day(skyItems ||= scheduleSource.items(), day), density) : ''; },
       onDayOpen(date, { element } = {}){ openDayModal(`${date}T12:00:00`, { opener:element }); },
       onDraftChange(next){
         if (placementWaitingItem()) return;
@@ -3536,30 +3424,19 @@
   function libraryRanges(){
     return (libraryView?.handle?.ranges() || []).map((range) => ({ ...range, attrs:`data-library-range="${escapeHtml(range.id)}"` }));
   }
-  /* What the view adds to the header: its action buttons and one menu of its own options. On a phone the ranges go into
-   * that menu. */
-  function libraryOptionsHtml(phone = false){
-    const Header = window.PlatformScheduleHeader;
-    if (!isLibraryView() || !libraryView?.handle || !Header) return '';
+  /* What the view adds to the header: its own buttons, and its options as the first sections of the one Show menu. On a
+   * phone its ranges go into that menu. */
+  function libraryHeaderParts(phone = false){
+    if (!isLibraryView() || !libraryView?.handle) return { actions:[], sections:[] };
     const { actions = [], options = [] } = libraryView.handle.header();
-    const button = (action) => {
-      const label = escapeHtml(action.label), title = escapeHtml(action.title || action.label);
-      const icon = `<i class="fas ${action.busy ? 'fa-spinner fa-spin' : escapeHtml(action.icon || 'fa-bolt')}" aria-hidden="true"></i>`;
-      const common = `data-library-action="${escapeHtml(action.id)}" aria-label="${title}" title="${title}"${action.busy || action.disabled ? ' disabled' : ''}${action.on === undefined ? '' : ` aria-pressed="${action.on ? 'true' : 'false'}"`}`;
-      return phone ? `<button type="button" class="psh-phone-btn" ${common}>${icon}</button>` : `<button type="button" class="${action.primary ? 'psh-new' : 'psh-btn labelled'}" ${common}>${icon}<span class="${action.primary ? 'psh-new-label' : 'psh-label'}">${label}</span></button>`;
-    };
     const ranges = phone ? libraryRanges() : [];
-    const sections = [
-      ...(ranges.length > 1 ? [{ radio:true, items:ranges.map((range) => ({ label:range.label, on:range.active, attrs:range.attrs })) }] : []),
-      ...options.map((section, index) => ({ ...section, items:section.items.map((item, position) => ({ ...item, attrs:`data-library-option="${index}:${position}"` })) }))
-    ].filter((section) => section.items.length);
-    const menu = sections.length ? Header.menuHtml({
-      key:'scheduling-view-options', phone, icon:'fa-sliders',
-      label:(globalThis.PlatformLanguage?.text("scheduling","m_view_options","View options") ?? "View options"),
-      summary:(globalThis.PlatformLanguage?.text("scheduling","m_view_options_short","View") ?? "View"),
-      body:sections.map((section) => Header.menuSectionHtml(section)).join('')
-    }) : '';
-    return `${menu}${actions.map(button).join('')}`;
+    return {
+      actions:actions.map((action) => ({ ...action, attrs:`data-library-action="${escapeHtml(action.id)}"` })),
+      sections:[
+        ...(ranges.length > 1 ? [{ own:true, radio:true, items:ranges.map((range) => ({ label:range.label, on:range.active, attrs:range.attrs })) }] : []),
+        ...options.map((section, index) => ({ ...section, own:true, items:section.items.map((item, position) => ({ ...item, attrs:`data-library-option="${index}:${position}"` })) }))
+      ]
+    };
   }
   function bindLibraryHeader(bound){
     bound.all('[data-library-range]').forEach((button) => button.addEventListener('click', () => {
@@ -3596,7 +3473,7 @@
     const kind = itemKindOf(event);
     const shown = floating ? event : kind === 'delivery' ? decorateMaterialEvent(event) : kind === 'job' ? decorateWorkEvent(event) : decorateSalesEvent(event);
     const project = eventProject(event);
-    const look = window.PlatformScheduling?.eventPresentation?.(shown) || {};
+    const look = window.PlatformScheduling?.eventPresentation?.(shown, schedulingConfig?.appointment_catalog) || {};
     const start = eventStart(event), end = eventEnd(event);
     const allDay = window.PlatformScheduling?.eventIsAllDay?.(event) ?? event.all_day !== false;
     const people = kind === 'delivery' ? [] : [...eventCrewRefs(event), ...eventAssignedPeople(event).map((user) => ({ ...user, kind:'organization_user' }))];
@@ -3615,9 +3492,9 @@
       depends_on:(window.PlatformScheduling?.eventDependencies?.(event) || []).map((link) => ({ id:String(link.event_id || ''), type:link.type || '', lag:Number(link.lag_days || link.lag || 0) })),
       assignees:people.map((ref) => ({ key:laneKey(ref.kind, ref.id), kind:ref.kind, id:ref.id, name:ref.name, unit_id:ref.unit_id || '' })),
       equipment:eventEquipRefs(event).map((ref) => ({ key:laneKey('equipment', ref.id || ref.unit_id), id:clean(ref.id || ref.unit_id), name:clean(ref.name) })),
-      color:look.color || (kind === 'delivery' ? '#0f766e' : ''), icon:look.icon || '',
+      color:look.color || '', icon:look.icon || '',
       locked:eventIsLocked(event), floating,
-      done:['completed', 'complete', 'done'].includes(clean(event.status).toLowerCase()),
+      done:['completed', 'complete', 'done'].includes(clean(event.status).toLowerCase()), finished:window.PlatformScheduling?.eventFinished?.(event) ?? null,
       cancelled:['cancelled', 'canceled'].includes(clean(event.status).toLowerCase()),
       confirmation:window.PlatformScheduling?.visibleConfirmationState?.(event) || null,
       warnings:requirementWarningsForEvent(event),
@@ -3753,14 +3630,22 @@
     }
     return rounds;
   }
+  /* The forecast, for every view of the tab. Nothing is loaded without the company's switch. */
+  const NO_SKY = { on:() => false, at:() => null, day:() => null, html:() => '', stops:() => [], warning:() => '' };
+  let skyOf = null;
+  function scheduleSky(){
+    const has = window.Portal?.appFlags?.has || window.PlatformAPI?.appFlags?.has;
+    if (typeof has !== 'function' || has('weather', 'forecast') !== true) return NO_SKY;
+    if (!window.FirstMateScheduleViews) { loadScheduleViews().then(renderWhenAvailabilityLands).catch(() => {}); return NO_SKY; }
+    return skyOf ||= window.FirstMateScheduleViews.sky({ orgId, changed(){ renderWhenAvailabilityLands(); refreshEditorSky(); } });
+  }
   const heldByKeys = (event) => sourceItem(event).assignees.map((who) => who.key);
   const scheduleSource = {
     orgId, canEdit:canEditSchedule,
     escape:escapeHtml,
     subscribe(listener){ sourceListeners.add(listener); return () => sourceListeners.delete(listener); },
-    /** One day's weather where a job is, or null: off (`weather.forecast`), too far ahead, or not read yet (`weather` says when it is).
-     *  { condition, high_f, low_f, rain_chance, rain_in, gust_mph, night, alerts, limits } */
-    forecast(place, day){ return null; }, // filled when the forecast read (GP-777) is live
+    /** The weather where the work is (schedule-views/forecast.js): null and '' for a company without the forecast. */
+    get sky(){ return scheduleSky(); },
     /** Scheduled items that touch [from, until), under the header's filters. */
     items({ from, until } = {}){
       return shownScheduleItems().filter(eventIsScheduled).map(sourceItem)
@@ -3905,6 +3790,17 @@
       toggleAvailability:(key, day) => toggleSubjectAvailability(key, day),
       /** Links two items of one project: `id` starts after `afterId`; or takes the link off. */
       link:(id, afterId, on = true) => linkScheduleItems(id, afterId, on),
+      /** Says work is finished, or that it is not after all. One change, however many items. */
+      async finish(ids, on = true){
+        const list = ids.map(scheduleEventById).filter(Boolean);
+        if (!list.length || !canEditSchedule()) return;
+        await withScheduleUndo(T('sch_undo_finish', 'Finished'), ids, async () => {
+          try {
+            await restoreScheduleItems(list.map((event) => ({ id:String(event.id), project_id:clean(event.project_id), floating:event.floating_event === true, event, fields:{ ...heldFields(event), ...window.PlatformScheduling.eventFinishedFields(on) } })));
+            showToast(on ? T('sch_finished', 'Finished') : T('sch_not_finished', 'Not finished'), sourceItem(list[0]).project_title, true);
+          } catch (error) { showToast((globalThis.PlatformLanguage?.text("scheduling","m_84ef35ed03b1c5","Scheduling failed") ?? "Scheduling failed"), scheduleSaveErrorMessage(error, ''), false); }
+        });
+      },
       reload:() => loadData({ force:true, background:true })
     }
   };
@@ -3913,13 +3809,13 @@
   /* ---- Undo: every saved change to the schedule can be taken back (Ctrl+Z, or Undo in its message) ----
    * What an item held before is compared with what it holds after the save, for the items named and the ones that moved
    * with them; undoing writes the old values back through the same save, so a conflict is refused like any other. */
-  const UNDO_FIELDS = ['start', 'start_at', 'end', 'end_at', 'all_day', 'schedule_granularity', 'duration_minutes', 'status', 'resource_refs', 'assigned_user_ids', 'assigned_users', 'assigned_user_id', 'assigned_user_name', 'depends_on',
+  const UNDO_FIELDS = ['start', 'start_at', 'end', 'end_at', 'all_day', 'schedule_granularity', 'duration_minutes', 'status', 'completed_at', 'resource_refs', 'assigned_user_ids', 'assigned_users', 'assigned_user_id', 'assigned_user_name', 'depends_on',
     'title', 'title_is_custom', 'description', 'notes', 'project_id', 'project_title', 'project_address', 'event_type_id', 'type_id', 'event_type_default_id', 'appointment_preset_id', 'department_ids',
     'customer_visible', 'customer_show_title', 'customer_show_crew', 'customer_description', 'confirmation', 'customer_scheduling', 'locked', 'schedule_locked', 'schedule_lock'];
   const undoing = new Set(); // the changes under way, each with the items it named
   const heldKey = (event) => (event ? JSON.stringify([eventIsScheduled(event) ? [eventStart(event)?.getTime(), eventEnd(event)?.getTime(), event.all_day !== false] : [Number(event.duration_minutes || 0)],
     eventAssigneeIds(event).sort(), eventEquipRefs(event).map((ref) => clean(ref.id || ref.unit_id)).sort(), (window.PlatformScheduling?.eventDependencies?.(event) || []).map((link) => clean(link.event_id)).sort(),
-    clean(event.title), clean(event.description || event.notes), clean(event.project_id), eventIsLocked(event), event.customer_visible === true, clean(event.customer_description), clean(event.appointment_preset_id || eventTypeId(event))]) : '');
+    clean(event.completed_at), clean(event.title), clean(event.description || event.notes), clean(event.project_id), eventIsLocked(event), event.customer_visible === true, clean(event.customer_description), clean(event.appointment_preset_id || eventTypeId(event))]) : '');
   const heldFields = (event) => Object.fromEntries(UNDO_FIELDS.map((key) => [key, event[key] === undefined ? null : structuredClone(event[key])]));
   /** Puts a change on the undo list and Undo in the message on screen. A task that records its own undo (a whole series
    * moved) is not compared item by item as well. */
@@ -4014,7 +3910,6 @@
     const calendarShown = scheduleSurfaceShown('calendar');
     // Category filters are checkable chips, visually distinct from the view
     // switch, and shown in every view so the header never shifts.
-    const departmentChips=departmentFiltersHtml();
     const mobileViewChoices = [
       ...scheduleSurfaceItems().filter((item) => item.id !== 'calendar' && scheduleSurfaceShown(item.id)).map((item) => [item.id, item.title, item.icon]),
       ...(calendarShown ? [
@@ -4029,13 +3924,26 @@
     const settingsLabel = escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_scheduling_settings","Scheduling settings") ?? "Scheduling settings");
     // GP-479: the phone form of the shared header: the same controls after the phone toolbar, in the same order.
     const mobileViewOnly = `${canEditSchedule() || crewMode ? '' : `<button type="button" class="dash-mobile-view-only" data-view-only-info aria-label="${escapeHtml(`${(globalThis.PlatformLanguage?.text("scheduling","m_view_only","View only") ?? "View only")}: ${scheduleReadOnlyMessage()}`)}" title="${escapeHtml(scheduleReadOnlyMessage())}"><i class="fas fa-eye" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_view_short","View") ?? "View")}</span></button>`}`;
-    const mobileDepartments = `${departmentChips || scheduleLayerToggles().length || appointmentTypeFilterItems().length ? `<span class="dash-mobile-menu-wrap"><button type="button" class="dash-mobile-control dash-mobile-show" data-mobile-schedule-menu aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2ea71a7fc7dec5","Choose schedules to show") ?? "Choose schedules to show")}" aria-expanded="${String(mobileScheduleMenuOpen ? 'true' : 'false')}"><i class="fas fa-sliders"></i><i class="fas fa-chevron-down" style="font-size:8px"></i></button>${String(mobileScheduleMenuOpen ? `<div class="dash-mobile-popover schedules" role="menu" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_92e47dd97f2a57","Schedules to show") ?? "Schedules to show")}"><button type="button" class="${showSalesSchedule ? 'active' : ''}" data-schedule-type-toggle="sales" role="menuitemcheckbox" aria-checked="${showSalesSchedule ? 'true' : 'false'}"><i class="fas fa-handshake"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2680c31facb03d","Sales") ?? "Sales")}</button><button type="button" class="${showProductionSchedule ? 'active' : ''}" data-schedule-type-toggle="production" role="menuitemcheckbox" aria-checked="${showProductionSchedule ? 'true' : 'false'}"><i class="fas fa-helmet-safety"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_c2e6380e130020","Production") ?? "Production")}</button><button type="button" class="${showOtherSchedule ? 'active' : ''}" data-schedule-type-toggle="other" role="menuitemcheckbox" aria-checked="${showOtherSchedule ? 'true' : 'false'}"${viewMode === 'appointment_schedule' ? ` disabled aria-disabled="true" title="${escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_other_not_in_routing","Routing shows sales and production lanes only") ?? "Routing shows sales and production lanes only")}"` : ''}><i class="fas fa-calendar-plus"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_4a04382820d2e1","Other") ?? "Other")}</button></div>` : '')}</span>` : ''}`;
+    const filtersFor = (view) => ({
+      key:'scheduling-show',
+      label:globalThis.PlatformLanguage?.text("scheduling","m_6290719711de40","Show") ?? "Show",
+      title:globalThis.PlatformLanguage?.text("scheduling","m_6290719711de40","Show") ?? "Show",
+      sections:[
+        ...view.sections,
+        { title:globalThis.PlatformLanguage?.text("scheduling","m_570d421382fbed","Departments") ?? "Departments", items:departmentFilterItems(), html:departmentGroupButtonsHtml() },
+        { title:(globalThis.PlatformLanguage?.text("scheduling","m_4b99865b7d9e8d","Appointment types") ?? "Appointment types"), items:appointmentTypeFilterItems() },
+        { items:scheduleLayerToggles() }
+      ].filter((section) => section.items.length)
+    });
+    const phoneParts = libraryHeaderParts(true), viewParts = libraryHeaderParts();
+    const newEvent = appointmentButton ? { attrs:`data-new-appointment${setupPending ? ' data-setup-pending' : ''}`, title:setupPending ? appointmentSetupText() : '', setup:setupPending } : null;
     const mobileToolbarExtras = window.PlatformScheduleHeader?.phoneToolsHtml?.({
-      departmentsHtml:mobileDepartments,
-      extraHtml:`${mobileViewOnly}${libraryOptionsHtml(true)}`,
+      extraHtml:mobileViewOnly,
+      actions:phoneParts.actions,
+      filters:filtersFor(phoneParts),
       column:crewMode ? null : { open:mobileTrayOpen, attrs:'data-mobile-tray-open' },
       settings:canOpenSchedulingSettings() ? { label:settingsLabel, attrs:'data-schedule-settings' } : null,
-      newEvent:appointmentButton ? { attrs:`data-new-appointment${setupPending ? ' data-setup-pending' : ''}`, title:setupPending ? appointmentSetupText() : '', html:setupPending ? appointmentSetupTagHtml() : '' } : null
+      newEvent
     }) || '';
     const mobileToolbar = window.PlatformScheduleView?.mobileCalendarToolbarHtml?.({
       view: viewMode,
@@ -4107,19 +4015,10 @@
         ['week', terminology('scheduling.week_view', 'Week'), 'W'],
         ['month', terminology('scheduling.month_view', 'Month'), 'M']
       ] : []).map(([id, label, short]) => ({ id, label, short, active:viewMode === id, attrs:`data-dash-view="${id}"` })),
-      extraHtml:libraryOptionsHtml(),
+      actions:viewParts.actions,
       surfaces,
-      filters:{
-        key:'scheduling-show',
-        label:globalThis.PlatformLanguage?.text("scheduling","m_6290719711de40","Show") ?? "Show",
-        title:globalThis.PlatformLanguage?.text("scheduling","m_92e47dd97f2a57","Schedules to show") ?? "Schedules to show",
-        sections:[
-          { title:globalThis.PlatformLanguage?.text("scheduling","m_570d421382fbed","Departments") ?? "Departments", items:departmentFilterItems(), html:departmentGroupButtonsHtml() },
-          { title:(globalThis.PlatformLanguage?.text("scheduling","m_4b99865b7d9e8d","Appointment types") ?? "Appointment types"), items:appointmentTypeFilterItems() },
-          { items:scheduleLayerToggles() }
-        ].filter((section) => section.items.length)
-      },
-      newEvent:appointmentButton ? { attrs:`data-new-appointment${setupPending ? ' data-setup-pending' : ''}`, title:setupPending ? appointmentSetupText() : '', html:setupPending ? appointmentSetupTagHtml() : '' } : null,
+      filters:filtersFor(viewParts),
+      newEvent,
       column:!crewMode ? { open:!schedulingRailFolded(), count:schedulingRailCount(), attrs:'data-rail-toggle' } : null,
       settings:canOpenSchedulingSettings() ? { label:settingsLabel, attrs:'data-schedule-settings' } : null
     }) || '';
@@ -4166,12 +4065,11 @@
     const meta = isVehicleBooking(event)
       ? eventEquipRefs(event).map((ref) => clean(ref.name || equipmentUnits.find((unit) => clean(unit.id) === clean(ref.id))?.name)).filter((name) => name && name !== clean(event.title))
       : [project?.id ? projectTitle(project, event) : '', event.assignee_label || (currentAssignmentId(event) ? assignedLabel(event) : '')].map(clean).filter((value) => value && value !== 'Assign later' && !(value === 'Unassigned' && !event.assignee_label));
-    const category = isVehicleBooking(event) ? 'other' : calendarEventCategory(event);
     return {
       id: String(event.id || ''),
       title: clean(event.title) || eventTypeMeta(eventTypeId(event)).title,
       start, end, allDay, time, meta: meta.join(' · '),
-      color: clean(event.color) || ({ sales:'#16a34a', production:'#d97706' }[category] || '#64748b'),
+      color: window.PlatformScheduling?.eventPresentation?.(event, schedulingConfig?.appointment_catalog)?.color || '',
       event
     };
   }
@@ -4294,7 +4192,6 @@
           <button type="button" class="dash-modal-close" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_close","Close") ?? "Close")}"><i class="fas fa-xmark"></i></button>
         </div>
         <div class="dash-modal-body">
-          ${String(topStatsHtmlForDay(day))}
           <div class="dash-day-list">${String(dayEvents.length ? dayEvents.map(itemRow).join('') : `<div class="dash-empty">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_nothing_scheduled_day","Nothing is scheduled on this day.") ?? "Nothing is scheduled on this day.")}</div>`)}</div>
         </div>
       </div>
@@ -4345,13 +4242,6 @@
       closeOnBackdrop: true,
       onClose: close
     }) || null;
-    back.querySelectorAll('[data-stat-tip]').forEach((node) => {
-      node.addEventListener('mouseenter', () => showStatTooltip(node));
-      node.addEventListener('mousemove', () => showStatTooltip(node));
-      node.addEventListener('mouseleave', hideStatTooltip);
-      node.addEventListener('focus', () => showStatTooltip(node));
-      node.addEventListener('blur', hideStatTooltip);
-    });
     // Keyboard focus stays inside the dialog while it is open.
     back.addEventListener('keydown', (event) => {
       if (event.key !== 'Tab') return;
@@ -4378,31 +4268,6 @@
     bind._monthFocusDate = pendingDayNumberFocus;
     dateNumber.focus({ preventScroll:true });
   }
-  function topStatsHtmlForDay(day){
-    if (!SHOW_CALENDAR_STATS) return '';
-    const start = startOfDay(day);
-    const end = addDays(day, 1);
-    const stats = statsFor(start, end);
-    const defs = statDefs();
-    return `<div class="dash-stats" style="grid-template-columns:repeat(${Math.max(1, defs.length)},minmax(100px,1fr));">${defs.map((stat) => `
-      <div class="dash-stat" data-stat-tip="${escapeHtml(stat.label || stat.id)}" data-stat-id="${escapeHtml(stat.id)}" data-stat-start="${start.toISOString()}" data-stat-end="${end.toISOString()}" tabindex="0"><i class="fas ${escapeHtml(stat.icon || 'fa-chart-simple')}"></i><div><small>${escapeHtml(stat.label || stat.id)}</small><strong>${statValueHtml(stat, stats)}</strong></div></div>
-    `).join('')}</div>`;
-  }
-  function showStatTooltip(target){
-    const text = String(target?.dataset?.statTip || '').trim();
-    if (!text) return;
-    const statId = String(target?.dataset?.statId || '').trim();
-    const stat = statDefs().find((entry) => entry.id === statId) || { id: statId, label: text };
-    const start = new Date(target?.dataset?.statStart || '');
-    const end = new Date(target?.dataset?.statEnd || '');
-    const html = Number.isFinite(start.getTime()) && Number.isFinite(end.getTime())
-      ? statTipHtml(stat, start, end)
-      : escapeHtml(text);
-    window.PlatformUI?.showTooltip?.(target, { html });
-  }
-  function hideStatTooltip(){
-    window.PlatformUI?.hideTooltip?.();
-  }
   /* GP-400: a background patch binds only the nodes it inserted; bind(null)
    * after a render binds the whole app. A scope node is matched itself too. */
   function bindingScope(nodes){
@@ -4413,8 +4278,6 @@
   function bind(scopes = null){
     const bound = bindingScope(scopes);
     bound.one('[data-rail-toggle]')?.addEventListener('click', () => toggleSchedulingRail());
-    const mobileDepartments=rootEl.querySelector('.dash-mobile-popover.schedules');
-    if(mobileDepartments)mobileDepartments.innerHTML=departmentFiltersHtml()+scheduleLayerChipsHtml();
     bound.all('[data-appointment-department]').forEach(button=>button.onclick=()=>{
       toggleScheduleParent(`department:${button.dataset.appointmentDepartment}`);
       rememberScheduleVisibility();
@@ -4433,7 +4296,6 @@
       event.stopPropagation();
       mobileViewMenuOpen = !mobileViewMenuOpen;
       mobileMonthMenuOpen = false;
-      mobileScheduleMenuOpen = false;
       render();
     });
     bound.one('[data-mobile-month-menu]')?.addEventListener('click', (event) => {
@@ -4444,14 +4306,6 @@
         mobilePickerMonth = anchorDate.getMonth();
       }
       mobileViewMenuOpen = false;
-      mobileScheduleMenuOpen = false;
-      render();
-    });
-    bound.one('[data-mobile-schedule-menu]')?.addEventListener('click', (event) => {
-      event.stopPropagation();
-      mobileScheduleMenuOpen = !mobileScheduleMenuOpen;
-      mobileViewMenuOpen = false;
-      mobileMonthMenuOpen = false;
       render();
     });
     bound.all('[data-mobile-picker-month]').forEach((btn) => btn.addEventListener('click', (event) => {
@@ -4522,7 +4376,6 @@
       openMobileTray();
       mobileViewMenuOpen = false;
       mobileMonthMenuOpen = false;
-      mobileScheduleMenuOpen = false;
       render();
     });
     bound.one('[data-mobile-tray-close]')?.addEventListener('click', () => {
@@ -4542,44 +4395,15 @@
       // The shared mobile toolbar renders prs-* menus; taps inside them must
       // reach their buttons instead of closing and re-rendering first.
       if (!event.target.closest('.dash-mobile-popover,.dash-mobile-control,.prs-mobile-popover,.prs-mobile-control,[data-mobile-tray-open],.dash-mobile-tray')) {
-        if (!mobileViewMenuOpen && !mobileMonthMenuOpen && !mobileScheduleMenuOpen && !mobileTrayOpen) return;
+        if (!mobileViewMenuOpen && !mobileMonthMenuOpen && !mobileTrayOpen) return;
         mobileViewMenuOpen = false;
         mobileMonthMenuOpen = false;
-        mobileScheduleMenuOpen = false;
         closeMobileTray();
         render();
       }
     };
     document.addEventListener('pointerdown', bind._mobileControlsDocHandler, true);
     bindLibraryHeader(bound);
-    bound.all('[data-breakdown-mode]').forEach((btn) => btn.addEventListener('click', () => {
-      breakdownMode = btn.dataset.breakdownMode || 'user';
-      breakdownValue = 'all';
-      filterMenuOpen = false;
-      modeMenuOpen = false;
-      syncScheduleRoute({ scheduleGroup:breakdownMode, scheduleResource:null }, { history:'replace', source:'schedule-filter' });
-      render();
-    }));
-    bound.one('[data-mode-menu-toggle]')?.addEventListener('click', (event) => {
-      event.stopPropagation();
-      modeMenuOpen = !modeMenuOpen;
-      filterMenuOpen = false;
-      render();
-    });
-    bound.one('[data-filter-menu-toggle]')?.addEventListener('click', (event) => {
-      event.stopPropagation();
-      filterMenuOpen = !filterMenuOpen;
-      modeMenuOpen = false;
-      render();
-    });
-    bound.all('[data-breakdown-value]').forEach((btn) => btn.addEventListener('click', (event) => {
-      event.stopPropagation();
-      breakdownValue = btn.dataset.breakdownValue || 'all';
-      filterMenuOpen = false;
-      modeMenuOpen = false;
-      syncScheduleRoute({ scheduleResource:breakdownValue === 'all' ? null : breakdownValue }, { history:'replace', source:'schedule-filter' });
-      render();
-    }));
     bound.all('[data-schedule-settings]').forEach((btn) => btn.addEventListener('click', () => openSchedulingSettings()));
     bound.all('[data-dash-view]').forEach((btn) => btn.addEventListener('click', () => {
       const nextView = scheduleViewFromRoute(btn.dataset.dashView || 'week');
@@ -4593,7 +4417,6 @@
       persistSchedulePreference({ ...(standaloneScheduleSurface() ? {} : { view:viewMode }), ...(CALENDAR_VIEWS.includes(viewMode) ? { calendar_view:viewMode } : {}) });
       mobileViewMenuOpen = false;
       mobileMonthMenuOpen = false;
-      mobileScheduleMenuOpen = false;
       syncScheduleRoute({ scheduleView:viewMode, date:routeDate() }, { history:'push', source:'schedule-view', ownedKeys:['scheduleView'] });
       render();
     }));
@@ -4645,13 +4468,6 @@
     bound.scopes.forEach((scope) => bindPlacementBanner(scope));
     bindWaitingColumn(bound);
     bound.all('[data-day]').forEach((node) => node.addEventListener('click', () => openDayModal(node.dataset.day)));
-    bound.all('[data-stat-tip]').forEach((node) => {
-      node.addEventListener('mouseenter', () => showStatTooltip(node));
-      node.addEventListener('mousemove', () => showStatTooltip(node));
-      node.addEventListener('mouseleave', hideStatTooltip);
-      node.addEventListener('focus', () => showStatTooltip(node));
-      node.addEventListener('blur', hideStatTooltip);
-    });
   }
   /* The app's markup without the calendars, which draw themselves into their
    * mounts (data-patch-opaque) afterwards. */
@@ -4689,7 +4505,7 @@
     // GP-479: a folded column takes no width; it opens again from the header's toggle.
     const railFolded = schedulingRailFolded();
     const railAside = railFolded ? '' : `<aside class="dash-right" aria-label="${escapeHtml(window.PlatformScheduleHeader?.words?.column?.() || '')}">${railHtml()}</aside>`;
-    return `<div class="dash-shell">${toolbarHtml()}<div class="dash-body ${isLibraryView() ? 'schedule-mode' : ''} ${!isLibraryView() ? 'events-mode' : ''} ${railFolded ? 'rail-folded' : ''}" aria-busy="${showLoading && !firstLoadFailed ? 'true' : 'false'}"><div class="dash-left">${topStatsHtml()}${firstLoadFailed ? '' : loadNotice}${calendarHint}${main}</div>${railAside}</div>${mobileTray}</div>`;
+    return `<div class="dash-shell">${toolbarHtml()}<div class="dash-body ${isLibraryView() ? 'schedule-mode' : ''} ${!isLibraryView() ? 'events-mode' : ''} ${railFolded ? 'rail-folded' : ''}" aria-busy="${showLoading && !firstLoadFailed ? 'true' : 'false'}"><div class="dash-left">${firstLoadFailed ? '' : loadNotice}${calendarHint}${main}</div>${railAside}</div>${mobileTray}</div>`;
   }
   /* The page's own state for rules outside the app (the compact toast's width): classes on <body>, not
    * body:has(.dash-body), which makes every style recalculation in the document slower (GP-440). */
@@ -4908,7 +4724,7 @@
   }
   // A menu, a placement in progress or a save: the patch waits for it.
   function schedulingInUse(){
-    return filterMenuOpen || modeMenuOpen || !!rootEl?.querySelector('.psh-menu[open]') || mobileViewMenuOpen || mobileMonthMenuOpen || mobileScheduleMenuOpen
+    return !!rootEl?.querySelector('.psh-menu[open]') || mobileViewMenuOpen || mobileMonthMenuOpen
       || mobileTrayClosing || railMoving || placementSaveInFlight || !!placementWaitingItem();
   }
   /* A background load changes only what changed. Nothing differs: no DOM
@@ -5223,10 +5039,9 @@
       if (document.querySelector('.dash-event-popover') || document.querySelector('fm-date-time-picker') || document.querySelector('.fm-dialog-backdrop')) return;
       if (document.querySelector('.dash-assignee-popover')) {
         closeAssignmentMenu();
-      } else if (mobileViewMenuOpen || mobileMonthMenuOpen || mobileScheduleMenuOpen) {
+      } else if (mobileViewMenuOpen || mobileMonthMenuOpen) {
         mobileViewMenuOpen = false;
         mobileMonthMenuOpen = false;
-        mobileScheduleMenuOpen = false;
         render();
       } else if (mobileTrayOpen) {
         closeMobileTray();
@@ -5477,7 +5292,6 @@
       mobileLayout = nextMobileLayout;
       mobileViewMenuOpen = false;
       mobileMonthMenuOpen = false;
-      mobileScheduleMenuOpen = false;
       mobileTrayOpen = false;
       mobileTrayClosing = false;
       if (mobileTrayCloseTimer) window.clearTimeout(mobileTrayCloseTimer);

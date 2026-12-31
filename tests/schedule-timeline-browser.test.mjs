@@ -27,6 +27,8 @@ function installSource() {
       item({ id: 'elm-clean', kind: 'job', title: 'Cleanup', project_id: 'p1', project_title: '1 Elm St' }),
       item({ id: 'oak', kind: 'job', title: 'Oak gutters', project_id: 'p2', project_title: '2 Oak St', start: day('2027-01-01'), end: day('2027-01-03'), assignees: [ann] }),
       item({ id: 'late', kind: 'job', title: 'Fir siding', project_id: 'p3', project_title: '3 Fir St', start: day('2026-12-21'), end: day('2026-12-24'), assignees: [ann] }),
+      item({ id: 'late-trim', kind: 'job', title: 'Trim', project_id: 'p3', project_title: '3 Fir St' }),
+      item({ id: 'pine', kind: 'job', span: true, title: 'Pine re-roof', project_id: 'p5', project_title: '5 Pine St, Agawam, MA', address: '5 Pine St, Agawam, MA 01001', start: day('2026-12-28'), end: day('2026-12-30'), assignees: [bob], done: true }),
       item({ id: 'lead', kind: 'visit', title: 'Estimate', project_id: 'p4', project_title: '4 Ash St', all_day: false, start: new Date('2027-01-05T15:00:00Z'), end: new Date('2027-01-05T16:00:00Z') })
     ];
     for (let i = 0; i < count; i += 1) {
@@ -52,7 +54,7 @@ function installSource() {
       item: (id) => all.find((entry) => entry.id === id) || null,
       projectItems: (id) => all.filter((entry) => entry.project_id === id),
       project: (id) => ({ id, title: id, done: false, stage: id === 'p1' ? { id: 's1', label: 'Production', color: '#c00' } : { id: 's2', label: 'Sold', color: '' } }),
-      lanes: () => [{ key: ann.key, kind: 'group', id: 'ann', name: 'Ann Crew' }, { key: bob.key, kind: 'group', id: 'bob', name: 'Bob Crew' }],
+      lanes: () => [{ key: ann.key, kind: 'group', id: 'ann', name: 'Ann Crew', color: '#123456' }, { key: bob.key, kind: 'group', id: 'bob', name: 'Bob Crew' }],
       departments: () => [], typesShown: () => ({ sales: true, production: true, other: true }),
       daysOff: () => new Map([[ann.key, new Set(['2027-01-01'])]]),
       placing: () => source.picked, doubleBooked: () => new Set(), warnings: () => '', follows,
@@ -60,6 +62,7 @@ function installSource() {
         async move(id, range) { const moves = follows(id, range).moves; calls.push(['move', id, V.dayKey(range.start), V.dayKey(range.end)]); await source.save; put(id, { start: range.start, end: range.end }); moves.forEach((move) => put(move.id, { start: move.start, end: move.end })); source.ping(); },
         async schedule(id, range) { calls.push(['schedule', id, V.dayKey(range.start)]); put(id, { start: range.start, end: range.end }); source.ping(); },
         async place(range) { calls.push(['place', V.dayKey(range.start)]); put('elm-clean', { start: range.start, end: range.end }); source.picked = null; source.ping(); },
+        async finish(ids, on) { calls.push(['finish', ids, on]); ids.forEach((id) => put(id, { done: on, finished: on })); source.ping(); },
         async link(id, after, on) { calls.push(['link', id, after, on]); },
         open(id) { calls.push(['open', id]); }, openProject(id) { calls.push(['project', id]); }
       }
@@ -107,15 +110,80 @@ async function drag(page, from, dx, dy = 0, during) {
 
 test('one row per job, a job whose crew is on the job itself included, and a visit alone is no job', async (t) => {
   const page = await timeline(t);
-  assert.deepEqual(await names(page), ['2 Oak St', '1 Elm St', '3 Fir St'].filter((name) => name !== '3 Fir St'), 'only jobs in these days; the next to start first');
+  assert.deepEqual(await names(page), ['2 Oak St', '1 Elm St', '3 Fir St', 'Pine re-roof'], 'the next to start first; what is over and not finished stays, at the end; a lead is no job');
   assert.match(await page.locator('.tj-line.job', { hasText: '1 Elm St' }).innerText(), /Bob Crew/);
   assert.equal(await page.locator('.tj-line.job', { hasText: '1 Elm St' }).locator('.tj-mark').count(), 1, 'the delivery is a mark on the same row');
   assert.equal(await page.locator('.tj-line.job', { hasText: '2 Oak St' }).locator('.tj-off').count(), 1, 'its crew is off that day');
-  await page.evaluate(() => window.H.set({ date: window.FirstMateScheduleViews.days.fromKey('2026-12-20') }));
-  await page.waitForTimeout(700);
+  // Late is known: its last day has passed and a part has no date. A job nobody spoke about is only asked about.
   assert.match(await page.locator('.tj-line.job', { hasText: '3 Fir St' }).innerText(), /7 days late/);
+  assert.match(await page.locator('.tj-line.job', { hasText: 'Pine re-roof' }).innerText(), /Ended yesterday/);
   assert.equal(await page.locator('.tj-tail').count(), 1);
   assert.deepEqual(page.errors, []);
+});
+
+test('a job is called by its name, its place is the small line, and its colours are its stage\'s and its crew\'s', async (t) => {
+  const page = await timeline(t);
+  const pine = page.locator('.tj-line.job', { hasText: 'Pine re-roof' });
+  assert.deepEqual([await pine.locator('.tj-title').innerText(), await pine.locator('.tj-sub').first().innerText()], ['Pine re-roof', 'Ended yesterday']);
+  assert.equal(await page.evaluate(() => window.S.put('pine', { finished: true }) || window.S.ping() || document.querySelector('.tj-line[data-line="p:p5"] .tj-sub').textContent), '5 Pine St');
+  const colour = (id) => page.locator(`.tj-lane [data-item="${id}"]`).first().evaluate((node) => node.style.getPropertyValue('--c'));
+  assert.equal(await colour('elm'), '#c00', 'its stage has a colour');
+  const oak = await colour('oak');
+  assert.match(oak, /^#[0-9a-f]{6}$/, 'a stage without one is given one');
+  assert.equal(await colour('late'), oak, 'the same for every job in that stage');
+  await page.evaluate(() => { window.S.put('oak', { color: '#2563eb', raw: {} }); window.S.put('late', { color: '#0000ff', raw: { presentation: { color: '#0000ff' } } }); window.S.ping(); });
+  assert.equal(await colour('oak'), oak, 'the colour every job of its kind has says less than its stage');
+  assert.equal(await colour('late'), '#0000ff', 'one it was given itself says more');
+  assert.equal(await page.locator('.tj-line.job', { hasText: '2 Oak St' }).locator('.tj-face').evaluate((node) => getComputedStyle(node).backgroundColor), 'rgb(18, 52, 86)', 'the crew\'s own');
+});
+
+test('one press finishes a job that is over, or gives it today; a part is ticked off in the open row', async (t) => {
+  const page = await timeline(t, { state: { open: ['p:p1'] } });
+  const row = (name) => page.locator('.tj-line.job', { hasText: name });
+  await row('Pine re-roof').locator('[data-extend]').click();
+  assert.deepEqual(await calls(page), [['move', 'pine', '2026-12-28', '2026-12-31']]);
+  await page.waitForTimeout(300);
+  assert.equal(await row('Pine re-roof').locator('.tj-answer').count(), 0);
+  await row('3 Fir St').locator('[data-finish]').click();
+  assert.deepEqual(await calls(page), [['finish', ['late'], true]]);
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('.tj-tail').count(), 0);
+  const tick = page.locator('[data-tick="elm-tear"]');
+  await tick.click();
+  assert.deepEqual(await calls(page), [['finish', ['elm-tear'], true]]);
+  assert.equal(await tick.getAttribute('aria-pressed'), 'true');
+  assert.equal(await row('1 Elm St').locator('.tj-part').evaluate((node) => node.style.width), '40%', 'two of its five days');
+  await tick.click();
+  assert.deepEqual(await calls(page), [['finish', ['elm-tear'], false]]);
+  // Without a right to change the schedule nothing is asked.
+  await page.evaluate(() => { window.S.canEdit = () => false; window.S.put('oak', { title: 'x' }); window.S.put('pine', { end: window.FirstMateScheduleViews.days.fromKey('2026-12-30') }); window.S.ping(); });
+  assert.equal(await page.locator('.tj-answer, .tj-tick').count(), 0);
+});
+
+test('finished is what a person said, not that the time is over', async (t) => {
+  const page = await timeline(t);
+  await page.addScriptTag({ url: '/libraries/platform-scheduling/platform-scheduling.js' });
+  assert.deepEqual(await page.evaluate(() => {
+    const Scheduling = window.PlatformScheduling, over = { start_at: '2026-12-27T05:00:00Z', end_at: '2026-12-29T05:00:00Z' }, stamped = { ...over, completed_emitted_at: '2026-12-29T05:03:00Z' };
+    const said = [{ ...stamped, status: 'completed' }, { ...stamped, ...Scheduling.eventFinishedFields(true) }, { ...stamped, ...Scheduling.eventFinishedFields(false) },
+      { ...stamped, end_at: '2027-01-02T05:00:00Z', status: 'scheduled' }, { ...over, status: 'in_progress' }, { ...over, status: 'completed', visit_state: { completed_at: '2026-12-28T20:00:00Z' } }];
+    return said.map(Scheduling.eventFinished);
+  }), [null, true, false, null, null, true], 'by the platform; by a person; not after all; given more days; under way; by its crew');
+});
+
+test('few jobs share the height there is, and opening one resizes none', async (t) => {
+  const page = await timeline(t, { height: 700 });
+  const heights = () => page.locator('.tj-line.job').evaluateAll((list) => list.map((node) => node.offsetHeight));
+  const before = await heights();
+  assert.ok(before.every((height) => height > 60), String(before));
+  await page.locator('.tj-name', { hasText: '1 Elm St' }).click();
+  await page.waitForTimeout(300);
+  assert.deepEqual(await heights(), before);
+  const many = await timeline(t, { height: 700, count: 60 });
+  assert.equal(await many.locator('.tj-line.job').first().evaluate((node) => node.offsetHeight), 46);
+  // The page holds the rows in the order they are seen.
+  const order = await many.evaluate(async () => { document.querySelector('.tj-scroll').scrollTop = 900; await new Promise((done) => setTimeout(done, 400)); document.querySelector('.tj-scroll').scrollTop = 500; await new Promise((done) => setTimeout(done, 400)); return [...document.querySelectorAll('.tj-line')].map((node) => parseFloat(node.style.top)); });
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
 });
 
 test('a row opens into its parts, and the view remembers it', async (t) => {
@@ -218,7 +286,7 @@ test('sorted and grouped from the header\'s menu', async (t) => {
   assert.deepEqual(await names(page).then((list) => list.slice(0, 1)), ['1 Elm St']);
   await pick('Stage');
   await page.waitForTimeout(300);
-  assert.deepEqual((await page.locator('.tj-group').allInnerTexts()).map((text) => text.replace(/\s+/g, ' ')), ['Production 1', 'Sold 2']);
+  assert.deepEqual((await page.locator('.tj-group').allInnerTexts()).map((text) => text.replace(/\s+/g, ' ')), ['Production 1', 'Sold 3']);
 });
 
 test('five hundred jobs: only the rows on screen are in the page, and nothing new draws nothing', async (t) => {
@@ -280,6 +348,14 @@ test('a finger scrolls both ways and drags after a hold', async (t) => {
   const held = await spot(page, 'elm-tear');
   await swipe(held.x + 12, held.y + 10, d, 0, 420);
   assert.deepEqual(await calls(page), [['move', 'elm-tear', '2027-01-05', '2027-01-07']]);
+  // Over six weeks a bar is a few pixels: a finger on it is still on it, not on the tick, and moves it whole.
+  await page.evaluate(() => window.H.set({ range: '6week' }));
+  await page.waitForTimeout(600);
+  const small = await spot(page, 'elm-tear'), narrow = await dayWidth(page);
+  await swipe(small.x + small.width / 2, small.y + 10, narrow * 3, 0, 420);
+  assert.deepEqual(await calls(page), [['move', 'elm-tear', '2027-01-08', '2027-01-10']]);
+  const ticks = await page.locator('.tj-tick').evaluateAll((list) => list.map((node) => Math.round(innerWidth - node.getBoundingClientRect().right)));
+  assert.ok(ticks.length && ticks.every((gap) => gap === 10), String(ticks));
   assert.deepEqual(page.errors, []);
 });
 

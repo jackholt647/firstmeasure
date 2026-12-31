@@ -7,7 +7,6 @@
  *   schedule.day_stats         the day's numbers (Sales by default; the host supplies the figures)
  *
  * The layout is the person's own (`dashboard_layouts["schedule.day"]` in /me/preferences), saved on every change.
- * An Agent button docks the shared assistant on the left inside the window with the day as its context.
  *
  *   FirstMateDayView.open({ orgId, date: 'YYYY-MM-DD', host: { items(date), openItem(item), stats(date),
  *                           statChoices() }, onClose, onDate(date) })
@@ -40,13 +39,13 @@
   const fmtTime = (date) => date.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
 
   const css = `
-    .fdv-back{position:fixed;inset:0;z-index:1200;background:rgba(15,23,42,.38);display:flex;align-items:stretch;justify-content:center;padding:24px}
-    .fdv{--fdv-line:var(--fm-border,rgba(15,23,42,.1));--fdv-text:var(--fm-text,#101828);--fdv-muted:var(--fm-text-muted,#667085);--fdv-panel:var(--fm-surface,#fff);--fdv-soft:var(--fm-surface-muted,#f8fafc);
-      width:min(1320px,100%);background:var(--fdv-soft);color:var(--fdv-text);border-radius:16px;box-shadow:0 24px 64px rgba(15,23,42,.28);display:flex;flex-direction:column;overflow:hidden;container-type:inline-size}
+    .fdv-back{position:fixed;inset:0;z-index:1200;background:var(--fm-scrim,rgba(15,23,42,.42));display:flex;align-items:stretch;justify-content:center;padding:24px}
+    .fdv{--fdv-line:var(--fm-border,#e4e7ec);--fdv-text:var(--fm-text,#101828);--fdv-muted:var(--fm-text-3,#667085);--fdv-panel:var(--fm-surface,#fff);--fdv-soft:var(--fm-surface-2,#f8fafc);
+      width:min(1320px,100%);background:var(--fdv-soft);color:var(--fdv-text);border-radius:16px;box-shadow:var(--fm-shadow-lg,0 18px 44px rgba(15,23,42,.16));display:flex;flex-direction:column;overflow:hidden;container-type:inline-size}
     .fdv-head{display:flex;align-items:center;gap:8px;padding:10px 12px 10px 16px;background:var(--fdv-panel);border-bottom:1px solid var(--fdv-line)}
-    .fdv-title{flex:1 1 auto;min-width:0;font-size:17px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .fdv-title{flex:1 1 auto;min-width:0;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .fdv-title small{display:block;font-size:12px;font-weight:600;color:var(--fdv-muted)}
-    .fdv-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;min-width:32px;padding:0 10px;border:1px solid var(--fdv-line);border-radius:9px;background:var(--fdv-panel);color:var(--fdv-text);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+    .fdv-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;min-width:32px;padding:0 10px;border:1px solid var(--fdv-line);border-radius:9px;background:var(--fdv-panel);color:var(--fdv-text);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
     .fdv-btn:hover{background:var(--fdv-soft)}
     .fdv-btn:focus-visible{outline:2px solid var(--primary-readable,#d93025);outline-offset:1px}
     .fdv-btn.icon{padding:0;width:32px}
@@ -58,43 +57,43 @@
     .fdv-dash>.fmd.fdv-dashboard{padding:12px}
     @container (max-width:640px){.fdv-btn .fdv-label{display:none}.fdv-title{font-size:15px}}
     @media (max-width:720px){.fdv-back{padding:0}.fdv{border-radius:0}}
-    .fdv-empty{display:flex;align-items:center;justify-content:center;gap:8px;height:100%;min-height:80px;color:var(--fm-text-muted,#98a2b3);font-size:22px}
+    .fdv-empty{display:flex;align-items:center;justify-content:center;gap:8px;height:100%;min-height:80px;color:var(--fm-text-4,#98a2b3);font-size:22px}
     /* Who's on */
     .fdv-av{display:flex;flex-direction:column;gap:6px;height:100%;min-height:0}
     .fdv-av-sum{display:flex;gap:6px;flex-wrap:wrap}
-    .fdv-av-chip{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;border:1px solid var(--fm-border,rgba(15,23,42,.1));border-radius:999px;background:var(--fm-surface,#fff);color:var(--fm-text,#344054);font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+    .fdv-av-chip{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;border:1px solid var(--fm-border,#e4e7ec);border-radius:999px;background:var(--fm-surface,#fff);color:var(--fm-text-2,#344054);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
     .fdv-av-chip[aria-pressed=true]{border-color:var(--fm-text,#101828)}
-    .fdv-av-chip i{font-size:8px}
+    
     .fdv-av-list{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column}
-    .fdv-av-row{display:grid;grid-template-columns:10px minmax(0,1fr) auto;align-items:center;gap:8px;padding:6px 2px;border-bottom:1px solid var(--fm-border,rgba(15,23,42,.06))}
+    .fdv-av-row{display:grid;grid-template-columns:10px minmax(0,1fr) auto;align-items:center;gap:8px;padding:6px 2px;border-bottom:1px solid var(--fm-border,#e4e7ec)}
     .fdv-av-row:last-child{border-bottom:0}
-    .fdv-dot{width:8px;height:8px;border-radius:50%;background:#12b76a}
-    .fdv-dot.partial{background:#f79009}.fdv-dot.off{background:#f04438}
+    .fdv-dot{width:8px;height:8px;border-radius:50%;background:var(--fm-success,#067647)}
+    .fdv-dot.partial{background:var(--fm-warning,#b54708)}.fdv-dot.off{background:var(--fm-danger,#b42318)}
     .fdv-av-who{min-width:0;display:flex;flex-direction:column;background:none;border:0;padding:0;text-align:left;font:inherit;color:inherit;cursor:pointer}
-    .fdv-av-who strong{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .fdv-av-who small{font-size:11px;color:var(--fm-text-muted,#667085);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .fdv-av-who strong{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .fdv-av-who small{font-size:11px;color:var(--fm-text-3,#667085);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .fdv-av-who:hover strong{text-decoration:underline}
     .fdv-av-row .fdv-btn{height:28px;font-size:12px}
-    .fdv-av-row .fdv-btn.is-blocked{border-color:color-mix(in srgb,#f04438 40%,transparent);color:#b42318}
+    .fdv-av-row .fdv-btn.is-blocked{border-color:var(--fm-danger-line,#fecdca);color:var(--fm-danger,#b42318)}
     /* Block popover (drawn in the dashboard's layer, outside the window) */
-    .fdv-pop{box-sizing:border-box;display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--fm-border,rgba(15,23,42,.12));border-radius:12px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:0 12px 32px rgba(15,23,42,.18);font-size:13px}
-    .fdv-pop-all{display:flex;align-items:center;gap:8px;font-weight:700;cursor:pointer}
+    .fdv-pop{box-sizing:border-box;display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--fm-border,#e4e7ec);border-radius:12px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:var(--fm-shadow-lg,0 18px 44px rgba(15,23,42,.16));font-size:13px}
+    .fdv-pop-all{display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer}
     .fdv-pop-all input{width:16px;height:16px;margin:0;accent-color:var(--primary,#d93025)}
     .fdv-pop-times{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-    .fdv-pop-times label{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px;font-weight:700;color:var(--fm-text-muted,#667085)}
-    .fdv-pop-times input{box-sizing:border-box;width:100%;min-width:0;height:34px;padding:0 8px;border:1px solid var(--fm-border,rgba(15,23,42,.14));border-radius:8px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:13px}
-    .fdv-pop-times input[aria-invalid=true]{border-color:#f04438}
+    .fdv-pop-times label{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px;font-weight:600;color:var(--fm-text-3,#667085)}
+    .fdv-pop-times input{box-sizing:border-box;width:100%;min-width:0;height:34px;padding:0 8px;border:1px solid var(--fm-border,#e4e7ec);border-radius:8px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:13px}
+    .fdv-pop-times input[aria-invalid=true]{border-color:var(--fm-danger,#b42318)}
     .fdv-pop-foot{display:flex;justify-content:flex-end;gap:6px}
-    .fdv-pop .fdv-btn{display:inline-flex;align-items:center;justify-content:center;height:32px;padding:0 12px;border:1px solid var(--fm-border,rgba(15,23,42,.14));border-radius:9px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+    .fdv-pop .fdv-btn{display:inline-flex;align-items:center;justify-content:center;height:32px;padding:0 12px;border:1px solid var(--fm-border,#e4e7ec);border-radius:9px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
     .fdv-pop .fdv-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
     .fdv-pop .fdv-btn:disabled{opacity:.5;cursor:default}
     .fdv-pop [data-remove]{margin-right:auto}
     /* Stats */
     .fdv-st{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
-    .fdv-st-cell{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--fm-border,rgba(15,23,42,.08));border-radius:10px;background:var(--fm-surface,#fff)}
+    .fdv-st-cell{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--fm-border,#e4e7ec);border-radius:10px;background:var(--fm-surface,#fff)}
     .fdv-st-cell i{width:30px;height:30px;display:grid;place-items:center;border-radius:9px;background:color-mix(in srgb,var(--primary,#d93025) 10%,transparent);color:var(--primary-readable,#d93025)}
-    .fdv-st-cell strong{display:block;font-size:20px;font-weight:800;line-height:1.1}
-    .fdv-st-cell small{font-size:12px;color:var(--fm-text-muted,#667085)}
+    .fdv-st-cell strong{display:block;font-size:20px;font-weight:600;line-height:1.1}
+    .fdv-st-cell small{font-size:12px;color:var(--fm-text-3,#667085)}
   `;
   function ensureStyles() {
     if (document.getElementById('fm-day-view-css')) return;
@@ -199,7 +198,7 @@
       rows.forEach((row) => { counts[row.status] = (counts[row.status] || 0) + 1; });
       const shown = rows.filter((row) => filter === 'all' || row.status === filter)
         .sort((a, b) => ({ off: 0, partial: 1, on: 2 }[a.status] - { off: 0, partial: 1, on: 2 }[b.status]) || a.name.localeCompare(b.name));
-      const chip = (id, text, count) => `<button type="button" class="fdv-av-chip" data-fdv-filter="${id}" aria-pressed="${filter === id}">${id === 'all' ? '' : `<i class="fas fa-circle" style="color:${{ on: '#12b76a', partial: '#f79009', off: '#f04438' }[id]}" aria-hidden="true"></i>`}${esc(text)} ${count}</button>`;
+      const chip = (id, text, count) => `<button type="button" class="fdv-av-chip" data-fdv-filter="${id}" aria-pressed="${filter === id}">${id === 'all' ? '' : `<i class="fdv-dot ${id === 'on' ? '' : id}" aria-hidden="true"></i>`}${esc(text)} ${count}</button>`;
       const scroll = root.querySelector('.fdv-av-list')?.scrollTop || 0;
       root.innerHTML = `<div class="fdv-av">
         <div class="fdv-av-sum" role="group" aria-label="${esc(T('filter', 'Show'))}">${chip('all', T('everyone', 'Everyone'), rows.length)}${chip('on', label.on, counts.on)}${chip('partial', label.partial, counts.partial)}${chip('off', label.off, counts.off)}</div>
@@ -334,7 +333,6 @@
       <header class="fdv-head">
         <div class="fdv-nav"><button type="button" class="fdv-btn icon" data-fdv="prev" aria-label="${esc(T('previous_day', 'Previous day'))}" title="${esc(T('previous_day', 'Previous day'))}"><i class="fas fa-chevron-left" aria-hidden="true"></i></button><button type="button" class="fdv-btn icon" data-fdv="next" aria-label="${esc(T('next_day', 'Next day'))}" title="${esc(T('next_day', 'Next day'))}"><i class="fas fa-chevron-right" aria-hidden="true"></i></button></div>
         <h2 class="fdv-title" data-fdv="title" tabindex="-1"></h2>
-        <button type="button" class="fdv-btn" data-fdv="agent" aria-pressed="false"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span class="fdv-label">${esc(T('agent', 'Agent'))}</span></button>
         <button type="button" class="fdv-btn" data-fdv="add"><i class="fas fa-plus" aria-hidden="true"></i><span class="fdv-label">${esc(T('add_widget', 'Widget'))}</span></button>
         <button type="button" class="fdv-btn icon" data-fdv="close" aria-label="${esc(T('close', 'Close'))}" title="${esc(T('close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
       </header>
@@ -351,6 +349,9 @@
     };
     setTitle();
     document.body.append(back);
+    const motion = window.FirstMateScheduleViews?.motion;
+    void motion?.enter(back, 'fade');
+    void motion?.run(dialog, [{ translate: '0 12px', scale: .985 }, { translate: '0 0', scale: 1 }], { duration: 220 });
 
     const dash = window.FirstMateDashboard.mount($('dash'), {
       widgets: () => widgets,
@@ -364,30 +365,13 @@
       className: 'fdv-dashboard'
     });
 
-    // The assistant, docked on the left inside the window, with the day as its context.
-    let workspace = null, chatOpen = false;
-    const assistantAllowed = () => {
-      const capabilities = window.Portal?.capabilities || window.PlatformAPI?.capabilities;
-      return typeof window.PlatformAssistant?.workspace === 'function' && (!capabilities?.current?.() || capabilities.can?.('apps.assistant') === true);
-    };
-    if (!assistantAllowed()) $('agent').remove();
-    const setAgent = (on) => {
-      chatOpen = !!on;
-      $('agent')?.setAttribute('aria-pressed', String(chatOpen));
-      if (chatOpen && !workspace) {
-        workspace = window.PlatformAssistant.workspace($('body'), { side: 'left', content: $('main'), chatWidth: 30, widthKey: 'schedule-day', className: 'fdv-ws', label: T('agent', 'Agent') });
-        workspace.mount({ orgId, conversations: false, intro: true, getContext: () => ({ surface: 'schedule_day', date: current, detail: `The schedule's day window for ${current}.` }) });
-      }
-      workspace?.setChatHidden(!chatOpen);
-      workspace?.showChat?.(chatOpen);
-      requestAnimationFrame(() => dash.relayout?.());
-    };
-    $('agent')?.addEventListener('click', () => setAgent(!chatOpen));
     $('add').addEventListener('click', () => dash.openLibrary({}));
     const go = (days) => {
       current = shift(current, days);
       setTitle();
       dash.update();
+      // The next day comes from the side it lies on.
+      void motion?.run($('dash'), [{ translate: `${days > 0 ? 24 : -24}px 0`, opacity: 0 }, { translate: '0 0', opacity: 1 }]);
       onDate?.(current);
     };
     $('prev').addEventListener('click', () => go(-1));
@@ -397,11 +381,13 @@
     const close = ({ quiet = false } = {}) => {
       if (!back.isConnected) return;
       modalHandle?.unregister?.();
-      try { workspace?.surface?.destroy?.(); } catch (_) {}
-      dash.destroy();
       lift.remove();
-      back.remove();
       if (active?.element === back) active = null;
+      if (motion && !quiet) {
+        back.setAttribute('inert', '');
+        void motion.run(dialog, [{ translate: '0 0', scale: 1 }, { translate: '0 12px', scale: .985 }], { duration: 160, fill: 'forwards' });
+        void motion.leave(back, 'fade').then(() => dash.destroy());
+      } else { dash.destroy(); back.remove(); }
       if (!quiet) { onClose?.(current); if (opener?.isConnected) opener.focus({ preventScroll: true }); }
     };
     $('close').addEventListener('click', () => close());
@@ -417,7 +403,7 @@
     lift.textContent = `.fmd-scrim{z-index:${z + 1}!important}.fmd-lib{z-index:${z + 2}!important}.fmd-layer{z-index:${z + 3}!important}`;
     document.head.append(lift);
     $('title').focus({ preventScroll: true });
-    active = { date: current, element: back, close, dashboard: dash, get current() { return current; }, refresh: () => dash.update(), setAgent };
+    active = { date: current, element: back, close, dashboard: dash, get current() { return current; }, refresh: () => dash.update() };
     return active;
   }
 

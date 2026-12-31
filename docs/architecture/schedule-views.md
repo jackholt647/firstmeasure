@@ -68,11 +68,11 @@ so a page needs none of the Scheduling app. One source is shared by every widget
 | `availability(key, day)` | whether a lane works that day, and when |
 | `waiting()`, `placing()` | work with no date, and the piece picked to place |
 | `warnings(item)`, `doubleBooked(items)` | what to flag |
-| `forecast(place, day)` | that day's weather where a job is, or `null`; `null` always while the `weather.forecast` flag is off |
+| `sky` | the forecast, below; every answer is `null` or `''` while the company's `weather.forecast` switch is off |
 | `subscribe(listener)` | called with a reason when any of this changes |
 
 An item is `{ id, kind, span, title, project_id, address, place, start, end, all_day, minutes, parent_id, depends_on,
-assignees, equipment, color, icon, locked, done, cancelled, warnings, raw }`; `kind` is `job`, `visit`, `delivery`,
+assignees, equipment, color, icon, locked, done, finished, cancelled, warnings, raw }`; `kind` is `job`, `visit`, `delivery`,
 `equipment` or `other`. `span` marks a job that other items sit under. Lane keys are `<assignee kind>:<id>`. A lane's `color` is
 always filled: both sources pass their lanes through `FirstMateScheduleViews.colored`, so a person or crew has one colour in
 every view. Draw a lane with `lane.color`; never make a colour of your own from its name or key.
@@ -80,6 +80,42 @@ every view. Draw a lane with `lane.color`; never make a colour of your own from 
 `actions` are the only way a view changes anything: `move`, `moveAll`, `place`, `select`, `cancelPlacing`, `unschedule`,
 `link`, `lock`, `toggleAvailability`, `create`, `open`, `openAssignees`, `openProject`, `openDay`. Each goes through the
 ordinary [event writers](schedule-events.md), says what happened, and can be undone.
+
+## Finished
+
+Once an item's time is over the platform marks it completed by itself (`completed_emitted_at`), so an item's `done` means "over",
+not "finished". `finished` is what a person said: `true`, `false`, or `null` when nobody has
+(`PlatformScheduling.eventFinished`). `actions.finish(ids, on)` says it; it writes `completed_at` and the status. It pays nobody and
+closes nothing: that is a labor list being finalized ([closeout](closeout.md)). Work moved to end later than now is not finished.
+A source without `finish` leaves the buttons for it out.
+
+## Timeline
+
+`jobs.js`: one row per project that has work, deliveries or equipment in the days shown (visits alone are no job, unless visits are
+all the filters leave). The row holds the job's bars, on tracks when they overlap, and its deliveries and visits as marks; it opens
+into its parts, with the links between them. `state` is `{ sort: start|finish|crew, group: ''|department|stage, open: [row keys] }`.
+
+- **Name:** the project's name. A project named by its address is called by its work (the one bar's title), and the address is the
+  small line; the crew is the small line where there is no address.
+- **Colour:** one given to the work itself, else its project's stage, else its kind of work's. A stage without a colour is given one, the same for every job in it. Red is
+  kept for trouble. A crew has its lane's `color`, as in Team.
+- **When the last day has passed**, `standing(job)`:
+  - *late* (red, with its days): some of its work is known to be left, a part without a date or one said not to be finished;
+  - *ask* (not red): it ended in the last 7 days and nobody said. The row offers Finished and Extend (its last bar runs to today);
+  - *done*: somebody said so, its project is closed, or a week passed and nobody objected, which is what the platform assumes too.
+  Late and asked rows stay on the page when their bar is no longer in the days shown.
+- **Row height** is shared out when the jobs are few, by how many there are, so opening a row resizes none.
+- **Only the rows on screen are in the page**, in the order they are seen; days are placed by CSS from two numbers, so a new scale
+  touches no bar.
+- **Narrow** (under 560 px, `over`): no column, the name stands over its bar. The browser gives a finger to the nearest button, so
+  a press goes by where the finger is (`pressed`), and nothing that changes a job stands close to a bar: the ticks have the right edge.
+- A bar listens for `touchmove` itself: it is drawn again as a drag begins, and a touch keeps talking to the node it began on. Any
+  view that redraws what is held needs the same.
+
+A source with `single` (a project's id) shows that project with its parts open and no sorting: the project window's Timeline
+(`apps/project-schedule/panel.js`). Equipment's timeline is a row per unit, not per job; it still uses `renderGanttScheduler`.
+
+Run `tests/schedule-timeline-browser.test.mjs` (with `CHROME_PATH`) for changes here.
 
 ## Team
 
@@ -111,6 +147,22 @@ drive between any two visits it proposes nothing.
 The view draws the answer as ghosts in place (`routes.preview`), and drops it when one of its visits changes meanwhile.
 `routes.apply` refuses a plan that no longer matches the schedule, saves the rest through the ordinary writers, each person
 free before they are given something at that time, and is one undo. `GET /routing/travel` gives the drives between a day's visits.
+
+## The forecast
+
+`source.sky` comes from `Views.sky({ orgId, changed })` (`forecast.js`, loaded only for a company with `weather.forecast` on).
+Weather reads and draws ([weather](weather.md)); this asks once for every place a view shows, asks again for places that were
+still being read, and keeps an answer for half an hour. Work limits changed in Settings are read again at once.
+
+| Ask | Gives |
+| --- | --- |
+| `sky.at(item, 'YYYY-MM-DD')` | that day where the item is, or `null` (past, more than 14 days ahead, not read yet) |
+| `sky.day(items, day)` | one day for a column: where most of its work is, and by name the work elsewhere that the weather stops |
+| `sky.html(day, 'icon' \| 'chip' \| 'row')` | weather's own piece as markup |
+| `sky.stops(item)` | the item's days that reach a work limit: `[{ key, day, reasons, says, icon }]` |
+| `sky.warning(item)` | the amber mark on an item with a day that reaches a work limit: which day, and why |
+
+It stands on day headers and on the work itself. It never moves, blocks or hides anything.
 
 ## Undo
 
