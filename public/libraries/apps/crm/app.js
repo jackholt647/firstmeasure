@@ -667,7 +667,7 @@
       }
       search.hidden = fixedMap;
       const input = search.querySelector('input');
-      const placeholder = L('search_in_view', 'Search {name}', { name: draft.name });
+      const placeholder = L('search', 'Search');
       if (input.placeholder !== placeholder) input.placeholder = placeholder;
       if (document.activeElement !== input && input.value !== state.search) input.value = state.search;
       actions.className = 'crm-head-actions';
@@ -1967,7 +1967,7 @@
     function endFresh(){ state.fresh = null; freshChat?.close(); freshChat = null; }
     function leaveFresh(){ const next = viewById(state.fresh?.from) || defaultView(); endFresh(); if (next) openView(next.id); }
     function renderStarters(content){
-      const html = window.FirstMateCrmNewView.startersHtml({ ideas: arr(renderStarters.ideas), kinds: arr(state.meta.collections), L, term });
+      const html = window.FirstMateCrmNewView.startersHtml({ ideas: arr(renderStarters.ideas), kinds: arr(state.meta.collections).filter((kind) => kind.id !== 'assistant'), L, term });
       if (content.dataset.starters !== html || !content.querySelector('.crm-nv')) { content.dataset.starters = html; content.innerHTML = html; }
       if (!renderStarters.ideas) void ideasRead?.then((ideas) => { renderStarters.ideas = ideas; if (state.fresh?.picking) renderView(); });
     }

@@ -180,7 +180,7 @@ async function loads(ctx: PlatformAuthContext | null, orgId: string, records: As
       if (next !== undefined && (!mine.next || next < mine.next.at)) mine.next = { at: next, title: !projectId || visible.has(projectId) ? text(event.title) || projectTitle : "" };
     }
   };
-  for (const project of schedule?.projects || []) for (const event of project.data.events) place(event, text(project.id), text(project.data.title || project.data.customer_name || project.data.address));
+  for (const project of schedule?.projects || []) for (const event of project.data.events) place(event, text(project.id), text(object(project.data).title || object(project.data).customer_name || object(project.data).address));
   for (const event of schedule?.calendar || []) place({ ...event.data, id: event.id }, "", "");
   return { load, first, second };
 }

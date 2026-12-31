@@ -968,7 +968,7 @@ view's overview, any dashboard that gives them a period, and the assistant's ans
 | `workload` | per person or crew: open leads, to-dos due and overdue, appointments and jobs, and the days they fall on; who has nothing is listed as free | period (days); people or crews |
 
 - **One read counts.** `POST /v1/crm/organizations/:orgId/insights` (`crm/insights.ts`, `readInsight`) answers each kind;
-  the browser adds nothing up. The same read is published as `crm.attention`, `crm.lead_sources`, `crm.lead_funnel` and
+  the browser adds nothing up. The same read is published as `crm.attention`, `crm.lead_sources` (the catalog itself is `crm.lead_source_catalog`), `crm.lead_funnel` and
   `crm.workload`, and pool.json's `read` names it, so `dashboard_show_widget` hands the assistant the figures the widget
   shows. `pick: { key, column }` asks for the rows behind one number.
 - **What it is about.** On an overview: the view as it is filtered right now, with what is tapped over it and the search.

@@ -36,7 +36,7 @@ export function crmSettingsExports(): JsonObject {
       const { readLeadRoutes, leadRouteOptions } = await import("./lead-routes.js"), branch = ctx.branchId || "default";
       return { ...(await readLeadRoutes(ctx.organizationId, branch)), options: await leadRouteOptions(ctx.organizationId, branch) };
     }),
-    lead_sources: read("crm.sources", "The lead source catalog as a tree (parent_id, path_label): channel, what an arriving lead must match (rules), whether it is on and how many leads it brought; and how leads arrived that no source names (arrived).", async (ctx) => (await import("./sources.js")).sourcesWithLeads(ctx.organizationId)),
+    lead_source_catalog: read("crm.sources", "The lead source catalog as a tree (parent_id, path_label): channel, what an arriving lead must match (rules), whether it is on and how many leads it brought; and how leads arrived that no source names (arrived).", async (ctx) => (await import("./sources.js")).sourcesWithLeads(ctx.organizationId)),
     cancellation_windows: read("crm.rescission", "How long a customer may cancel a sale: the windows in order, each with its days, how they are counted and when it applies. The first that applies is used.", async (ctx) => (await import("./rescission.js")).readRescissionRecord(ctx.organizationId)),
     contact_automations: read("crm.views", "Contact automations: what happens when a contact is created, changed, tagged or merged, or on a date of theirs such as a birthday.", async (ctx) => (await import("./contact-rules.js")).readContactRules(ctx.organizationId))
   };

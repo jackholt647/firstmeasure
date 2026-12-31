@@ -114,7 +114,7 @@ async function seedStaffMoneyAndDocuments(orgId: string, ownerId: string) {
   await inBatches(STAFF, i => upsertDocument(orgId, "users", { id: user(i), data: { name: `Employee ${i}`, title: i % 3 ? "Installer" : "Estimator", email: `employee${i}@example.test`, status: "active", access_role_ids: [] } } as any));
   const crews: string[] = [];
   for (let i = 0; i < Math.ceil(STAFF / 5); i++) crews.push(String((await createResourceGroup(orgId, { name: `Crew ${i}`, kind_id: "crew", branch_id: "default", members: [0, 1, 2].map(k => ({ user_id: user(i * 5 + k), role: "member" })) }) as any).id));
-  for (let i = 0; i < 5; i++) await createOrganizationConnection(orgId, { name: `Company ${i}`, connection_kind: "subcontractor" } as any, user(0));
+  for (let i = 0; i < 5; i++) await createOrganizationConnection(orgId, { name: `Company ${i}`, connection_kind: "subcontractor" } as any);
   for (let i = 0; i < STAFF; i += 6) await saveAvailabilityEntry(orgId, { kind: "block", all_day: false, target: { kind: "assignee", id: `organization_user:${user(i)}` }, from: ago(1), until: ago(-1), category: "vacation" } as any, boss);
   const projects = (await listDocuments(orgId, "projects")).map(project => String(project.id));
   await inBatches(projects.length, async i => {

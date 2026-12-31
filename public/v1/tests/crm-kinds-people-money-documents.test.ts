@@ -69,8 +69,8 @@ before(async () => {
   const start: any = await readOrganizationDepartments(org); boss = await backgroundAuthContext(org, (await owner.request("GET", `${base()}/meta`)).user_id);
   await saveDepartmentSettings(boss, { departments: [...start.departments, { id: "estimating", label: "Estimating", branch_id: "default", role_ids: [], subject_keys: ["organization_user:sam"] }], revision: start.revision, legacy_token: start.legacy_token } as any);
   const { createResourceGroup } = await import("../workforce/storage.js"), { createOrganizationConnection } = await import("../connections/storage.js");
-  crew = String((await createResourceGroup(org, { name: "Crew A", kind_id: "crew", branch_id: "default", members: [{ user_id: "ana", role: "member" }] } as any, "sam") as any).id);
-  company = String((await createOrganizationConnection(org, { name: "Peak Gutters", connection_kind: "subcontractor" } as any, "sam") as any).id);
+  crew = String((await createResourceGroup(org, { name: "Crew A", kind_id: "crew", branch_id: "default", members: [{ user_id: "ana", role: "member" }] } as any) as any).id);
+  company = String((await createOrganizationConnection(org, { name: "Peak Gutters", connection_kind: "subcontractor" } as any) as any).id);
 
   // One lead that is Sam's by its appointment; next week the crew is on the schedule for a day and two half days.
   const lead: any = await receiveLead(org, { project_id: "lead_one", source: { kind: "web_form" }, address: "1 Elm St", title: "Elm St roof", contacts: [{ name: "Ada Park", phone: "555-071-1000" }] } as any);

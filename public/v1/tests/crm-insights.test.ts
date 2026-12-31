@@ -99,8 +99,8 @@ test("the rule: the catalog's source, else the kind of lead, else none; one name
 
 test("every way a lead arrives: the rows, the pipeline, routing, the widgets and statistics name one source", async () => {
   const client = createSessionClient(), { orgId } = await register(client), base = `/v1/crm/organizations/${orgId}`;
-  const { receiveLead } = await import("../leads/receive.js"), { drainWorkEvents } = await import("../work/engine.js");
-  await client.request("PUT", `${base}/sources`, { sources: SOURCES });
+  const { receiveLead } = await import("../leads/receive.js"), { saveSourceCatalog } = await import("../crm/sources.js"), { drainWorkEvents } = await import("../work/engine.js");
+  await saveSourceCatalog(orgId, { sources: SOURCES });
   const arrivals: Record<string, any> = {
     form_google: { kind: "web_form", utm_source: "google" }, form: { kind: "web_form" }, missed: { kind: "missed_call" }, referral: { kind: "referral", label: "Referral" }, door: { kind: "canvassing", label: "Door knocking" },
     email: { kind: "email_lead", provider: "Angi" }, chat: { kind: "website_chat" }, meta: { kind: "meta_lead_ads", provider: "facebook" }, ads: { kind: "google_ads", provider: "google_ads", gclid: "x" }, api: { kind: "api", provider: "Zapier" }

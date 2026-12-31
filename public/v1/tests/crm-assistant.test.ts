@@ -81,7 +81,7 @@ test("The assistant reads, counts, shows and saves CRM views with its crm tools"
   const run = newRun();
 
   const fields: any = await tool("crm_fields").execute(run, { collection: "opportunities" });
-  assert.match(fields.guide, /condition contract/);
+  assert.match(fields.guide, /\$me/);
   const stateField = fields.fields.find((f: any) => f.key === "state");
   assert.ok(stateField.values.some((v: any) => v.value === "new_lead") && stateField.operators.includes("in"), "choice fields list their values and operators");
 

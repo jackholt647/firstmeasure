@@ -49,8 +49,9 @@
       headerButton?.destroy(); headerButton = null;
       if (!el) return;
       const draft = ctx.draft(), total = ctx.result()?.total || 0;
+      if (!total) return;
       headerButton = lib.button(el, {
-        surface: 'crm.view', orgId, className: 'crm-btn primary', label: ctx.text('view_actions', 'Actions'), icon: 'fa-bolt',
+        surface: 'crm.view', orgId, className: 'crm-btn', label: ctx.text('view_actions', 'Actions'), icon: 'fa-bolt',
         scope: { kind: 'view', view: { id: text(draft?.id), name: text(draft?.name), collection: collection() }, ...(pipeline() ? { template_id: pipeline() } : {}) },
         subjects: async () => subjects(await allRows()), count: total,
         subjectTypes: subjectTypes(), context: context(), onDone: done

@@ -17,7 +17,7 @@ import { resolveOrganizationTimezone, zonedParts } from "../platform/timezone.js
 import { validateConditions } from "../work/conditions.js";
 import type { CollectionResult, CrmCollection, CrmField, CrmRow } from "./records.js";
 import { kindInReach, offeredKinds, viewKind, viewKindIds, viewKinds } from "./kinds/index.js";
-import { collectionOffered, layoutsOf, listViews, OVERVIEW_WIDGET_STYLES, readView, runQuery, saveView, settleLayout, viewDefinitionSchema, type ViewDefinition } from "./views.js";
+import { collectionOffered, layoutsOf, listViews, OVERVIEW_WIDGET_STYLES, readView, runKindPage, runQuery, saveView, settleLayout, viewDefinitionSchema, type ViewDefinition } from "./views.js";
 
 export const VIEW_NEW_FLOW_ID = "view_new";
 const READ_PERMISSION = "view_projects|view_contacts";
@@ -65,11 +65,13 @@ function auth(run: AgentRun): PlatformAuthContext {
   return run.ctx;
 }
 
+/** The same rule as the routes: a kind with an app of its own (photos) is read there too, with Views turned off. */
+const viewsOn = async (ctx: PlatformAuthContext, id: unknown) => viewKind(id)?.home ? kindInReach(ctx, id) : await can(ctx, "crm.views").catch(() => false);
+
 async function readable(run: AgentRun, collection: unknown) {
-  const ctx = auth(run);
-  if (!(await can(ctx, "crm.views").catch(() => false))) throw forbidden("crm_views_off", "CRM views are turned off for this company.");
-  const id = cleanText(collection) as CrmCollection;
+  const ctx = auth(run), id = cleanText(collection) as CrmCollection;
   if (!viewKind(id)) throw forbidden("crm_collection_unknown", `Choose one of: ${viewKindIds().join(", ")}.`);
+  if (!await viewsOn(ctx, id)) throw forbidden("crm_views_off", "Views are turned off for this company.");
   if (!await collectionOffered(ctx, id)) throw forbidden("crm_collection_denied", "You cannot see that collection.");
   return { ctx, collection: id };
 }
@@ -260,6 +262,7 @@ function groupKeys(row: CrmRow, field: CrmField | undefined, key: string, option
 }
 
 async function statistics(run: AgentRun, args: JsonObject) {
+  if (viewKind(args.collection)?.page) return toolError("There are no statistics for this one: it is read a page at a time. Answer from crm_rows, or from photos.find and activity.find.");
   const { ctx, collection, result } = await collectionOf(run, args.collection);
   const fields = new Map(result.fields.map(f => [f.key, f]));
   const filter = typeof args.filter === "string" ? parseJsonArg(args.filter, "filter") : asObject(args.filter);
@@ -380,9 +383,8 @@ export const crmTools: AgentTool[] = [
     };
   }),
   tool("crm_views", "The user's saved CRM views: id, name, collection, whether they are pinned, editable or were made by the assistant, and each one's definition.", {}, [], "read", async (run) => {
-    const ctx = auth(run);
-    if (!(await can(ctx, "crm.views").catch(() => false))) return toolError("CRM views are turned off for this company.");
-    const views = await listViews(ctx);
+    const ctx = auth(run), views: Awaited<ReturnType<typeof listViews>> = [];
+    for (const view of await listViews(ctx)) if (await viewsOn(ctx, view.collection)) views.push(view);
     return { views: views.map(view => ({ view_id: view.id, name: view.name, collection: view.collection, pinned: view.pinned, hidden: view.hidden, editable: view.editable, shared: view.visibility !== "private", ai_generated: view.definition.origin === "ai", definition: { filter: view.definition.filter, sort: view.definition.sort, group_by: view.definition.group_by, layout: view.definition.layout, layouts: view.definition.layouts, columns: view.definition.columns, overview: view.definition.overview, assistant_open: view.definition.assistant_open === true } })) };
   }),
   tool("crm_rows", "Fetch the rows of a collection that match a view definition (or a saved view), with the fields you ask for, to look at the data and decide. Returns the total, the summed value and up to 200 rows.", {
@@ -392,14 +394,27 @@ export const crmTools: AgentTool[] = [
     search: { type: "string", description: "Optional text search over the rows' text fields." },
     fields: { type: "array", items: string, description: "Field keys to return for each row. Default: the default columns." },
     limit: { type: "integer", description: "Rows to return, at most 200. Default 25." },
-    offset: { type: "integer" }
+    offset: { type: "integer" },
+    cursor: { type: "string", description: "Photos, activity and team answer a page at a time: the `next` of the answer before, for the rows after it." }
   }, ["collection"], "read", async (run, args) => {
     const view = cleanText(args.view_id) ? await readView(auth(run), cleanText(args.view_id)) : null;
-    const { ctx, collection, result } = await collectionOf(run, view?.collection || args.collection);
     const given = cleanText(args.definition) ? asObject(parseJsonArg(args.definition, "definition")) : {};
+    const limit = Math.min(MAX_ROWS, Math.max(1, Number(args.limit) || 25));
+    const known = await fieldsOf(run, view?.collection || args.collection);
+    if (known.paged) {
+      const checked = definitionFrom({ ...(view?.definition || {}), ...given }, known.collection, known.fields);
+      if (checked.errors.length || !checked.definition) return toolError(...checked.errors);
+      const page = await runKindPage({ ctx: known.ctx, orgId: run.orgId }, known.collection, { definition: checked.definition, search: cleanText(args.search), limit, cursor: cleanText(args.cursor) });
+      const fields = new Map(known.fields.map(f => [f.key, f])), asked = list(args.fields).map(cleanText).filter(key => fields.has(key));
+      const keys = asked.length ? asked : known.fields.filter(f => f.column).map(f => f.key);
+      return {
+        collection: known.collection, returned: page.rows.length, ...(page.total == null ? {} : { total: page.total }), ...(page.next ? { next: page.next, note: "There are more: these are not all of them." } : {}),
+        rows: page.rows.map(row => present(row, keys.length ? keys : [...fields.keys()], fields, (page as { labels?: Record<string, string> }).labels || {})), ...(checked.warnings.length ? { notes: checked.warnings } : {})
+      };
+    }
+    const { ctx, collection, result } = await collectionOf(run, known.collection);
     const checked = definitionFrom({ ...(view?.definition || {}), ...given }, collection, result.fields);
     if (checked.errors.length || !checked.definition) return toolError(...checked.errors);
-    const limit = Math.min(MAX_ROWS, Math.max(1, Number(args.limit) || 25));
     const page = runQuery(result, { definition: checked.definition, search: cleanText(args.search), offset: Math.max(0, Number(args.offset) || 0), limit }, ctx);
     const fields = new Map(result.fields.map(f => [f.key, f]));
     const asked = list(args.fields).map(cleanText).filter(key => fields.has(key));

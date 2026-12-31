@@ -151,7 +151,7 @@ export async function showPoolWidget(run: AgentRun, widget: JsonObject & { kind:
   const panelWidget = await authorizePanelWidget(run, { id: "dashboard.widget", version: "1", target: { scope: "organization", organizationId: run.orgId }, config: { kind: widget.kind, widget, scope: resolved.scope } });
   const panel = panelEnvelope({ title: cleanText(widget.title) || poolKind(widget.kind)?.title || widget.kind }, [panelWidget]);
   run.renders.push(panel);
-  const figures = await figuresOf(run, widget, resolved.scope);
+  const figures = await figuresOf(run, widget as unknown as Widget, resolved.scope);
   return { ok: true, status: "presentation_requested", panel_id: panel.id, kind: widget.kind, scope: resolved.scope, ...(figures ? { figures } : {}) };
 }
 

@@ -35,8 +35,8 @@
 
   const STYLES = `
 /* The map layout: the content fills the view and the header floats over it (My Projects' map look). */
-.crm.crm-map-on .crm-content{position:absolute;inset:0;margin:0;border:0;border-radius:0;overflow:hidden;background:#e9edf1}
-.crm.crm-map-on .crm-head{position:absolute;z-index:6;top:12px;left:calc(12px + var(--fma-dock-inset-left,0px));right:calc(12px + var(--fma-dock-inset-right,0px));min-height:0;padding:8px 10px 8px 8px;border-radius:16px;background:rgba(242,244,247,.86);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);box-shadow:0 12px 32px rgba(15,23,42,.14),0 0 0 1px rgba(15,23,42,.07)}
+.crm.crm-map-on .crm-content{position:absolute;inset:0;margin:0;border:0;border-radius:0;overflow:hidden;background:var(--fm-surface-3,#e9edf1)}
+.crm.crm-map-on .crm-head{position:absolute;z-index:6;top:12px;left:calc(12px + var(--fma-dock-inset-left,0px));right:calc(12px + var(--fma-dock-inset-right,0px));min-height:0;padding:8px 10px 8px 8px;border-radius:16px;background:color-mix(in srgb,var(--fm-surface-3,#f2f4f7) 88%,transparent);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);box-shadow:0 12px 32px rgba(15,23,42,.14),0 0 0 1px rgba(15,23,42,.07)}
 .crm.crm-map-on .crm-head-actions{margin-left:auto}
 .crm.crm-map-on .crm-bulkbar{display:none}
 .crm.crm-map-on.crm-beside .crm-content{right:calc(var(--crm-ev-w) + var(--fma-dock-inset-right,0px))!important;margin:0}
@@ -68,9 +68,9 @@
 .crm-tile:focus-visible{outline:2px solid rgba(var(--crm-accent-rgb,217,48,37),.55);outline-offset:1px}
 .crm-tile.crm-row-open{border-color:rgba(var(--crm-accent-rgb,217,48,37),.55);box-shadow:0 0 0 3px rgba(var(--crm-accent-rgb,217,48,37),.12)}
 .crm-tile[aria-selected="true"]{border-color:rgba(var(--crm-accent-rgb,217,48,37),.55)}
-.crm-tile-band{position:relative;height:64px;flex:none;background:linear-gradient(135deg,color-mix(in srgb,var(--tile-color,#667085) 22%,#fff),color-mix(in srgb,var(--tile-color,#667085) 8%,#fff))}
+.crm-tile-band{position:relative;height:64px;flex:none;background:linear-gradient(135deg,color-mix(in srgb,var(--tile-color,#667085) 22%,var(--fm-surface,#fff)),color-mix(in srgb,var(--tile-color,#667085) 8%,var(--fm-surface,#fff)))}
 .crm-tile-band::after{content:'';position:absolute;z-index:1;left:0;right:0;bottom:0;height:3px;background:var(--tile-color,#667085)}
-.crm-tile-band>i{position:absolute;right:14px;bottom:12px;font-size:26px;color:color-mix(in srgb,var(--tile-color,#667085) 55%,#fff)}
+.crm-tile-band>i{position:absolute;right:14px;bottom:12px;font-size:26px;color:color-mix(in srgb,var(--tile-color,#667085) 55%,var(--fm-surface,#fff))}
 .crm-tile-band.is-cover{height:132px}
 .crm-tile-band.is-cover>i{right:auto;bottom:auto;left:50%;top:50%;translate:-50% -50%;font-size:34px}
 .crm-tile-band>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
@@ -85,12 +85,12 @@
 .crm-tile-title{font-size:14px;font-weight:800;color:var(--crm-text,#101828);line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .crm-tile-sub{font-size:12px;font-weight:600;color:var(--crm-muted,#667085);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .crm-tile-pills{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;min-width:0}
-.crm-tile-pills .crm-pill{display:inline-flex;align-items:center;gap:6px;height:20px;padding:0 8px;border-radius:99px;font-size:11px;font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#f2f4f7;color:var(--crm-soft,#344054)}
+.crm-tile-pills .crm-pill{display:inline-flex;align-items:center;gap:6px;height:20px;padding:0 8px;border-radius:99px;font-size:11px;font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--fm-surface-3,#f2f4f7);color:var(--crm-soft,#344054)}
 .crm-tile-pills .crm-pill .dot{width:7px;height:7px;border-radius:99px;flex:none;background:currentColor}
 .crm-tile-meta{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px;font-size:11px;font-weight:700;color:var(--crm-muted,#667085)}
 .crm-tile-meta i{margin-right:4px;color:var(--crm-faint,#98a2b3)}
 .crm-tile-meta b{margin-right:4px;font-weight:700;color:var(--crm-faint,#98a2b3)}
-.crm-tile-meta .crm-due-late{color:#b42318}
+.crm-tile-meta .crm-due-late{color:var(--fm-danger,#b42318)}
 /* The full view has no card under the tiles: they sit on the page's grey (a widget keeps its own background). */
 .crm-content.crm-bare{border:0;border-radius:0;background:none}
 .crm-content.crm-bare>.crm-tiles{padding:4px 2px 18px}

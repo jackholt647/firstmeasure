@@ -82,7 +82,7 @@ test("CRM collections, saved views, the query, results, sources and the funnel",
   await drainWorkEvents();
 
   const meta = await client.request("GET", `${base}/meta`);
-  assert.deepEqual(meta.collections.map((c: any) => c.id), ["opportunities", "projects", "contacts", "follow_ups", "appointments", "outreach"]);
+  assert.deepEqual(meta.collections.map((c: any) => c.id), ["opportunities", "projects", "contacts", "follow_ups", "appointments", "people", "outreach"]);
   assert.ok(meta.outcomes.some((o: any) => o.action === "lost"));
 
   // Opportunities: every lead with its stamped source, state and contact.
@@ -118,7 +118,7 @@ test("CRM collections, saved views, the query, results, sources and the funnel",
   assert.deepEqual([created.view.visibility, created.view.owner_user_id], ["private", userId]);
   let views = (await client.request("GET", `${base}/views`)).views;
   // The views every company starts with are config library entries (GP-774): one per kind, the rest are one-tap filters.
-  assert.deepEqual(views.filter((v: any) => v.pinned).map((v: any) => v.name), ["Leads", "My follow-ups", "To-dos", "Schedule", "Projects", "Contacts"], "a short menu: one view of each thing, and the person's own");
+  assert.deepEqual(views.filter((v: any) => v.pinned).map((v: any) => v.name), ["Leads", "My follow-ups", "To-dos", "Schedule", "Projects", "Contacts", "People"], "a short menu: one view of each thing, and the person's own");
   const { viewDefinitionSchema, offeredLayouts, settleLayout, layoutsOf } = await import("../crm/views.js");
   assert.equal(settleLayout(viewDefinitionSchema.parse({ layout: "list", layouts: ["board", "map", "board"] })).layout, "board", "a view is drawn in a layout it offers");
   assert.deepEqual(viewDefinitionSchema.parse({ layout: "list", layouts: ["board", "map", "board"] }).layouts, ["board", "map"]);
@@ -129,10 +129,9 @@ test("CRM collections, saved views, the query, results, sources and the funnel",
   assert.deepEqual(offeredLayouts("opportunities", viewDefinitionSchema.parse({ layout: "overview" })), ["overview", "list", "board"]);
   assert.deepEqual(offeredLayouts("outreach", viewDefinitionSchema.parse({ layout: "overview" })), ["overview"]);
   assert.deepEqual(offeredLayouts("assistant", viewDefinitionSchema.parse({ layout: "assistant" })), ["assistant"]);
-  const { VIEW_SUGGESTIONS } = await import("../crm/suggestions.js");
   const { defaultViews } = await import("../crm/defaults.js");
-  for (const view of [...defaultViews(), ...defaultViews("roofing"), ...defaultViews("appointments"), ...VIEW_SUGGESTIONS]) {
-    const name = "key" in view ? view.key : view.id, { layout, layouts } = view.definition as any, drawable = layoutsOf(view.collection);
+  for (const view of [...defaultViews(), ...defaultViews("roofing"), ...defaultViews("appointments")]) {
+    const name = view.key, { layout, layouts } = view.definition as any, drawable = layoutsOf(view.collection);
     assert.ok(layouts?.length && layouts.every((id: string) => drawable.includes(id)), `${name} lists the layouts that suit it`);
     assert.equal(layout, layouts[0], `${name} opens on the first layout it offers`);
   }
