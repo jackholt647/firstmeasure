@@ -4102,8 +4102,12 @@
     customerPortalDocuments: collectionMethods('customer_portals', 'customer_portal_access'),
     appointments,
     routing: {
-      optimize(orgId, payload = {}){
-        return request(orgPath(orgId, '/routing/optimize'), { method:'POST', body:payload });
+      // Both only read: a plan is applied through the ordinary event writers.
+      travel(orgId, date){
+        return request(orgPath(orgId, `/routing/travel?date=${encodeURIComponent(date)}`));
+      },
+      preview(orgId, payload = {}){
+        return request(orgPath(orgId, '/routing/preview'), { method:'POST', body:payload });
       }
     },
     calendarEvents: collectionMethods('calendar_events', 'calendar_event'),

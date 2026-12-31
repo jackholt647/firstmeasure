@@ -9213,7 +9213,9 @@
     persistSchedulePreference({ views:{ ...saved, [id]:{ ...saved[id], ...patch } } });
   }
   function libraryShellHtml(){
-    return `<div class="dash-card dash-schedule-card">${placementBannerHtml()}<div id="dashLibraryView" class="dash-library-view" data-schedule-view="${escapeHtml(viewMode)}" data-patch-opaque></div></div>`;
+    // The view marks its mount with its own classes; without them here every render would swap the mount and start it again.
+    const mounted = libraryView?.id === viewMode && !!libraryView.handle;
+    return `<div class="dash-card dash-schedule-card">${placementBannerHtml()}<div id="dashLibraryView" class="dash-library-view${mounted ? ` fsv fsv-${viewMode}` : ''}" data-schedule-view="${escapeHtml(viewMode)}" data-patch-opaque></div></div>`;
   }
   function closeLibraryView(){
     libraryView?.handle?.destroy();
@@ -9418,6 +9420,37 @@
     }
     return assigneeSetPatch(event, crews, people);
   }
+  /* Drive times between a day's visits (public/v1/routing): read once a day shown, again for a visit it did not hold. */
+  const dayDrives = new Map();
+  function drivesOf(day){
+    let entry = dayDrives.get(day);
+    if (!entry) dayDrives.set(day, entry = { at:new Map(), minutes:[], asked:new Set(), reading:false, read:false, failed:false });
+    const from = window.FirstMateScheduleViews?.days.fromKey(day), until = from && window.FirstMateScheduleViews.days.addDays(from, 1);
+    const missing = from ? scheduleSource.items({ from, until }).filter((item) => !item.all_day && !entry.asked.has(item.id)) : [];
+    if (missing.length && !entry.reading && !entry.failed && window.PlatformAPI?.routing) {
+      entry.reading = true;
+      missing.forEach((item) => entry.asked.add(item.id));
+      window.PlatformAPI.routing.travel(orgId(), day).then((answer) => {
+        entry.at = new Map((answer.event_ids || []).map((id, index) => [String(id), index]));
+        entry.minutes = answer.minutes || [];
+        entry.read = true;
+      }).catch(() => { entry.failed = true; setTimeout(() => { if (dayDrives.get(day) === entry) dayDrives.delete(day); }, 30000); }).finally(() => { entry.reading = false; notifyScheduleSource(); });
+    }
+    return entry;
+  }
+  /* The order a plan's changes are saved in: a person is free before they are given something at that time. Two who swap
+   * the same hours have no such order, so one visit is held by nobody for a moment. */
+  function routeSteps(changes){
+    const left = changes.map((change) => ({ id:change.event_id, from:change.from, to:change.to, start:Date.parse(change.start_at), end:Date.parse(change.end_at) }));
+    const steps = [];
+    while (left.length) {
+      const free = left.findIndex((move) => !left.some((other) => other !== move && other.from === move.to && other.start < move.end && move.start < other.end));
+      if (free >= 0) { const [move] = left.splice(free, 1); steps.push({ id:move.id, to:move.to }); }
+      else { steps.push({ id:left[0].id, to:'' }); left[0].from = ''; }
+    }
+    return steps;
+  }
+  const heldByKeys = (event) => sourceItem(event).assignees.map((who) => who.key);
   const scheduleSource = {
     orgId, canEdit:canEditSchedule,
     escape:escapeHtml,
@@ -9447,6 +9480,41 @@
     /** Two of one assignee's things at the same time: a Set of item ids. */
     doubleBooked:doubleBookedItems,
     warnings:(item) => scheduleOverlapNote(item.raw),
+    /** The day's driving. A plan says who should go where; it never changes when. */
+    routes:{
+      /** (fromId, toId) → minutes, null when it is not known, undefined while it loads. */
+      drive(day){
+        const entry = drivesOf(day);
+        return (from, to) => (entry.read ? entry.minutes[entry.at.get(from)]?.[entry.at.get(to)] ?? null : entry.failed ? null : undefined);
+      },
+      /** What the server would change (routing/service.ts, RoutePlan). Nothing is saved. `lanes`: who may be given visits. */
+      preview:({ day, lanes }) => window.PlatformAPI.routing.preview(orgId(), { date:day, ...(lanes ? { assignees:lanes } : {}) }),
+      /** Saves a plan as one change. Resolves to { ok } or { ok:false, reason:'changed'|'failed' }. */
+      async apply(plan){
+        const moved = plan.changes.some((change) => {
+          const event = scheduleEventById(change.event_id);
+          return !event || eventIsLocked(event) || +eventStart(event) !== Date.parse(change.start_at) || +eventEnd(event) !== Date.parse(change.end_at) || heldByKeys(event).join() !== (change.from || '');
+        });
+        if (moved || !canEditSchedule()) return { ok:false, reason:'changed' };
+        const label = globalThis.PlatformLanguage?.text("scheduling","m_undo_route","Route plan") ?? "Route plan";
+        return withScheduleUndo(label, plan.changes.map((change) => change.event_id), async () => {
+          const save = async (steps) => restoreScheduleItems(steps.map(({ id, to }) => {
+            const event = scheduleEventById(id);
+            return { id:String(id), project_id:clean(event.project_id), floating:event.floating_event === true, event, fields:{ ...heldFields(event), ...reassignedPatch(event, heldByKeys(event)[0] || null, to || null) } };
+          }));
+          const steps = routeSteps(plan.changes), parked = steps.filter((step) => !step.to).map((step) => step.id);
+          try {
+            for (const id of parked) await save([{ id, to:'' }]);
+            await save(steps.filter((step) => step.to));
+          } catch (error) {
+            showToast((globalThis.PlatformLanguage?.text("scheduling","m_d916f201614a78","Assignment failed") ?? "Assignment failed"), scheduleSaveErrorMessage(error, ''), false);
+            return { ok:false, reason:'failed' };
+          }
+          showToast((globalThis.PlatformLanguage?.text("scheduling","m_route_applied","Route planned") ?? "Route planned"), '', true);
+          return { ok:true };
+        });
+      }
+    },
     actions:{
       /** change: { start, end, all_day, from, to } — new times, and who hands over to whom (assignee keys). */
       move(id, change = {}){
@@ -9503,6 +9571,21 @@
         eventEquipmentDetailsOpen = false;
         render();
         renderEventDraftPopover(editorAnchorFor(draft.id) || element);
+      },
+      /** Gives an item a piece of equipment, takes one off (`to` null), or swaps them (equipment lane keys). */
+      async holdEquipment(id, from, to){
+        const event = scheduleEventById(id);
+        if (!event || !canEditSchedule()) return;
+        const unitOf = (key) => clean(key).replace(/^equipment:/, '');
+        const others = (Array.isArray(event.resource_refs) ? event.resource_refs : []).filter((ref) => !(clean(ref?.kind).startsWith('equipment') && [unitOf(from), unitOf(to)].includes(clean(ref.id || ref.unit_id))));
+        const lane = to ? laneByKey(to) : null;
+        const resource_refs = lane ? [...others, { kind:'equipment_unit', id:lane.id, name:lane.name, role:'equipment' }] : others;
+        await withScheduleUndo((globalThis.PlatformLanguage?.text("scheduling","m_undo_equipment","Equipment") ?? "Equipment"), [id], async () => {
+          try {
+            await restoreScheduleItems([{ id:String(id), project_id:clean(event.project_id), floating:event.floating_event === true, event, fields:{ ...heldFields(event), resource_refs } }]);
+            showToast(lane ? lane.name : (globalThis.PlatformLanguage?.text("scheduling","m_equipment_off","Taken off") ?? "Taken off"), sourceItem(event).title, true);
+          } catch (error) { showToast((globalThis.PlatformLanguage?.text("scheduling","m_9b1cfa178d2fa4","Equipment update failed") ?? "Equipment update failed"), scheduleSaveErrorMessage(error, ''), false); }
+        });
       },
       lock:(id, locked) => { const event = scheduleEventById(id); return event ? toggleScheduleEventLock(event, locked) : null; },
       toggleAvailability:(key, day) => toggleSubjectAvailability(key, day),
