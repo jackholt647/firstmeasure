@@ -333,6 +333,13 @@
         },
         unschedule:(id) => change(id, { unschedule:true }, { said:T('unscheduled', 'Waiting to be scheduled') }),
         lock:(id, locked) => change(id, { locked:!!locked }, { over:{ locked:!!locked }, said:locked ? T('locked', 'Locked') : T('unlocked', 'Unlocked') }),
+        /** Says work is finished, or that it is not after all. One change, however many items. */
+        finish(ids, on = true){
+          const mine = ids.map(find).filter(Boolean);
+          if (!mine.length || !canEdit) return Promise.resolve({ ok:false });
+          return save(mine.map((item) => ({ id:item.id, ...(item.project_id ? { project_id:item.project_id } : {}), revision:item.revision, finished:!!on })),
+            { over:new Map(mine.map((item) => [item.id, { finished:!!on, done:!!on }])), said:on ? T('finished', 'Finished') : T('not_finished', 'Not finished') });
+        },
         link:(id, afterId, on = true) => change(id, on ? { after:[{ id:afterId }] } : { not_after:[afterId] }, { said:on ? T('linked', 'Linked') : T('unlinked', 'Link removed') }).then((result) => result.ok),
         holdEquipment(id, from, to){ const item = find(id); return item ? change(id, { ...(from ? { remove:[from] } : {}), ...(to ? { add:[to] } : {}) }, { over:handedOver(item, from, to), said:to ? laneOf(to)?.name || T('saved', 'Saved') : T('equipment_off', 'Taken off') }) : null; },
         async toggleAvailability(key, day){

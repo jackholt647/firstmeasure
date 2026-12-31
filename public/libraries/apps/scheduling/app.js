@@ -177,7 +177,7 @@
   /* The parts of this app that live in files of their own, loaded ahead of it: each is handed the functions and the
    * state it works with (state as get/set, so there is one copy, here) and gives back what the rest of the app calls. */
   const {
-    STALE_TOAST, assigneeSetPatch, changedElsewhereToast, checkStoredScheduleEvent, closeEventDraftPopover,
+    STALE_TOAST, appointmentTypeEventTypeId, assigneeSetPatch, changedElsewhereToast, checkStoredScheduleEvent, closeEventDraftPopover,
     confirmRouteLeavesEditor, deletedElsewhereToast, discardEventEditorDraft, editorAnchorFor,
     editorAssignmentUserList, eventEditorFlow, floatingEventIsDisposableDraft, formatEventDraftTime, groupMemberIds,
     isStaleSaveError, linkCreatedProject, normalizeScheduleRoute, openQueuedScheduleEvents, openScheduleEventEditor,
@@ -2336,6 +2336,14 @@
       }
     }
   }
+  /* What an hour on someone's row most likely is: the company's first appointment type, when they may take one. */
+  function likelyType(target, range){
+    const [kind, id] = clean(target.assignee).split(/:(.*)/), preset = appointmentTypes()[0];
+    if (range.all_day || kind !== 'organization_user' || !preset) return {};
+    const type = appointmentTypeEventTypeId(preset), departments = (preset.configuration?.department_ids || []).map(clean).filter(Boolean);
+    if (!salesResources({ type_id:type }).some((person) => clean(person.id) === id)) return {};
+    return { type_id:type, event_type_id:type, event_type_default_id:type, title:appointmentTypeTitle(preset), appointment_preset_id:preset.id, ...(departments.length ? { department_ids:departments } : {}) };
+  }
   function salesResources(event = {}){
     const eventTypeId = clean(event.event_type_default_id || event.type_id || 'sales_appointment');
     const eventType = schedulingConfig?.event_types?.[eventTypeId] || {};
@@ -3771,7 +3779,7 @@
         const allDay = target.all_day !== false;
         const range = { start:validDate(target.start), end:validDate(target.end) || addDays(target.start, 1), all_day:allDay, schedule_granularity:allDay ? 'date' : 'time' };
         const payload = eventCalendarDefaultDraftPayload(range) || {};
-        const draft = updateFloatingEvent({ ...payload, ...range, id:payload.id || floatingEventId(), ...(target.assignee ? reassignedPatch(payload, null, target.assignee) : {}), floating_event:true });
+        const draft = updateFloatingEvent({ ...payload, ...likelyType(target, range), ...range, id:payload.id || floatingEventId(), ...(target.assignee ? reassignedPatch(payload, null, target.assignee) : {}), floating_event:true });
         eventDraftPopoverId = draft.id;
         eventEditorEventId = '';
         eventDraftProjectQuery = '';
@@ -3979,6 +3987,7 @@
     const mobileToolbar = window.PlatformScheduleView?.mobileCalendarToolbarHtml?.({
       view: viewMode,
       date: anchorDate,
+      dayView: viewMode === 'team', // one person's day: nothing else on the page says which
       viewChoices: mobileViewChoices,
       viewMenuOpen: mobileViewMenuOpen,
       monthMenuOpen: mobileMonthMenuOpen,

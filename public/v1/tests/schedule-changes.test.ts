@@ -179,6 +179,22 @@ test("a time and a person in one change; a day alone keeps the time; the company
   await act("schedule.changes.undo", { change_id: meeting.change_id });
 });
 
+test("work is said to be finished, or not after all, and one undo takes it back", async () => {
+  await setup();
+  const done = await change({ id: "gutters", finished: true });
+  assert.equal(done.label, "Finish Gutters");
+  let gutters = (await stored("frank")).gutters;
+  assert.deepEqual([gutters.status, !!gutters.completed_at], ["completed", true]);
+  await assert.rejects(() => change({ id: "gutters", finished: true }), /already like that/);
+  await act("schedule.changes.undo", { change_id: done.change_id });
+  gutters = (await stored("frank")).gutters;
+  assert.deepEqual([gutters.status, !!gutters.completed_at], ["scheduled", false]);
+  await change({ id: "gutters", finished: true });
+  await change({ id: "gutters", finished: false });
+  assert.equal(!!(await stored("frank")).gutters.completed_at, false);
+  await assert.rejects(() => change({ id: "bundle:gray:job", finished: true }), /which day|no date yet/);
+});
+
 test("placing a waiting job places what is under it and gives the crew to its unassigned work", async () => {
   const { blue } = await setup();
   const done = await change({ id: "bundle:gray:job", start: D(7), add: [`resource_group:${blue}`] });

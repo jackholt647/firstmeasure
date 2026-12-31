@@ -62,7 +62,7 @@ export type ScheduleItem = {
   department_ids: string[]; branch_id: string; start: string; end: string; all_day: boolean; minutes: number;
   parent_id: string; depends_on: Array<{ id: string; type: LinkType; lag_minutes: number }>;
   assignees: ScheduleAssignee[]; equipment: Array<{ key: string; id: string; name: string }>;
-  color: string; icon: string; status: string; locked: boolean; done: boolean; floating: boolean; repeats: boolean;
+  color: string; icon: string; status: string; locked: boolean; done: boolean; /** What a person said; null when nobody did. */ finished: boolean | null; floating: boolean; repeats: boolean;
   confirmation: string; revision: number; can_edit: boolean;
 };
 export type WaitingRow = {
@@ -150,11 +150,21 @@ export async function scheduleContext(auth: PlatformAuthContext): Promise<Schedu
       parent_id: eventParentId(event), depends_on: eventLinks(event).map((link) => ({ id: link.event_id, type: link.type, lag_minutes: link.lag_minutes })),
       assignees: [...assignees.values()], equipment: eventEquipment(event).map((ref) => ({ key: `equipment:${ref.id}`, id: ref.id, name: ref.name })),
       color: text(presentation.color || event.category_color || event.event_color || event.color), icon: text(presentation.icon || event.icon),
-      status: eventStatus(event), locked: eventIsLocked(event), done: ["completed", "complete", "done"].includes(eventStatus(event)), floating: !owner,
+      status: eventStatus(event), locked: eventIsLocked(event), done: ["completed", "complete", "done"].includes(eventStatus(event)), finished: eventFinished(event), floating: !owner,
       repeats: !!text(event.recurrence_series_id), confirmation: text(obj(event.confirmation).status), revision: Math.max(0, Math.floor(Number(event.event_revision) || 0)), can_edit: mayManage
     };
   };
   return { auth, branchId, timezone, eventTypes, people, visible, project, item };
+}
+
+/** Whether a person said the work is finished: true, false, or null when nobody did. The platform itself takes work for
+ * done when its time is up (`completed_emitted_at`), which says nothing. The same answer as the browser's `eventFinished`. */
+export function eventFinished(event: JsonObject): boolean | null {
+  const visit = obj(event.visit_state), stamped = Date.parse(text(event.completed_emitted_at)), over = Number.isFinite(stamped);
+  if (text(event.completed_at) || text(visit.completed_at) || text(visit.status) === "completed") return true;
+  if (["completed", "complete", "done"].includes(eventStatus(event))) return over ? null : true;
+  const window = eventWindow(event);
+  return over && window && stamped >= window.end ? false : null;
 }
 
 /** The kinds of appointment and work this company has, by name. */

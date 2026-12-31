@@ -57,7 +57,7 @@ export async function openPage(browser, { size = [1100, 900], dark = false, metr
   await page.goto('http://weather.test/');
   await page.evaluate(({ metric, on, can, org }) => {
     window.__APP = { userOrgId: org };
-    window.Portal = { appFlags: { has: (app, feature) => app === 'weather' && feature === 'forecast' && on }, can: () => can };
+    window.Portal = { appFlags: { has: (app, feature) => app === 'weather' && feature === 'forecast' && on }, can: () => can, util: { mayUse: () => can } };
     window.PlatformLanguage = { text: (namespace, key, english, values) => values ? english.replace(/\{(\w+)\}/g, (all, name) => values[name] ?? all) : english, context: () => ({ locale: 'en-US', measurement_system: metric ? 'metric' : 'imperial' }) };
     window.PlatformAPI = { publication: { read: () => serverRead(), invoke: async (_org, action, _target, input) => { window.lastAction = action; const answer = await serverSave(input); if (answer.error) throw new Error(answer.error); return { value: answer }; } } };
   }, { metric, on, can, org: ORG });

@@ -17,7 +17,7 @@ import { eventIsAllDay, eventLinks, linkWouldCircle, linkedMoves, shiftLocalDays
 import { placeChildren } from "./placement.js";
 import { MAX_ROSTER_EVENTS, readEventRosters } from "./roster.js";
 import type { AssigneeRecord } from "../assignees/contract.js";
-import { eventTypeId, itemKind, readScheduleRangeItems, scheduleContext, waitingPiles, type ScheduleContext, type ScheduleProject } from "./schedule.js";
+import { eventTypeId, itemKind, readScheduleRangeItems, scheduleContext, waitingPiles, type ScheduleContext, type ScheduleProject, eventFinished } from "./schedule.js";
 
 /**
  * Changing the schedule: everything a person does by hand, for the assistant, the widgets and outside agents
@@ -58,6 +58,8 @@ export const scheduleChangeSchema = z.object({
   after: z.array(z.object({ id, type: z.enum(["finish_to_start", "start_to_start", "finish_to_finish"]).optional(), lag_minutes: z.number().int().optional() }).strict()).max(20).optional(),
   not_after: z.array(id).max(20).optional(),
   locked: z.boolean().optional(),
+  /** A person says the work is done, or that it is not after all. Pays nobody and closes nothing. */
+  finished: z.boolean().optional(),
   /** Linked items stay where they are. */
   leave_linked: z.boolean().optional(),
   create: z.object({ title: z.string().trim().min(1).max(200), type_id: z.string().trim().max(120).optional(), notes: z.string().trim().max(4000).optional() }).strict().optional(),
@@ -70,18 +72,18 @@ export const scheduleChangeSchema = z.object({
 export const scheduleChangesSchema = z.object({ changes: z.array(scheduleChangeSchema).min(1).max(100), label: z.string().trim().max(200).optional() }).strict();
 export type ScheduleChange = z.infer<typeof scheduleChangeSchema>;
 
-export type HeldSide = { start: string; end: string; all_day: boolean; when: string; assignees: Array<{ key: string; name: string }>; equipment: string[]; after: string[]; locked: boolean };
+export type HeldSide = { start: string; end: string; all_day: boolean; when: string; assignees: Array<{ key: string; name: string }>; equipment: string[]; after: string[]; locked: boolean; finished: boolean };
 export type PlannedChange = { id: string; project_id: string; kind: string; title: string; project_title: string; because: "asked" | "under" | "linked"; action: "added" | "removed" | "changed"; before: HeldSide | null; after: HeldSide | null };
 export type PlanNote = { code: string; message: string; event_id: string };
 export type PlannedDayOff = { assignee: string; name: string; from: string; until: string; off: boolean; reason: string; when: string };
 export type SchedulePlan = { timezone: string; label: string; changes: PlannedChange[]; days_off: PlannedDayOff[]; warnings: PlanNote[]; problems: PlanNote[]; can_apply: boolean; signature: string };
 
 // ---- What an item holds: the fields a schedule change can touch ----
-const HELD = ["start_at", "end_at", "all_day", "schedule_granularity", "duration_minutes", "status", "resource_refs", "assigned_user_ids", "assigned_users", "assigned_user_id", "assigned_user_name", "assignee_label", "depends_on", "locked", "schedule_locked", "schedule_lock", "parent_event_id", "placement"] as const;
+const HELD = ["start_at", "end_at", "all_day", "schedule_granularity", "duration_minutes", "status", "completed_at", "resource_refs", "assigned_user_ids", "assigned_users", "assigned_user_id", "assigned_user_name", "assignee_label", "depends_on", "locked", "schedule_locked", "schedule_lock", "parent_event_id", "placement"] as const;
 const heldFields = (event: JsonObject): JsonObject => Object.fromEntries(HELD.map((field) => [field, event[field] === undefined ? null : structuredClone(event[field])])) as JsonObject;
 const whoKeys = (event: JsonObject) => [...new Set([...eventAssignees(event).map((ref) => `${ref.kind}:${ref.id}`), ...list(event.assigned_user_ids).map((entry) => `organization_user:${text(entry)}`)])].sort();
 const datesKey = (event: JsonObject) => { const window = eventWindow(event); return window ? `${window.start}-${window.end}-${event.all_day === true}` : ""; };
-const restKey = (event: JsonObject) => JSON.stringify([whoKeys(event), eventEquipment(event).map((ref) => ref.id).sort(), eventLinks(event).map((link) => [link.event_id, link.type, link.lag_minutes]).sort(), eventIsLocked(event)]);
+const restKey = (event: JsonObject) => JSON.stringify([whoKeys(event), eventEquipment(event).map((ref) => ref.id).sort(), eventLinks(event).map((link) => [link.event_id, link.type, link.lag_minutes]).sort(), eventIsLocked(event), eventFinished(event) === true]);
 const heldKey = (event: JsonObject | null | undefined) => (event ? `${datesKey(event)}|${restKey(event)}` : "");
 
 // ---- The schedule while a plan is made ----
@@ -331,6 +333,10 @@ async function makePlan(auth: PlatformAuthContext, input: unknown): Promise<Plan
         event = { ...event, depends_on: links as unknown as JsonObject[] };
       }
       if (change.locked === true && !eventIsLocked(event)) event = { ...event, locked: true, schedule_locked: true, schedule_lock: { ...obj(event.schedule_lock), locked: true, reason: "manual" } };
+      if (change.finished !== undefined && (eventFinished(event) === true) !== change.finished) {
+        if (change.finished && !eventWindow(event)) throw new Problem("not_scheduled", `${name} has no date yet.`);
+        event = { ...event, status: change.finished ? "completed" : "scheduled", completed_at: change.finished ? new Date().toISOString() : "" };
+      }
       work.put(projectId, event, "asked");
       if (datesKey(before) !== datesKey(event)) follow(projectId, eventId, change.leave_linked === true);
       // An assignee picked for a pile goes onto the work under it that nobody holds yet.
@@ -373,7 +379,7 @@ async function makePlan(auth: PlatformAuthContext, input: unknown): Promise<Plan
   const side = (event: JsonObject | null, projectId: string): HeldSide | null => {
     if (!event) return null;
     const item = ctx.item(event, projectId ? work.projects.get(projectId)!.project : null);
-    return { start: item.start, end: item.end, all_day: item.all_day, when: whenText(item, timezone), assignees: item.assignees.map((entry) => ({ key: entry.key, name: entry.name })), equipment: item.equipment.map((entry) => entry.name), after: item.depends_on.map((link) => link.id), locked: item.locked };
+    return { start: item.start, end: item.end, all_day: item.all_day, when: whenText(item, timezone), assignees: item.assignees.map((entry) => ({ key: entry.key, name: entry.name })), equipment: item.equipment.map((entry) => entry.name), after: item.depends_on.map((link) => link.id), locked: item.locked, finished: item.finished === true };
   };
   const order = { asked: 0, under: 1, linked: 2 };
   const changes = slots.map((slot): PlannedChange => {
@@ -390,7 +396,7 @@ function labelOf(changes: PlannedChange[]) {
   const asked = changes.filter((change) => change.because === "asked"), first = asked[0];
   if (!first) return "Schedule change";
   if (asked.length > 1) return `${asked.length} schedule changes`;
-  const verb = first.action === "added" ? "Add" : first.action === "removed" ? "Remove" : !first.before?.start && first.after?.start ? "Schedule" : first.before?.start && !first.after?.start ? "Take off the schedule:" : first.before?.start !== first.after?.start || first.before?.end !== first.after?.end ? "Move" : "Change";
+  const verb = first.action === "added" ? "Add" : first.action === "removed" ? "Remove" : !first.before?.start && first.after?.start ? "Schedule" : first.before?.start && !first.after?.start ? "Take off the schedule:" : first.before?.start !== first.after?.start || first.before?.end !== first.after?.end ? "Move" : first.before?.finished !== first.after?.finished ? (first.after?.finished ? "Finish" : "Reopen") : "Change";
   return `${verb} ${first.title}`;
 }
 export async function planScheduleChanges(auth: PlatformAuthContext, input: unknown): Promise<SchedulePlan> { return (await makePlan(auth, input)).plan; }

@@ -30,6 +30,7 @@ export const replanTheSchedule: HowToEntry = {
   ],
   notes: [
     "A new appointment with a customer is booked in the booking window, not here.",
+    "Work that is over is said to be finished with `finished: true`; that pays nobody and closes nothing.",
     "A locked item does not move, and a person or company set to refuse double booking refuses it: say so and offer another way."
   ]
 };
