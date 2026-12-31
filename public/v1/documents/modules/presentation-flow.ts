@@ -265,7 +265,8 @@ Frames are points on the slide (or the pop-up); left out, it goes in the middle.
       const page = model.createPage("custom", { name, popup }), size = taps.popupSize(page, FMDocModel.paperDimensions(layout) as { w_pt: number; h_pt: number }), fill = background(layout, String(color));
       return { ...page, children: [{ ...fill, frame: { ...asObject(fill.frame), w: size.w, h: size.h } }] };
     }).catch((error) => { throw new Error(`${errorMessage(error)} Nothing was saved.`); });
-    return saved(run, ctx, open, layout, made.pages, "Changed what a presentation does.", { ...(made.created.length ? { new_ids: made.created } : {}), ...(Object.keys(made.names).length ? { names: made.names } : {}) });
+    const done = await saved(run, ctx, open, layout, made.pages, "Changed what a presentation does.", { ...(made.created.length ? { new_ids: made.created } : {}), ...(Object.keys(made.names).length ? { names: made.names } : {}) });
+    return made.covers.length ? { ...done, to_fix: [...made.covers, ...asArray((done as JsonObject).to_fix)] } : done;
   }),
   tool("presentation_make", `Make or change one of the company's own visualizations, for every presentation: their own layers, a product FirstMate does not have, another room. Start from the closest one: copy_of its id with change holding only the fields that differ (a list, like layers, is given whole; read it first with presentation_find, whole true). id instead changes one the company made.
 visual: { name, about?, trades, source: "property" (the home's own FirstMeasure model) | "scene", scene, choices: [{ id, name, options: ["<material>#<color>"], sorts?: every material of that sort, start? }], layers, first put down to last: [{ id, name, about?, on, material or choice, old? (there before the work) }], views }.

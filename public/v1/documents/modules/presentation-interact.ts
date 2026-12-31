@@ -190,7 +190,20 @@ const filledIn = (value: unknown, names: Map<string, string>): unknown => typeof
 
 const label = (text: string, w: number, h: number, primary: boolean) => FMDocModel.createNode("text", { name: "Label", frame: { x: 0, y: Math.max(0, (h - 16) / 2), w, h: 18, layout: "absolute" }, props: { valign: "top", line_height: 1.3, blocks: [{ id: FMDocModel.generateId("blk"), type: "paragraph", align: "center", runs: [{ text, size_pt: 11.5, weight: 700, color: primary ? "#ffffff" : "#101828" }] }] } });
 
-export type Interacted = { created: string[]; names: JsonObject; pages: string[] };
+export type Interacted = { created: string[]; names: JsonObject; pages: string[]; covers: string[] };
+/** What was just put on a page and lies over something that was there: said, so it is moved. */
+function covering(layout: JsonObject, created: string[]) {
+  const called = (node: JsonObject) => `${cleanText(node.name) || cleanText(node.type)} (${idOf(node)})`, out: string[] = [];
+  for (const page of pagesOf(layout)) {
+    const nodes = asArray(page.children).map(asObject).filter((node) => node.type !== "shape" && asObject(node.props).hidden !== true), box = (node: JsonObject) => { const frame = asObject(node.frame); return { x: Number(frame.x) || 0, y: Number(frame.y) || 0, w: Number(frame.w) || 0, h: Number(frame.h) || 0 }; };
+    for (const node of nodes.filter((entry) => created.includes(idOf(entry)))) for (const other of nodes) {
+      if (other === node || created.includes(idOf(other)) && nodes.indexOf(other) > nodes.indexOf(node)) continue;
+      const a = box(node), b = box(other);
+      if (Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 6 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 6) out.push(`${called(node)} overlaps the box of ${called(other)}, which is at x ${b.x}, y ${b.y}, ${b.w} wide, ${b.h} high. Move or resize one of them.`);
+    }
+  }
+  return out.slice(0, 6);
+}
 /** Applies the changes in order to `layout`, in place. Throws what is wrong, saying which change; the caller saves nothing then. */
 export async function applyInteractions(orgId: string, layout: JsonObject, changes: JsonObject[], makePopup: (options: JsonObject) => JsonObject): Promise<Interacted> {
   const visuals = await readVisuals(orgId), bundles = new Map<string, VisualBundle | null>(), created: string[] = [], touched = new Set<string>(), names = new Map<string, string>();
@@ -318,12 +331,14 @@ export async function applyInteractions(orgId: string, layout: JsonObject, chang
     }
     throw new Error(`Say what each change does: add, button, config, tap, hide or popup (not "${what}").`);
   };
-  for (const [index, raw] of changes.entries()) {
+  // New pop-ups first: whatever opens one may be written before it.
+  const makes = (change: JsonObject) => change.do === "popup" && !cleanText(change.popup);
+  for (const [index, raw] of [...changes.entries()].sort(([a, one], [b, two]) => Number(makes(two)) - Number(makes(one)) || a - b)) {
     const { as, ...change } = raw;
-    try { const id = apply(filledIn(change, names) as JsonObject); if (cleanText(as)) names.set(cleanText(as).replace(/^\$/, ""), id); }
+    try { const id = apply(filledIn(change, names) as JsonObject), called = [cleanText(as), ...(makes(raw) ? [cleanText(raw.name)] : [])].filter(Boolean); for (const name of called) names.set(name.replace(/^\$/, ""), id); }
     catch (error) { throw new Error(`Change ${index + 1} (${cleanText(raw.do)}): ${error instanceof Error ? error.message : String(error)}`); }
   }
   const checked = FMDocModel.validateDocument(layout);
   if (!checked.ok) throw new Error(`That would break the presentation: ${checked.errors.slice(0, 3).map((entry) => `${entry.path}: ${entry.message}`).join("; ")}.`);
-  return { created, names: Object.fromEntries(names), pages: [...touched] };
+  return { created, names: Object.fromEntries(names), pages: [...touched], covers: covering(layout, created) };
 }

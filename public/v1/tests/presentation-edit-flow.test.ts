@@ -165,12 +165,13 @@ test("the assistant finds things for a slide, puts them on it and decides what a
 
   const made = await use("presentation_interact", { changes: [
     { do: "add", in: "one", kind: "visual", id: roofId, frame: { x: 200, y: 60, w: 500, h: 300 }, config: { start: { choices: { shingle: `${shingle}#brown` } } }, as: "roof" },
+    { do: "tap", node: "hello", action: { type: "open", page: "$Warranty" } },
     { do: "popup", name: "Warranty", style: "side", title: "Our warranty", text: "Ten years on labor.\nAsk us anything.", as: "more" },
-    { do: "tap", node: "hello", action: { type: "open", page: "$more" } },
     { do: "button", in: "one", text: "Show the deck", action: { type: "visual", node: "$roof", command: { do: "layers", show: "deck" } }, as: "show" },
     { do: "config", node: "$roof", config: { taps: [{ layer: "deck", action: { type: "open", page: "$more" } }] } }
   ] });
   assert.equal(made.ok, true, JSON.stringify(made));
+  assert.match(made.to_fix[0], /overlaps the box of hello/);
   let all = await pages();
   assert.deepEqual(all.map((page) => page.name), ["Welcome", "Choices", "Warranty"]);
   const roof = all[0]!.children.find((node: Json) => node.id === made.names.roof), more = made.names.more;
