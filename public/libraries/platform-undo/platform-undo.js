@@ -227,8 +227,40 @@
     void (direction === 'undo' ? undo() : redo());
   }
 
+  /* A published action that can be taken back says how (`undo: { action, input, label }`, docs/architecture/realtime.md
+   * "Changes an agent made"). Taking it back is that action; putting it back is the same with `redo: true`. */
+  const PUBLISHED = 'fm:published:changed';
+  function said(action){ root.dispatchEvent(new CustomEvent(PUBLISHED, { detail:{ domain:clean(action).split('.')[0].replace(/^schedule$/, 'scheduling'), action } })); }
+  function recordPublished(orgId, how){
+    if (!how?.action || !how.input || !root.PlatformAPI?.publication?.invoke) return null;
+    const run = async (input) => {
+      try {
+        await root.PlatformAPI.publication.invoke(orgId, how.action, { scope:'organization', organizationId:orgId }, input, { idempotencyKey:`${how.action}:${Date.now().toString(36)}${Math.random().toString(36).slice(2)}` });
+      } catch (error) {
+        // Taken back somewhere else already (the assistant's own Undo): that is what was asked for.
+        if (clean(error?.data?.error || error?.data?.code || error?.code) !== 'schedule_change_state') throw error;
+      }
+      said(how.action);
+    };
+    const command = record({ label:how.label, scope:clean(how.action).split('.')[0], metadata:{ published:how.action, input:how.input }, undo:() => run(how.input), redo:() => run({ ...how.input, redo:true }) });
+    return () => (undoStack[undoStack.length - 1]?.id === command.id ? undo() : run(how.input));
+  }
+  /* What the assistant changed for this person is undone from the page like a change made by hand, and every part of the
+   * page that shows it hears `fm:published:changed`. The page itself follows, not the project windows inside it. */
+  function followPublished(){
+    const orgId = clean(root.__APP?.userOrgId);
+    if (root.top !== root || !orgId || !root.PlatformRealtime?.subscribe) return;
+    root.PlatformRealtime.subscribe(orgId, 'published.', (event) => {
+      const { action = '', undo:how = null } = event?.payload || {};
+      if (how) recordPublished(orgId, how);
+      root.dispatchEvent(new CustomEvent(PUBLISHED, { detail:{ domain:clean(event?.topic).slice('published.'.length), action } }));
+    });
+  }
+  if (root.document?.readyState === 'complete') followPublished(); else root.addEventListener?.('load', followPublished, { once:true });
+
   const api = {
     record,
+    recordPublished,
     perform,
     undo,
     redo,

@@ -10,7 +10,7 @@ import { addDays, loadAvailabilityContext, localDate, localInstant, resolveFor }
 import { canViewProject } from "../projects/access.js";
 import { assignmentPolicyForEventType } from "../workforce/assignability.js";
 import { branchScope, canSeeBranches } from "../workforce/branch-scope.js";
-import { hasResourcePermission, resourceDepartmentIds } from "../workforce/department-access.js";
+import { canUseScopedPermission, hasResourcePermission, resourceDepartmentIds } from "../workforce/department-access.js";
 import { resolveAssignableSubjects } from "../workforce/service.js";
 import { eventAssignedUserIds, eventAssignees, eventEquipment, eventIsLocked, eventIsSpan, eventListId, eventParentId, eventResourceType, eventStatus, eventWindow } from "./event-model.js";
 import { MAX_SCHEDULE_RANGE_DAYS, scheduleIndexReady, scheduleSources } from "./event-store.js";

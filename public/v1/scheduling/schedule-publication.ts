@@ -30,7 +30,7 @@ const waitingSchema = object({ id: str, event_id: str, project_id: str, kind, ti
 const laneSchema = object({ key: str, kind: { enum: ["person", "group", "company", "equipment"] }, id: str, name: str, photo: str, color: str, icon: str, type: str, department_ids: strings, member_ids: strings, works: object({ sales: bool, production: bool }) });
 const counts = { type: "object", additionalProperties: int };
 export const scheduleSchema: JsonSchema = object({
-  timezone: str, from: str, until: str, items: array(itemSchema),
+  timezone: str, from: str, until: str, can_edit: bool, items: array(itemSchema),
   totals: object({ items: int, shown: int, by_kind: counts, by_day: counts, by_assignee: array(object({ key: str, name: str, items: int })), nobody: int, double_booked: int }),
   lanes: array(laneSchema), waiting: array(waitingSchema), departments: array(object({ id: str, name: str }))
 }, ["lanes", "waiting", "departments"]);

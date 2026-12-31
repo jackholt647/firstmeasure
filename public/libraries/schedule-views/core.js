@@ -17,7 +17,8 @@
   // Each view's own files. A view loads when it is first shown.
   const FILES = {
     team:['team.css', 'team.js'],
-    jobs:['jobs.css', 'jobs.js']
+    jobs:['jobs.css', 'jobs.js'],
+    calendar:['calendar.css', 'calendar.js']
   };
   const NS = 'schedule-views';
   const views = new Map();
@@ -77,6 +78,7 @@
     week:{ days:7, week:true, label:() => T('range_week', 'Week'), short:() => T('range_week_short', 'W') },
     '2week':{ days:14, week:true, label:() => T('range_2week', '2 Weeks'), short:() => T('range_2week_short', '2W') },
     '6week':{ days:42, week:true, label:() => T('range_6week', '6 Weeks'), short:() => T('range_6week_short', '6W') },
+    month:{ days:42, week:true, label:() => T('range_month', 'Month'), short:() => T('range_month_short', 'M') },
     quarter:{ days:91, week:true, label:() => T('range_quarter', '3 Months'), short:() => T('range_quarter_short', '3M') }
   };
   function period(range, value){
