@@ -62,7 +62,7 @@ so a page needs none of the Scheduling app. One source is shared by every widget
 
 | Read | Gives |
 | --- | --- |
-| `items({ from, until })` | dated items under the header's filters |
+| `items({ from, until })` | dated items under the header's filters; without a range, those read so far, so a view that scrolls also asks for the days it shows |
 | `item(id)`, `projectItems(projectId)`, `project(id)` | one item, a job's items, a job |
 | `lanes({ equipment })` | who can hold work: `{ key, kind, name, photo, color, icon, works, member_ids }` |
 | `availability(key, day)` | whether a lane works that day, and when |
@@ -145,8 +145,9 @@ person or company set to refuse double booking refuses it. The answer says what 
 ## The assistant
 
 `public/v1/assistant/agent/schedule-tools.ts` puts names in front of those reads and actions. `schedule_change` shows what
-would change; `schedule_save` saves exactly that, on the person's yes. That is the one question it asks. An undo is offered
-under the answer and in the page. It takes a person to a view and a date with
+would change; `schedule_save` saves exactly that, on the person's yes. That is the one question it asks: the same change
+worked out again after they answered is still the plan they were asked about. Someone marked off is asked about together with
+who takes over what they had. An undo is offered under the answer and in the page. It takes a person to a view and a date with
 [`platform_navigate`](agent-navigation.md), or shows a widget when a picture answers better.
 
 Suggested questions are the `guided_tab_faqs` entry `portal.scheduling`. Those about something wrong show only while it is

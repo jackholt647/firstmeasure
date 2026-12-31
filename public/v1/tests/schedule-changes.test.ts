@@ -317,3 +317,12 @@ test("linked work moves on the server exactly as the page previews it", async ()
   }
   assert.ok(moved > 200 && blocked > 20, `the rounds exercise it (${moved} moved, ${blocked} blocked)`);
 });
+
+test("whole days in a warning are said as days", async () => {
+  const { describeInterval } = await import("../assignees/staffing-requirements.js");
+  const said = (from: string, until: string) => describeInterval({ from, until }, "America/New_York");
+  assert.equal(said("2027-01-06T05:00:00.000Z", "2027-01-08T05:00:00.000Z"), "Jan 6-7");
+  assert.equal(said("2027-01-06T05:00:00.000Z", "2027-01-07T05:00:00.000Z"), "Jan 6");
+  assert.equal(said("2027-01-30T05:00:00.000Z", "2027-02-02T05:00:00.000Z"), "Jan 30-Feb 1");
+  assert.match(said("2027-01-06T14:00:00.000Z", "2027-01-06T15:00:00.000Z"), /9:00 AM-10:00 AM on Jan 6/);
+});
