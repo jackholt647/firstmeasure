@@ -15,6 +15,11 @@ export const workHailStorm: HowToEntry = {
       refs: { data: ["weather.storms"], tools: ["platform_read"] }
     },
     {
+      title: "Show it",
+      detail: "Where a storm fell is a picture: add the widget weather.storm_map, with day for one storm and territory_id, project_id or lat and lng for a place (without a place it opens on the last storm that hit the company). For one house, or each house of a contact, add weather.house_storms with project_id, contact_id or address. Do not list in words what the widget shows.",
+      refs: { data: ["weather.storms", "weather.house_history"] }
+    },
+    {
       title: "Whose houses it hit",
       detail: "Past customers: read weather.customers_hit with args.day (or from and until) and args.min_in; say total and with_phone as it gives them, and name the largest few with their size. Doors: read canvassing.doors with args.storm the storm's day; for a period, take the days from weather.storms (args.from) and read each day that has doors_hit. One house, at any address: weather.house_history with args.address, project_id, contact_id or door_id.",
       refs: { data: ["weather.customers_hit", "weather.house_history", "canvassing.doors"], tools: ["platform_read"] }

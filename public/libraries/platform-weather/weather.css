@@ -61,7 +61,7 @@
 
 /* Narrow: facts, sizes and the action on one row, the time line under them. */
 .fmw-strip.is-narrow{height:auto;flex-wrap:wrap;gap:6px 10px;padding:10px 12px 8px}
-.fmw-strip.is-narrow .fmw-strip-facts{flex:1 1 84px;width:0;min-width:0}
+.fmw-strip.is-narrow .fmw-strip-facts{flex:1 1 84px;width:0;min-width:0;max-width:none}
 .fmw-strip.is-narrow .fmw-count+em{display:none}
 .fmw-strip.is-narrow .cv-storm-make{width:36px;padding:0}
 .fmw-strip.is-narrow .cv-storm-make span{display:none}
@@ -98,7 +98,34 @@ button.fmw-row:hover{background:color-mix(in srgb,var(--fm-text,#101828) 5%,tran
 .fmw-row-note{grid-column:2/-1;color:var(--fm-text-3,#667085);font-size:12px;font-weight:500}
 @container fmw-house (max-width: 260px){.fmw-row{grid-template-columns:78px 1fr 34px}}
 
+/* What people reported and what was warned of: small, over the hail and under the doors. */
+.fmw-marks{position:absolute;left:0;top:0;z-index:0}
+.fmw-mark{position:absolute;left:0;top:0;width:0;height:0}
+.fmw-mark:hover{z-index:9!important}
+.fmw-mark>span{position:absolute;left:-11px;top:-11px;display:grid;place-items:center;min-width:22px;height:22px;padding:0 4px;box-sizing:border-box;border:1.5px solid #fff;border-radius:7px;background:var(--c);color:var(--ink);box-shadow:0 1px 4px rgba(15,23,42,.35);font-size:10.5px;font-weight:700;line-height:1;white-space:nowrap;transition:transform .22s cubic-bezier(.2,.9,.3,1.3),opacity .2s ease,border-radius .2s ease;cursor:default}
+.fmw-mark i{font-size:10px}
+.fmw-mark>span:hover{transform:scale(1.15)}
+.fmw-mark.is-new>span,.fmw-mark.is-gone>span{opacity:0;transform:scale(.3)}
+.fmw-marks.is-far .fmw-mark:not([data-kind="warning"])>span{border-radius:50%;transform:scale(.45);font-size:0}
+.fmw-marks.is-far .fmw-mark:not([data-kind="warning"]) i{opacity:0}
+.fmw-marks.is-far .fmw-mark[data-kind="warning"]>span{transform:scale(.7)}
+
+/* A map of its own: a dashboard, a project, the assistant. */
+.fmw-map{container:fmw-map/size;position:relative;display:flex;flex-direction:column;width:100%;height:100%;min-height:180px;overflow:hidden;border-radius:inherit;background:var(--fm-surface,#fff)}
+.fmw-map-canvas{flex:1;min-height:0;background:color-mix(in srgb,var(--fm-text,#101828) 7%,transparent)}
+.fmw-map-canvas .gm-style{font-family:inherit}
+.fmw-map-strip{flex:none}
+.fmw-map-note{display:grid;place-items:center;height:100%;margin:0;color:var(--fm-text-3,#667085);font-size:13px}
+.fmw-home{position:absolute;left:0;top:0;width:0;height:0;z-index:4}
+.fmw-home>span{position:absolute;left:-14px;top:-14px;display:grid;place-items:center;width:28px;height:28px;box-sizing:border-box;border:2px solid #fff;border-radius:50%;background:var(--primary,#d93025);color:var(--on-primary,#fff);box-shadow:0 2px 8px rgba(15,23,42,.35);font-size:11px;animation:fmw-in .3s ease both}
+.fmw-open{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;color:var(--fm-text-3,#667085);font-size:13px;text-decoration:none;transition:background .18s ease,color .18s ease}
+.fmw-open:hover{background:color-mix(in srgb,var(--fm-text,#101828) 7%,transparent);color:var(--fm-text,#101828)}
+.fmw-house-name{padding-bottom:2px;color:var(--fm-text-3,#667085);font-size:12px;font-weight:600}
+@container fmw-map (max-height: 230px){.fmw-map .fmw-strip.is-narrow .fmw-line{display:none}}
+@container fmw-map (max-height: 150px){.fmw-map-strip{display:none}}
+
 @media (prefers-reduced-motion: reduce){
+  .fmw-mark>span{transition:none}
   .fmw-hail,.fmw-layer,.fmw-house,.fmw-bars i,.fmw-fold,.fmw-strip-act,.fmw-house-more i{transition:none}
   .fmw-strip-facts.is-in,.fmw-tip,.fmw-bars i.is-live,.fmw-wait{animation:none}
 }

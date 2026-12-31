@@ -104,7 +104,7 @@ Provider `weather` (`weather/publication.ts`). Reads only, for people, the assis
 
 | Data | Answers |
 | --- | --- |
-| `weather.storms` | Without an area, the storms that hit the company, with doors, customers and territories hit. With one (`territory_id`, `project_id`, `lat`/`lng`/`miles`, `bbox` as `south,west,north,east`), whatever fell there. `day` with `outline` adds shapes whose `polygon` goes into `canvassing.territory.save` as it is; over 10 square miles `to_knock` is the hardest-hit part a team can knock |
+| `weather.storms` | Without an area, the storms that hit the company, with doors, customers and territories hit. With one (`territory_id`, `project_id`, `lat`/`lng`/`miles`, `bbox` as `south,west,north,east`), whatever fell there. `day` with `outline` adds shapes whose `polygon` goes into `canvassing.territory.save` as it is; over 10 square miles `to_knock` is the hardest-hit part a team can knock. `area` is the box of what was hit, or of what was asked about: where a map opens |
 | `weather.house_history` | Every storm at a project, contact, door, address or point |
 | `weather.customers_hit` | Past customers hit since their last job was sold, with `total` and `with_phone` counted for the reader. Says a phone number exists, never the number |
 
@@ -123,7 +123,7 @@ Under `/v1/weather/organizations/:orgId`, for a signed-in person of that company
 | `GET /storms/tiles?bbox&day&v` | `{ day, detail: "fine" or "coarse", size, inches_per_step, tiles: [{ lat, lng, max_in, cells }] }`. `day` may be `all`; `cells` is base64 of gzip of `size * size` bytes. Pass the storm's `version` as `v` and the browser keeps it. |
 | `GET /storms/outline?bbox&day&min_in` | `{ outlines: [{ polygon: [{ lat, lng }], square_miles, peak_in }] }`, largest first |
 | `GET /storms/reports?bbox&day&kinds` | `{ reports: [{ id, at, kind, magnitude, lat, lng, place, reporter, remark }], warnings: [{ id, kind, issued_at, expires_at, hail_in, wind_mph, polygons }] }` |
-| `POST /storms/history { points: [{ id, lat, lng }], min_in, from, until }` | `{ places: [{ id, storms: [{ day, live, hail_in, near_in, report }], worst }] }` |
+| `POST /storms/history { points: [{ id, lat, lng }], min_in, from, until }` | `{ places: [{ id, storms: [{ day, live, hail_in, near_in, report }], worst }], hail }` |
 | `POST /forecast { places, from, until }` | See "Forecast" |
 
 Access is declared in `weather/route-access.ts`; nothing under `/v1/weather` but `/ping` answers a stranger. A paid report
@@ -195,14 +195,25 @@ The settings page is `platform-weather/settings.js`, a page for the settings kit
 | Piece | File | Use |
 | --- | --- | --- |
 | Reading, sizes and words | `weather.js` | `on(feature)`; `storms(orgId, { bbox, ... })`, `tiles`, `outline`, `reports`, `history(orgId, points)`, `forecast(orgId, ...)`: one request for the same question asked twice, with the last answers kept; `band(inches)` `{ name, color, from_in }`; `size(inches)` "1.4 in" in the person's units; `dayLabel(day)` |
-| The hail on a map | `storm-layer.js` | `stormLayer({ map, orgId, onStorms, onLoading })` gives `{ show(day or "all" or null), setMinimum(inches), storms(), hailAt(latLng), setInsets, destroy }`. One canvas under the pins, smooth between cells, faded in and out, redrawn from what it already has while the map moves. Fainter at street zoom, where the houses matter |
+| The hail on a map | `storm-layer.js` | `stormLayer({ map, orgId, onStorms, onLoading, onPaint, readout, marks })` gives `{ show(day or "all" or null), setMinimum(inches), setFrom(day), setQuiet(on), storms(), hailAt(latLng), destroy }`. `onPaint(day)` says the picture is up: from then `hailAt` answers what the server answers for a house, or null when the view is so wide that only summaries were drawn. `readout` shows the size under a mouse. One canvas under the pins, smooth between cells, faded in and out, redrawn from what it already has while the map moves. Fainter at street zoom, where the houses matter |
+| What people reported, and warned areas | `storm-marks.js` | Mounted by the layer (`marks: true`) for a picked storm: hail with its size, wind, tornado, and each warning's outline with its hours in a tooltip. Dots until zoomed in. Wind and tornadoes are only ever these: nothing measures them everywhere, so nothing is painted |
 | Every storm in view | `storm-strip.js` | `stormStrip(host, { storms, coverage, selected, minimum, count, onSelect, onMinimum, actions })`: a time line of the storms, their sizes, the legend, and what the host can do with the picked one |
 | What fell on a house | `house-storms.js` | `houseStorms(host, { orgId, point or history, limit })`: the largest, then the others by date |
+| A map of storms by itself | `storm-map.js` | `stormMap(host, { orgId, box, day, minimum, house, action })`: layer, marks and strip on a map that fills its host |
 | The forecast | `forecast.js`, `forecast.css` | `day`, `week`, `days`: see "Forecast pieces" |
 | The "Weather" settings page | `settings.js` | `settingsPage(S)`: see "Work limits" |
 
 Pieces lay themselves out by their own width (container queries), take colour from the `--fm-*` tokens and hail colour from
 the bands, animate every appearance and change, and respect `prefers-reduced-motion`.
+
+### Storm widgets
+
+Both name `"feature": "weather.storms"` and draw nothing once it is off (`platform-widgets/weather-widgets.js`).
+
+| Widget | Shows |
+| --- | --- |
+| `weather.storm_map` | `stormMap` over `project_id`, `territory_id` or `lat`/`lng` (`miles` around it, 10 without); without a place, the last storm that hit the company. `day` picks a storm, `min_in` a size. Fills its tile, from 240 by 180 px up. For someone who has Canvassing, a button opens the same storm there |
+| `weather.house_storms` | `houseStorms` for `project_id`, each house of `contact_id`, an `address`, or `lat`/`lng` |
 
 ### Forecast pieces
 

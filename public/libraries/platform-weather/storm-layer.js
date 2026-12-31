@@ -1,7 +1,7 @@
 /* libraries/platform-weather/storm-layer.js
  * Hail on a Google map (docs/architecture/weather.md, "In the browser").
  *
- *   const layer = FirstMateWeather.stormLayer({ map, orgId, from, onStorms, onLoading, onPaint, readout });
+ *   const layer = FirstMateWeather.stormLayer({ map, orgId, from, onStorms, onLoading, onPaint, readout, marks });
  *   layer.show('2026-04-25' | 'all' | null); layer.setMinimum(1.5); layer.setFrom('2025-01-01');
  *   layer.hailAt(latLng); layer.destroy();
  *
@@ -10,7 +10,8 @@
  * when the map settles; while the map moves it is only moved and stretched. A new storm fades in as the old one fades out.
  * `onStorms({ storms, coverage, hail })` answers the storms in view whenever that changes; `onPaint(day)` says a picture
  * is up, from when `hailAt` answers what the server answers for a house (null outside it, or when the view is so wide that
- * only summaries were drawn). `readout` shows the size under a mouse.
+ * only summaries were drawn). `readout` shows the size under a mouse; `marks` adds what
+ * people reported and the warned areas of the picked storm (storm-marks.js).
  */
 (function(){
   const NS = window.FirstMateWeather = window.FirstMateWeather || {};
@@ -88,7 +89,7 @@
     context.putImageData(image, 0, 0);
   }
 
-  function stormLayer({ map, orgId, onStorms, onLoading, onPaint, readout = false, until, from } = {}){
+  function stormLayer({ map, orgId, onStorms, onLoading, onPaint, readout = false, marks: withMarks = false, until, from } = {}){
     NS.ensureStyles?.();
     const g = window.google.maps;
     const state = { day: null, minimum: 0, storms: [], coverage: null, answer: null, painted: null, field: null, turn: 0, timer: 0, loading: 0, misses: 0, dead: false, asked: '' };
@@ -117,6 +118,7 @@
     ] : [];
     const overlay = new Layer();
     overlay.setMap(map);
+    const marks = withMarks ? NS.stormMarks?.({ map, orgId }) : null;
 
     const versionOf = (day) => state.storms.find((storm) => storm.day === day)?.version || '';
     const window_ = () => ({ ...(from ? { from } : {}), ...(until ? { until } : {}) });
@@ -241,6 +243,7 @@
         state.coverage = answer.coverage;
         state.answer = answer;
         onStorms?.(answer);
+        marks?.show(state.day);
         if (state.day && state.day !== 'all' && versions !== '[]' && !versions.includes(JSON.stringify([state.day, versionOf(state.day)])) && versionOf(state.day)) draw(false);
       } catch (error) {
         if (state.asked === key) { state.asked = ''; onStorms?.({ storms: state.storms, coverage: state.coverage, error }); again(error, readStorms); }
@@ -253,7 +256,9 @@
         if (state.dead) return;
         // The bands and versions come with the storms: the first picture waits for them, later ones do not.
         if (!state.answer) await readStorms(); else readStorms();
-        if (!state.dead) draw(state.field?.day !== state.day);
+        if (state.dead) return;
+        if (state.answer) marks?.show(state.day);
+        draw(state.field?.day !== state.day);
       }, wait);
     }
     /** The painted value at a point; null where nothing is painted. */
@@ -270,18 +275,18 @@
     const listener = map.addListener('idle', () => settle());
 
     return {
-      show(day){ if (day === state.day) return; state.day = day || null; if (overlay.root && state.answer) draw(true); else settle(0); },
+      show(day){ if (day === state.day) return; state.day = day || null; if (state.answer) marks?.show(state.day); if (overlay.root && state.answer) draw(true); else settle(0); },
       shown: () => state.day,
       setMinimum(inches){ const next = Number(inches) || 0; if (next === state.minimum) return; state.minimum = next; repaint(true); },
       storms: () => state.storms,
       /** How far back "all" goes and storms are listed. */
       setFrom(day){ if ((day || '') === (from || '')) return; from = day || ''; state.asked = ''; readStorms(); if (state.day === 'all') draw(true); },
       /** No size under the pointer while something else is being done on the map. */
-      setQuiet(on){ state.quiet = !!on; if (on) tip.classList.remove('is-on'); },
+      setQuiet(on){ state.quiet = !!on; marks?.setQuiet(on); if (on) tip.classList.remove('is-on'); },
       /** The hail at a point, in inches, as the server reads it for a house; null where the picture cannot say. */
       hailAt: (point) => state.field?.fine ? valueAt(point) : null,
       refresh(){ state.asked = ''; NS.forget(); settle(0); },
-      destroy(){ state.dead = true; clearTimeout(state.timer); listener?.remove?.(); for (const each of pointer) each?.remove?.(); overlay.setMap(null); }
+      destroy(){ state.dead = true; clearTimeout(state.timer); listener?.remove?.(); for (const each of pointer) each?.remove?.(); overlay.setMap(null); marks?.destroy(); }
     };
   }
 

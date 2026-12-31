@@ -22,7 +22,7 @@
     const swatch = (inches) => { const band = NS.band(inches); return `<i class="fmw-dot" style="--c:${band?.color || 'var(--fm-text-4,#98a2b3)'}" aria-hidden="true"></i>`; };
     function near(storm){
       if (storm.report) return t('house_reported', '{size} reported {distance} away', { size: NS.size(storm.report.size_in), distance: NS.distance(storm.report.miles) });
-      return storm.near_in > storm.hail_in + 0.2 ? t('house_near', '{size} close by', { size: NS.size(storm.near_in) }) : '';
+      return storm.near_in > storm.hail_in + 0.2 || (!NS.band(storm.hail_in) && storm.near_in > storm.hail_in) ? t('house_near', '{size} close by', { size: NS.size(storm.near_in) }) : '';
     }
     function headHtml(){
       const { history } = state;

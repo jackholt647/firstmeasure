@@ -12,8 +12,8 @@
  */
 (function(){
   const NS = window.FirstMateCanvassing = window.FirstMateCanvassing || {};
-  const REV = '20261230-2';
-  const FILES = ['weather', 'storm-layer', 'storm-strip', 'house-storms'].map((name) => `/libraries/platform-weather/${name}.js?v=${REV}`);
+  const REV = '20261231-1';
+  const FILES = ['weather', 'storm-layer', 'storm-marks', 'storm-strip', 'house-storms'].map((name) => `/libraries/platform-weather/${name}.js?v=${REV}`);
   const STORE_KEY = 'fm_canvassing_storms_v1';
   const TERRITORY_COLOR = '#db2777';
   const available = () => window.Portal?.appFlags?.has?.('weather', 'storms') === true;
@@ -153,7 +153,7 @@
       }
       if (!S.layer) {
         S.layer = W().stormLayer({
-          map: ctx.map().map(), orgId: ctx.orgId, readout: true,
+          map: ctx.map().map(), orgId: ctx.orgId, readout: true, marks: true,
           onStorms: (answer) => S.strip?.update({ storms: answer.storms, coverage: answer.coverage, tooFar: !!answer.tooFar, error: answer.error || null }),
           onLoading: (busy) => S.strip?.update({ loading: busy }),
           onPaint: (day) => { if (!S.on) return; const fresh = S.pictured !== day; S.pictured = day || ''; if (readDoors(true) || fresh) apply(); }

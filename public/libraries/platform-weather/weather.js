@@ -11,7 +11,7 @@
 (function(){
   const root = window;
   const NS = root.FirstMateWeather = root.FirstMateWeather || {};
-  const STYLE_REV = '20261230-1';
+  const STYLE_REV = '20261231-1';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const clean = (value) => String(value ?? '').trim();
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -91,6 +91,7 @@
     for (let start = 0; start < list.length; start += 1000) {
       const body = { points: list.slice(start, start + 1000).map(({ id, lat, lng }) => ({ id: String(id), lat: Number(lat), lng: Number(lng) })), ...options };
       const data = await read(JSON.stringify([orgId, 'history', body]), LIVE_MS, () => send(orgId, '/storms/history', { body }));
+      useBands(data.hail);
       for (const place of data.places) answers.set(place.id, place);
     }
     return answers;

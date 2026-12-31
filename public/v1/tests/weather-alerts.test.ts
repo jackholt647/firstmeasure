@@ -154,6 +154,8 @@ test("published: the company's storms, an area's, a house's, and the customers h
   (await import("../weather/storms.js")).forgetStorms();
   const company = value(await read("weather.storms"));
   assert.deepEqual(company.storms.map((row: any) => [row.day, row.doors_hit, row.customers_hit]).slice(0, 2), [[today, 2, 2], [yesterday, 0, 0]]);
+  const { area: hit } = company.storms[0];
+  assert.ok(hit.south < hit.north && hit.west < hit.east, "the storm map opens on what was hit");
   const one = value(await read("weather.storms", { day: today, outline: true, min_in: 2 })).storms[0];
   assert.ok(one.outlines[0].polygon.length > 3 && one.outlines[0].square_miles > 5);
   const ask = async () => value(await read("weather.storms", { day: today, outline: true })).storms[0], whole = await ask();
@@ -161,6 +163,7 @@ test("published: the company's storms, an area's, a house's, and the customers h
   assert.deepEqual((await ask()).to_knock, whole.to_knock, "the patch that was offered is the patch a yes gets");
   const area = value(await read("weather.storms", { lat: 32.7, lng: -98.4, miles: 5 }));
   assert.deepEqual([area.storms[0].day, area.storms[0].square_miles > 0], [yesterday, true]);
+  assert.ok(area.area.south < 32.7 && area.area.north > 32.7, "an area that was named comes back as its box");
   assert.notEqual((await read("weather.storms", { outline: true })).status, "ready");
 
   const house = value(await read("weather.house_history", { project_id: "sold_measured" }));

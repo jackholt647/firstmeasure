@@ -363,9 +363,28 @@ everything floats over it.
 - **Name, phone and note** opens as a card under the outcomes. The phone is the platform phone input
   (`libraries/phone-input`, calling codes from the signup options): it formats as typed and is saved in E.164. A phone
   that is not complete, or an email that is not valid, stops the knock or save with a message by the field.
+- **Storms** (`storms.js`, on the [weather](weather.md) pieces): see [Storms](#storms).
 - **Loading doors:** doors are read for the area in view at any zoom (at most 2000 a read, which the count says).
   The outcome chips filter in the page, so their counts stay true. The camera opens where the person left it, else
   on the branch's doors; on a phone the first location fix wins.
+
+## Storms
+
+Only for a company with `weather.storms`: without it the page has no button, no request and no file of it.
+
+- The **Storm button** lays the hail of two years under the pins and brings the strip of storms up from the bottom. Picking
+  a bar shows that storm alone; a size in the legend hides what was smaller. On, the storm and the size are kept on the
+  device; the storm is in the address (`?storm=YYYY-MM-DD`), which is what an alert and the storm map widget link to.
+- **Doors:** a hit door carries its size on the pin, in the list and in clusters. With a storm or a size picked the others
+  step back, and the list shows only the hit doors, grouped by size, largest first. A door is hit from the size picked, and
+  never below the smallest size shown. A home that asked not to be knocked is never marked: hail is a reason to knock.
+- A door's size is read from the painted picture, which holds the server's cells, so running along the strip asks nothing.
+  Only a view too wide for that asks `POST /storms/history`.
+- **The door's panel** says the largest hail on the house and opens into every storm (`houseStorms`). A storm there opens on
+  the map. It says what fell, never that a roof is damaged.
+- **Make territory** (`manage_canvassing`) outlines the picked storm in view, less what other territories cover, and opens
+  the ordinary territory form with a name filled in. The storm's other patches wait beside it; a tap takes one instead.
+- **Read by others:** `canvassing.doors` with `storm` and `min_in` answers the doors a storm hit (`doorsHitBy`).
 
 ## The old pins
 
@@ -376,6 +395,8 @@ id, so a second run changes nothing), keeps `platform_project_id` as the door's 
 the last other status and the project), then records the import. The old documents are left in place.
 
 ## Tests
+
+`tests/canvassing-storms.test.ts` covers which doors a storm hit, for the map and the assistant.
 
 `tests/canvassing.test.ts` (routes, permissions, the import, appointment knocks, offline replays, merges, door-knocking lists, the
 events and default rules, publication, the canvasser field and the Canvasser plan, one door per address, knock
