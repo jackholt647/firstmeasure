@@ -1,3 +1,4 @@
+import type { LibraryKind } from "../contracts.js";
 import { registerLibraryKind } from "../kinds.js";
 import { guidedExperienceKind } from "./guided_experience.js";
 import { guidedTabFaqsKind } from "./guided_tab_faqs.js";
@@ -121,5 +122,5 @@ export function registerAllLibraryKinds() {
   registerLibraryKind(weatherDefaultsKind);
   registerLibraryKind(collectionViewKind);
   registerLibraryKind(teamPostEventKind);
-  for (const kind of visualKinds) registerLibraryKind(kind);
+  for (const kind of visualKinds) registerLibraryKind(kind as unknown as LibraryKind<unknown>);
 }

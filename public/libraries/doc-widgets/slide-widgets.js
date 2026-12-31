@@ -315,6 +315,35 @@
     return light !== null && light < .45;
   }
   /** draw(box, config, on): `on` is { ctx, still, live, edit, tidy(fn), words(el, setting, value), picture(el, setting) }. */
+  /**
+   * What goes in `config`, for whoever fills a widget in without its panel (the assistant). A picture, video or file
+   * is { media_id } or { url }; an `action` is one of FMPresentActions.ACTIONS.
+   */
+  const GUIDES = {
+    'doc.hotspots': 'media: the picture. points: [{ x: 0.3, y: 0.4 (share of the picture from its top left), title, text, media?, icon?, action? }]. A point with an action does that instead of showing its words.',
+    'doc.before_after': 'before and after: two pictures of the same place. start: 50 (where the line is, %). down: true for a line that moves up and down.',
+    'doc.photo_carousel': 'media: [{ media: { media_id }, caption: "New ridge, Elm Street" }]. autoplay: true with interval_ms: 5000.',
+    'doc.photo_grid': 'media: [{ media: { media_id }, caption }]. columns: 3.',
+    'doc.media_popup': 'media: a picture, or video_url: an address. caption. It opens over the slide on a tap. For anything more use a pop-up.',
+    'doc.tabs': 'items: [{ label: "Warranty", pane: "<element id>" }], open: the first pane. Each pane is an element of its own on the slide, a frame as a rule, all with the same group and all but the first hidden; the tabs show one of them.',
+    'doc.accordion': 'items: [{ label: "How long does it take?", pane: "<element id>" }], open: the first pane. Panes as for doc.tabs: elements with the same group, all but the first hidden, below the headings.',
+    'doc.steps': 'items: [{ title: "Inspection", text: "We measure the roof", icon?: "eye", media?, action? }], in order.',
+    'doc.video': 'media: an uploaded video, or url: YouTube, Vimeo, Loom, Wistia or a file address. start, end: "0:12". autoplay: true starts it without sound; loop: true. chapters: [{ at: "0:40", title: "The ridge", action? }] (an action runs when the video gets there).',
+    'doc.video_swipe': 'media: an uploaded video, or url: a file address (not YouTube). start, end: "0:12". turns: 1 (how many swipes across go through it). loop: true for a walk all the way round.',
+    'doc.audio': 'media: a recording, or url: a file address. title.',
+    'doc.photo_360': 'media: one equirectangular photo (twice as wide as high). yaw, pitch, zoom: where it starts, in degrees. points: [{ title, yaw, pitch, action? }].',
+    'doc.compare_table': 'columns: [{ title: "Architectural", note?, best?: true, action? }], two to five. rows: [{ label: "Warranty", a: "30 years", b: "50 years", c: "yes" }]: a is the first column, b the second; yes and no become marks.',
+    'doc.calculator': 'inputs: [{ key: "months", label, kind: "slider" | "number" | "choice", unit: "" | "money" | "percent", value, min, max, step, from?: "total" (starts at the estimate\'s total) }]; a choice has choices: "10, 15, 20". results: [{ label, formula: "pay(rate, months, amount)", unit, main?: true }]. A formula has + - * / ( ), min, max, round, if(test, then, else) and pay. It is an example for the customer, never the estimate\'s price. note: small print.',
+    'doc.quiz': 'questions: [{ title, several?: true, answers: [{ text, icon?, points_to?: "metal", action? }] }]. results: [{ id: "metal", title, text, button?, action? }]: the one most answers point to is shown at the end. Without results it says thanks.',
+    'doc.reviews': 'source: "collected" shows the company\'s own ratings; limit: 3. source: "typed" with items: [{ text, author, rating: 5, where? }] only for reviews the person gave you word for word; never write one.',
+    'doc.nearby_jobs': 'radius_miles: 10, limit: 8. The company\'s finished jobs that are marked to show; nothing to type.',
+    'doc.number': 'value: "1,240", before: "$", after: "+", label: "roofs finished". With look ring or bar, most: 100 is the full ring. Only a number the company gave.',
+    'doc.countdown': 'to: "2027-03-01T17:00:00-05:00", done: what it says afterwards. Only a deadline that is real.',
+    'doc.pdf_pages': 'media: an uploaded PDF. first: 1 (the page it opens at).',
+    'doc.web_page': 'url: "https://…", title: words for the link where the site does not allow being shown inside another.'
+  };
+
+  const guideOf = (spec) => { const looks = arr(arr(spec.configPanel).find((field) => field.key === 'look')?.options).map((option) => option.value); return [GUIDES[spec.id], looks.length > 1 ? `look: ${looks.join(', ')}.` : '', /\bicon\?/.test(GUIDES[spec.id]) ? `icon: ${CHOICES.join(', ')}.` : '', 'Any of them: accent, ink (colors), size (text, pt).'].filter(Boolean).join(' '); };
   function define(spec) {
     const { draw: _draw, name, about, ...rest } = spec;
     const paint = (el, ctx, still) => {
@@ -340,7 +369,7 @@
       const wait = spec.draw(box, config, on);
       return { destroy: () => undo.splice(0).forEach((fn) => { try { fn(); } catch (e) { /* gone with the page */ } }), wait };
     };
-    const def = { category: 'interactive', trades: [], tags: [], terms: [], version: 1, title: name, about, configPanel: [], ...rest,
+    const def = { category: 'interactive', trades: [], tags: [], terms: [], version: 1, title: name, about, configPanel: [], ...rest, guide: guideOf(spec),
       renderStatic(el, ctx) { const drawn = paint(el, ctx, true); return drawn.wait?.then ? drawn.wait.then(() => null, () => null) : null; },
       renderInteractive(el, ctx) { return paint(el, ctx, false); } };
     defs.push(def);

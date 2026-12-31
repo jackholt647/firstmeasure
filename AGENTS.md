@@ -376,7 +376,8 @@ are laid at their real size in each surface's own plane. A maker's picture or lo
 permission. What a tap can do is one list (`firstmate-present-actions.js`); a pop-up is a page that is not a slide, so count
 slides with `FMPresentActions.slides`. What is tapped, swiped or played on a slide is a click widget (`slide-widgets.js`),
 drawn for the canvas, a presentation and paper by one `draw`. Run `tests/visuals.test.ts`,
-`tests/doc-present-popups-browser.test.mjs` and `tests/slide-widgets-browser.test.mjs` in `public/v1` for changes here.
+`tests/doc-present-popups-browser.test.mjs`, `tests/slide-widgets-browser.test.mjs` and `tests/presentation-edit-flow.test.ts`
+in `public/v1` for changes here.
 
 ## Website pages on phones and tablets
 

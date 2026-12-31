@@ -87,7 +87,7 @@ points at something that is gone. Never look for `props.action` by hand.
 hotspots, 360° photo, tabs, a list that opens, steps, comparison table, calculator, quiz, reviews, jobs nearby, number,
 countdown, PDF pages, web page, sound and a picture that opens. Each is an ordinary document widget with `define({...})`:
 `configPanel` is all its settings, `draw(box, config, on)` draws it once for the canvas (`on.edit`), a presentation
-(`on.live`) and paper (`on.still`). A new one gives `about`, `trades`, `tags` and `terms` (the search reads them), at least
+(`on.live`) and paper (`on.still`). A new one gives `about`, `trades`, `tags` and `terms` (the search reads them), a line in `GUIDES` saying what goes in `config` (all the assistant sees), at least
 two looks, a still, and an entry in `starters`.
 
 - What can be changed where it stands is marked, never wired: `on.words(node, setting, value)` for words,
@@ -134,6 +134,16 @@ slide opens them too.
 (`visuals/library.ts companyTrades`, from what it said it does) come first, what suits everyone with them; what only another
 trade would use comes back in `others`, for the closed "Other trades". Everything that can be added carries `trades`, `tags`
 and `terms`. `GET /v1/visuals/organizations/:orgId/library?q=&kinds=` answers with it.
+
+## The assistant
+
+It does what a person does here, on the open presentation's draft (`documents/modules/presentation-flow.ts`; the changes
+themselves are `presentation-interact.ts`): `presentation_find` (the one search; asked in a sentence it falls back to the
+closest), `presentation_interact` (add a visualization, widget, choices or button; a pop-up with its title and text laid
+out; taps, checked with `FMPresentActions.problem` and against the set's own layers, choices and views) and
+`presentation_make` (the company's own set, material or scene, saved with `saveOwnVisual`). A new widget needs no change
+there: its `guide` and `defaults` are what the assistant reads. Slides and pop-ups are kept apart in all of them; a copied
+slide gets its own pop-ups, and taps to something removed go with it. The how-to is `presentation_that_opens_up`.
 
 ## What is recorded
 

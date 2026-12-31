@@ -7,6 +7,7 @@ import { projectPoint, publicReviews, showcaseJobsNear } from "../../platform/po
 import { listDocuments, readDocument, readMediaFile, readMediaMetadata, type JsonObject } from "../../platform/storage.js";
 import { FMDocModel } from "../schemas.js";
 import { VISUAL_WIDGET } from "../../visuals/widget.js";
+import { sharedLibrary } from "../../visuals/shared.js";
 import { documentWidgetResolver, registerDocumentWidgetResolver, type DocumentWidgetServices, type WidgetResolveContext } from "../widgets/registry.js";
 
 const object = (value: unknown): JsonObject => value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : {};
@@ -15,6 +16,8 @@ const text = (value: unknown) => String(value ?? "").trim();
 export const REVIEWS_WIDGET = "doc.reviews", NEARBY_WIDGET = "doc.nearby_jobs";
 /** Widgets filled from the company, not from an estimate's choices. */
 export const COMPANY_WIDGETS: readonly string[] = [VISUAL_WIDGET, REVIEWS_WIDGET, NEARBY_WIDGET];
+// What they are called, take and can be found by, for whatever lists widgets in this process.
+sharedLibrary("doc-widgets/slide-widgets.js");
 const services = { media: { readMediaFile, readMediaMetadata }, platform: { listDocuments, readDocument } } as unknown as DocumentWidgetServices;
 
 let registered = false;

@@ -1,6 +1,7 @@
 import test,{after,before} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
 import {chromium} from 'playwright-core';
 
 // What is tapped, swiped and played on a slide (libraries/doc-widgets/slide-widgets.js), in the player a customer sees and
@@ -39,6 +40,11 @@ async function show(slides,options){
 const node=(page,id)=>page.locator(`[data-node-id="${id}"]`);
 const told=(page,type)=>page.evaluate(type=>told.filter(event=>event.type===type),type);
 const going=(page,id)=>node(page,id).locator('video').evaluate(video=>!video.paused&&!video.ended);
+
+test('the server can read every widget: what it is called, what finds it and what goes in it',()=>{
+ const require=createRequire(import.meta.url),widgets=require('../../libraries/doc-widgets/firstmate-doc-widgets.js'),slides=require('../../libraries/doc-widgets/slide-widgets.js');
+ for(const {id} of slides.definitions){const widget=widgets.get(id);assert.ok(widget?.title&&widget.about&&widget.tags.length&&widget.terms.length&&widget.defaults.config,id);assert.ok(widget.guide.length>60&&!/undefined/.test(widget.guide),id);}
+});
 
 test('every widget in every look is drawn on a slide and as a still, with nothing to press on paper',async()=>{
  const {page,errors}=await blank(),drawn=await page.evaluate(async PHOTO=>{
