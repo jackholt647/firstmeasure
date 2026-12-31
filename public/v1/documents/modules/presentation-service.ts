@@ -641,14 +641,23 @@ async function share_(ctx: PublicationContext, instance: ModuleInstance, definit
   if (access === "choose" && instance.frozen) throw conflict("presentation_frozen", "A sent presentation can only be shared for viewing.");
   if (info.shares.length >= MAX_SHARES) throw conflict("presentation_share_limit", "Revoke an existing link before creating another.");
   const recipients = (input.recipients || []).map(object).map(recipient => ({ name: text(recipient.name), email: text(recipient.email).toLowerCase(), phone: text(recipient.phone), ...(text(recipient.signer_id || recipient.role) ? { signer_id: text(recipient.signer_id || recipient.role) } : {}) })).filter(recipient => recipient.name || recipient.email || recipient.phone).slice(0, 10);
-  const mode = access === "choose" && definition.presentation.customer.contract === "direct" && input.contract?.mode !== "review" ? "direct" : "review";
-  let resolvedContact = "";
+  let mode = access === "choose" && definition.presentation.customer.contract === "direct" && input.contract?.mode !== "review" ? "direct" : "review";
+  let resolvedContact = "", signers = recipients.filter(recipient => recipient.email);
   if (mode === "direct") {
     // The sender authorizes the later issue now, against the draft it will issue.
     const document = await sourceDocument(ctx.organizationId, info.source);
     if (!document) throw badRequest("presentation_direct_source", "Direct contracts need a source draft and its signer.");
+    // A link to hand over, or a text, names no email: the customer the draft is for signs. With no email on file either,
+    // what they choose comes back to us first.
+    if (!signers.length) {
+      const { customer } = await (await documents()).documentScopeEntities(ctx.organizationId, document, object(document.params)), email = text(object(customer).email).toLowerCase();
+      if (email) signers = [{ name: text(object(customer).name) || recipients[0]?.name || "", email, phone: "" }]; else mode = "review";
+    }
+  }
+  if (mode === "direct") {
+    const document = (await sourceDocument(ctx.organizationId, info.source))!;
     // The contact a signer is given is settled now too: the company's own, or the sender when it has none on file.
-    const plan = await (await import("../signing/service.js")).validateSigningIssue(ctx.organizationId, document, recipients, { consent_contact: input.contract?.consentContact, consent_contact_fallback: text(object(auth.identity).email) || text(object(auth.user).email) });
+    const plan = await (await import("../signing/service.js")).validateSigningIssue(ctx.organizationId, document, signers, { consent_contact: input.contract?.consentContact, consent_contact_fallback: text(object(auth.identity).email) || text(object(auth.user).email) });
     resolvedContact = text(object(plan).contact);
   }
   if (input.expiresAt && Date.parse(input.expiresAt) <= Date.now()) throw badRequest("presentation_share_expiry", "Choose a date that is still to come.");
@@ -659,7 +668,7 @@ async function share_(ctx: PublicationContext, instance: ModuleInstance, definit
   const expiresAt = input.expiresAt || new Date(Date.now() + SHARE_DAYS * 86_400_000).toISOString();
   const link = await createPublicLink(ctx.organizationId, { kind: "presentation", resource_type: "document_module_instance", resource_id: instance.id, destination_path: PRESENTATION_PORTAL_PATH + (start ? `?slide=${encodeURIComponent(start)}` : ""),
     allowed_actions: access === "choose" ? ["view", "choose", "submit"] : ["view"], expires_at: expiresAt, created_by: auth.userId, metadata: { project_id: instance.projectId } });
-  const share = { id: link.document.id, access, contract: { mode, ...(input.contract?.consentContact || resolvedContact ? { consentContact: input.contract?.consentContact || resolvedContact } : {}), includePdf: input.contract?.includePdf === true }, recipients, expiresAt, createdBy: auth.userId, createdAt: new Date().toISOString() };
+  const share = { id: link.document.id, access, contract: { mode, ...(mode === "direct" ? { signers } : {}), ...(input.contract?.consentContact || resolvedContact ? { consentContact: input.contract?.consentContact || resolvedContact } : {}), includePdf: input.contract?.includePdf === true }, recipients, expiresAt, createdBy: auth.userId, createdAt: new Date().toISOString() };
   const saved = await save(ctx.organizationId, instance, { presentation: { shares: [...info.shares, share] } });
   await record(ctx.organizationId, saved, { kind: "user", ctx }, "shared", { shareId: share.id, access, recipients: recipients.map(recipient => recipient.email || recipient.phone) });
   await documentEvent(ctx.organizationId, saved, "shared", { share_id: share.id, access }, auth);
@@ -748,7 +757,7 @@ export async function publicPresentationSubmit(token: string, input: { expectedR
   }
   const auth = systemAuth(organizationId);
   instance = (await produce(organizationId, instance, definition, auth, actor)).instance;
-  const recipients = list(found.share.recipients).map(object);
+  const signers = list(contract.signers).map(object), recipients = signers.length ? signers : list(found.share.recipients).map(object);
   const sent = await (await documents()).sendDocument(organizationId, text(meta(instance).contract!.documentId), { recipients, ...(contract.consentContact ? { consent_contact: contract.consentContact } : {}), include_pdf: contract.includePdf === true }, auth);
   instance = await freeze(organizationId, instance);
   await record(organizationId, instance, actor, "contract_sent", { documentId: sent.document.id, snapshotId: sent.snapshot.id });

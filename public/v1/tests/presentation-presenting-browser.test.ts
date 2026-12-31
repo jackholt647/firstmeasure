@@ -6,7 +6,7 @@ import { APP_FILES, newPage, organization, portalStub, SHOTS, type PageOptions }
 
 type Json = Record<string, any>;
 const PHONE = { width: 390, height: 844 }, LAPTOP = { width: 1366, height: 768 };
-const FILES = [...APP_FILES, "doc-parts/firstmate-doc-parts.js", "visuals/firstmate-visuals.js", "doc-present/firstmate-present-actions.js", "doc-present/firstmate-doc-present.js"];
+const FILES = [...APP_FILES.filter((file) => file !== "flows/agentic.js"), "doc-parts/firstmate-doc-parts.js", "visuals/firstmate-visuals.js", "doc-present/firstmate-present-actions.js", "doc-present/firstmate-doc-present.js"];
 
 let made: Promise<Json> | null = null;
 /** The company and a draft proposal whose workflow names the roofing presentation, with something to choose. */

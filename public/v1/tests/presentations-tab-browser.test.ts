@@ -156,7 +156,8 @@ test("a slide's menu hides it, locks it, starts a section and says when it is sh
     await page.locator(".fmpe-ask input").fill("Gutters");
     await page.keyboard.press("Enter");
     await slide.locator(".fmpe-section", { hasText: "Why us" }).waitFor();
-    assert.equal(await slide.locator(".fmpe-marks span").count(), 3);
+    await slide.locator(".fmpe-marks span").nth(2).waitFor(); // hidden, locked, only when
+    assert.match(String(await slide.locator(".fmpe-marks span").nth(2).getAttribute("title")), /gutters/i);
     await shot("slide-marks");
     await page.waitForFunction(() => document.querySelector(".fmpeh [data-editor-state]")?.getAttribute("data-state") === "saved");
     const { modules } = await call("GET", "presentation-modules"), id = modules.find((row: Json) => row.name === "Good / Better / Best presentation").id;

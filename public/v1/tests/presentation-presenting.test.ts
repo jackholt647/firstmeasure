@@ -275,3 +275,20 @@ test("with no signal a prepared presentation opens, takes choices at the last pr
   assert.deepEqual([...now.hidden_slides].sort(), ["choose", "review"]);
   assert.equal((await d.ask("GET", one)).data.presentation.prices_waiting, undefined);
 });
+
+test("a link to hand over needs no email: the draft's customer signs, and with none on file we look first", async () => {
+  // The same deck as a workflow that sends the contract straight away.
+  const direct = String((await presentations.publishPresentation(ctx, presentations.scopePresentationDefinition({ name: "Straight to the contract", customerContract: "direct", layout: slides() }))).id);
+  const contractOf = async (document: any) => {
+    const state = any(await presentations.createPresentation(ctx, { documentId: document.id, moduleId: direct }));
+    const share = any(await presentations.sharePresentation(ctx, state.id, { expectedRevision: state.revision, access: "choose" }));
+    const { getRecord, INSTANCES } = await import("../documents/modules/storage.js");
+    return { share, contract: any(await getRecord(orgId, INSTANCES, state.id)).presentation.shares[0].contract };
+  };
+  const known = await contractOf(await draft());
+  assert.deepEqual([known.contract.mode, known.contract.signers[0].email], ["direct", "pat@example.test"]);
+  assert.equal(JSON.stringify(await presentations.publicPresentation(known.share.token)).includes("signers"), false, "the link does not say who signs");
+  await upsertProjectWithContacts(orgId, { id: "project_no_email", data: { title: "No email", branch_id: "default", contacts: [{ name: "Sam Quiet", phone: "+15555550144", primary: true }] } });
+  const quiet = any(await documents.createDocumentInstance(orgId, "project_no_email", { document_type: "proposal", template_id: "tpl_instant_roofing_detailed", params: { scope_items: [generated] } }, auth)).document;
+  assert.equal((await contractOf(quiet)).contract.mode, "review");
+});
