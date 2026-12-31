@@ -2142,6 +2142,8 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
 
   function renderNode(node, rctx, inFlow) {
     if (!node || node.visible === false) return null;
+    // On a slide, what waits for a tap (the other tabs, a card's back) is not in the picture.
+    if (rctx.mode === "static" && node.props && node.props.hidden === true) return null;
     // Linked nodes render as <a> — the node element itself is the anchor so
     // the DOM contract (data-node-id/data-node-type on the node element,
     // children positioned inside it) is untouched for overlays/hit-testing.

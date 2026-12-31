@@ -1827,7 +1827,11 @@
       : [];
     if (state.sidePanels.length && opts.initialSidePanel) state.activeInspTab = String(opts.initialSidePanel);
 
-    const dims = function () { return M.paperDimensions(state.doc); };
+    // One page at a time (slides): the page on the canvas may have a size of its own, a pop-up.
+    const dims = function () {
+      const found = opts.singlePage === true && state.currentPageId ? M.findPage(state.doc, state.currentPageId) : null;
+      return found ? M.pagePaper(state.doc, found.page) : M.paperDimensions(state.doc);
+    };
     const isViewDoc = function () { return state.doc && state.doc.kind === "view"; };
     if (isViewDoc() && typeof M.normalizeViewHorizontalPositions === "function") {
       M.normalizeViewHorizontalPositions(state.doc, { default_responsive_mode: opts.viewResponsiveDefault });

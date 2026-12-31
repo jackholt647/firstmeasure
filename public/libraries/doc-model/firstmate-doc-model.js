@@ -2971,8 +2971,13 @@
     return paperDimensions(applyThemeLayout(doc, theme) || doc || {});
   }
 
-  /** The paper of one laid-out page (applyThemeLayout's page.layout), else the document's. */
+  /** The paper of one page: a presentation pop-up's own size, a laid-out page's (applyThemeLayout), else the document's. */
   function pagePaper(doc, page) {
+    const popup = page && page.popup;
+    if (popup && Number(popup.w_pt) > 0 && Number(popup.h_pt) > 0) {
+      const paper = paperDimensions(doc || {}), fit = (value, whole) => Math.round(Math.max(120, Math.min(whole, Number(value))));
+      return { w_pt: fit(popup.w_pt, paper.w_pt), h_pt: fit(popup.h_pt, paper.h_pt) };
+    }
     const layout = page && page.layout;
     if (layout && Number(layout.w_pt) > 0 && Number(layout.h_pt) > 0) return { w_pt: Number(layout.w_pt), h_pt: Number(layout.h_pt) };
     return paperDimensions(doc || {});
