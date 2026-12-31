@@ -1,5 +1,5 @@
 {
-  "about": "The shared dashboard widget pool (docs/architecture/dashboards.md, \"The pool and scope\"). Every dashboard kind is declared here once: the files that register it (loaded when a dashboard needs it), the picker group, and its scope: what it takes from the dashboard it sits on (takes), what it cannot draw without (needs), and where a widget carries its own value instead (own: scope -> field path in the widget). The browser (FirstMateDashboard.pool) and the assistant's dashboard tools (v1/platform/dashboards/pool.ts) both read this file. Extend the scope vocabulary only by adding to it.",
+  "about": "The shared dashboard widget pool (docs/architecture/dashboards.md, \"The pool and scope\"). Every dashboard kind is declared here once: the files that register it (loaded when a dashboard needs it), the picker group, and its scope: what it takes from the dashboard it sits on (takes), what it cannot draw without (needs), and where a widget carries its own value instead (own: scope -> field path in the widget). A kind that names a published read (read: provider.export) hands its figures to the assistant with the widget. The browser (FirstMateDashboard.pool) and the assistant's dashboard tools (v1/platform/dashboards/pool.ts) both read this file. Extend the scope vocabulary only by adding to it.",
   "scopes": {
     "organization": {
       "label": "Organization",
@@ -57,7 +57,8 @@
         "libraries/apps/crm/overview.js",
         "libraries/apps/crm/overview-schedule.js",
         "libraries/apps/crm/map-widget.js",
-        "libraries/apps/crm/layouts.js"
+        "libraries/apps/crm/layouts.js",
+        "libraries/apps/crm/insight-widgets.js"
       ]
     },
     "stats": {
@@ -200,6 +201,70 @@
         "crm_view": "options.view_id"
       },
       "about": "A CRM view's rows in a column per stage (or the view's grouping), read-only. Style: columns."
+    },
+    "attention": {
+      "family": "crm",
+      "group": "sales",
+      "title": "Needs attention",
+      "takes": [
+        "crm_view"
+      ],
+      "needs": [
+        "crm_view"
+      ],
+      "own": {
+        "crm_view": "options.view_id"
+      },
+      "read": "crm.attention",
+      "about": "The leads or projects of a CRM view that need someone, by reason: an appointment not confirmed, no next step, too long in their stage, nobody assigned."
+    },
+    "lead_sources": {
+      "family": "crm",
+      "group": "sales",
+      "title": "Where leads come from",
+      "takes": [
+        "crm_view",
+        "period"
+      ],
+      "needs": [],
+      "own": {
+        "crm_view": "options.view_id",
+        "period": "options.period"
+      },
+      "read": "crm.lead_sources",
+      "about": "Leads, sales, value and cost by source in a period (options.period, a preset). Of a CRM view, or of every lead."
+    },
+    "lead_funnel": {
+      "family": "crm",
+      "group": "sales",
+      "title": "Lead funnel",
+      "takes": [
+        "crm_view",
+        "period"
+      ],
+      "needs": [],
+      "own": {
+        "crm_view": "options.view_id",
+        "period": "options.period"
+      },
+      "read": "crm.lead_funnel",
+      "about": "How many leads reached each step of the CRM's funnel and what share went on. options.group: none, source, person, scope, month, branch, setter, rep. Of a CRM view, or of every lead. The stats kind funnel draws any other steps."
+    },
+    "workload": {
+      "family": "crm",
+      "group": "sales",
+      "title": "Workload",
+      "takes": [
+        "crm_view",
+        "period"
+      ],
+      "needs": [],
+      "own": {
+        "crm_view": "options.view_id",
+        "period": "options.period"
+      },
+      "read": "crm.workload",
+      "about": "Who is full and who is free: open leads, to-dos due and overdue, appointments and jobs per person (options.group person) or crew (crew), day by day."
     },
     "kpi": {
       "family": "stats",

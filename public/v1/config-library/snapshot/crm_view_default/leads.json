@@ -1,8 +1,8 @@
 {
   "kind": "crm_view_default",
   "id": "leads",
-  "revision": 1,
-  "sha256": "db7057291aaab8ddad59a5f5dd029d9fb6b3d7ba3fd53e163bef920e8b1ee786",
+  "revision": 2,
+  "sha256": "70ab984bf107e343108203b40966797cdd2d519faa99dc90374c2da021b94c20",
   "title": "Leads",
   "updated_at": "2026-12-30T05:29:26.546Z",
   "updated_by": "gp-774",
@@ -190,24 +190,16 @@
             "span": 12
           },
           {
+            "id": "w3",
+            "kind": "attention",
+            "style": "reasons",
+            "span": 12
+          },
+          {
             "id": "w2",
             "kind": "schedule",
             "style": "timeline",
             "span": 12
-          },
-          {
-            "id": "w3",
-            "kind": "summary",
-            "style": "stats",
-            "span": 12,
-            "options": {
-              "stats": [
-                "rows",
-                "value",
-                "new",
-                "won"
-              ]
-            }
           }
         ]
       }

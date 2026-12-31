@@ -109,7 +109,9 @@ export const OVERVIEW_WIDGET_STYLES = {
   /** The rows on a map with a collapsible list beside it (GP-700, libraries/apps/crm/map-widget.js); projects and leads. */
   map: ["tray"],
   /** The rows as tiles, as the view's tiles setting draws them, and as a board of stage columns (GP-700). */
-  tiles: ["cards"], board: ["columns"]
+  tiles: ["cards"], board: ["columns"],
+  /** What the leads say as a whole (crm/insights.ts, libraries/apps/crm/insight-widgets.js; GP-791). */
+  attention: ["reasons"], lead_sources: ["bars"], lead_funnel: ["steps"], workload: ["week"]
 } as const;
 export type OverviewWidgetKind = keyof typeof OVERVIEW_WIDGET_STYLES;
 export const OVERVIEW_WIDGET_KINDS = Object.keys(OVERVIEW_WIDGET_STYLES) as OverviewWidgetKind[];

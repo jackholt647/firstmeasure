@@ -197,7 +197,8 @@ can be pinned by default for roles; `*` pins it for everyone. Sharing a view or
 making it a role's default needs `manage_company_settings`. Changing a view in the
 browser is unsaved until the person picks **Save for everyone**, **Save as new view**
 or **Discard**; saving checks that they may read the kind it now lists. Pins are per person; a person can hide a shared view without deleting
-it. The view and panel are in the URL (`crmView`, `crmPanel`).
+it. The view is in the URL (`crmView`); `crmPanel=settings` opens CRM settings over it. An old link to a page that
+is gone (`crmPanel=reports`, `duplicates`, `sources`) opens the first view.
 
 Saved views live in the `crm` SQL store (`crm/views.ts`, `crm.sqlite`), with
 preferences, source spend and results.
@@ -371,10 +372,22 @@ record), then stores the most specific matching source (`source_id`, `source_pat
 `source_channel`): Website › Google Ads before Website. A person may correct it on
 the project; a source a person set is never replaced.
 
-**Spend** is entered per source and period (`crm_source_spend`) and prorated by the
-days a report's period overlaps it. A funnel row carries the spend entered on its
-own source; a source that was paid for and brought no leads still shows. Spend and
-cost are shown only with `crm.source_spend` and `manage_company_settings`.
+**One rule names a lead's source** (`crm/lead-source.ts`, `leadSourceId`; GP-791): its
+`source_id` while the catalog has it; else the raw source `raw:<lead_source.kind>` (the
+provider when there is no kind); else none. Every reader uses it: a row's `source_id`
+field and quick filter, the pipeline's source boards, their routing, the insight widgets
+and the statistics fact table. `leadSourceNames` names them: the catalog's path, or for a
+raw source its leads' most common label. Never read `lead_source.source_id` directly to
+say where a lead came from. `tests/crm-insights.test.ts` holds them to one answer for
+every way a lead arrives.
+
+**Spend** is entered per source and period (`crm_source_spend`) where it is shown, on the
+"Where leads come from" widget, and prorated by the days a period overlaps it. A source
+that was paid for and brought no leads still shows. Spend and cost are shown only with
+`crm.source_spend` and `manage_company_settings`.
+
+The catalog's editor is `crm/source-catalog.js` (`FirstMateCrmSourceCatalog.mount`), for
+settings to mount; the Views app has no page for it.
 
 A **referral partner** is a contact whose leads name them
 (`lead_source.referrer_contact_id`); the contact row counts the leads they sent and
@@ -398,11 +411,11 @@ rep). The default funnel is Lead, Appointment set, Appointment held, Won; preset
 replace it (below).
 
 Steps are computed per project from the work event log and are fields on the
-`opportunities` collection. **Reports** (`GET .../funnel/report?from&to&group`) take
-the leads that arrived in the period and count how far each got, grouped by source,
-source type, scope, setter, rep, branch, month or not at all, with step-to-step
-rates, spend and cost per step. Each cell names its projects, and the app opens them
-as a view.
+`opportunities` collection. How many leads got how far is the **lead funnel** widget
+(`lead_funnel`, [CRM overview](crm-overview.md#insight-widgets)): the leads that arrived
+in the period, by source, person, scope, month, branch, setter, rep or not at all, with
+the share that went on from step to step (`funnelCohorts`). What they cost is on the
+sources widget.
 
 ## Appointment setting
 
@@ -705,8 +718,9 @@ consumer outside the CRM tab reads the module or a published provider, not these
 
 The tab:
 
-- **Views menu** (GP-360): pinned views with live counts, more views, New view, then
-  Funnel, Duplicates and Sources. It drops down from the view picker (the header's
+- **Views menu** (GP-360): pinned views with live counts, more views, New view and lists.
+  What the leads say as a whole is widgets on any view's overview
+  ([insight widgets](crm-overview.md#insight-widgets)), never a page here (GP-791). It drops down from the view picker (the header's
   title: the view's icon, name and a caret); at phone width it is a sheet from the
   bottom and also holds CRM settings.
 - **CRM settings** is the gear at the right end of the header (GP-508), like Financials'
@@ -716,7 +730,7 @@ The tab:
   pin loads the CRM bundle and the list is kept on the device). Dragged from the views
   menu or the title onto the left column it is its own tab with the view's icon; opened
   from its pin the CRM shows that view alone, titled with its name and no settings (its title
-  still opens the views menu, with only the views to go to: no New view, lists or Insights;
+  still opens the views menu, with only the views to go to: no New view or lists;
   choosing one opens it as its own pin would, alone when pinned, else in the CRM; GP-720), and
   elsewhere leaves it out of the default view until it is unpinned
   ([left-column pins](app-experience.md)). The views menu still lists it: each view has a
@@ -745,9 +759,9 @@ The tab:
 - **Agenda** for appointments, by day.
 - **Lead drawer** on row select, with its Automation section; the **worklist** as a
   focused full panel.
-- **Funnel**: period and grouping, bars and the table, each cell a link to its leads.
-- **Duplicates**: suggested contacts and projects side by side; keep one or dismiss.
-- **Sources**: the tree with rules, and spend.
+- **Duplicates** (`crm/duplicates.js`): a badge with how many in the header of a view of
+  contacts, there only when there are some. It opens the pairs of contacts and projects
+  side by side; keep one or say they are not the same.
 - **CRM settings**: three tabs, Forms (where it opens), General and Automations. Forms is
   the list Templates › Forms has (`settings/forms.js`, `FirstMateFormsSettings.mount`); its editor
   fills the window under its tabs (`data-fms-space`). A link to the old Flows tab lands on it. General: setup, lead

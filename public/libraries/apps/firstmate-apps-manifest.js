@@ -126,11 +126,11 @@
       fullBleed: true,
       // Its "Search ..." field searches the open view; on a phone the header search folds into an icon (topbar.js).
       presentation: { phoneSearch: 'icon' },
-      params: { crmView: { history:'push' }, crmPanel: { values:['reports','duplicates','sources','settings'], history:'push' }, crmSettings: { values:['forms','general','automations','flows'], history:'replace' } },
+      params: { crmView: { history:'push' }, crmPanel: { values:['settings'], history:'push' }, crmSettings: { values:['forms','general','automations','flows'], history:'replace' } },
       // Its saved views are pinnable subviews, declared by crm/app.js from the organization's views (GP-508).
       dynamicSubviews: true,
       access: { capability: 'apps.crm' },
-      bundles: [versionedBundle('../stage-board/stage-board.js', '20261215-stage-head'), bookingBundle, versionedBundle('crm/actions.js', '20261215-stage-menu'), versionedBundle('../platform-dashboard/dashboard.js', '20261228-gp745'), versionedBundle('../automation-marks/marks.js', '20261215-rows2'), versionedBundle('crm/flow-router.js', '20261215-hot1'), versionedBundle('crm/overview.js', '20261221-gp700b'), versionedBundle('crm/overview-schedule.js', '20261228-message-editor'), versionedBundle('crm/map-widget.js', '20261221-gp700'), versionedBundle('crm/layouts.js', '20261230-gp774'), versionedBundle('../view-kinds/view-kinds.js', '20261230-gp774'), versionedBundle('crm/kinds.js', '20261230-gp774'), versionedBundle('../automation-editor/automation-editor.js', '20261215-ae17'), versionedBundle('crm/app.js', '20261230-gp774')]
+      bundles: [versionedBundle('../stage-board/stage-board.js', '20261215-stage-head'), bookingBundle, versionedBundle('crm/actions.js', '20261215-stage-menu'), versionedBundle('../platform-dashboard/dashboard.js', '20261230-gp791'), versionedBundle('../automation-marks/marks.js', '20261215-rows2'), versionedBundle('crm/flow-router.js', '20261215-hot1'), versionedBundle('crm/overview.js', '20261230-gp791'), versionedBundle('crm/overview-schedule.js', '20261228-message-editor'), versionedBundle('crm/map-widget.js', '20261221-gp700'), versionedBundle('crm/layouts.js', '20261230-gp774'), versionedBundle('../view-kinds/view-kinds.js', '20261230-gp774'), versionedBundle('crm/kinds.js', '20261230-gp774'), versionedBundle('../automation-editor/automation-editor.js', '20261215-ae17'), versionedBundle('crm/insight-widgets.js', '20261230-gp791'), versionedBundle('crm/duplicates.js', '20261230-gp791'), versionedBundle('crm/app.js', '20261230-gp791')]
     },
     {
       id: 'portal.contacts',

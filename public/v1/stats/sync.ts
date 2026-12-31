@@ -22,6 +22,8 @@ import {
   readDocument,
   type JsonObject
 } from "../platform/storage.js";
+import { humanizeSource, leadSourceId, projectSourceFacts, rawSourceKind } from "../crm/lead-source.js";
+import { readSourceCatalog, withPaths } from "../crm/sources.js";
 import { companyMoney, type ProjectMoney } from "../financials/facts.js";
 import { projectFigures } from "../financials/figures.js";
 import { dayIn } from "../financials/values.js";
@@ -223,6 +225,11 @@ export async function refreshProjectFacts(orgId: string, projectIds: string[], o
   const stagesByProject = (await loadStagesByProject(orgId, ids));
   const assignedByProject = (await loadAssignedByProject(orgId, ids));
   const templateTitles = (await loadTemplateTitles(orgId));
+  const catalog = new Map(withPaths((await readSourceCatalog(orgId)).sources).map((source) => [source.id, source]));
+  const leadSource = (data: JsonObject) => {
+    const facts = projectSourceFacts(data), id = leadSourceId(facts, catalog);
+    return { lead_source_id: id, lead_source_label: cleanText(catalog.get(id)?.path_label || facts.source_label) || humanizeSource(rawSourceKind(id)) };
+  };
   const eventCounts = await countProjectEvents(orgId, ids);
 
   let changed = 0;
@@ -277,9 +284,8 @@ export async function refreshProjectFacts(orgId: string, projectIds: string[], o
         ...addressParts(data),
         contact_id: cleanText(data.contact_id || asArray(data.contact_ids)[0]),
         contact_name: cleanText(data.customer_name || data.contact_name),
-        // The CRM source catalog's attribution (crm/sources.ts), which marketing spend is entered against.
-        lead_source_id: cleanText(asObject(data.lead_source).source_id),
-        lead_source_label: cleanText(asObject(data.lead_source).source_path || asObject(data.lead_source).label),
+        // The lead's source as the CRM names it (crm/lead-source.ts); marketing spend is entered against the catalog's ids.
+        ...leadSource(data),
         event_count: eventCounts.get(projectId) || 0,
         schedule_count: asArray(data.events).length,
         ...projectMoneyFacts(projectId, money)

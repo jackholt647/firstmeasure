@@ -352,25 +352,9 @@ test('the CRM tab: views, filters, the board, the drawer, a worklist, reports, s
     await page.waitForFunction((text) => document.querySelector('.crm-wl-head .crm-dim')?.textContent !== text, before, { timeout: 10000 });
     await page.locator('.crm-worklist [data-wl-close]').first().click();
 
-    // Reports: the funnel by source with spend.
+    // What the Insights pages showed is widgets now (crm-insight-widgets-browser.test.mjs): the menu has views and lists only.
     await openMenu(page);
-    await page.locator('[data-open-panel="reports"]').first().click();
-    await page.waitForSelector('.crm-bars');
-    const report = await page.locator('.crm-content').innerText();
-    assert.ok(report.includes('Google Ads') && /spend/i.test(report), 'the funnel groups by source with spend');
-    await shot(page, '06-reports');
-
-    // Sources, Duplicates and Settings with the setup.
-    await openMenu(page);
-    await page.locator('[data-open-panel="sources"]').first().click();
-    await page.waitForSelector('.crm-tree');
-    await shot(page, '07-sources');
-    assert.equal(await page.locator('.crm-intro [data-crm-tip]').isVisible(), true, 'the sources intro is an (i) (FM-493)');
-    assert.equal(await page.locator('.crm-intro .crm-hint-tip').isVisible(), false, 'not a paragraph');
-    await openMenu(page);
-    await page.locator('[data-open-panel="duplicates"]').first().click();
-    await page.waitForSelector('.crm-content .crm-empty, .crm-content .crm-dup');
-    await shot(page, '08-duplicates');
+    assert.equal(await page.locator('.crm-rail [data-open-panel]:visible').count(), 0, 'no pages besides the views');
     // CRM settings is the gear at the right end of the header (GP-508), not an item of the views menu.
     assert.equal(await page.locator('.crm-rail [data-open-panel="settings"]').isVisible(), false, 'no settings in the desktop views menu');
     // GP-617: the gear opens the shared settings window (AppChrome.settingsModal) over the view, never a page in place
@@ -567,24 +551,6 @@ test('the CRM tab: views, filters, the board, the drawer, a worklist, reports, s
     await phone.page.locator('[data-funnel]').scrollIntoViewIfNeeded();
     await shot(phone.page, '13b-phone-settings-funnel');
     await phone.page.locator('.fm-settings-modal [data-settings-modal-close]').click();
-    // On a phone the Sources intro is an (i) at the right under the picker, beside the toolbar, and its tip hangs from it (FM-493).
-    await phone.page.locator('.crm-view-pick').click();
-    await phone.page.waitForFunction(() => document.querySelector('.crm').classList.contains('rail-open'));
-    await phone.page.locator('.crm-rail [data-open-panel="sources"]').click();
-    await phone.page.waitForSelector('.crm-tree');
-    const info = phone.page.locator('.crm-intro [data-crm-tip]');
-    assert.equal(await phone.page.locator('.crm-intro .crm-hint-tip').isVisible(), false, 'the sources intro is hidden until asked for');
-    const pick = await box('.crm-view-pick'), icon = await box('.crm-intro [data-crm-tip]'), add = await box('[data-src-add]');
-    assert.ok(icon.top >= pick.bottom && Math.abs(icon.right - pick.right) < 2, `the (i) is under the picker, at its right: ${JSON.stringify({ pick, icon })}`);
-    assert.ok(Math.abs(add.top - icon.top) < 2, 'beside the toolbar, taking no row of its own');
-    await info.click();
-    assert.equal(await info.getAttribute('aria-expanded'), 'true', 'a tap opens the tip');
-    const tip = await box('.crm-intro .crm-hint-tip');
-    assert.ok(tip.top >= icon.bottom && Math.abs(tip.right - icon.right) < 2 && tip.left >= 0 && tip.right - tip.left > 200, `the tip hangs under the (i), right-aligned, inside the screen: ${JSON.stringify({ icon, tip })}`);
-    assert.equal(await phone.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'the tip does not widen the page');
-    await shot(phone.page, '14-phone-sources-tip');
-    await phone.page.mouse.click(20, 800);
-    assert.equal(await info.getAttribute('aria-expanded'), 'false', 'a tap elsewhere closes it');
     assert.deepEqual(phone.errors, [], 'no page errors on a phone');
   } catch (error) {
     if (current) await shot(current, 'failure').catch(() => null);
@@ -660,7 +626,7 @@ test('the CRM tab: a view pinned to the left column stands alone; Settings › C
     await page.waitForFunction(() => document.querySelector('.crm-pick-name')?.textContent === 'Pipeline');
     await settle(page);
     assert.deepEqual(await page.evaluate(() => window.FirstMateLeftColumnPins.subviews('portal.crm').find((s) => s.id === 'view_pipeline')), { key: 'portal.crm:view_pipeline', appId: 'portal.crm', id: 'view_pipeline', tabId: 'crm', label: 'Pipeline', icon: 'fa-table-columns', route: { crmView: 'view_pipeline' } }, 'each view is a pinnable subview');
-    // GP-520: only the views under "Views" in the views menu are subviews, not More views or Insights.
+    // GP-520: only the views under "Views" in the views menu are subviews, not More views.
     const { subviewIds, menuIds, allIds } = await page.evaluate(async () => {
       const views = (await window.PlatformAPI.crm.views(window.__APP.orgId)).views.filter((v) => !v.hidden);
       return { subviewIds: window.FirstMateLeftColumnPins.subviews('portal.crm').map((s) => s.id).sort(), menuIds: views.filter((v) => v.pinned).map((v) => v.id.toLowerCase()).sort(), allIds: views.map((v) => v.id) };
@@ -674,7 +640,7 @@ test('the CRM tab: a view pinned to the left column stands alone; Settings › C
     await page.click('.crm-head .crm-view-pick');
     await page.waitForSelector('.crm.rail-open');
     assert.ok(await page.locator('.crm-rail [data-open-view="view_new_leads"]').count(), 'the other views are listed');
-    assert.equal(await page.locator('.crm-rail [data-new-view], .crm-rail [data-open-panel]').count(), 0, 'no New view or Insights');
+    assert.equal(await page.locator('.crm-rail [data-new-view], .crm-rail [data-open-panel]').count(), 0, 'no New view or settings');
     await shot(page, '17-pinned-view-alone');
     await page.evaluate(() => { window.__navigated = []; window.Portal.navigation.push = (patch) => window.__navigated.push(patch); });
     await page.click('.crm-rail [data-open-view="view_new_leads"]');

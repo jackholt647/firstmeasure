@@ -602,6 +602,7 @@ CRM settings › Automations saves through the scope template, intake routing an
 rules routes and adds no editor engine. Run `tests/crm-views.test.ts`,
 `tests/crm-rescission.test.ts`, `tests/crm-automation-activity.test.ts`,
 `tests/crm-automations-browser.test.mjs`, `tests/crm-query-pages.test.ts`,
+`tests/crm-insights.test.ts`, `tests/crm-insight-widgets-browser.test.mjs`,
 `tests/crm-groups-browser.test.mjs` and `tests/crm-app-browser.test.mjs` for changes here.
 
 ## Financials

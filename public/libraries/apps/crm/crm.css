@@ -342,25 +342,22 @@ a.crm-btn{text-decoration:none}
 /* CRM settings › Forms: settings/forms.js fills the tab; its editor covers the window under its tabs (data-fms-space). */
 .crm-forms-panel{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
 .crm-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px}
-.crm-report{border:1px solid var(--crm-line);border-radius:12px;overflow:auto}
-.crm-report table{width:100%;border-collapse:separate;border-spacing:0}
-.crm-report th,.crm-report td{padding:10px 12px;border-bottom:1px solid var(--crm-line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-.crm-report th:first-child,.crm-report td:first-child{text-align:left;position:sticky;left:0;background:#fff}
-.crm-report th{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--crm-muted);background:#fff}
-.crm-report tfoot td{font-weight:800;background:var(--crm-bg)}
-.crm-report tfoot td:first-child{background:var(--crm-bg)}
-.crm-cell{border:0;background:none;cursor:pointer;padding:2px 4px;border-radius:6px;text-align:right}
-.crm-cell:hover{background:var(--crm-hover)}
-.crm-cell b{display:block;font-weight:800;color:var(--crm-text)}
-.crm-cell small{color:var(--crm-muted)}
-.crm-bars{display:flex;flex-direction:column;gap:6px;margin:0 0 16px}
-.crm-bar{display:grid;grid-template-columns:140px minmax(0,1fr) 70px;gap:10px;align-items:center;font-size:12px}
-.crm-bar-track{height:12px;border-radius:99px;background:var(--crm-line);overflow:hidden}
-.crm-bar-track span{display:block;height:100%;border-radius:99px;background:var(--crm-accent)}
 .crm-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
 .crm-tree{list-style:none;margin:0;padding:0}
 .crm-tree li{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--crm-line)}
-.crm-dup{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:12px;align-items:center;border:1px solid var(--crm-line);border-radius:12px;padding:12px;margin-bottom:10px}
+/* Duplicates (crm/duplicates.js): the badge on a view of contacts and its window. */
+.crm-dups-badge b{font-variant-numeric:tabular-nums}
+.crm-head-duplicates:empty{display:none}
+.crm-dup{display:grid;grid-template-rows:1fr;transition:grid-template-rows .2s ease-out,opacity .16s ease-out}
+.crm-dup>div{min-height:0;overflow:hidden;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px 0;border-bottom:1px solid var(--crm-line)}
+.crm-dup:last-child>div{border-bottom:0}
+.crm-dup:first-child>div{padding-top:0}
+.crm-dup.is-leaving{grid-template-rows:0fr;opacity:0}
+.crm-dup-head{grid-column:1/-1;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--crm-muted)}
+.crm-dup-head>span{flex:1;min-width:0}
+.crm-dup-side{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;overflow-wrap:anywhere}
+.crm-dup-side .crm-btn{margin-top:4px}
+@media (prefers-reduced-motion:reduce){.crm-dup{transition:none}}
 /* Settings controls (FM-495): every text box and dropdown on a CRM page is drawn, never left to the browser,
    and a dropdown shows its own chevron and cuts a long choice short. */
 .crm-page input:is([type=text],[type=number],[type=date],[type=email],[type=search],[type=url],[type=tel]):not(.crm-btn),.crm-page select:not(.crm-btn),.crm-page textarea{height:32px;min-width:0;max-width:100%;border:1px solid var(--crm-line-strong);border-radius:8px;padding:0 9px;font:inherit;background-color:#fff;color:var(--crm-text);transition:border-color .12s,box-shadow .12s}
@@ -418,10 +415,9 @@ a.crm-btn{text-decoration:none}
   .crm-pick-line .crm-ai-tag{font-size:10.5px;margin-left:6px}
   .crm-title .crm-count{font-size:12px;font-weight:700}
   .crm-pick-caret{display:block;flex:none;color:var(--crm-muted);font-size:12px}
-  .crm-head-actions .crm-settings-btn,.crm-panel-actions{display:none}
+  .crm-head-actions .crm-settings-btn{display:none}
   /* GP-710: the view picker is the top bar's title (app.js showTopBarTitle), so the header is search and icons on one
      line; a panel's header has nothing left and goes. */
-  body.fm-mobile-tab-title .crm-head.is-panel{display:none}
   .crm-rail-item.crm-rail-phone-only{display:flex}
   .crm-head-actions{flex:none;flex-wrap:nowrap;gap:6px}
   .crm-head-actions .crm-btn{width:44px;height:44px;padding:0;border-radius:12px;font-size:15px}
@@ -574,11 +570,8 @@ a.crm-btn{text-decoration:none}
   .crm-page{padding:4px 12px calc(24px + env(safe-area-inset-bottom,0px))}
   .crm-toolbar .crm-btn{height:40px;border-radius:10px}
   .crm-toolbar>span[style*="flex:1"]{display:none}
-  .crm-bar{grid-template-columns:90px minmax(0,1fr) 54px}
-  .crm-dup{grid-template-columns:minmax(0,1fr);border-radius:14px;background:#fff}
   .crm-tree{border:1px solid var(--crm-line);border-radius:14px;background:#fff;overflow:hidden}
   .crm-tree li:last-child{border-bottom:0}
-  .crm-report{background:#fff}
   .crm-packs{grid-template-columns:minmax(0,1fr)}
   .crm-empty{padding:40px 20px}
 }
@@ -599,7 +592,6 @@ a.crm-btn{text-decoration:none}
 .crm-pack .crm-dim{font-size:12px}
 .crm-stars{color:#f5a524;letter-spacing:1px}
 .crm-cell-sub{margin-top:2px;color:var(--crm-muted);font-size:12px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:280px}
-.crm-cell:disabled{cursor:default;opacity:.55}.crm-cell small{display:block;font-size:11px;white-space:nowrap}
 .crm-kv a{color:var(--crm-accent-ink);text-decoration:none;font-weight:600}.crm-kv a:hover{text-decoration:underline}
 /* CRM settings: headings with an (i) instead of a paragraph under them (FM-494). The tip hangs from its host's
    left edge and is no wider than it, so it never runs past the panel; hover shows it where there is a mouse,
@@ -617,13 +609,6 @@ details[data-rt-custom][open]>summary{margin-bottom:10px}
 .crm-packs{align-items:start}
 .crm-pack:not(.on) .crm-dim{display:none}
 @media (max-width:820px){.crm .crm-hint{width:36px;height:36px;margin:-10px -4px;font-size:16px}}
-/* A panel's intro (introTip): an (i) floated right under the title, beside the toolbar, so the text takes no
-   rows; its tip hangs from the right edge instead of the left (FM-493). */
-.crm-intro{float:right;z-index:5;margin:0 0 6px 8px}
-.crm-intro+:not(.crm-toolbar){clear:right}
-.crm .crm-intro .crm-hint{width:32px;height:32px;margin:0;font-size:15px}
-.crm-intro .crm-hint-tip{left:auto;right:0;max-width:min(360px,calc(100vw - 24px))}
-@media (max-width:820px){.crm .crm-intro .crm-hint{width:40px;height:40px;font-size:17px}}
 
 /* CRM settings subtabs */
 .crm-subtabs{display:flex;gap:4px;padding:12px 20px 0;border-bottom:1px solid var(--crm-line);max-width:1280px}

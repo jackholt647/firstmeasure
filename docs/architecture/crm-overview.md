@@ -955,6 +955,37 @@ event types are config library data (kind `schedule_layer`); Scheduling shows th
 - **board** (`columns`, GP-700): the rows in a column per stage (or the view's grouping), read-only cards; with more
   than six columns the empty ones are left out.
 
+## Insight widgets
+
+What a view's rows say as a whole (GP-791): four kinds of the shared pool, drawn by `crm/insight-widgets.js`, for any
+view's overview, any dashboard that gives them a period, and the assistant's answers.
+
+| kind | shows | choices |
+|---|---|---|
+| `attention` | open leads or projects that need someone, by reason: an appointment within 7 days not confirmed, no next step (no appointment and no to-do), too long in their stage, nobody assigned | |
+| `lead_sources` | leads and the won part of them, value, spend, cost per lead and per sale by source | period |
+| `lead_funnel` | how many reached each step and the share that went on | period; compare by source, person, scope or month |
+| `workload` | per person or crew: open leads, to-dos due and overdue, appointments and jobs, and the days they fall on; who has nothing is listed as free | period (days); people or crews |
+
+- **One read counts.** `POST /v1/crm/organizations/:orgId/insights` (`crm/insights.ts`, `readInsight`) answers each kind;
+  the browser adds nothing up. The same read is published as `crm.attention`, `crm.lead_sources`, `crm.lead_funnel` and
+  `crm.workload`, and pool.json's `read` names it, so `dashboard_show_widget` hands the assistant the figures the widget
+  shows. `pick: { key, column }` asks for the rows behind one number.
+- **What it is about.** On an overview: the view as it is filtered right now, with what is tapped over it and the search.
+  Elsewhere: the view the widget names (`options.view_id`), or every lead the person may see. The funnel and the sources
+  leave out the view's rules about outcomes (`withoutOutcomes`): a view of open leads would otherwise have no sales.
+- **Too long in a stage** is against that stage's own usual time: the median of the stays that ended in the last year
+  (`stageStays`), else of the leads in it now, and nothing with fewer than five. Late is more than twice that, and at
+  least two days over. Never a fixed number of days.
+- **Period**: the dashboard's where it has one, else the widget's own, changed from its header.
+- A number opens its rows in a popover (a tray in a narrow dashboard); a row opens its record, and on the CRM they open
+  as a list of their own. What is done to a row that needs attention goes through the shared
+  [list actions](list-actions.md), booking and appointment confirmations.
+- The widget is its own container: `@container crm-in` picks its form, so it is the same at a third of a desktop as on a
+  phone.
+
+Run `tests/crm-insights.test.ts` and `tests/crm-insight-widgets-browser.test.mjs` for changes here.
+
 ## Who owns what (2026-12-10 build)
 
 | Session | Owns |

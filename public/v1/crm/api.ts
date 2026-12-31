@@ -3,15 +3,14 @@ import { z } from "zod";
 import { can, hasPermission, requirePlatformAuth, type PlatformAuthContext } from "../platform/auth.js";
 import { badRequest } from "../platform/errors.js";
 import type { JsonObject } from "../platform/storage.js";
-import { nextTodos, stageTimes } from "./work-source.js";
 import { leadEnds } from "./ends.js";
-import { crmSources, type CrmCollection } from "./records.js";
+import type { CrmCollection } from "./records.js";
 import { CrmTiming, collectionFor } from "./collections.js";
 import { describeKind, kindInReach, offeredKinds, VIEW_APPS, viewKind } from "./kinds/index.js";
 import { canManageSharedViews, collectionOffered, deleteView, listViews, matchingRows, readsFor, readView, runKindPage, runPage, runQuery, saveView, segmentCounts, setViewPreference, viewDefinitionSchema, type CrmReads, type ViewDefinition } from "./views.js";
 import { readSourceCatalog, saveSourceCatalog, listSpend, saveSpend, deleteSpend, withPaths } from "./sources.js";
-import { readFunnel, saveFunnel, projectMilestones, milestoneFields, funnelReport, type FunnelGroup } from "./funnel.js";
-import { recordResult, resultOutcomes, lastResults, projectResults } from "./results.js";
+import { readFunnel, saveFunnel } from "./funnel.js";
+import { recordResult, resultOutcomes, projectResults } from "./results.js";
 import { cancelSaleInWindow, readRescission, saveRescission } from "./rescission.js";
 import { syncDefaultViews } from "./defaults.js";
 import { applyCrmPreset, INDUSTRY_PACKS, isIndustryPack, sizeTier } from "./presets.js";
@@ -294,6 +293,20 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     return { ...map, collection, view_id: view?.id || "" };
   });
 
+  /**
+   * What the insight widgets show (crm/insights.ts): what needs someone, where leads come from, how far they get and
+   * who is full, for a view as it is being looked at, or for every lead the caller may see. `pick` answers with the rows
+   * behind one number.
+   */
+  app.post("/organizations/:orgId/insights", async (request, reply) => {
+    const orgId = param(request, "orgId");
+    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, capability: "crm.views" });
+    const { readInsight } = await import("./insights.js"), timing = new CrmTiming();
+    const answer = await timing.time("insight", readInsight(ctx, orgId, request.body ?? {}));
+    reply.header("Server-Timing", timing.header());
+    return { ok: true, ...answer };
+  });
+
   // ---- Editing a pipeline's stages from the map (crm/pipeline-edit.ts; docs/architecture/crm-overview.md) ----
   /** The leads (open instances) a pipeline edit could also be pushed to: "Also apply to the N leads already in it?" */
   app.get("/organizations/:orgId/pipelines/:templateId/instances", async request => {
@@ -487,26 +500,6 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     const orgId = param(request, "orgId");
     await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, permission: "manage_company_settings", capability: "crm.funnel" });
     return { ok: true, funnel: await saveFunnel(orgId, request.body) };
-  });
-  app.get("/organizations/:orgId/funnel/report", async request => {
-    const orgId = param(request, "orgId");
-    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, permission: "view_projects", capability: "crm.funnel" });
-    const query = z.object({
-      from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-      group: z.enum(["source", "source_kind", "scope", "branch", "month", "setter", "rep", "owner", "none"]).default("source"),
-      owner_field: z.string().trim().max(200).optional()
-    }).parse(object(request.query));
-    const funnel = await readFunnel(orgId);
-    const src = await crmSources(orgId);
-    const milestones = await projectMilestones(orgId, funnel);
-    const rows = (await collectionFor(ctx, orgId, "opportunities", { withMilestones: false })).rows;
-    const report = await funnelReport(orgId, rows, milestones, funnel, { from: query.from, to: query.to, group: query.group as FunnelGroup, owner_field: query.owner_field }, src.people);
-    const spendVisible = await can(ctx, "crm.source_spend").catch(() => false) && hasPermission(ctx, "manage_company_settings");
-    if (!spendVisible) {
-      const strip = (g: JsonObject) => ({ ...g, spend_cents: null, milestones: (g.milestones as JsonObject[]).map(m => ({ ...m, cost_cents: null })) });
-      return { ok: true, ...report, groups: report.groups.map(strip), totals: report.totals ? strip(report.totals) : null, spend_cents: null };
-    }
-    return { ok: true, ...report };
   });
 
   // ---- Rescission ----

@@ -87,7 +87,7 @@ test("CRM collections, saved views, the query, results, sources and the funnel",
   // Opportunities: every lead with its stamped source, state and contact.
   const all = await client.request("POST", `${base}/query`, { collection: "opportunities", definition: { sort: [{ key: "created_at", dir: "asc" }] } });
   const rows = Object.fromEntries(all.rows.map((r: any) => [r.id, r]));
-  assert.deepEqual([rows.crm_lead_a.source_id, rows.crm_lead_b.source_id, rows.crm_lead_c.source_id], ["google", "calls", ""]);
+  assert.deepEqual([rows.crm_lead_a.source_id, rows.crm_lead_b.source_id, rows.crm_lead_c.source_id], ["google", "calls", "raw:web_form"], "a lead with no catalog source has the kind of lead it is");
   assert.deepEqual([rows.crm_lead_a.state, rows.crm_lead_b.state, rows.crm_lead_b.new_lead], ["open", "new_lead", true], "routing leaves missed calls unscoped");
   assert.equal(rows.crm_lead_a.contact_name, "Ada Park");
   // Days in stage (GP-521): a scoped lead counts from when its plan reached the stage, an unscoped one from arrival.
@@ -183,11 +183,12 @@ test("CRM collections, saved views, the query, results, sources and the funnel",
   const { saveCapabilityValues } = await import("../platform/capabilities.js");
   await saveCapabilityValues(orgId, { "platform.expanded_access": true, "crm.source_spend": true });
   await client.request("PUT", `${base}/spend/new`, { source_id: "google", period_start: today, period_end: today, amount_cents: 30000 });
-  const report = await client.request("GET", `${base}/funnel/report?from=${today}&to=${today}&group=source`);
-  const google = report.groups.find((g: any) => g.key === "google");
-  assert.deepEqual([google.milestones[0].count, google.spend_cents, google.milestones[0].cost_cents], [1, 30000, 30000]);
-  assert.equal(report.totals.milestones[0].count, 3);
-  assert.deepEqual(google.milestones[0].project_ids, ["crm_lead_a"], "a report cell names its leads");
+  const report = await client.request("POST", `${base}/insights`, { insight: "lead_sources", period: { from: today, through: today } });
+  const google = report.sources.find((g: any) => g.id === "google");
+  assert.deepEqual([google.label, google.leads, google.spend_cents, google.cost_per_lead_cents], ["Paid › Google", 1, 30000, 30000]);
+  assert.equal(report.total.leads, 3);
+  const behind = await client.request("POST", `${base}/insights`, { insight: "lead_sources", period: { from: today, through: today }, pick: { key: "google", column: "leads" } });
+  assert.deepEqual(behind.rows.map((r: any) => r.id), ["crm_lead_a"], "a number names its leads");
 });
 
 test("industry presets, tracking tags and the cancellation window", async () => {
@@ -218,7 +219,7 @@ test("industry presets, tracking tags and the cancellation window", async () => 
   // GP-716, GP-732: the CRM opens on Leads: the pipeline board, the week's schedule and the summary numbers, with the assistant.
   const first = views.find((v: any) => v.pinned);
   assert.deepEqual([first.preset_key, first.definition.layout, first.definition.assistant_open], ["leads", "overview", true]);
-  assert.deepEqual(first.definition.overview.widgets.map((w: any) => w.kind), ["pipeline", "schedule", "summary"]);
+  assert.deepEqual(first.definition.overview.widgets.map((w: any) => w.kind), ["pipeline", "attention", "schedule"]);
   assert.deepEqual(first.definition.segments.filter((s: any) => s.optional).map((s: any) => s.id), ["claims", "window"], "shown only where there are some");
   for (const view of views) await client.request("POST", `${base}/query`, { view_id: view.id });
   const fields = (await client.request("POST", `${base}/query`, { collection: "opportunities" })).fields;

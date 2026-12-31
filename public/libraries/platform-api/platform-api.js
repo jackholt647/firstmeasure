@@ -1080,7 +1080,8 @@
     deleteSpend(orgId, spendId){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/spend/${enc(spendId)}`), { method:'DELETE' }); },
     funnel(orgId){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/funnel`)); },
     saveFunnel(orgId, funnel = {}){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/funnel`), { method:'PUT', body:funnel }); },
-    funnelReport(orgId, options = {}){ const p = new URLSearchParams({ from:options.from, to:options.to, group:options.group || 'source' }); if (options.ownerField) p.set('owner_field', options.ownerField); return request(siblingPath('crm', `/organizations/${enc(orgId)}/funnel/report?${p}`)); },
+    /* What the insight widgets draw, and with `pick` the rows behind one number (crm/insights.ts). */
+    insight(orgId, body = {}){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/insights`), { method:'POST', body }); },
     rescission(orgId){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/rescission`)); },
     saveRescission(orgId, rescission = {}){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/rescission`), { method:'PUT', body:rescission }); },
     /* Lead routing and scoring: settings that become organization rules running sandbox programs. */

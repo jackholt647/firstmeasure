@@ -1,8 +1,8 @@
 /* public/libraries/apps/crm/app.js
  * The CRM tab (docs/architecture/crm.md, "The CRM app"): saved views of leads, contacts,
  * follow-ups and appointments as lists, boards and an agenda; filters in the one condition
- * contract; the lead drawer; worklists; bulk actions; the funnel; duplicates; sources and
- * CRM settings. It writes nothing of its own: every action goes through an existing writer.
+ * contract; the lead drawer; worklists; bulk actions; and CRM settings. What the leads say as a whole is widgets
+ * (crm/insight-widgets.js), and duplicates are a badge on a view of contacts (crm/duplicates.js). It writes nothing of its own: every action goes through an existing writer.
  */
 (function(){
   'use strict';
@@ -34,8 +34,6 @@
    * shows it on a desktop; a tap opens and closes it (onTip). It hangs from the left edge of its `.crm-tip-host`,
    * never centred on the icon, so it cannot run past the panel on a phone.
    */
-  /** A panel's intro (Sources, Duplicates): an (i) at the right under the title, its tip hanging from the right (FM-493). */
-  const introTip = (tip) => `<div class="crm-intro crm-tip-host">${infoTip(tip)}</div>`;
   const infoTip = (tip) => text(tip) ? `<button type="button" class="crm-hint" data-crm-tip aria-expanded="false" aria-label="${esc(tip)}"><i class="fas fa-circle-info" aria-hidden="true"></i><span class="crm-hint-tip" role="tooltip">${esc(tip)}</span></button>` : '';
   /** The magic tag on a view the assistant made (FM-551). */
   const aiTag = (view) => view?.definition?.origin === 'ai' ? `<i class="fas fa-wand-magic-sparkles crm-ai-tag" title="${esc(L('ai_made', 'Made by the AI'))}" aria-label="${esc(L('ai_made', 'Made by the AI'))}" role="img"></i>` : '';
@@ -124,7 +122,7 @@
       meta: null, views: [], viewId: '', saved: null, draft: null, panel: 'view',
       result: null, resultKey: '', resultShape: '', pending: null, plainQueries: false, loading: false, error: '', search: '',
       picked: new Map(), folds: {}, foldsAt: null, moreBusy: new Set(), moreFailed: new Set(),
-      segment: null, picks: {}, selected: new Set(), openRow: '', drawer: null, worklist: null, pop: null, sequence: 0, counts: {}, report: null, reportInput: null
+      segment: null, picks: {}, selected: new Set(), openRow: '', drawer: null, worklist: null, pop: null, sequence: 0, counts: {}
     };
     const viewById = (id) => state.views.find((v) => v.id === id) || state.views.find((v) => v.id.toLowerCase() === text(id).toLowerCase()) || null;
     // The view this CRM shows alone because it was opened from its pin, else null (GP-508).
@@ -266,8 +264,7 @@
       if (!alone && text(route.crmView) === 'new') { const first = defaultView(); if (first) { state.saved = clone(first); state.draft = draftOf(first); } renderShell(); loadCounts(); void openNewView({ history:false }); return; }
       const initial = alone || viewById(text(route.crmView)) || defaultView();
       if (text(route.crmSettings)) state.settingsTab = text(route.crmSettings);
-      if (!alone && ['reports', 'duplicates', 'sources'].includes(text(route.crmPanel))) { state.panel = text(route.crmPanel); renderShell(); renderPanel(); }
-      else if (initial) openView(initial.id, { history:false });
+      if (initial) openView(initial.id, { history:false });
       else { state.panel = 'view'; state.saved = null; state.draft = blankDraft('opportunities'); renderShell(); query(); }
       // A link to CRM settings (crmPanel=settings, the page it used to be) opens the settings window over the view.
       if (!alone && text(route.crmPanel) === 'settings') openSettingsFromRoute();
@@ -348,13 +345,6 @@
       const patch = { tab:'crm', crmView:view.id, crmPanel:null, pinnedView: pins()?.isPinned?.(key) ? key : null };
       const options = { source:'crm-view', ownedKeys:Object.keys(patch) };
       if (navigation?.navigate) navigation.navigate(patch, options); else navigation?.push?.(patch, options);
-    }
-
-    function openPanel(panel){
-      if (panel === 'settings') return openSettings();
-      endFresh(); state.panel = panel; closeDrawer(false); state.selected.clear(); setRailOpen(false);
-      if (!navigation?.applying) navigation?.push?.({ tab:'crm', crmPanel:panel, crmView:null }, { source:'crm-panel', ownedKeys:['crmView', 'crmPanel'] });
-      renderShell(); renderPanel(); assistantFollowsView();
     }
 
     // ---- What is asked for (docs/architecture/crm.md, "What a query sends"; GP-772) -----------------------------
@@ -626,7 +616,6 @@
       // A view can be dragged from here onto the left column (left-column-pins.js, GP-508), or pinned with its pin.
       const viewItem = (v) => `<button type="button" class="crm-rail-item" data-open-view="${esc(v.id)}" data-app-subview="${esc(`${APP_ID}:${v.id.toLowerCase()}`)}" aria-current="${state.panel === 'view' && state.draft?.id === v.id}">
           <i class="fas ${esc(v.definition?.icon || collectionInfo(v.collection).icon || 'fa-list')}" aria-hidden="true"></i><span class="crm-rail-name">${esc(v.name)}</span>${aiTag(v)}<span class="crm-rail-count">${state.counts[v.id] ?? ''}</span>${pinHtml(v)}</button>`;
-      const panelItem = (panel, icon, label, visible = true) => visible ? `<button type="button" class="crm-rail-item" data-open-panel="${panel}" aria-current="${state.panel === panel}"><i class="fas ${icon}" aria-hidden="true"></i><span class="crm-rail-name">${esc(label)}</span></button>` : '';
       rail.innerHTML = `
         <div class="crm-rail-head"><h1>${esc(term('crm.portal_tab', 'Views'))}</h1><button type="button" class="crm-btn icon ghost crm-rail-close" data-rail-toggle aria-label="${esc(L('close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>
         <div class="crm-rail-scroll">
@@ -635,11 +624,7 @@
           ${alone ? '' : `<button type="button" class="crm-rail-item crm-rail-add" data-new-view aria-current="${!!state.fresh}"><i class="fas fa-plus" aria-hidden="true"></i><span class="crm-rail-name">${esc(L('new_view', 'New view'))}</span></button>`}
           ${hiddenViews.length && !alone ? `<button type="button" class="crm-rail-item crm-rail-hidden" data-hidden-views aria-expanded="${!!state.showHidden}"><i class="fas fa-chevron-right" aria-hidden="true"></i><span class="crm-rail-name">${esc(L('hidden', 'Hidden'))}</span><span class="crm-rail-count">${hiddenViews.length}</span></button><div class="crm-ev-fold${state.showHidden ? ' is-open' : ''}"><div>${hiddenViews.map(viewItem).join('')}</div></div>` : ''}
           ${alone ? '' : `${listsRailHtml()}
-          <div class="crm-rail-section"><span>${esc(L('insights', 'Insights'))}</span></div>
-          ${panelItem('reports', 'fa-chart-bar', term('crm.funnel', 'Funnel'), feature('funnel'))}
-          ${panelItem('duplicates', 'fa-clone', L('duplicates', 'Duplicates'))}
-          ${panelItem('sources', 'fa-sitemap', term('crm.sources', 'Sources'), feature('sources'))}
-          ${panelItem('settings', 'fa-gear', L('crm_settings', 'CRM settings'), state.meta?.can_share_views === true).replace('class="crm-rail-item"', 'class="crm-rail-item crm-rail-phone-only"')}`}
+          ${state.meta?.can_share_views === true ? `<button type="button" class="crm-rail-item crm-rail-phone-only" data-open-panel="settings"><i class="fas fa-gear" aria-hidden="true"></i><span class="crm-rail-name">${esc(L('crm_settings', 'CRM settings'))}</span></button>` : ''}`}
         </div>`;
       if (focusKey) rail.querySelector(focusKey)?.focus({ preventScroll:true });
     }
@@ -660,16 +645,6 @@
       const onAssistant = state.panel === 'view' && isAssistant();
       head.classList.toggle('is-assistant', onAssistant);
       if (!onAssistant) head.querySelector(':scope > .fma-page-tabs')?.remove();
-      if (state.panel !== 'view') {
-        const titles = { reports: term('crm.funnel', 'Funnel'), duplicates: L('duplicates', 'Duplicates'), sources: term('crm.sources', 'Sources') };
-        const icons = { reports: 'fa-chart-bar', duplicates: 'fa-clone', sources: 'fa-sitemap' };
-        titleSlot.innerHTML = titleHtml(icons[state.panel] || 'fa-list', titles[state.panel] || '');
-        showTopBarTitle(head, titleSlot, icons[state.panel] || 'fa-list', titles[state.panel] || '');
-        search.hidden = true;
-        actions.className = 'crm-head-actions crm-panel-actions';
-        actions.innerHTML = settingsButton();
-        return;
-      }
       const draft = state.draft; if (!draft) return;
       if (state.fresh?.picking) {
         titleSlot.innerHTML = titleHtml('fa-plus', L('new_view', 'New view')); showTopBarTitle(head, titleSlot, 'fa-plus', L('new_view', 'New view'));
@@ -705,6 +680,7 @@
       actions.innerHTML = `
           ${layouts.length < 2 ? '' : `<div class="crm-seg" role="group" aria-label="${esc(L('layout', 'Layout'))}">${layouts.map(([id, icon, label]) => `<button type="button" data-layout="${id}" aria-pressed="${def.layout === id}" title="${esc(label)}" aria-label="${esc(label)}"><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(label)}</span></button>`).join('')}</div>`}
           ${sizes(def) || ownLayout(def.layout) ? '<span class="crm-kind-tools" data-kind-tools></span>' : ''}
+          <span class="crm-head-duplicates" data-crm-duplicates></span>
           <span class="crm-head-listactions" data-crm-actions></span>
           <span class="crm-head-slot" data-crm-head-slot></span>
           ${editButtonHtml()}
@@ -714,6 +690,7 @@
       else if (place) { place.dataset.of = `${draft.id}:${def.layout}`; if (sizes(def)) place.append(sizeControl(def)); }
       if (selectable()) listActions()?.header(actions.querySelector('[data-crm-actions]'));
       mountHeadSlot(actions.querySelector('[data-crm-head-slot]'), draft);
+      if (draft.collection === 'contacts') window.FirstMateCrmDuplicates?.badge(actions.querySelector('[data-crm-duplicates]'), { orgId, onDone: () => query({ quiet: true }) });
     }
     /**
      * The view's own buttons beside Actions (GP-718): the declared slot crm.view.header, drawn by AppSlots. Its items are
@@ -732,14 +709,12 @@
     /**
      * On a phone the view picker is the portal's top bar (GP-710): the bar shows the open view's icon and name with a
      * caret and opens the views menu, and the in-page title is the page title it replaces (data-fm-page-title, hidden
-     * on a phone while the bar shows a title), so the header keeps one line. A panel (Funnel, Duplicates, Sources) has
-     * nothing else in its header on a phone, so the header goes too (crm.css). A view open alone keeps its picker (GP-720).
+     * on a phone while the bar shows a title), so the header keeps one line. A view open alone keeps its picker (GP-720).
      */
     function showTopBarTitle(head, titleSlot, icon, name){
       const bar = window.Portal?.mobileHeader;
       const on = !!bar?.set && !!text(name);
       titleSlot.toggleAttribute('data-fm-page-title', on);
-      head.classList.toggle('is-panel', on && state.panel !== 'view');
       if (!bar?.set) return;
       if (!on) { bar.clear?.(APP_ID); return; }
       bar.set(APP_ID, { title: name, icon, menu: topBarMenu, expanded: host.classList.contains('rail-open') });
@@ -1402,6 +1377,7 @@
         .then(() => window.FirstMateCrmOverview?.mount ? null : loadScript('apps/crm/overview.js'))
         // The map widget kind (GP-700) registers itself from crm/layouts.js once the overview is there.
         .then(() => mapLibrary().then(() => window.FirstMateCrmLayouts?.registerWidget?.()).catch(() => null))
+        .then(() => loadScript('apps/crm/insight-widgets.js').catch(() => null))
         .catch((error) => { overviewPending = null; throw error; });
       return overviewPending;
     }
@@ -1428,6 +1404,14 @@
         change: (widgets) => changeDraft((def) => { def.overview = { widgets }; }, { query: false }),
         changePipeline: (pipeline) => changeDraft((def) => { def.pipeline = pipeline; }, { query: false }),
         openDrawer: (rowId) => openDrawer(rowId),
+        // A record a widget read by itself (crm/insight-widgets.js), which may not be among the rows loaded here.
+        openRecord: (row) => { if (!rowById(row.id)) state.picked.set(row.id, row); return openDrawer(row.id); },
+        // Some records as a list of their own: an unsaved view, the way out of a widget's number.
+        openRows: ({ name, collection, ids }) => {
+          state.saved = null; state.segment = null; state.picks = {}; state.search = '';
+          state.draft = { ...blankDraft(collection), name, definition: { ...blankDraft(collection).definition, filter:{ match:'all', rules:[{ field:'id', operator:'in', value: ids }] }, layout:'list', layouts: defaultLayouts(collection, 'list') } };
+          renderShell(); query(); assistantFollowsView();
+        },
         openAutomations: (scope) => window.FirstMateCrmAutomations?.open?.(scope),
         // A stage board's menu (FirstMateStageBoard.menu): the view's rows in that stage (its map id, "<template>:<stage>",
         // as the board groups by stage_id), every one of them, not only those loaded.
@@ -1866,7 +1850,7 @@
       if (d.railToggle !== undefined) { setRailOpen(!host.classList.contains('rail-open')); return; }
       if (d.pinView) { event.preventDefault(); event.stopPropagation(); return toggleLeftPin(d.pinView); }
       if (d.openView) return aloneView() ? openFromAlone(d.openView) : openView(d.openView);
-      if (d.openPanel) return openPanel(d.openPanel);
+      if (d.openPanel === 'settings') return openSettings();
       if (d.hiddenViews !== undefined) { state.showHidden = !state.showHidden; t.setAttribute('aria-expanded', String(state.showHidden)); t.nextElementSibling?.classList.toggle('is-open', state.showHidden); return; }
       if (d.newView !== undefined) return void openNewView();
       if (d.nvIdea) { const idea = arr(renderStarters.ideas).find((x) => x.id === d.nvIdea); if (idea) startFrom({ collection: idea.collection, name: idea.name, definition: idea.definition }); return; }
@@ -2168,8 +2152,6 @@
       const anchor = host.querySelector('.crm-head') || host;
       const items = [
         ...state.views.map((v) => ({ label: v.name, hint: term(collectionInfo(v.collection).term, collectionInfo(v.collection).label), run: () => openView(v.id) })),
-        ...(feature('funnel') ? [{ label: term('crm.funnel', 'Funnel'), hint: L('insights', 'Insights'), run: () => openPanel('reports') }] : []),
-        { label: L('duplicates', 'Duplicates'), hint: L('insights', 'Insights'), run: () => openPanel('duplicates') },
         ...(state.panel === 'view' && !isAssistant() ? [{ label: L('add_filter', 'Add a filter'), hint: 'F', run: () => openEdit('only') }, { label: term('crm.worklist', 'Work this list'), hint: '', run: () => openWorklist() }] : [])
       ];
       const el = openPop(anchor, `<input type="search" data-pop-filter placeholder="${esc(L('command', 'Go to a view or run a command'))}" aria-label="${esc(L('command', 'Go to a view or run a command'))}" autofocus><div class="crm-options" style="margin-top:6px">${items.map((it, i) => `<button type="button" class="crm-pop-item" data-pick-field="${i}" data-cmd="${i}">${esc(it.label)}<span class="crm-pop-hint">${esc(it.hint)}</span></button>`).join('')}</div>`, { width: 420 });
@@ -2461,169 +2443,6 @@
       const lists = arr(state.lists); if (!lists.length) return '';
       const icons = window.FirstMateLists?.KIND_ICON || {};
       return `<div class="crm-rail-section"><span>${esc(L('lists', 'Lists'))}</span></div>${lists.map((l) => `<button type="button" class="crm-rail-item" data-open-list="${esc(l.key)}" title="${esc(l.title)}"><i class="fas ${esc(icons[l.list_kind] || 'fa-list-check')}" aria-hidden="true"></i><span class="crm-rail-name">${esc(l.title)}</span><span class="crm-rail-count">${Number(l.counts?.pending || 0)}</span></button>`).join('')}`;
-    }
-
-    // ---- Panels: funnel, duplicates, sources, settings ------------------------------------
-    function renderPanel(){
-      destroyOverview(); destroyMap();
-      fieldScope = null;
-      host.querySelector('.crm-savebar').hidden = true; host.querySelector('.crm-bulkbar').hidden = true;
-      const content = host.querySelector('.crm-content');
-      content.classList.remove('crm-fill', 'crm-bare');
-      content.innerHTML = '<div class="crm-loading"></div>';
-      if (state.panel === 'reports') return renderReports(content);
-      if (state.panel === 'duplicates') return renderDuplicates(content);
-      if (state.panel === 'sources') return renderSources(content);
-    }
-
-    function periodRange(id){
-      const now = new Date(), y = now.getFullYear(), m = now.getMonth();
-      const start = { this_month: new Date(y, m, 1), last_month: new Date(y, m - 1, 1), last_30: new Date(Date.now() - 29 * DAY), last_90: new Date(Date.now() - 89 * DAY), this_quarter: new Date(y, Math.floor(m / 3) * 3, 1), this_year: new Date(y, 0, 1) }[id] || new Date(y, m, 1);
-      const end = id === 'last_month' ? new Date(y, m, 0) : now;
-      return { from: isoDay(start), to: isoDay(end) };
-    }
-    async function renderReports(content){
-      const input = state.reportInput ||= { period:'this_month', group:'source', ...periodRange('this_month') };
-      const groups = [['source', term('crm.source', 'Source')], ['source_kind', L('source_type', 'Source type')], ['scope', L('scope', 'Scope')], ['setter', L('setter', 'Setter')], ['rep', L('rep', 'Rep')], ['branch', term('branches.branch', 'Branch')], ['month', L('month', 'Month')], ['none', L('everyone', 'Everyone')]];
-      content.innerHTML = `<div class="crm-page"><div class="crm-toolbar">
-          <select class="crm-btn" data-rp-period aria-label="${esc(L('period', 'Period'))}">${[['this_month', L('this_month', 'This month')], ['last_month', L('last_month', 'Last month')], ['last_30', L('last_30', 'Last 30 days')], ['last_90', L('last_90', 'Last 90 days')], ['this_quarter', L('this_quarter', 'This quarter')], ['this_year', L('this_year', 'This year')], ['custom', L('custom', 'Custom…')]].map(([v, l]) => `<option value="${v}" ${input.period === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
-          ${input.period === 'custom' ? `<input type="date" class="crm-btn" data-rp-from value="${esc(input.from)}" aria-label="${esc(L('from', 'From'))}"><input type="date" class="crm-btn" data-rp-to value="${esc(input.to)}" aria-label="${esc(L('to', 'To'))}">` : `<span class="crm-dim">${esc(input.from)} – ${esc(input.to)}</span>`}
-          <span style="flex:1"></span><span class="crm-dim">${esc(L('grouped_by', 'Grouped by'))}</span><select class="crm-btn" data-rp-group aria-label="${esc(L('grouped_by', 'Grouped by'))}">${groups.map(([v, l]) => `<option value="${v}" ${input.group === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
-        </div><div data-rp-body><div class="crm-loading"></div></div></div>`;
-      content.querySelector('[data-rp-period]').addEventListener('change', (e) => { input.period = e.target.value; if (input.period !== 'custom') Object.assign(input, periodRange(input.period)); renderReports(content); });
-      content.querySelector('[data-rp-group]').addEventListener('change', (e) => { input.group = e.target.value; renderReports(content); });
-      content.querySelector('[data-rp-from]')?.addEventListener('change', (e) => { input.from = e.target.value; renderReports(content); });
-      content.querySelector('[data-rp-to]')?.addEventListener('change', (e) => { input.to = e.target.value; renderReports(content); });
-      let report;
-      try { report = await api().funnelReport(orgId, { from: input.from, to: input.to, group: input.group }); }
-      catch (error) { content.querySelector('[data-rp-body]').innerHTML = `<div class="crm-empty"><h3>${esc(L('report_failed', 'The funnel could not be loaded'))}</h3><p>${esc(error?.message || '')}</p></div>`; return; }
-      state.report = report;
-      const milestones = arr(report.milestones), totals = report.totals;
-      const body = content.querySelector('[data-rp-body]');
-      if (!totals || !totals.milestones?.[0]?.count) { body.innerHTML = `<div class="crm-empty"><h3>${esc(L('no_leads_period', 'No leads in this period'))}</h3><p>${esc(L('no_leads_period_hint', 'Pick a longer period, or check back as leads arrive.'))}</p></div>`; return; }
-      const max = totals.milestones[0].count || 1;
-      const showCost = report.spend_cents != null;
-      const pct = (v) => v == null ? '' : `${Math.round(v * 100)}%`;
-      const cell = (g, m, i) => {
-        const detail = [i && m.count ? pct(m.rate_from_previous) : '', showCost && m.cost_cents ? L('cost_each', '{cost} each', { cost: money(m.cost_cents) }) : ''].filter(Boolean).join(' · ');
-        return `<td><button type="button" class="crm-cell" data-rp-cell="${esc(g.key)}:${esc(m.id)}" ${m.count ? '' : 'disabled'} title="${esc(L('open_leads', 'Open these leads'))}"><b>${m.count.toLocaleString()}</b>${detail ? `<small>${esc(detail)}</small>` : ''}</button></td>`;
-      };
-      body.innerHTML = `
-        <div class="crm-bars">${totals.milestones.map((m, i) => `<div class="crm-bar"><span>${esc(term(milestones[i]?.term, milestones[i]?.label || m.id))}</span><div class="crm-bar-track"><span style="width:${m.count ? Math.max(2, Math.round(m.count / max * 100)) : 0}%;${milestones[i]?.color ? `background:${esc(milestones[i].color)}` : ''}"></span></div><span class="crm-num"><b>${m.count.toLocaleString()}</b> ${esc(i ? pct(m.rate_from_previous) : '')}</span></div>`).join('')}</div>
-        <div class="crm-report"><table><thead><tr><th>${esc(groups.find(([v]) => v === input.group)?.[1] || '')}</th>${milestones.map((m) => `<th>${esc(term(m.term, m.label))}</th>`).join('')}${showCost ? `<th>${esc(L('spend', 'Spend'))}</th>` : ''}</tr></thead>
-          <tbody>${arr(report.groups).map((g) => `<tr><td>${esc(g.label)}</td>${g.milestones.map((m, i) => cell(g, m, i)).join('')}${showCost ? `<td>${esc(money(g.spend_cents) || '—')}</td>` : ''}</tr>`).join('')}</tbody>
-          <tfoot><tr><td>${esc(L('total', 'Total'))}</td>${totals.milestones.map((m, i) => cell(totals, m, i)).join('')}${showCost ? `<td>${esc(money(report.spend_cents) || '—')}</td>` : ''}</tr></tfoot></table></div>
-        <p class="crm-dim" style="margin-top:10px">${esc(L('cohort_note', 'Leads that arrived in the period, and how far each got. Percentages are from the step before.'))}</p>`;
-      body.querySelectorAll('[data-rp-cell]').forEach((b) => b.addEventListener('click', () => {
-        const [gKey, mId] = b.dataset.rpCell.split(':');
-        const group = gKey === 'total' ? report.totals : arr(report.groups).find((g) => g.key === gKey);
-        const ms = group?.milestones.find((m) => m.id === mId); if (!ms) return;
-        const label = `${group.label} · ${term(milestones.find((m) => m.id === mId)?.term, milestones.find((m) => m.id === mId)?.label || mId)}`;
-        state.panel = 'view'; state.saved = null;
-        state.draft = { ...blankDraft('opportunities'), name: label, definition: { filter:{ match:'all', rules:[{ field:'id', operator:'in', value: ms.project_ids }] }, sort:[{ key:'created_at', dir:'desc' }], group_by:'', layout:'list', layouts: defaultLayouts('opportunities', 'list'), columns:[] } };
-        renderShell(); query(); assistantFollowsView();
-      }));
-    }
-
-    async function renderDuplicates(content){
-      let list = [];
-      try { const [contacts, projects] = await Promise.all([window.PlatformAPI.contacts.duplicates(orgId, 'contact'), window.PlatformAPI.contacts.duplicates(orgId, 'project')]); list = [...arr(contacts.duplicates || contacts.suggestions), ...arr(projects.duplicates || projects.suggestions)]; }
-      catch (error) { content.innerHTML = `<div class="crm-empty"><h3>${esc(L('dups_failed', 'Duplicates could not be loaded'))}</h3><p>${esc(error?.message || '')}</p></div>`; return; }
-      if (!list.length) { content.innerHTML = `<div class="crm-empty"><h3>${esc(L('no_dups', 'No duplicates to review'))}</h3><p>${esc(L('no_dups_hint', 'New contacts and sales are checked as they arrive; suggestions show up here.'))}</p></div>`; return; }
-      const describe = async (kind, id) => {
-        if (kind === 'contact') { const r = await window.PlatformAPI.contacts.get(orgId, id).catch(() => null); const c = obj(r?.contact); return { title: c.name || c.email || c.phone || id, sub: [c.phone, c.email].filter(Boolean).join(' · ') }; }
-        const r = await window.PlatformAPI.projects.get(orgId, id).catch(() => null); const p = obj(r?.document?.data); return { title: p.title || p.address || id, sub: [p.customer_name, p.address].filter(Boolean).join(' · ') };
-      };
-      const rows = await Promise.all(list.slice(0, 50).map(async (d) => ({ ...d, a: await describe(d.kind, d.first_id), b: await describe(d.kind, d.second_id) })));
-      content.innerHTML = `<div class="crm-page">${introTip(L('dups_intro', 'Pick which record to keep; the other is merged into it. Merging cannot be undone.'))}${rows.map((d, i) => `<div class="crm-dup"><div><b>${esc(d.a.title)}</b><div class="crm-dim">${esc(d.a.sub)}</div></div><div><b>${esc(d.b.title)}</b><div class="crm-dim">${esc(d.b.sub)}</div></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="crm-btn small" data-dup-keep="${i}:a">${esc(L('keep_left', 'Keep left'))}</button><button type="button" class="crm-btn small" data-dup-keep="${i}:b">${esc(L('keep_right', 'Keep right'))}</button><button type="button" class="crm-btn small ghost" data-dup-dismiss="${i}">${esc(L('not_duplicates', 'Not the same'))}</button></div><div class="crm-dim" style="grid-column:1/-1;font-size:12px">${esc(d.kind === 'project' ? L('same_sale', 'Possibly one sale that came in twice') : L('same_person', 'Possibly the same person'))}${arr(d.reasons).length ? ` · ${esc(arr(d.reasons).join(', ').replace(/_/g, ' '))}` : ''}</div></div>`).join('')}</div>`;
-      content.onclick = async (e) => {
-        const keep = e.target.closest('[data-dup-keep]'), dismiss = e.target.closest('[data-dup-dismiss]');
-        if (!keep && !dismiss) return;
-        const [i, side] = (keep?.dataset.dupKeep || dismiss.dataset.dupDismiss).split(':'); const d = rows[Number(i)];
-        try {
-          if (dismiss) await window.PlatformAPI.contacts.dismissDuplicate(orgId, d.kind, d.first_id, d.second_id);
-          else {
-            const survivor = side === 'a' ? d.first_id : d.second_id, merged = side === 'a' ? d.second_id : d.first_id;
-            if (!(await confirmDialog(L('merge_confirm', 'Merge these? This cannot be undone.'), { okLabel: L('merge', 'Merge') }))) return;
-            if (d.kind === 'contact') await window.PlatformAPI.contacts.merge(orgId, survivor, merged, {}); else await window.PlatformAPI.contacts.mergeProjects(orgId, survivor, merged);
-          }
-          toast(dismiss ? L('dismissed', 'Dismissed') : L('merged', 'Merged')); renderDuplicates(content);
-        } catch (error) { toast(error?.message || L('failed', 'That did not work.'), false); }
-      };
-    }
-
-    const SOURCE_FIELDS = [['lead_source.kind', L('lead_type', 'How it arrived')], ['lead_source.provider', L('provider', 'Provider')], ['lead_source.utm_source', L('utm_source', 'UTM source')], ['lead_source.utm_medium', L('utm_medium', 'UTM medium')], ['lead_source.utm_campaign', L('utm_campaign', 'UTM campaign')], ['lead_source.gclid', L('gclid', 'Google ad click')], ['lead_source.fbclid', L('fbclid', 'Facebook ad click')], ['lead_source.page_url', L('page_url', 'Page address')], ['lead_source.form_id', L('form', 'Form')], ['lead_source.tracking_number', L('tracking_number', 'Tracking number')], ['lead_source.connection_id', L('connection', 'Connection')]];
-    const SOURCE_OPERATORS = { equals: L('is', 'is'), in: L('is_any_of', 'is any of'), contains: L('contains', 'contains'), not_equals: L('is_not', 'is not'), starts_with: L('starts_with', 'starts with'), is_present: L('is_set', 'is set'), is_missing: L('is_empty', 'is empty') };
-    async function renderSources(content){
-      let sources = [], channels = [], spend = [];
-      try { const r = await api().sources(orgId); sources = arr(r.sources); channels = arr(r.channels); if (feature('source_spend') && state.meta?.can_share_views) spend = arr((await api().spend(orgId)).spend); }
-      catch (error) { content.innerHTML = `<div class="crm-empty"><h3>${esc(L('sources_failed', 'Sources could not be loaded'))}</h3><p>${esc(error?.message || '')}</p></div>`; return; }
-      const canEdit = state.meta?.can_share_views === true;
-      const draft = sources.map(({ path_label: _p, depth: _d, ...s }) => clone(s));
-      const byId = new Map(sources.map((s) => [s.id, s]));
-      const ruleText = (s) => arr(s.rules?.rules).map((r) => {
-        const field = SOURCE_FIELDS.find(([k]) => k === r.field)?.[1] || text(r.field).replace(/^lead_source\./, '').replace(/_/g, ' ');
-        const value = ['is_present', 'is_missing'].includes(r.operator) ? '' : (Array.isArray(r.value) ? r.value : [r.value]).map((v) => text(v).replace(/_/g, ' ')).join(', ');
-        return [field, SOURCE_OPERATORS[r.operator] || text(r.operator).replace(/_/g, ' '), value].filter(Boolean).join(' ');
-      }).join(` ${s.rules?.match === 'any' ? L('or', 'or') : L('and', 'and')} `);
-      content.innerHTML = `<div class="crm-page">
-        ${introTip(L('sources_intro', 'Where leads come from. A new lead gets the most specific source whose rules match it; a person can correct it on the lead.'))}
-        ${canEdit ? `<div class="crm-toolbar"><button type="button" class="crm-btn" data-src-add><i class="fas fa-plus"></i>${esc(L('add_source', 'Add a source'))}</button></div>` : ''}
-        <ul class="crm-tree">${sources.map((s) => `<li style="padding-left:${10 + (s.depth || 0) * 22}px"><i class="fas ${s.depth ? 'fa-turn-up fa-rotate-90' : 'fa-circle-dot'} crm-dim"></i><div style="flex:1;min-width:0"><b>${esc(s.label)}</b> <span class="crm-tag">${esc(s.channel.replace(/_/g, ' '))}</span>${s.active ? '' : ` <span class="crm-tag">${esc(L('inactive', 'Off'))}</span>`}<div class="crm-dim" style="font-size:12px">${esc(ruleText(s) || L('no_rules', 'Matched by hand only'))}</div></div>${canEdit ? `<button type="button" class="crm-btn small" data-src-child="${esc(s.id)}">${esc(L('add_sub', 'Add under'))}</button><button type="button" class="crm-btn small" data-src-edit="${esc(s.id)}">${esc(L('edit', 'Edit'))}</button>` : ''}</li>`).join('') || `<li class="crm-dim">${esc(L('no_sources', 'No sources yet.'))}</li>`}</ul>
-        ${feature('source_spend') && canEdit ? `<h3 style="margin:24px 0 8px;font-size:14px">${esc(L('spend', 'Spend'))}</h3><div class="crm-toolbar"><button type="button" class="crm-btn" data-spend-add ${sources.length ? '' : 'disabled'}><i class="fas fa-plus"></i>${esc(L('add_spend', 'Add spend'))}</button></div><div class="crm-report"><table><thead><tr><th>${esc(term('crm.source', 'Source'))}</th><th>${esc(L('period', 'Period'))}</th><th>${esc(L('amount', 'Amount'))}</th><th></th></tr></thead><tbody>${spend.map((x) => `<tr><td>${esc(byId.get(x.source_id)?.path_label || x.source_id)}</td><td>${esc(x.period_start)} – ${esc(x.period_end)}</td><td>${esc(money(x.amount_cents))}</td><td><button type="button" class="crm-btn small ghost" data-spend-del="${esc(x.id)}" aria-label="${esc(L('delete', 'Delete'))}"><i class="fas fa-trash"></i></button></td></tr>`).join('') || `<tr><td colspan="4" class="crm-dim" style="text-align:left">${esc(L('no_spend', 'No spend entered yet.'))}</td></tr>`}</tbody></table></div>` : ''}
-      </div>`;
-      const editSource = (anchor, source) => {
-        const s = source || { id: '', label: '', parent_id: '', channel: 'other', rules: { match:'all', rules:[] }, active: true, position: draft.length };
-        const isNew = !source;
-        const rules = clone(arr(s.rules?.rules));
-        const el = openPop(anchor, '', { width: 460 });
-        const render = () => {
-          el.innerHTML = `<h5>${esc(isNew ? L('add_source', 'Add a source') : L('edit_source', 'Edit source'))}</h5>
-            <label class="crm-field" style="margin:6px 4px"><span>${esc(L('name', 'Name'))}</span><input type="text" data-sl value="${esc(s.label)}" autofocus></label>
-            <label class="crm-field" style="margin:6px 4px"><span>${esc(L('channel', 'Channel'))}</span><select data-sc>${channels.map((c) => `<option value="${c}" ${s.channel === c ? 'selected' : ''}>${esc(c.replace(/_/g, ' '))}</option>`).join('')}</select></label>
-            <label class="crm-field" style="margin:6px 4px"><span>${esc(L('under', 'Under'))}</span><select data-sp><option value="">${esc(L('top_level', 'Top level'))}</option>${draft.filter((x) => x.id !== s.id).map((x) => `<option value="${esc(x.id)}" ${s.parent_id === x.id ? 'selected' : ''}>${esc(byId.get(x.id)?.path_label || x.label)}</option>`).join('')}</select></label>
-            <h5>${esc(L('matches_when', 'A lead gets this source when'))}</h5>
-            ${rules.map((r, i) => `<div class="crm-frow" style="grid-template-columns:minmax(0,1fr) 110px minmax(0,1fr) 28px"><select data-rf="${i}">${SOURCE_FIELDS.map(([k, l]) => `<option value="${k}" ${r.field === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><select data-ro="${i}">${[['equals', L('is', 'is')], ['contains', L('contains', 'contains')], ['in', L('is_any_of', 'is any of')]].map(([v, l]) => `<option value="${v}" ${r.operator === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><input type="text" data-rv="${i}" value="${esc(Array.isArray(r.value) ? r.value.join(', ') : r.value)}"><button type="button" class="crm-btn icon ghost" data-rx="${i}" aria-label="${esc(L('remove', 'Remove'))}"><i class="fas fa-xmark"></i></button></div>`).join('')}
-            <div class="crm-pop-row"><button type="button" class="crm-btn small ghost" data-radd><i class="fas fa-plus"></i>${esc(L('add_condition', 'Add condition'))}</button></div>
-            <label class="crm-option"><input type="checkbox" data-sa ${s.active ? 'checked' : ''}>${esc(L('active', 'On'))}</label>
-            <div class="crm-pop-foot">${isNew ? '' : `<button type="button" class="crm-btn small ghost" data-sdel style="color:#b42318;margin-right:auto">${esc(L('delete', 'Delete'))}</button>`}<button type="button" class="crm-btn small ghost" data-scancel>${esc(L('cancel', 'Cancel'))}</button><button type="button" class="crm-btn small primary" data-ssave>${esc(L('save', 'Save'))}</button></div>`;
-        };
-        render();
-        el.addEventListener('change', (e) => { const t = e.target; if (t.dataset.rf) rules[Number(t.dataset.rf)].field = t.value; if (t.dataset.ro) rules[Number(t.dataset.ro)].operator = t.value; });
-        el.addEventListener('input', (e) => { const t = e.target; if (t.dataset.rv) { const r = rules[Number(t.dataset.rv)]; r.value = r.operator === 'in' ? t.value.split(',').map(text).filter(Boolean) : t.value; } });
-        el.addEventListener('click', async (e) => {
-          const b = e.target.closest('button'); if (!b) return;
-          if (b.dataset.radd !== undefined) { rules.push({ field:'lead_source.kind', operator:'equals', value:'' }); s.label = el.querySelector('[data-sl]').value; render(); }
-          else if (b.dataset.rx !== undefined) { rules.splice(Number(b.dataset.rx), 1); render(); }
-          else if (b.dataset.scancel !== undefined) closePop();
-          else if (b.dataset.sdel !== undefined || b.dataset.ssave !== undefined) {
-            const label = text(el.querySelector('[data-sl]').value);
-            let next = draft.filter((x) => x.id !== s.id);
-            if (b.dataset.ssave !== undefined) {
-              if (!label) return toast(L('name_required', 'Give it a name.'), false);
-              const id = s.id || label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 50) || `source_${Date.now().toString(36)}`;
-              const unique = s.id ? id : (draft.some((x) => x.id === id) ? `${id}_${Date.now().toString(36).slice(-4)}` : id);
-              next = [...next, { ...s, id: unique, label, channel: el.querySelector('[data-sc]').value, parent_id: el.querySelector('[data-sp]').value, active: el.querySelector('[data-sa]').checked, rules: { match:'all', rules: rules.map((r) => ({ ...r, value: r.operator === 'in' && !Array.isArray(r.value) ? text(r.value).split(',').map(text).filter(Boolean) : r.value })).filter((r) => text(Array.isArray(r.value) ? r.value.join('') : r.value)) } }];
-            } else next = next.map((x) => x.parent_id === s.id ? { ...x, parent_id: s.parent_id } : x);
-            try { await api().saveSources(orgId, next); closePop(); toast(L('saved', 'Saved')); renderSources(content); } catch (error) { toast(error?.message || L('save_failed', 'Not saved.'), false); }
-          }
-        });
-      };
-      content.onclick = async (e) => {
-        const b = e.target.closest('button'); if (!b) return;
-        if (b.dataset.srcAdd !== undefined) editSource(b, null);
-        if (b.dataset.srcEdit) editSource(b, draft.find((x) => x.id === b.dataset.srcEdit));
-        if (b.dataset.srcChild) { editSource(b, null); const sel = state.pop?.el.querySelector('[data-sp]'); if (sel) sel.value = b.dataset.srcChild; }
-        if (b.dataset.spendDel) { if (!(await confirmDialog(L('delete_spend', 'Delete this spend entry?'), { danger:true }))) return; await api().deleteSpend(orgId, b.dataset.spendDel).catch((err) => toast(err.message, false)); renderSources(content); }
-        if (b.dataset.spendAdd !== undefined) {
-          const month = periodRange('this_month');
-          const el = openPop(b, `<h5>${esc(L('add_spend', 'Add spend'))}</h5><label class="crm-field" style="margin:6px 4px"><span>${esc(term('crm.source', 'Source'))}</span><select data-xs>${sources.map((s) => `<option value="${esc(s.id)}">${esc(s.path_label)}</option>`).join('')}</select></label><div class="crm-pop-row"><input type="date" data-xf value="${month.from}" aria-label="${esc(L('from', 'From'))}"><input type="date" data-xt value="${isoDay(new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0))}" aria-label="${esc(L('to', 'To'))}"></div><label class="crm-field" style="margin:6px 4px"><span>${esc(L('amount', 'Amount'))}</span><input type="number" min="0" step="1" data-xa placeholder="0"></label><div class="crm-pop-foot"><button type="button" class="crm-btn small primary" data-xsave>${esc(L('save', 'Save'))}</button></div>`, { width: 320 });
-          el.querySelector('[data-xsave]').addEventListener('click', async () => {
-            try { await api().saveSpend(orgId, 'new', { source_id: el.querySelector('[data-xs]').value, period_start: el.querySelector('[data-xf]').value, period_end: el.querySelector('[data-xt]').value, amount_cents: Math.round(Number(el.querySelector('[data-xa]').value || 0) * 100) }); closePop(); renderSources(content); }
-            catch (error) { toast(error?.message || L('save_failed', 'Not saved.'), false); }
-          });
-        }
-      };
     }
 
     /** Setting the CRM up for an industry and a team size: adds what the organization does not have yet. */
@@ -3067,7 +2886,6 @@
       apply: (route) => {
         if (route.tab !== 'crm' || !state.meta) return;
         if (text(route.crmPanel) === 'settings') openSettingsFromRoute();
-        else if (text(route.crmPanel) && text(route.crmPanel) !== state.panel) openPanel(text(route.crmPanel));
         else if (text(route.crmView) === 'new') { if (!state.fresh) void openNewView({ history:false }); }
         else if (text(route.crmView) && text(route.crmView) !== state.draft?.id) openView(text(route.crmView), { history:false });
       }
