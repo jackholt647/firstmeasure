@@ -122,7 +122,7 @@ async function compute(organizationId: string, definition: Definition, projectId
   const document = await sourceDocument(organizationId, source) || { project_id: projectId, outputs: {}, delivery: {} };
   const entities = await documentScopeEntities(organizationId, document, inputs);
   const branding = object(entities.org.branding);
-  const org = { name: text(entities.org.name), logo_url: await organizationLogoUrl(organizationId, branding, entities.org, false).catch(() => ""), colors: object(branding.colors) };
+  const org = { name: text(entities.org.name), phone: text(entities.org.phone), email: text(entities.org.email), website: text(entities.org.website), address: text(entities.org.address), logo_url: await organizationLogoUrl(organizationId, branding, entities.org, false).catch(() => ""), colors: object(branding.colors) };
   let outputs: JsonObject = { org }, items: unknown[] = [];
   if (spec.pricing === "scope") {
     const price = async (choices: ScopeChoices) => {
