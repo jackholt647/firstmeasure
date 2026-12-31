@@ -257,6 +257,22 @@ test("the assistant asks once: it cannot save without a plan, nor in the turn th
   assert.deepEqual([nothing.can_apply, nothing.plan_id, nothing.problems[0].code], [false, "", "nothing_changes"]);
 });
 
+test("worked out again unchanged after they answered, it is still the plan they were asked about", async () => {
+  await setup();
+  const turn = (id: string) => ({ executionKind: "agent", turnId: `talk/${id}` }), shown = await act("schedule.changes.preview", { changes: [{ id: "visit", by_days: 2 }] }, owner, turn("1"));
+  assert.equal(shown.asked, undefined);
+  // The same turn asks nothing new; another conversation has not been asked.
+  assert.equal((await act("schedule.changes.preview", { changes: [{ id: "visit", by_days: 2 }] }, owner, { executionKind: "agent", turnId: "other/1" })).asked, undefined);
+  const again = await act("schedule.changes.preview", { changes: [{ id: "visit", start: D(2) }], label: "Said another way" }, owner, turn("2"));
+  assert.deepEqual([again.asked, again.plan_id], [true, shown.plan_id]);
+  const other = await act("schedule.changes.preview", { changes: [{ id: "visit", by_days: 3 }] }, owner, turn("2"));
+  assert.equal(other.asked, undefined, "something else has to be asked first");
+  await assert.rejects(() => act("schedule.changes.apply", { plan_id: other.plan_id }, owner, turn("2")), /wait for the person/);
+  const saved = await act("schedule.changes.apply", { plan_id: again.plan_id }, owner, turn("2"));
+  assert.equal(days((await stored("brandt")).visit)[0], D(2));
+  await act("schedule.changes.undo", { change_id: saved.change_id });
+});
+
 test("when one save is refused, the ones before it are taken back", async () => {
   await setup();
   const s = await import("../platform/storage.js"), settings = await import("../scheduling/occupancy.js");
