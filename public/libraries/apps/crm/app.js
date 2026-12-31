@@ -1224,6 +1224,13 @@
       if (r.next_appointment_at) meta.push(`<span title="${esc(fullDate(r.next_appointment_at))}"><i class="far fa-calendar" aria-hidden="true"></i>${esc(when(r.next_appointment_at))}</span>`);
       if (r.due_at) meta.push(`<span class="${Date.parse(r.due_at) < Date.now() ? 'crm-due-late' : ''}"><i class="far fa-clock" aria-hidden="true"></i>${esc(when(r.due_at))}</span>`);
       if (r.start_at) meta.push(`<span><i class="far fa-clock" aria-hidden="true"></i>${esc(fullDate(r.start_at))}</span>`);
+      // A kind the card has nothing of its own for (people) shows the numbers the view asks for: what is not zero, so who
+      // has the most stands out.
+      if (!collectionInfo(collection).subject) for (const key of visibleColumns(normalizedDefinition(state.draft.definition))) {
+        if (meta.length >= 3) break;
+        const field = fieldByKey(key), value = Number(r[key]);
+        if (key !== 'value_cents' && ['number', 'money'].includes(field?.type) && value) meta.push(`<span>${cellHtml(field, r)} <span class="crm-dim">${esc(text(field.label).toLowerCase())}</span></span>`);
+      }
       // An opportunity's footer says how long it has sat in its stage (age since created when the server has no stage time).
       let foot = '';
       if (collection === 'opportunities') {
