@@ -11,43 +11,55 @@ let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true }); });
 after(() => browser?.close());
 
-async function open({ zoom = false } = {}) {
+async function open({ actions = false } = {}) {
   const page = await browser.newPage({ viewport: { width: 1700, height: 600 } });
   await page.setContent('<style>body{margin:0;font-family:Arial}</style><main></main>');
   await page.addScriptTag({ content: library });
-  await page.evaluate((zoom) => {
+  await page.evaluate((actions) => {
     const Header = window.PlatformScheduleHeader;
     const hidden = new Set();
     const item = (id, note) => ({ label: id, note, on: !hidden.has(id), attrs: `data-item="${id}"` });
     const draw = () => {
       document.querySelector('main').innerHTML = Header.html({
         title: 'Dec 20 - Dec 26, 2026', nav: { prev: '', today: '', next: '' },
-        headingHtml: zoom ? Header.zoomHtml({ value: 50, label: 'Zoom', fit: { label: 'Fit' } }) : '',
-        extraHtml: zoom ? Header.menuHtml({ key: 'options', label: 'Options', summary: 'By project', icon: 'fa-bars', body: `<div class="psh-when-narrow">${Header.zoomHtml({ value: 50, label: 'Zoom' })}</div>` }) : '',
-        views: [['Day', 'D'], ['4 Day', '4D'], ['Week', 'W'], ['Month', 'M']].map(([label, short]) => ({ label, short })),
-        surfaces: ['Calendar', 'Routing', 'Timeline'].map((label) => ({ label, icon: 'fa-calendar' })),
+        actions: actions ? [{ id: 'map', label: 'Map', icon: 'fa-map', on: true }, { id: 'route', label: 'Plan route', icon: 'fa-route' }] : [],
+        views: [['Day', 'D'], ['4 Day', '4D'], ['Week', 'W'], ['Month', 'M']].map(([label, short]) => ({ label, short, active: label === 'Week' })),
+        surfaces: ['Calendar', 'Routing', 'Timeline'].map((label) => ({ label, icon: 'fa-calendar', active: label === 'Calendar' })),
         filters: { key: 'show', label: 'Show', title: 'Schedules to show', sections: [{ title: 'Departments', items: [item('Sales'), item('Production')] }, { items: [item('Sales actions', 'Planned for leads'), item('Marketing')] }] },
         newEvent: {}, column: { open: true, count: 4 }, settings: { label: 'Settings' }
       });
       document.querySelectorAll('[data-item]').forEach((button) => { button.onclick = () => { const id = button.dataset.item; if (!hidden.delete(id)) hidden.add(id); draw(); }; });
     };
     draw();
-  }, zoom);
+  }, actions);
   return page;
 }
 
-for (const zoom of [false, true]) test(`one line at every width${zoom ? ', with the Timeline\'s zoom beside the title' : ''}`, async () => {
-  const page = await open({ zoom });
+for (const actions of [false, true]) test(`one line at every width${actions ? ', with the open view\'s buttons' : ''}, and nothing is out of reach`, async () => {
+  const page = await open({ actions });
+  let folded = false, labels = true;
   for (let width = 1700; width >= 500; width -= 50) {
     await page.setViewportSize({ width, height: 600 });
     const size = await page.evaluate(() => {
-      const box = (selector) => document.querySelector(selector).getBoundingClientRect();
-      return { height: box('.psh').height, over: box('.psh-tools').right - box('.psh').right, overlap: box('.psh-heading').right - box('.psh-tools').left, title: document.querySelector('.psh-title').clientWidth };
+      const box = (selector) => document.querySelector(selector).getBoundingClientRect(), seen = (selector) => !!document.querySelector(selector)?.offsetParent;
+      return { height: box('.psh').height, over: box('.psh-tools').right - box('.psh').right, overlap: box('.psh-heading').right - box('.psh-tools').left, title: document.querySelector('.psh-title').clientWidth,
+        views: seen('.psh-views') && seen('.psh-surfaces'), menu: seen('.psh-viewmenu'), labels: seen('.psh-column-toggle .psh-label'), fresh: seen('.psh-new'), column: seen('.psh-column-toggle'), settings: seen('[aria-label="Settings"]') };
     });
     assert.equal(size.height, 56, `height at ${width}`);
     assert.ok(size.over <= 0 && size.overlap <= 0, `fits at ${width}: ${JSON.stringify(size)}`);
     if (width >= 750) assert.ok(size.title >= 60, `the title can be read at ${width}: ${size.title}`);
+    // The ranges and the views are buttons, or one menu, never both and never neither.
+    assert.notEqual(size.views, size.menu, `views at ${width}`);
+    assert.ok(size.fresh && size.column && size.settings, `every button is there at ${width}`);
+    // Narrower only ever folds more: labels first, then the views.
+    if (folded) assert.ok(size.menu, `stays folded at ${width}`);
+    if (!labels) assert.equal(size.labels, false, `labels stay folded at ${width}`);
+    folded = size.menu; labels = size.labels;
   }
+  assert.ok(folded && !labels, 'the narrowest header is icons and one menu');
+  await page.locator('.psh-viewmenu>summary').click();
+  assert.deepEqual(await page.locator('.psh-viewmenu .psh-pop button').evaluateAll((nodes) => nodes.map((node) => `${node.innerText.trim()}:${node.getAttribute('aria-checked')}`)),
+    ['Calendar:true', 'Routing:false', 'Timeline:false', 'Day:false', '4 Day:false', 'Week:true', 'Month:false']);
   await page.close();
 });
 
@@ -150,5 +162,20 @@ test('a row\'s note is its tooltip, not a line under it, and a long menu runs do
   const pop = await page.locator('.psh-pop').evaluate((node) => ({ height: node.getBoundingClientRect().height, scrolls: node.scrollHeight > node.clientHeight + 1 }));
   assert.ok(pop.height > 600, `the menu grows past the old 420px cap (${pop.height}px)`);
   assert.equal(pop.scrolls, false);
+  await page.close();
+});
+
+test('the open view\'s own options lead the one Show menu and are not counted as hidden schedules', async () => {
+  const page = await browser.newPage({ viewport: { width: 1400, height: 700 } });
+  await page.setContent('<main></main>');
+  await page.addScriptTag({ content: library });
+  await page.evaluate(() => {
+    document.querySelector('main').innerHTML = window.PlatformScheduleHeader.html({ title: 'Week', filters: { key: 'show', label: 'Show', title: 'Show', sections: [
+      { own: true, items: [{ label: 'Free people', on: false, attrs: 'data-row="free"' }] }, { title: 'Departments', items: [{ label: 'Sales', on: true, attrs: 'data-row="sales"' }] }
+    ] } });
+  });
+  assert.equal(await page.locator('.psh-menu:visible').count(), 1);
+  assert.equal((await page.locator('[data-psh-menu="show"]>summary').innerText()).trim(), 'Show');
+  assert.deepEqual(await page.locator('.psh-pop [data-row]').evaluateAll((nodes) => nodes.map((node) => node.dataset.row)), ['free', 'sales']);
   await page.close();
 });
