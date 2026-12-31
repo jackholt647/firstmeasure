@@ -138,9 +138,39 @@ test("a turn ends with the reply that came with report_result, and its last roun
 });
 
 test("a note the model wrote to itself is never part of the reply (GP-775)", async () => {
-  const { withoutNotation } = await import("../agents/runtime.ts");
+  const { withoutNotation } = await import("../agents/runtime.js");
   assert.equal(withoutNotation("Shall I save it?\n\n[Need tool calls suggest_replies then report_result]"), "Shall I save it?");
   assert.equal(withoutNotation("Done. {tool?}"), "Done.");
   assert.equal(withoutNotation("Moved to **Thursday**. **"), "Moved to **Thursday**.");
   assert.equal(withoutNotation("See [the job](https://a.b/c) and [2 more]."), "See [the job](https://a.b/c) and [2 more].");
+});
+
+test("work that succeeds after a \"failed\" report is not shown as failed, nor rolled back (GP-775)", async () => {
+  const runtime = await import("../agents/runtime.js"), storage = await import("../agents/storage.js");
+  const { registerAgent } = await import("../agents/registry.js");
+  let saved = 0, reverted = 0;
+  registerAgent({
+    id: "early_report_test", title: "Early report", description: "", platformTools: false, loop: { maxRounds: 6 },
+    model: () => ({ model: "test-model", effort: "low", timeoutMs: 5_000 }), systemPrompt: () => "You are a test agent.",
+    tools: [{ name: "save_it", description: "", parameters: { type: "object", properties: {} }, execute: async () => { saved += 1; return { ok: true }; } }],
+    revert: async () => { reverted += 1; return []; },
+    settings: { defaults: () => ({}), normalize: (value: unknown) => value || {} } as any
+  } as any);
+  const turn = async (script: any[]) => {
+    const thread: any = await storage.createAgentThread({ agent_id: "early_report_test", organization_id: ORG, subject_id: "t", title: "T", created_by_user_id: "owner" });
+    const original = globalThis.fetch; let step = 0;
+    globalThis.fetch = (async () => {
+      const said = script[Math.min(step, script.length - 1)]; step += 1;
+      const output = typeof said === "string" ? { type: "message", content: [{ type: "output_text", text: said }] } : { type: "function_call", call_id: `c${step}`, name: said[0], arguments: JSON.stringify(said[1] || {}) };
+      return new Response(JSON.stringify({ output: [output] }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }) as typeof fetch;
+    try { await runtime.runAgentTurn("early_report_test", { orgId: ORG, threadId: thread.id, message: "Yes", actorUserId: "owner" } as any); } finally { globalThis.fetch = original; }
+    const kept: any = await storage.listAgentMessages("early_report_test", ORG, thread.id);
+    return { steps: step, last: kept[kept.length - 1] };
+  };
+  const failed = ["report_result", { status: "failed", summary: "Not saved" }], fine = ["report_result", { status: "success", summary: "Saved" }];
+  const early = await turn([failed, ["save_it"], "It is saved.", fine]);
+  assert.deepEqual([early.last.data.status, early.last.content, saved, reverted, early.steps], ["success", "It is saved.", 1, 0, 4]);
+  const real = await turn([["save_it"], failed, "It could not be done."]);
+  assert.deepEqual([real.last.data.status, reverted], ["failed", 1], "a report that comes last still counts");
 });

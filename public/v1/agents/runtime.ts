@@ -177,6 +177,7 @@ async function executeLoop(
   let repeatedBatches = 0;
   let lastWord = false;
   let unreported = "";
+  let workedSinceReport = false;
   const requestPayload = () => ({
     model: model.model,
     ...(model.effort ? { reasoning: { effort: model.effort } } : {}),
@@ -229,6 +230,8 @@ async function executeLoop(
 
     if (!functionCalls.length) {
       outcome.finalText = messageText;
+      // "Failed", said before work that then succeeded, is out of date: what was saved must not be shown as failed, or rolled back.
+      if (outcome.reported?.status === "failed" && workedSinceReport && messageText && !lastWord && !unreported && (options.wrapUp || definition.loop?.replyWithReport)) outcome.reported = null;
       if (lastWord && messageText && !outcome.reported) outcome.reported = { status: "needs_input", summary: messageText };
       // A reply sent before its report: ask for the report alone, once, and keep the reply, so a good answer is not lost.
       if ((options.wrapUp || definition.loop?.replyWithReport) && messageText && !outcome.reported && !unreported && definition.loop?.reportResult !== false && !definition.loop?.textAnswers?.(run)) {
@@ -271,6 +274,7 @@ async function executeLoop(
         const replies = distinctReplies(asArray(args.suggested_replies).map((reply) => cleanText(reply).slice(0, 80))).slice(0, 3);
         outcome.reported = { status: ["failed", "needs_input"].includes(reportedStatus) ? reportedStatus : "success", summary: cleanText(args.summary), ...(replies.length ? { suggested_replies: replies } : {}) };
       }
+      if (name === "report_result") workedSinceReport = false;
       outcome.toolCalls += 1;
       progress({ kind: "tool_start", name, args });
       const toolOutput = await executeTool(run, tools, name, args, `${actionTurnId}:${cleanText(callObject.call_id) || outcome.toolCalls}`, cleanText(run.scratch.usePermission) || definition.usePermission);
@@ -287,6 +291,7 @@ async function executeLoop(
         for (const picture of toolOutput.model_images) if (typeof picture === "string" && /^data:image\/(png|jpeg|webp);base64,/.test(picture) && pictures.length < 4) pictures.push(picture);
         delete toolOutput.model_images;
       }
+      if (outcome.reported && !["report_result", SUGGEST_REPLIES_TOOL.name].includes(name) && toolOutput.error === undefined && toolOutput.ok !== false) workedSinceReport = true;
       progress({ kind: "tool_end", name, ok: toolOutput.error === undefined && toolOutput.ok !== false, ...(toolOutput.error !== undefined ? { error: String(traceValue(toolOutput.error, 600)) } : {}), output: toolOutput });
       conversation.push({ type: "function_call_output", call_id: callObject.call_id, output: truncateJson(toolOutput, 80_000) });
     }
