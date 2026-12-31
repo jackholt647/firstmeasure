@@ -2,7 +2,7 @@
  * FMFind: one search over everything that can go on a slide (docs/architecture/presentation-visuals.md, "Finding things").
  *
  * The person's search box and the assistant's search tool both call this, so they find the same things in the same
- * order. An item is { id, kind, name, about?, trades?, tags?, terms?, choices?, brand?, own? }. The company's own trades
+ * order. An item is { id, kind, name, about?, trades?, tags?, terms?, choices?, materials?, brand?, own? }. The company's own trades
  * come first; what belongs only to other trades is returned apart, for the closed "Other trades" part of the list.
  * `slide` is what it is for: { text, estimate: [names of what the estimate lets the customer choose], here: [ids on it] }.
  * `things` makes that list from what the platform has, so there is one of it. No DOM, no network: also required by the server.
@@ -37,7 +37,7 @@
     }
     return best;
   }
-  const FIELDS = [['name', 10], ['brand', 7], ['choices', 7], ['tags', 6], ['terms', 6], ['trades', 5], ['about', 2]];
+  const FIELDS = [['name', 10], ['brand', 7], ['choices', 7], ['tags', 6], ['terms', 6], ['materials', 5], ['trades', 5], ['about', 2]];
   /** 0 when a word of the search is nowhere in the item. */
   function score(item, query, names) {
     const asked = words(query).map(stem);
@@ -62,7 +62,8 @@
     const about = slide || {}, said = telling(about.text), sold = telling(arr(about.estimate).join(' '));
     if (arr(about.here).includes(item.id) || !(said.length || sold.length)) return 0;
     const text = [['name', 3], ['choices', 3], ['tags', 2], ['terms', 2]].map(([field, weight]) => [arr(Array.isArray(item[field]) ? item[field] : [item[field]]).flatMap(words).map(stem), weight]);
-    const points = (word) => Math.max(0, ...text.map(([list, weight]) => (list.includes(word) ? weight : 0)));
+    const made = arr(item.materials).flatMap(words).map(stem); // the products in it: the estimate names them, and their number says nothing
+    const points = (word) => Math.max(0, ...text.map(([list, weight]) => (list.includes(word) ? weight : 0)), made.includes(word) ? 2 : 0);
     const total = said.reduce((sum, word) => sum + points(word), 0) + sold.reduce((sum, word) => sum + points(word), 0) * 1.2;
     // A thing with many words would otherwise match everything a little.
     return total / Math.max(1, Math.sqrt(text.reduce((sum, [list]) => sum + list.length, 0) / 12));

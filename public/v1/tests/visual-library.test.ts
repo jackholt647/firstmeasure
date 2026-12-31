@@ -92,6 +92,8 @@ test("the picker and the assistant read one list of everything that can be added
   assert.ok(!ids(all).includes("doc.photo") && !ids(all).includes("doc.visual"), "media and the bare visualization are not things to add");
   const first = (query: string) => find(all, { query, trades: ["roofing"] }).items[0]?.kind;
   assert.deepEqual([first("shingle colors"), first("scan code"), first("next button"), first("option comparison")], ["visual_set", "widget", "button", "choice"]);
+  const holding = find(all, { query: "tiger paw", trades: ["roofing"] }).items as Json[];
+  assert.ok(holding.length && holding.every((item) => item.kind === "visual_set" && item.materials.some((name: string) => /tiger/i.test(name))), "a product finds what it is in");
 });
 
 test("a part starts with what its name says it wears", async () => {
