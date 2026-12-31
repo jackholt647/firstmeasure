@@ -163,7 +163,7 @@ test("the assistant finds things for a slide, puts them on it and decides what a
 
   const made = await use("presentation_interact", { changes: [
     { do: "add", in: "one", kind: "visual", id: roofId, frame: { x: 200, y: 60, w: 500, h: 300 }, config: { start: { choices: { shingle: `${shingle}#brown` } } }, as: "roof" },
-    { do: "popup", name: "Warranty", style: "side", as: "more" },
+    { do: "popup", name: "Warranty", style: "side", title: "Our warranty", text: "Ten years on labor.\nAsk us anything.", as: "more" },
     { do: "tap", node: "hello", action: { type: "open", page: "$more" } },
     { do: "button", in: "one", text: "Show the deck", action: { type: "visual", node: "$roof", command: { do: "layers", show: "deck" } }, as: "show" },
     { do: "config", node: "$roof", config: { taps: [{ layer: "deck", action: { type: "open", page: "$more" } }] } }
@@ -175,6 +175,7 @@ test("the assistant finds things for a slide, puts them on it and decides what a
   assert.deepEqual([roof.props.widget, roof.props.config.set, roof.props.config.taps[0].action.page], ["doc.visual@1", roofId, more]);
   assert.equal(all[0]!.children.find((node: Json) => node.id === "hello").props.action.page, more);
   assert.ok(all[2]!.children[0].frame.w < 960, "its background is the pop-up's size");
+  assert.deepEqual(all[2]!.children.slice(1).map((node: Json) => [node.name, node.props.blocks.length]), [["Title", 1], ["Text", 2]]);
   const pictures = await (await import("../documents/modules/presentation-picture.js")).presentationPagesInput(orgId, await now() as any);
   assert.equal((pictures.input.widgetData as Json)[roof.id].set.name, "Test roof layers");
 
@@ -182,6 +183,7 @@ test("the assistant finds things for a slide, puts them on it and decides what a
   const read = await use("presentation_read", { slides: ["one"] });
   assert.deepEqual([read.order.length, read.popups[0].popup, read.popups[0].opened_from], [2, more, ["one"]]);
   assert.equal(read.slides[0].taps.length, 2);
+  assert.deepEqual(read.slides[0].visuals[0].people_can_pick[0].options, ["Test shingle (2 colors)"]);
   assert.match((await flow.presentationRecord(ctx as any, "deck_v"))!.context, /2 slide\(s\).*pop-ups.*Warranty/s);
 
   // What is wrong is said, and nothing is saved.

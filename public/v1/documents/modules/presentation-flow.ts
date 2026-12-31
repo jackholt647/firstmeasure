@@ -15,7 +15,7 @@ import { applyLayoutChanges, drawDocumentPages, LAYOUT_OPS, layoutChanges, outli
 import { editText } from "../marketing/assistant.js";
 import { FMDocModel } from "../schemas.js";
 import { presentationPagesInput } from "./presentation-picture.js";
-import { applyInteractions, describeForSlide, dropTapsTo, eachAction, findForSlide, INTERACT_GUIDE, interactionsOf, popupsOpenedBy, saveOwn, taps, wholeEntry } from "./presentation-interact.js";
+import { applyInteractions, describeForSlide, dropTapsTo, eachAction, findForSlide, INTERACT_GUIDE, interactionsOf, popupsOpenedBy, saveOwn, taps, visualOffers, wholeEntry } from "./presentation-interact.js";
 import { discardPresentationDraft, publishPresentationDraft, requirePresentationEditing, savePresentationDraft, tidySlides, type PresentationForEditing } from "./presentation-editing.js";
 
 export const PRESENTATION_EDIT_FLOW_ID = "presentation_edit";
@@ -155,6 +155,8 @@ function changeSlides(layout: JsonObject, change: JsonObject, created: string[])
   return null;
 }
 
+/** The elements on these pages, so that what was just made can be changed without reading it again. */
+const outlined = (layout: JsonObject, ids: string[]) => { const some = { ...layout, pages: pagesOf(layout).filter((page) => ids.includes(cleanText(page.id))) }; return outline(some, some, 200).map((part) => ({ slide: part.page_id, nodes: part.nodes })); };
 async function draw(run: AgentRun, open: Pick<PresentationForEditing, "layout" | "name">, wanted: string[] = []) {
   const chosen = (wanted.length ? pagesOf(open.layout).filter((page) => wanted.includes(cleanText(page.id))) : slidesOf(open.layout)).slice(0, 4), slides = chosen.filter((page) => !taps.popupOf(page)), paper = FMDocModel.paperDimensions(open.layout) as { w_pt: number; h_pt: number };
   // A pop-up is drawn at its own size, the slides together at theirs.
@@ -204,12 +206,12 @@ async function saved(run: AgentRun, ctx: PlatformAuthContext, open: Presentation
 const pageOf = (layout: JsonObject, nodeId: string) => cleanText(pagesOf(layout).find((page) => { let found = false; FMDocModel.walkNodes({ ...layout, pages: [page] }, (node: JsonObject) => { if (cleanText(node.id) === nodeId) found = true; }); return found; })?.id);
 
 export const presentationEditTools: AgentTool[] = [
-  tool("presentation_read", "Read the open presentation: its slides in order with their elements by id (words, photos, widgets), how each arrives and its steps. slides: only these.", { slides: slideIds }, [], false, async (_run, args, _ctx, open) => {
-    const wanted = asArray(args.slides).map(cleanText).filter(Boolean), pages = slidesOf(open.layout), order = pages.map((page, index) => ({ slide: cleanText(page.id), number: index + 1, name: slideName(page, index) }));
+  tool("presentation_read", "Read the open presentation: its slides in order with their elements by id (words, photos, widgets), how each arrives and its steps. slides: only these.", { slides: slideIds }, [], false, async (run, args, _ctx, open) => {
+    const offers = await visualOffers(run.orgId), wanted = asArray(args.slides).map(cleanText).filter(Boolean), pages = slidesOf(open.layout), order = pages.map((page, index) => ({ slide: cleanText(page.id), number: index + 1, name: slideName(page, index) }));
     const shown = pages.concat(popupsOf(open.layout)).filter((page) => !wanted.length || wanted.includes(cleanText(page.id)));
     const parts = outline({ ...open.layout, pages: shown }, { ...open.layout, pages: shown }, 600);
     return { name: open.name, unpublished_changes: open.has_draft, size_pt: FMDocModel.paperDimensions(open.layout), order, ...(popupsOf(open.layout).length ? { popups: popupsOf(open.layout).map((page) => popupRow(open.layout, page)) } : {}),
-      slides: parts.map((part, index) => ({ slide: part.page_id, name: slideName(shown[index]!, index), nodes: part.nodes, transition: cleanText(asObject(shown[index]!.transition).type) || "none", steps: asArray(shown[index]!.steps), ...interactionsOf(open.layout, shown[index]!), ...(cleanText(shown[index]!.notes) ? { notes: shown[index]!.notes } : {}) })), ...stylesInUse(open.layout) };
+      slides: parts.map((part, index) => ({ slide: part.page_id, name: slideName(shown[index]!, index), nodes: part.nodes, transition: cleanText(asObject(shown[index]!.transition).type) || "none", steps: asArray(shown[index]!.steps), ...interactionsOf(open.layout, shown[index]!, offers), ...(cleanText(shown[index]!.notes) ? { notes: shown[index]!.notes } : {}) })), ...stylesInUse(open.layout) };
   }),
   tool("presentation_view", "Look at slides of the open presentation as pictures. Options and prices are filled in for each estimate, so here they show the words the slide was made with.", { slides: slideIds }, [], false, async (run, args, _ctx, open) => draw(run, open, asArray(args.slides).map(cleanText).filter(Boolean))),
   tool("presentation_edit", `Change the words and layout on slides (ids from presentation_read), all in one call; it answers with the pictures. text: edits that find and replace, or give a node's whole new text. layout: changes applied in order:
@@ -238,14 +240,16 @@ A slide has a fixed size and its elements are placed on it: put new text with in
     const layout = FMDocModel.deepClone(open.layout) as JsonObject, changes = asArray(args.changes).map(asObject).slice(0, 40), created: string[] = [];
     if (!changes.length) return toolError("Say what to change.");
     for (const change of changes) { const wrong = changeSlides(layout, change, created); if (wrong) return toolError(`${wrong} Nothing was saved.`); }
-    return saved(run, ctx, open, layout, [...created, ...changes.map((change) => cleanText(change.slide))].filter(Boolean), "Changed a presentation's slides.", { ...(created.length ? { new_slides: created } : {}), order: slidesOf(layout).map((page, index) => ({ slide: cleanText(page.id), name: slideName(page, index) })) });
+    return saved(run, ctx, open, layout, [...created, ...changes.map((change) => cleanText(change.slide))].filter(Boolean), "Changed a presentation's slides.", { ...(created.length ? { new_slides: created, on_them: outlined(layout, created) } : {}), order: slidesOf(layout).map((page, index) => ({ slide: cleanText(page.id), name: slideName(page, index) })) });
   }),
   tool("presentation_find", "Find what can be put on a slide: visualizations (a home or room in 3D, opened layer by layer, with materials to choose), widgets, and choices with prices from the estimate. The company's own trades come first; others are what another trade would use. Say what it should show in plain words (\"roof layers\", \"before and after\", \"kitchen counters\"). With kind and id: everything about that one (its layers, choices with their options and colors, views, settings): read it before you use one.", {
     query: { type: "string" }, kind: { type: "string", enum: ["visual", "widget", "choices", "material", "scene"] }, id: { type: "string" }, whole: { type: "boolean", description: "With kind and id: the entry as presentation_make takes it." }
   }, [], false, async (run, args) => {
     const kind = cleanText(args.kind), id = cleanText(args.id);
-    if (id && (args.whole === true || kind === "scene")) return await wholeEntry(run.orgId, kind || "visual", id) || toolError(`There is no ${kind || "visual"} ${id}.`);
-    if (id) return await describeForSlide(run.orgId, kind || "visual", id) || toolError(`There is no ${kind || "visual"} ${id}.`);
+    if (id) {
+      const [about, whole] = await Promise.all([describeForSlide(run.orgId, kind || "visual", id), args.whole === true || kind === "scene" ? wholeEntry(run.orgId, kind || "visual", id) : null]);
+      return about || whole ? { ...about, ...(whole ? { entry: whole.data } : {}) } : toolError(`There is no ${kind || "visual"} ${id}.`);
+    }
     const found = await findForSlide(run.orgId, { query: cleanText(args.query), ...(kind ? { kinds: [kind] } : {}) }), row = (entry: (typeof found.items)[number]) => ({ kind: entry.kind, id: entry.id, name: entry.name, ...(entry.about ? { about: entry.about } : {}), ...(entry.brand ? { brand: entry.brand } : {}), ...(entry.own ? { made_by_the_company: true } : {}) });
     return { found: found.items.slice(0, 24).map(row), ...(found.items.length > 24 ? { more: found.items.length - 24 } : {}), ...(found.others.length ? { others: found.others.slice(0, 12).map((entry) => ({ ...row(entry), trade: (entry.trades || []).map((trade) => found.trade_names[trade] || trade).join(", ") })) } : {}) };
   }),

@@ -58,6 +58,7 @@ export async function describeForSlide(orgId: string, kind: string, id: string):
     const { set, scene } = bundle;
     return {
       kind, id, name: set.name, ...(set.about ? { about: set.about } : {}), shown_on: set.source === "property" ? `this home's own 3D model when it has a FirstMeasure report, else ${scene.name}` : scene.name,
+      on_the_slide: "People turn it, open its layers and pick any of its choices and colors as it is; config.show takes a control away. A tap on one layer can do something: config.taps.",
       layers: set.layers.map((layer) => ({ id: layer.id, name: layer.name, ...(layer.about ? { about: layer.about } : {}), ...(layer.old ? { before_the_work: true } : {}), ...(layer.choice ? { follows: layer.choice } : { material: layer.material }) })),
       choices: set.choices.map((choice) => ({ id: choice.id, name: choice.name, ...(choice.start ? { start: choice.start } : {}), options: materialChoices(bundle, choice.options) })),
       views: viewsOf(bundle).map((view) => ({ id: view.id, name: view.name })), parts: scene.parts.map((part) => ({ id: part.id, name: part.name })),
@@ -89,14 +90,23 @@ const viewsOf = (bundle: VisualBundle) => [...bundle.set.views, ...bundle.scene.
 
 // ── Reading them back ────────────────────────────────────────────────────────
 
+type Offered = (set: string) => JsonObject | null;
+/** What people can already do with each visualization, by its id, so nobody adds what is there. */
+export async function visualOffers(orgId: string): Promise<Offered> {
+  const visuals = await readVisuals(orgId);
+  return (id) => {
+    const bundle = visualBundle(visuals, id);
+    return bundle ? { name: bundle.set.name, people_can_pick: bundle.set.choices.map((choice) => ({ choice: choice.id, name: choice.name, options: choice.options.map((ref) => { const material = bundle.materials[splitRef(ref).id]; return `${material?.name || ref}${material?.colors.length ? ` (${material.colors.length} colors)` : ""}`; }) })), layers: bundle.set.layers.map((layer) => layer.id) } : { missing: "It is no longer in the library." };
+  };
+}
 /** What is on a slide that a tap opens, shows or moves, for presentation_read. */
-export function interactionsOf(layout: JsonObject, page: JsonObject): JsonObject {
+export function interactionsOf(layout: JsonObject, page: JsonObject, offered?: Offered): JsonObject {
   const tapped: JsonObject[] = [], waiting: JsonObject[] = [], shown: JsonObject[] = [];
   for (const [id, node] of nodesOf(layout, page)) {
     const props = asObject(node.props);
     if (cleanText(asObject(props.action).type)) tapped.push({ node: id, action: props.action });
     if (props.hidden === true || cleanText(props.group)) waiting.push({ node: id, ...(props.hidden === true ? { hidden: true } : {}), ...(cleanText(props.group) ? { group: props.group } : {}) });
-    if (isVisual(node)) shown.push({ node: id, config: props.config });
+    if (isVisual(node)) shown.push({ node: id, config: props.config, ...(offered?.(cleanText(asObject(props.config).set)) ?? {}) });
   }
   return { ...(tapped.length ? { taps: tapped } : {}), ...(waiting.length ? { shown_by_a_tap: waiting } : {}), ...(shown.length ? { visuals: shown } : {}) };
 }
@@ -133,10 +143,10 @@ export function dropTapsTo(layout: JsonObject, gone: Set<string>) {
 
 export const INTERACT_GUIDE = `- add { in, kind, id, frame?: { x, y, w, h }, config?, preset?, name? }: kind and id from presentation_find
 - button { in, text, action, frame?, plain?: true for a white one }
-- config { node, config }: changes a visualization's or widget's settings; only what you give changes, null takes a setting out
+- config { node, config }: changes a visualization's or widget's settings; only what you give changes, null takes a setting out. A tap on one layer of a visualization: config { taps: [{ layer, action }] }
 - tap { node, action }: what a tap on any element does; action null takes it off
 - hide { node, hidden, group? }: an element a tap shows. Elements with the same group take each other's place with show and mode only (tabs)
-- popup { name, style? (${taps.POPUPS.map((entry) => entry.style).join(", ")}), w_pt?, h_pt?, background? }: a new, empty pop-up. Fill it like a slide, with its id. popup { popup: its id, ... } changes one. It opens only from a tap
+- popup { name, style? (${taps.POPUPS.map((entry) => entry.style).join(", ")}), title?, text?, w_pt?, h_pt?, background? }: a new pop-up with that title and text laid out in it. Anything else goes in as on a slide, with its id. popup { popup: its id, ... } changes one. It opens only from a tap
 Each may carry as: "a name"; later changes in the same call use its new id as "$a name".
 action: ${taps.ACTIONS.filter((entry) => entry.type !== "custom").map((entry) => `${entry.type}${Object.keys(entry.fields).length ? ` { ${Object.entries(entry.fields).map(([name, field]) => `${name}${field.required ? "" : "?"}${field.options ? `: ${field.options.join("|")}` : ""}`).join(", ")} }` : ""}`).join(", ")}, each as { type, ... }.
 command of a visual action (node is the visualization): { do: "look", view|layer|part }, { do: "choose", choice, option }, { do: "layers", show: "finished"|"before"|"none"|a layer's id (everything up to it) }, { do: "step", by }, { do: "play" } (builds it layer by layer), { do: "spread", on } (pulls the layers apart), { do: "reset" }.`;
@@ -282,7 +292,16 @@ export async function applyInteractions(orgId: string, layout: JsonObject, chang
         touched.add(known);
         return known;
       }
-      const made = makePopup({ name: cleanText(change.name).slice(0, 80) || "Pop-up", popup: { style: "window", ...settings }, background: cleanText(change.background) || "#ffffff" });
+      const title = cleanText(change.title).slice(0, 120), text = String(change.text ?? "").trim().slice(0, 1200), written = title || text;
+      // As tall as its words need, when nobody said how tall.
+      const width = Number(settings.w_pt) || (["bottom", "full"].includes(style) ? paper.w_pt : style === "side" ? Math.round(paper.w_pt * .38) : style === "beside" ? 300 : 480), pad = style === "beside" ? 20 : 34, inner = width - pad * 2;
+      const lines = (value: string, size: number) => value.split("\n").reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length * size * .54 / inner)), 0);
+      const head = title ? lines(title, 22) * 28 : 0, body = text ? lines(text, 14) * 21 : 0;
+      if (written && ["", "window", "beside"].includes(style)) Object.assign(settings, { w_pt: width, h_pt: Number(settings.h_pt) || Math.min(paper.h_pt, Math.round(pad * 2 + head + (head && body ? 12 : 0) + body)) });
+      const made = makePopup({ name: cleanText(change.name).slice(0, 80) || title || "Pop-up", popup: { style: "window", ...settings }, background: cleanText(change.background) || "#ffffff" });
+      const write = (name: string, value: string, y: number, h: number, size: number, weight: number) => (made.children = [...asArray(made.children), Object.assign(FMDocModel.createNode("text", { name }) as JsonObject, { frame: { x: pad, y, w: inner, h, rotation: 0, z: asArray(made.children).length, layout: "absolute" }, props: { valign: "top", line_height: size > 18 ? 1.25 : 1.5, blocks: value.split("\n").map((line) => ({ id: FMDocModel.generateId("blk"), type: "paragraph", runs: [{ text: line, size_pt: size, weight, color: "var(--fm-text)" }] })) } })]);
+      if (title) write("Title", title, pad, head, 22, 700);
+      if (text) write("Text", text, pad + (head ? head + 12 : 0), body, 14, 400);
       layout.pages = [...pagesOf(layout), made];
       created.push(idOf(made)); touched.add(idOf(made));
       return idOf(made);
