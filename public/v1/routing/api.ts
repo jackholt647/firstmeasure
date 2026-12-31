@@ -1,10 +1,9 @@
-/* Day-routing API. Mounted on the /v1/platform prefix so the frontend
- * PlatformAPI client (whose base URL is /v1/platform) can call it directly.
+/* Day routes. Mounted on the /v1/platform prefix so the browser's PlatformAPI client calls it directly.
  *
- * POST /organizations/:orgId/routing/optimize
- *   { event_type_id, date | window_start+window_end, branch_id?, apply?, keep_existing? }
- * Returns per-subject routes with travel legs; apply=true also writes the
- * assignments onto the project events.
+ * GET  /organizations/:orgId/routing/travel?date=YYYY-MM-DD   minutes of driving between the day's visits
+ * POST /organizations/:orgId/routing/preview { date, assignees? }   who should go where, and what it saves
+ *
+ * Both only read. A plan is applied through the ordinary event writers (routing/service.ts).
  */
 
 import type { FastifyPluginAsync } from "fastify";
@@ -12,22 +11,13 @@ import { ZodError, z } from "zod";
 
 import { requirePlatformAuth } from "../platform/auth.js";
 import { PlatformError } from "../platform/errors.js";
-import { optimizeDayRouting } from "./service.js";
+import { previewDayRoutes, readDayTravel } from "./service.js";
 
-const optimizeBodySchema = z.object({
-  event_type_id: z.string().min(1),
-  date: z.string().optional(),
-  window_start: z.string().optional(),
-  window_end: z.string().optional(),
-  branch_id: z.string().optional(),
-  apply: z.boolean().optional(),
-  keep_existing: z.boolean().optional()
-}).passthrough();
-
-function getParam(params: unknown, key: string) {
-  const value = params && typeof params === "object" ? (params as Record<string, unknown>)[key] : "";
-  return String(value ?? "").trim();
-}
+const date = z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD.");
+const branch_id = z.string().trim().max(120).optional();
+const travelQuerySchema = z.object({ date, branch_id });
+const previewBodySchema = z.object({ date, branch_id, assignees: z.array(z.string().trim().min(3).max(240)).max(500).optional() }).strict();
+const paramsSchema = z.object({ orgId: z.string().trim().min(1) });
 
 export const registerRoutingApi: FastifyPluginAsync = async (app) => {
   app.setErrorHandler((error, _request, reply) => {
@@ -44,19 +34,17 @@ export const registerRoutingApi: FastifyPluginAsync = async (app) => {
     return reply.send({ ok: false, error: "internal_error", message: "An unexpected error occurred." });
   });
 
-  app.post("/organizations/:orgId/routing/optimize", async (request) => {
-    const orgId = getParam(request.params, "orgId");
-    const actor = await requirePlatformAuth(request, { orgId, permission: "manage_schedule|manage_projects", csrf: true });
-    const body = optimizeBodySchema.parse(request.body ?? {});
-    return await optimizeDayRouting(orgId, {
-      event_type_id: body.event_type_id,
-      date: body.date,
-      window_start: body.window_start,
-      window_end: body.window_end,
-      branch_id: body.branch_id || actor.branchId || "default",
-      apply: body.apply === true,
-      keep_existing: body.keep_existing === true,
-      actor: { userId: actor.userId }
-    });
+  app.get("/organizations/:orgId/routing/travel", async (request) => {
+    const { orgId } = paramsSchema.parse(request.params);
+    const auth = await requirePlatformAuth(request, { orgId, permission: "view_schedule|manage_schedule|view_projects|manage_projects", allowScopedPermission: true });
+    const query = travelQuerySchema.parse(request.query ?? {});
+    return readDayTravel(orgId, { date: query.date, branch_id: query.branch_id || auth.branchId || "default" }, auth);
+  });
+
+  app.post("/organizations/:orgId/routing/preview", async (request) => {
+    const { orgId } = paramsSchema.parse(request.params);
+    const auth = await requirePlatformAuth(request, { orgId, permission: "manage_schedule|manage_projects", allowScopedPermission: true, csrf: true });
+    const body = previewBodySchema.parse(request.body ?? {});
+    return previewDayRoutes(orgId, { date: body.date, assignees: body.assignees, branch_id: body.branch_id || auth.branchId || "default" }, auth);
   });
 };
