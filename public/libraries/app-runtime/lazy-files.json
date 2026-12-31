@@ -30,6 +30,7 @@
   "libraries/doc-workflow/firstmate-workflow-editor.js",
   "libraries/apps/documents/document-editor.js",
   "libraries/apps/documents/project.js",
+  "libraries/apps/presentation-activity/core.js",
   "libraries/apps/stats/app.js",
   "libraries/apps/payroll/journey-map.js",
   "libraries/apps/training/app.js",
@@ -43,6 +44,9 @@
   "libraries/apps/settings/form-editor.js"
  ],
  "routed": {
+  "libraries/apps/docs/project.js": [
+   "FirstMatePresentationActivity"
+  ],
   "libraries/platform-widgets/theme-widgets.js": [
    "FirstMateEditorFrame"
   ],
@@ -182,6 +186,7 @@
    "libraries/editor-frame/editor-frame.js",
    "libraries/doc-workflow/firstmate-workflow-editor.js",
    "libraries/apps/documents/document-editor.js",
+   "libraries/apps/presentation-activity/core.js",
    "libraries/apps/documents/template-editor.js"
   ],
   "libraries/apps/documents/template-editor.js": [
@@ -285,6 +290,7 @@
   "FirstMateFormEditor": "libraries/apps/settings/form-editor.js",
   "FirstMateJourneyMap": "libraries/apps/payroll/journey-map.js",
   "FirstMateMessageEditor": "libraries/message-editor/message-editor.js",
+  "FirstMatePresentationActivity": "libraries/apps/presentation-activity/core.js",
   "FirstMateTemplateEditor": "libraries/apps/documents/template-editor.js"
  },
  "files": [
@@ -389,6 +395,7 @@
   "libraries/apps/photos/app.js",
   "libraries/apps/photos/feed.js",
   "libraries/apps/photos/project.js",
+  "libraries/apps/presentation-activity/core.js",
   "libraries/apps/pricebook/app.js",
   "libraries/apps/pricebook/bridge.js",
   "libraries/apps/project-map/app.js",

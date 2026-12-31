@@ -64,6 +64,7 @@ export const SLOT_HANDLERS: readonly SlotCodeDeclaration[] = Object.freeze([
   // documents.studio.list (libraries/apps/documents/studio.js): they act on the list on screen.
   { id: "documents.studio_search", app: "documents.studio", description: "Filter the Templates list as you type, by name, type and tag.", bundle: "libraries/apps/documents/studio.js" },
   { id: "documents.studio_shown", app: "documents.studio", description: "Choose what the Templates list shows: types, tags, archived (its state is what is shown).", bundle: "libraries/apps/documents/studio.js" },
+  { id: "documents.studio_activity", app: "documents.studio", description: "Open what presentations did when they were shown: which slides hold people, what is opened and chosen, who signs (shown on Presentations).", bundle: "libraries/apps/documents/studio.js" },
   { id: "documents.viewer_edit", app: "portal.documents", description: "Open the document in its editor (Open, for a document that can no longer change).", bundle: "libraries/doc-viewer/firstmate-doc-viewer.js" },
   { id: "documents.viewer_send", app: "portal.documents", description: "Send the document (its Send wizard).", bundle: "libraries/doc-viewer/firstmate-doc-viewer.js" },
   { id: "documents.viewer_pdf", app: "portal.documents", description: "Download the document as a PDF.", bundle: "libraries/doc-viewer/firstmate-doc-viewer.js" },

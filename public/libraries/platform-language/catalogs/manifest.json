@@ -233,7 +233,7 @@
     "session-replay": "session-replay.76fd794d35b9f99a.json",
     "guided-experiences": "guided-experiences.2e440745d4320be7.json",
     "dev-console": "dev-console.aa651905dc529322.json",
-    "platform-offline": "platform-offline.8e411b5f723131fb.json",
+    "platform-offline": "platform-offline.b5de0b9376c859f5.json",
     "camera-capture": "camera-capture.f9b8fa50a31d8c47.json",
     "document-scanner": "document-scanner.645a174f8d5d9578.json",
     "automations-hub": "automations-hub.e6959acac877be82.json",
@@ -260,6 +260,7 @@
     "product-requests": "product-requests.979fdf17bb46859a.json",
     "feed_views": "feed_views.977881062280ca2f.json",
     "weather": "weather.18317be6770c372b.json",
-    "visuals": "visuals.2e3f713926710306.json"
+    "visuals": "visuals.2e3f713926710306.json",
+    "presentation-activity": "presentation-activity.e4de7bc4be0fc0e1.json"
   }
 }

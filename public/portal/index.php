@@ -2548,6 +2548,7 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/visuals/firstmate-visuals.js?v=<?= portalAssetVersion('../libraries/visuals/firstmate-visuals.js') ?>"></script>
   <script src="../libraries/doc-present/firstmate-present-actions.js?v=<?= portalAssetVersion('../libraries/doc-present/firstmate-present-actions.js') ?>"></script>
   <script src="../libraries/doc-present/firstmate-doc-present.js?v=<?= portalAssetVersion('../libraries/doc-present/firstmate-doc-present.js') ?>"></script>
+  <script src="../libraries/doc-present/firstmate-present-activity.js?v=<?= portalAssetVersion('../libraries/doc-present/firstmate-present-activity.js') ?>"></script>
   <script src="../libraries/doc-present/templates/roofing-presentation.js?v=<?= portalAssetVersion('../libraries/doc-present/templates/roofing-presentation.js') ?>"></script>
   <script src="../libraries/doc-present/firstmate-present-signing.js?v=<?= portalAssetVersion('../libraries/doc-present/firstmate-present-signing.js') ?>"></script>
   <script src="../libraries/doc-workflow/firstmate-doc-workflow.js?v=<?= portalAssetVersion('../libraries/doc-workflow/firstmate-doc-workflow.js') ?>"></script>
@@ -2663,6 +2664,7 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/apps/documents/project.js?v=<?= portalAssetVersion('../libraries/apps/documents/project.js') ?>"></script>
   <?php endif; ?>
   <script src="../libraries/app-screens/app-screens.js?v=<?= portalAssetVersion('../libraries/app-screens/app-screens.js') ?>"></script>
+  <script src="../libraries/apps/presentation-activity/core.js?v=<?= portalAssetVersion('../libraries/apps/presentation-activity/core.js') ?>"></script>
   <script src="../libraries/apps/finance/core.js?v=<?= portalAssetVersion('../libraries/apps/finance/core.js') ?>"></script>
   <script src="../libraries/apps/finance/app.js?v=<?= portalAssetVersion('../libraries/apps/finance/app.js') ?>"></script>
   <?php if ($platformExpandedAssets): ?>

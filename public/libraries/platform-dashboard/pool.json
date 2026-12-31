@@ -79,6 +79,12 @@
         "libraries/apps/finance/dashboard.js"
       ]
     },
+    "presentations": {
+      "files": [
+        "libraries/apps/presentation-activity/core.js",
+        "libraries/apps/presentation-activity/dashboard.js"
+      ]
+    },
     "feed": {
       "files": [
         "libraries/view-kinds/view-kinds.js",
@@ -611,6 +617,45 @@
       ],
       "own": {},
       "about": "What one project makes: contract, collected, owed, costs and profit. For people who see financials."
+    },
+    "presentation_activity": {
+      "family": "presentations",
+      "group": "sales",
+      "title": "Presentations shown",
+      "takes": [
+        "organization",
+        "branch",
+        "period"
+      ],
+      "needs": [],
+      "own": {},
+      "about": "How often presentations were shown in the dashboard's days, how long they take and how many customers signed, day by day, in person and by link. Somebody who may not compare people sees their own."
+    },
+    "presentation_activity_presentations": {
+      "family": "presentations",
+      "group": "sales",
+      "title": "Presentations that sign",
+      "takes": [
+        "organization",
+        "branch",
+        "period"
+      ],
+      "needs": [],
+      "own": {},
+      "about": "Each presentation with how often it was shown, its typical time and how many of its customers signed, in the dashboard's days."
+    },
+    "presentation_activity_people": {
+      "family": "presentations",
+      "group": "sales",
+      "title": "Who presents",
+      "takes": [
+        "organization",
+        "branch",
+        "period"
+      ],
+      "needs": [],
+      "own": {},
+      "about": "Each person with how often they presented and how many of their customers signed, and who has stopped presenting. For people who may compare the team."
     }
   }
 }

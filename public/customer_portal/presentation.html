@@ -34,6 +34,7 @@ html,body{margin:0;height:100%;background:#0b0d12;font-family:Inter,"Segoe UI",s
 <script src="../libraries/visuals/firstmate-visuals.js"></script>
 <script src="../libraries/doc-present/firstmate-present-actions.js"></script>
 <script src="../libraries/doc-present/firstmate-doc-present.js"></script>
+<script src="../libraries/doc-present/firstmate-present-activity.js"></script>
 <script>
 (function () {
   'use strict';
@@ -118,6 +119,8 @@ html,body{margin:0;height:100%;background:#0b0d12;font-family:Inter,"Segoe UI",s
       }
       finishing = false;
     }
+    // What they look at, for whoever sent it (firstmate-present-activity.js). It never gets in the way of the presentation.
+    const activity = window.FMPresentActivity ? window.FMPresentActivity.start({ config: current.activity, how: 'link', key: current.id, keep: current.id, send: window.FMPresentActivity.throughLink(base + '/activity') }) : null;
     const player = window.FMDocPresent.mount(document.getElementById('host'), {
       document: current.layout,
       widgetData: current.widgetData || {},
@@ -135,7 +138,8 @@ html,body{margin:0;height:100%;background:#0b0d12;font-family:Inter,"Segoe UI",s
       },
       // What this presentation shows is read with its own link; the server gives nothing else.
       mediaUrl: (media, variant) => !media ? '' : typeof media === 'string' ? media : media.url || (media.media_id ? base + '/media/' + encodeURIComponent(media.media_id) + (variant ? '?variant=' + encodeURIComponent(variant) : '') : ''),
-      onAction: (name) => { if (name === 'sign' || name === 'send') finish(name); },
+      onActivity: (event) => activity && activity.note(event),
+      onAction: (name) => { if (name === 'sign' || name === 'send') { if (activity) activity.hold(); finish(name); } },
       onExit: () => {}
     });
     window.presentation = player;

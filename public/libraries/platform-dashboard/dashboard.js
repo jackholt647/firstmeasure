@@ -1633,5 +1633,5 @@
     }
   });
 
-  window.FirstMateDashboard = Object.freeze({ mount, tile, registry, pool, SCOPES: Object.freeze(SCOPES.slice()), resolveScope, scopeValue, offers, placeholder, span, pack, resizeIn, bandOf, popover, COLS, STOPS, BANDS: Object.freeze({ stack: STACK_AT, mid: MID_AT }) });
+  window.FirstMateDashboard = Object.freeze({ mount, tile, registry, pool, SCOPES: Object.freeze(SCOPES.slice()), resolveScope, scopeValue, presetDays, offers, placeholder, span, pack, resizeIn, bandOf, popover, COLS, STOPS, BANDS: Object.freeze({ stack: STACK_AT, mid: MID_AT }) });
 })();

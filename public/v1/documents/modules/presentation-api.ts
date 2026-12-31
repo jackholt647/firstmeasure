@@ -8,6 +8,7 @@ import * as library from "./presentation-library.js";
 import { sendPresentationMedia } from "./presentation-media.js";
 import { companyWidgetData } from "./slide-data.js";
 import { DOCUMENT_CAPABILITIES } from "../capability_policy.js";
+import { registerPresentationActivityRoutes } from "./presentation-activity-api.js";
 import { presentationCompany } from "./presentation-picture.js";
 
 const object = z.record(z.unknown());
@@ -26,6 +27,7 @@ const privateResponse = (reply: FastifyReply) => { void reply.header("Cache-Cont
 
 /** Mounted by the document-module plugin, under /v1/document-modules. */
 export function registerPresentationRoutes(app: FastifyInstance) {
+  registerPresentationActivityRoutes(app);
   async function context(request: FastifyRequest) {
     const auth = await requirePlatformAuth(request, { orgId: params(request).orgId!, permission: "view_projects", csrf: !["GET", "HEAD"].includes(request.method), capability: "platform.documents" });
     return userPublicationContext(auth, { executionKind: "module" });

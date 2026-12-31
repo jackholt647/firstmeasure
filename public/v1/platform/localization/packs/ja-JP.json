@@ -1488,7 +1488,10 @@
       "message": "「{name}」を削除しますか？ それを表示しているスライドには、なくなったと表示されます。",
       "format": "icu"
     },
-    "pres_visual_delete_failed": "削除できませんでした。"
+    "pres_visual_delete_failed": "削除できませんでした。",
+    "settings_presentations": "提示",
+    "pres_activity": "アクティビティ",
+    "studio_list_activity": "アクティビティ"
   },
   "equipment": {
     "m_f326bdcd77881a": "利用可能",
@@ -13752,5 +13755,217 @@
     "picker_fits_page": "このページに合う",
     "picker_next": "次へボタン",
     "picker_back": "戻るボタン"
+  },
+  "presentation-activity": {
+    "part_of": {
+      "message": "{part} / {whole}",
+      "format": "icu"
+    },
+    "in_person": "対面",
+    "by_link": "リンク",
+    "signed": "契約済み",
+    "not_signed": "未契約",
+    "last_7": "過去7日",
+    "last_30": "過去30日",
+    "last_90": "過去90日",
+    "last_365": "過去12ヶ月",
+    "how": "方法",
+    "outcome": "結果",
+    "presented_by": "提示者",
+    "branch": "支店",
+    "version": "バージョン",
+    "version_since": {
+      "message": "{version}（{day}から）",
+      "format": "icu"
+    },
+    "back": "戻る",
+    "filters": "フィルター",
+    "download": "ダウンロード",
+    "remove_filter": {
+      "message": "{name}を削除",
+      "format": "icu"
+    },
+    "dates": "期間",
+    "show": "表示",
+    "from": "開始",
+    "to": "終了",
+    "other_dates": "その他の期間",
+    "download_csv": "CSVでダウンロード",
+    "needs": {
+      "message": "{n}が必要",
+      "format": "icu"
+    },
+    "shown": "表示済み",
+    "before": {
+      "message": "{n}日前比",
+      "format": "icu"
+    },
+    "before_tip": {
+      "message": "直前の同期間: {n}",
+      "format": "icu"
+    },
+    "typical": "標準時間",
+    "typical_tip": "半数がこれより短く、半数が長い",
+    "customers": "顧客",
+    "signed_value": "契約金額",
+    "none": "なし",
+    "off": "提示履歴はオフ",
+    "turn_on": "オンにする",
+    "nothing_shown": "この期間の提示はありません",
+    "setting": "提示履歴",
+    "setting_tip": {
+      "message": "どのスライドをどれだけ見たか、開いたものや選んだものを記録。入力内容や端末情報は記録しません。{days}日間保持後、合計のみ残ります。",
+      "format": "icu"
+    },
+    "times": {
+      "message": "{count, plural, other {#回}}",
+      "format": "icu"
+    },
+    "saw_it_n": {
+      "message": "{count, plural, other {#回見た}}",
+      "format": "icu"
+    },
+    "tile_activity": "提示回数",
+    "tile_presentations": "契約につながった提示",
+    "tile_people": "提示者",
+    "opened": "開いた",
+    "played": "再生した",
+    "looked_at": "見た",
+    "tapped": "タップした",
+    "answered": "回答した",
+    "slides": "スライド",
+    "what_was_used": "開いた内容",
+    "choices": "選択",
+    "saw_it": {
+      "message": "{part}が見た",
+      "format": "icu"
+    },
+    "stopped_here": {
+      "message": "{part}がここで終了",
+      "format": "icu"
+    },
+    "too_few": "件数不足",
+    "holds": "最も長く見た",
+    "loses": "最も多く終了",
+    "whole": "全体",
+    "compare_needs": {
+      "message": "各{n}件必要: 契約{signed}件、未契約{not}件",
+      "format": "icu"
+    },
+    "no_difference": "明確な差はまだなし",
+    "in_sittings": {
+      "message": "{n} / {of} 提示",
+      "format": "icu"
+    },
+    "extras": "その他",
+    "chosen_by": {
+      "message": "{n} / {of} 顧客が選択",
+      "format": "icu"
+    },
+    "signed_with": {
+      "message": "契約済み: {n}",
+      "format": "icu"
+    },
+    "n_signed": {
+      "message": "{n}件契約",
+      "format": "icu"
+    },
+    "signed_n_of": {
+      "message": "{n}件契約",
+      "format": "icu"
+    },
+    "when_they_sign": "契約タイミング",
+    "everyone": "全員",
+    "signed_or_not": "契約の有無",
+    "removed": {
+      "message": "削除済み: {names}",
+      "format": "icu"
+    },
+    "show_less": "表示を減らす",
+    "show_all": {
+      "message": "すべて表示 ({n})",
+      "format": "icu"
+    },
+    "slide_of": {
+      "message": "スライド {n} / {of}",
+      "format": "icu"
+    },
+    "previous": "前のスライド",
+    "next": "次のスライド",
+    "saw": "見た",
+    "finished": "完了",
+    "stopped": "ここで終了",
+    "on_it": "このスライド",
+    "slide": "スライド",
+    "tried": {
+      "message": "{count, plural, other {#回試した}}",
+      "format": "icu"
+    },
+    "activity": "アクティビティ",
+    "presentations": "提示",
+    "people": "担当者",
+    "days": "日数",
+    "last_shown": "最終提示",
+    "signed_of": {
+      "message": "{n}件契約",
+      "format": "icu"
+    },
+    "presentation": "提示",
+    "archived": "アーカイブ済み",
+    "presenting": "提示中",
+    "has_stopped": "提示停止",
+    "has_stopped_tip": "直前に提示があり、以後なし",
+    "person": "担当者",
+    "stopped_since": {
+      "message": "{count, plural, other {{day}、#回前}}",
+      "format": "icu"
+    },
+    "today_at": {
+      "message": "今日 {time}",
+      "format": "icu"
+    },
+    "last_night_at": {
+      "message": "昨夜 {time}",
+      "format": "icu"
+    },
+    "yesterday_at": {
+      "message": "昨日 {time}",
+      "format": "icu"
+    },
+    "customer": "顧客",
+    "looking_now": {
+      "message": "{name}が今見ています",
+      "format": "icu"
+    },
+    "looked": {
+      "message": "{name}が見た",
+      "format": "icu"
+    },
+    "was_shown": {
+      "message": "{name}が提示",
+      "format": "icu"
+    },
+    "visits": "提示閲覧",
+    "now": "現在",
+    "slides_seen": {
+      "message": "{n} / {of} スライド",
+      "format": "icu"
+    },
+    "again": "再確認",
+    "tried_out": "試した",
+    "no_visits": "まだ誰も見ていません",
+    "visits_n": {
+      "message": "{count, plural, other {#回}}",
+      "format": "icu"
+    },
+    "time_on_it": "表示時間",
+    "stopped_before": {
+      "message": "{count, plural, other {# 回前}}",
+      "format": "icu"
+    },
+    "no_difference_tip": "この数では差は偶然の可能性"
+  },
+  "platform-offline": {
+    "sync_presentation_activity": "提示履歴"
   }
 }

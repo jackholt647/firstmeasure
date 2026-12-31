@@ -20,8 +20,10 @@ which refuses to start on a malformed declaration) read the same file. A kind's 
 `FirstMateDashboard.pool.register(kind, def)`; a dashboard that draws a widget whose kind is not registered yet loads
 its family's files (through the apps runtime on the portal: content versions, language namespace) and shows
 "Loading…" until it registers. Kind ids are platform-wide. Families today: `crm` (pipeline, schedule, summary, list,
-automations, map), `stats` (kpi, progress, line, area, bar, stacked_bar, donut, table, leaderboard, funnel, heatmap) and
-`platform` (`platform_widget`, in dashboard.js) and `feed` (photos, activity, team_posts: [feed views](feed-views.md#widgets)).
+automations, map), `stats` (kpi, progress, line, area, bar, stacked_bar, donut, table, leaderboard, funnel, heatmap),
+`platform` (`platform_widget`, in dashboard.js), `feed` (photos, activity, team_posts:
+[feed views](feed-views.md#widgets)) and `presentations` (what presentations did: [presentation
+visuals](presentation-visuals.md#what-is-recorded)).
 
 **Scope** is declared, never inferred from tags. The vocabulary (`FirstMateDashboard.SCOPES`, pool.json `scopes`; extend
 it only by adding to it):

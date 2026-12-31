@@ -376,10 +376,12 @@ are laid at their real size in each surface's own plane. A maker's picture or lo
 permission. What a tap can do is one list (`firstmate-present-actions.js`); a pop-up is a page that is not a slide, so count
 slides with `FMPresentActions.slides`. What is tapped, swiped or played on a slide is a click widget (`slide-widgets.js`),
 drawn for the canvas, a presentation and paper by one `draw`. What can be added is one list, `FMFind.things`, drawn by one
-picker (`FMPicker`), never a second list or an icon for a tile. Run `tests/visuals.test.ts`, `tests/visual-geometry.test.ts`,
+picker (`FMPicker`), never a second list or an icon for a tile. What is recorded never holds typed text or a device, and a
+report reads the daily totals, never the events. Run `tests/visuals.test.ts`, `tests/visual-geometry.test.ts`,
 `tests/visual-library.test.ts`, `tests/presentation-library.test.ts`, `tests/visuals-browser.test.mjs`, `tests/visuals-print-browser.test.ts`,
 `tests/visual-builder-browser.test.ts`, `tests/doc-present-popups-browser.test.mjs`, `tests/slide-widgets-browser.test.mjs`
-and `tests/presentation-edit-flow.test.ts` in `public/v1` for changes here.
+`tests/presentation-edit-flow.test.ts`, `tests/presentation-activity.test.ts` and `tests/presentation-activity-browser.test.ts`
+in `public/v1`, and `tests/present-activity-recorder.test.mjs`, for changes here.
 
 ## Website pages on phones and tablets
 

@@ -221,7 +221,9 @@ async function state(instance: ModuleInstance, definition: Definition, audience:
     layout, widgetData: await widgetData(text(instance.organizationId), instance, definition, layout, !frozen && access === "choose"),
     exports: visible, inputs, pricing: outputs.pricing || null, offered: outputs.offered || null,
     org: outputs.org || null, customer: visible.customer ?? null, project: visible.project ?? null, measurements: visible.measurements ?? null,
-    settings: { customerContract: spec.customer.contract }
+    settings: { customerContract: spec.customer.contract },
+    // How the page times what is looked at (presentation-activity.ts); null when the company records nothing.
+    activity: await (await import("./presentation-activity-service.js")).activityConfig(text(instance.organizationId)).catch(() => null)
   };
   if (audience === "customer") return { ...base, contract: contract ? { state: frozen ? "sent" : "draft" } : null };
   return {
@@ -677,6 +679,17 @@ function forCustomer<T extends { layout: JsonObject | null }>(presentation: T, o
   const layout = presentation.layout && Array.isArray(presentation.layout.pages) ? { ...presentation.layout, pages: presentation.layout.pages.map(object).map(({ notes: _notes, ...page }) => page) } : presentation.layout;
   return withMediaAddresses({ ...presentation, layout }, organizationId, publicMediaAddress(token));
 }
+/** What recording activity needs to know: who the link is from, whose project, and what is on the slides (presentation-activity-api.ts). */
+export async function linkForActivity(token: string) {
+  const found = await publicAccess(token, "view");
+  return { orgId: found.organizationId, instance: found.instance, shareId: text(found.share.id), personId: text(found.share.createdBy) || meta(found.instance).createdBy };
+}
+export async function presentationForActivity(ctx: PublicationContext, instanceId: string) {
+  const { instance } = await load(ctx.organizationId, instanceId);
+  await allowed(ctx, instance.projectId, "read");
+  return instance;
+}
+export const projectForActivity = (ctx: PublicationContext, projectId: string) => allowed(ctx, projectId, "read");
 export async function publicPresentation(token: string) {
   const found = await publicAccess(token, "view");
   return forCustomer(await state(found.instance, found.definition, "customer", found.access), found.organizationId, token);

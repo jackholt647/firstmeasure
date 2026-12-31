@@ -1452,7 +1452,10 @@
       "message": "Ta bort ”{name}”? Bilder som visar den kommer att säga att den är borta.",
       "format": "icu"
     },
-    "pres_visual_delete_failed": "Den gick inte att ta bort."
+    "pres_visual_delete_failed": "Den gick inte att ta bort.",
+    "settings_presentations": "Presentationer",
+    "pres_activity": "Aktivitet",
+    "studio_list_activity": "Aktivitet"
   },
   "equipment": {
     "m_f326bdcd77881a": "Tillgänglig",
@@ -13315,5 +13318,217 @@
     "picker_fits_page": "Passar den här sidan",
     "picker_next": "Nästa-knapp",
     "picker_back": "Tillbaka-knapp"
+  },
+  "presentation-activity": {
+    "part_of": {
+      "message": "{part} av {whole}",
+      "format": "icu"
+    },
+    "in_person": "På plats",
+    "by_link": "Via länk",
+    "signed": "Signerat",
+    "not_signed": "Inte signerat",
+    "last_7": "Senaste 7 dagarna",
+    "last_30": "Senaste 30 dagarna",
+    "last_90": "Senaste 90 dagarna",
+    "last_365": "Senaste 12 månaderna",
+    "how": "Hur",
+    "outcome": "Resultat",
+    "presented_by": "Presenterades av",
+    "branch": "Avdelning",
+    "version": "Version",
+    "version_since": {
+      "message": "{version}, från {day}",
+      "format": "icu"
+    },
+    "back": "Tillbaka",
+    "filters": "Filter",
+    "download": "Ladda ner",
+    "remove_filter": {
+      "message": "Ta bort {name}",
+      "format": "icu"
+    },
+    "dates": "Datum",
+    "show": "Visa",
+    "from": "Från",
+    "to": "Till",
+    "other_dates": "Andra datum",
+    "download_csv": "Ladda ner som CSV",
+    "needs": {
+      "message": "Behöver {n}",
+      "format": "icu"
+    },
+    "shown": "Visad",
+    "before": {
+      "message": "{n} före",
+      "format": "icu"
+    },
+    "before_tip": {
+      "message": "Samma antal dagar precis innan: {n}",
+      "format": "icu"
+    },
+    "typical": "Vanlig tid",
+    "typical_tip": "Hälften tog kortare, hälften längre",
+    "customers": "Kunder",
+    "signed_value": "Signerat värde",
+    "none": "ingen",
+    "off": "Presentationsaktivitet är av",
+    "turn_on": "Slå på",
+    "nothing_shown": "Inget presenterades under dessa datum",
+    "setting": "Presentationsaktivitet",
+    "setting_tip": {
+      "message": "Registrerar vilka bilder som tittas på och hur länge, vad som öppnas och väljs. Aldrig vad någon skriver eller vems enhet det är. Sparas i {days} dagar, sedan bara totalsiffror.",
+      "format": "icu"
+    },
+    "times": {
+      "message": "{count, plural, one {# gång} other {# gånger}}",
+      "format": "icu"
+    },
+    "saw_it_n": {
+      "message": "{count, plural, one {Visad # gång} other {Visad # gånger}}",
+      "format": "icu"
+    },
+    "tile_activity": "Visade presentationer",
+    "tile_presentations": "Presentationer som signeras",
+    "tile_people": "Vem presenterar",
+    "opened": "Öppnad",
+    "played": "Spelad",
+    "looked_at": "Tittad på",
+    "tapped": "Tryckt på",
+    "answered": "Besvarad",
+    "slides": "Bilder",
+    "what_was_used": "Vad öppnades",
+    "choices": "Val",
+    "saw_it": {
+      "message": "{part} såg den",
+      "format": "icu"
+    },
+    "stopped_here": {
+      "message": "{part} stannade här",
+      "format": "icu"
+    },
+    "too_few": "för få",
+    "holds": "Hålls längst",
+    "loses": "Flest stannar här",
+    "whole": "Hela presentationen",
+    "compare_needs": {
+      "message": "Behöver {n} av varje: {signed} signerade, {not} inte signerade hittills",
+      "format": "icu"
+    },
+    "no_difference": "Ingen tydlig skillnad ännu",
+    "in_sittings": {
+      "message": "I {n} av {of} presentationer",
+      "format": "icu"
+    },
+    "extras": "Extramaterial",
+    "chosen_by": {
+      "message": "Vald av {n} av {of} kunder",
+      "format": "icu"
+    },
+    "signed_with": {
+      "message": "Signerad med den: {n}",
+      "format": "icu"
+    },
+    "n_signed": {
+      "message": "{n} signerade",
+      "format": "icu"
+    },
+    "signed_n_of": {
+      "message": "{n} signerade",
+      "format": "icu"
+    },
+    "when_they_sign": "När de signerar",
+    "everyone": "Alla",
+    "signed_or_not": "Signerat eller inte",
+    "removed": {
+      "message": "Inte längre med: {names}",
+      "format": "icu"
+    },
+    "show_less": "Visa färre",
+    "show_all": {
+      "message": "Visa alla {n}",
+      "format": "icu"
+    },
+    "slide_of": {
+      "message": "Bild {n} av {of}",
+      "format": "icu"
+    },
+    "previous": "Föregående bild",
+    "next": "Nästa bild",
+    "saw": "Såg den",
+    "finished": "Avslutade",
+    "stopped": "Stannade här",
+    "on_it": "På den här bilden",
+    "slide": "Bild",
+    "tried": {
+      "message": "{count, plural, one {Testade # gång} other {Testade # gånger}}",
+      "format": "icu"
+    },
+    "activity": "Aktivitet",
+    "presentations": "Presentationer",
+    "people": "Personer",
+    "days": "Dagar",
+    "last_shown": "Senast visad",
+    "signed_of": {
+      "message": "{n} signerade",
+      "format": "icu"
+    },
+    "presentation": "Presentation",
+    "archived": "Arkiverad",
+    "presenting": "Presenterar",
+    "has_stopped": "Har slutat presentera",
+    "has_stopped_tip": "Visades dagarna precis innan dessa, men inte sedan dess",
+    "person": "Person",
+    "stopped_since": {
+      "message": "{count, plural, one {Senast {day}, # gång tidigare} other {Senast {day}, # gånger tidigare}}",
+      "format": "icu"
+    },
+    "today_at": {
+      "message": "Idag {time}",
+      "format": "icu"
+    },
+    "last_night_at": {
+      "message": "I går kväll {time}",
+      "format": "icu"
+    },
+    "yesterday_at": {
+      "message": "I går {time}",
+      "format": "icu"
+    },
+    "customer": "Kund",
+    "looking_now": {
+      "message": "{name} tittar nu",
+      "format": "icu"
+    },
+    "looked": {
+      "message": "{name} tittade",
+      "format": "icu"
+    },
+    "was_shown": {
+      "message": "Presenterades av {name}",
+      "format": "icu"
+    },
+    "visits": "Presentationsbesök",
+    "now": "Nu",
+    "slides_seen": {
+      "message": "{n} av {of} bilder",
+      "format": "icu"
+    },
+    "again": "Tittade igen",
+    "tried_out": "Testade",
+    "no_visits": "Ingen har tittat ännu",
+    "visits_n": {
+      "message": "{count, plural, one {# besök} other {# besök}}",
+      "format": "icu"
+    },
+    "time_on_it": "Tid på den",
+    "stopped_before": {
+      "message": "{count, plural, one {# gång innan} other {# gånger innan}}",
+      "format": "icu"
+    },
+    "no_difference_tip": "Med så här många kan skillnader bero på slumpen"
+  },
+  "platform-offline": {
+    "sync_presentation_activity": "Presentationsaktivitet"
   }
 }

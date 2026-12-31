@@ -30,7 +30,7 @@ export function cardDetails(row) {
 
 /**
  * host: { orgId, api (DocumentsAPI), menu(trigger, items), restore(row) -> a menu item, rename({ title, value, onSave }),
- *   modal(html, options), toast(words, good), failed(error, words), confirm(words), open(id, thread), reload(),
+ *   modal(html, options), toast(words, good), failed(error, words), confirm(words), open(id, thread), activity(id) (what it did when it was shown), reload(),
  *   library() and builder() -> FMVisualLibrary and FMSetBuilder }
  */
 export function presentationActions(host) {
@@ -79,6 +79,7 @@ export function presentationActions(host) {
       }
       host.menu(trigger, [
         { icon: 'fa-pen', label: lt('m_5b9378df7220c1', 'Edit'), onSelect: () => host.open(id) },
+        ...(host.activity ? [{ icon: 'fa-chart-column', label: lt('pres_activity', 'Activity'), onSelect: () => host.activity(id) }] : []),
         { icon: 'fa-i-cursor', label: lt('m_e32e6dab52dcf9', 'Rename'), onSelect: () => host.rename({ title: lt('pres_rename', 'Rename presentation'), value: name, onSave: async (value) => { await api.presentations.patch(orgId, id, { name: value }); await host.reload(); } }) },
         { icon: 'fa-copy', label: lt('m_24fc1d3519ef6a', 'Duplicate'), onSelect: () => act(() => api.presentations.duplicate(orgId, id), lt('pres_duplicate_failed', 'The presentation could not be duplicated.')) },
         { icon: 'fa-box-archive', label: lt('m_5546a92389e386', 'Archive'), danger: true, onSelect: async () => {
