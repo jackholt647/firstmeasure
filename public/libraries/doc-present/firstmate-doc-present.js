@@ -533,8 +533,7 @@
         const themed = now.host.querySelector('.fmdoc-root'), brand = themed && getComputedStyle(themed).getPropertyValue('--fm-primary').trim();
         if (brand) {
           el.style.setProperty('--fm-primary', brand);
-          const part = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(brand);
-          if (part) el.style.setProperty('--on-primary', [0.2126, 0.7152, 0.0722].reduce((sum, weight, at) => sum + weight * (parseInt(part[at + 1], 16) / 255) ** 2.2, 0) > 0.42 ? '#111827' : '#ffffff');
+          el.style.setProperty('--on-primary', model.readableOn?.(brand) || '#ffffff');
         }
         fit();
         applyState(now, stepIndex);
