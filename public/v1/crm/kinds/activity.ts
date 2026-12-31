@@ -4,7 +4,7 @@ import { readDocuments, readMediaMetadata, rememberListedDocuments, rememberMedi
 import { feedPermission, resolveFeedSource } from "../../channels/feed.js";
 import { canViewFeedActivity } from "../../channels/feed-permissions.js";
 import { feedEventPresentation, readFeedPresentations } from "../../channels/feed-presentation.js";
-import { userDirectory } from "../../channels/service.js";
+import { readableNotes, userDirectory } from "../../channels/service.js";
 import { pageActivityRecords } from "../../work/storage.js";
 import type { CrmField, CrmRow } from "../records.js";
 import { ACTIVITY_CATEGORIES, activityTypes, categoryOf, detailOf, doneBy, foldOf, saysNothing, seesAmounts, seesType, shortTitle } from "./activity-events.js";
@@ -75,6 +75,13 @@ async function signedPictures(ctx: PlatformAuthContext, lines: CrmRow[]) {
   const pictures = new Map((await withThumbnails(ctx.orgId, "template", templates.filter(Boolean) as JsonObject[]).catch(() => [])).map(row => [str(row.id), row.thumbnail]));
   for (const line of signed) { const picture = obj(pictures.get(str(line.template_id))); if (picture.key) line.picture = `/v1/documents/organizations/${encodeURIComponent(ctx.orgId)}/thumbnails/template/${encodeURIComponent(str(line.template_id))}?v=${encodeURIComponent(str(picture.key))}`; }
 }
+const NOTES = new Set(["project.note.created", "project.note.shared"]);
+/** What a note says, for whoever may read the note itself: its audience is the note's, not the project's. */
+async function noteWords(ctx: PlatformAuthContext, lines: CrmRow[]) {
+  const notes = lines.filter(line => NOTES.has(str(line.type))).flatMap(line => [line, ...(line.items as CrmRow[])]).filter(row => row.message_id); if (!notes.length) return;
+  const words = await readableNotes(ctx, [...new Set(notes.map(row => str(row.message_id)))]).catch(() => new Map<string, string>());
+  for (const row of notes) { const said = words.get(str(row.message_id)); if (said) row.words = said; }
+}
 /** The parts of a line are sent without what is empty: there can be many. */
 const part = (row: CrmRow) => Object.fromEntries(Object.entries(row).filter(([key, value]) => key !== "description" && value !== "" && value !== 0 && value !== undefined)) as CrmRow;
 
@@ -82,10 +89,11 @@ export const activityKind: ViewKind = {
   id: "activity", order: 80, many: { label: "Activity", term: "feed.activity" }, one: { label: "Activity" }, icon: "fa-bolt",
   home: { app: "portal.photos_feed", capability: "platform.photos_feed" },
   offered: ctx => feedPermission(ctx, "view_feed") && canViewFeedActivity(ctx) && hasPermission(ctx, "view_projects"),
-  layouts: ["list"], usual_layouts: ["list"], own_layouts: [{ id: "list", label: "List", icon: "fa-list" }], client: "view-kinds/activity.js",
+  layouts: ["list", "projects", "people"], usual_layouts: ["list", "projects", "people"], client: "view-kinds/activity.js",
+  own_layouts: [{ id: "list", label: "List", icon: "fa-list" }, { id: "projects", label: "By project", icon: "fa-house" }, { id: "people", label: "By person", icon: "fa-user-group" }],
   start: { sort: [{ key: "at", dir: "desc" }], segments: Object.entries(ACTIVITY_CATEGORIES).map(([id, { label }]) => ({ id, name: label, filter: { match: "all", rules: [{ field: "category", operator: "in", value: [id] }] } })) },
-  group_by: "", quick: ["actor_id", "at"], opens: "own",
-  about: "What happened, newest first: work done, documents signed, money received, appointments. Repeats of one thing by one person on one project are one row with a count. Steps that finish by themselves and events that only repeat another are not here.",
+  group_by: "", quick: ["actor_id", "type", "at"], opens: "own",
+  about: "What happened, newest first: work done, documents signed, money received, appointments. Repeats of one thing by one person on one project are one row with a count. Steps that finish by themselves and events that only repeat another are not here. Layouts: list (by time), projects (what happened on each job), people (what each person did).",
   fields: async from => {
     const people = [...(await userDirectory(from.orgId)).values()].map(user => ({ value: user.id, label: user.name })), ctx = from.ctx;
     const types = activityTypes().filter(({ type }) => !ctx || seesType(ctx, type)), about = new Set(types.map(({ category }) => category));
@@ -108,7 +116,7 @@ export const activityKind: ViewKind = {
         for (const key of ["project", "actor"]) if (items.some(item => str(item[`${key}_id`]) !== str(line[`${key}_id`]))) { line[`${key}s`] = new Set(items.map(item => str(item[`${key}_id`])).filter(Boolean)).size; Object.assign(line, key === "project" ? { project_id: "", project_title: "", customer_name: "" } : { actor_id: "", actor_name: "", actor_avatar: "" }); }
         line.items = items.map(part);
       }));
-      await signedPictures(ctx, lines);
+      await Promise.all([signedPictures(ctx, lines), noteWords(ctx, lines)]);
       return { rows: lines, next, total: null };
     };
     let after = readCursor(input.cursor), last = str(input.cursor);
@@ -130,7 +138,7 @@ export const activityKind: ViewKind = {
             id: str(event.id), at: str(event.created_at), type, category: categoryOf(type), group: str(said.group), description: str(said.description),
             by, actor_id: actor, actor_name: person?.name || "", actor_avatar: person?.avatar || "", customer_name: project?.customer || "", project_id: projectId, project_title: project?.title || "",
             subject: str(said.node_title) || str(said.scope_title) || str(payload.document_title) || str(payload.title), scope_title: str(said.scope_title), node_kind: str(said.node_kind),
-            document_id: str(payload.document_id), media_id: str(payload.media_id), content_type: str(payload.content_type), invoice_id: str(payload.invoice_id), payment_id: str(payload.payment_id), contact_id: str(payload.contact_id), about_name: type === "organization.user.invited" ? directory.get(str(payload.user_id))?.name || "" : "", event_id: str(payload.event_id),
+            document_id: str(payload.document_id), media_id: str(payload.media_id), content_type: str(payload.content_type), invoice_id: str(payload.invoice_id), payment_id: str(payload.payment_id), contact_id: str(payload.contact_id), message_id: NOTES.has(type) ? str(payload.message_id) : "", about_name: type === "organization.user.invited" ? directory.get(str(payload.user_id))?.name || "" : "", event_id: str(payload.event_id),
             document_type: str(payload.document_type), detail: detailOf(event, amounts)
           };
           const detail = row.detail as JsonObject; if (detail.title) detail.title = shortTitle(str(detail.title), project);

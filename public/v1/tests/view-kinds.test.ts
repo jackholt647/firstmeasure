@@ -204,6 +204,38 @@ test("activity: the same kind of thing in a short burst is one line, across proj
   }
 });
 
+test("activity: what an import makes for many projects is one line; what a person makes is one line for each", async () => {
+  const { org, user, all } = await organization();
+  const { upsertDocument } = await import("../platform/storage.js"), { insertWorkEvent } = await workEvents(), { say } = await sentences();
+  for (let i = 0; i < 30; i++) {
+    await upsertDocument(org, "projects", { id: `p${i}`, data: { title: `Job ${i}` } });
+    await insertWorkEvent(org, "document.created", `p${i}`, 10 + i, { payload: { document_type: "work_order", document_title: "Work order" } });
+    await insertWorkEvent(org, "material.lines.created", `p${i}`, 10.5 + i, { payload: { origin: "defaults", title: "Materials" } });
+  }
+  for (const id of ["p0", "p1"]) await insertWorkEvent(org, "document.created", id, 5, { actor_user_id: user, payload: { document_type: "work_order", document_title: "Work order" } });
+  for (const limit of [1, 3, 50]) {
+    const rows = (await all("activity", { limit })).filter(row => /^(document|material)/.test(row.type)), events = rows.flatMap(row => row.items.map((item: any) => item.id));
+    assert.deepEqual([events.length, new Set(events).size], [62, 62], `limit ${limit}`);
+    if (limit === 50) assert.deepEqual(rows.map(row => [`${say(row)!.text} ${say(row)!.more}`.trim(), row.project_title]).slice(2), [["Work order was made 30 times", ""], ["FirstMate made 30 material lists", ""]]);
+    if (limit === 50) assert.deepEqual(rows.slice(0, 2).map(row => row.project_title).sort(), ["Job 0", "Job 1"]);
+  }
+});
+
+test("activity: a note's line says what the note says, to whoever may read the note", async () => {
+  const { org, user } = await organization(), { upsertDocument } = await import("../platform/storage.js"), { insertWorkEvent } = await workEvents();
+  const { createChannelRecord, createMessageRecord } = await import("../channels/storage.js"), { runKindPage } = await import("../crm/views.js"), { backgroundAuthContext } = await import("../platform/auth.js");
+  await upsertDocument(org, "projects", { id: "oak", data: { title: "Oak Street" } });
+  const channel = await createChannelRecord({ organization_id: org, type: "project", project_id: "oak", created_by: user });
+  const write = async (minutes: number, text: string, metadata: Record<string, unknown> = {}, audience: string[] = []) => {
+    const message = await createMessageRecord({ organization_id: org, channel_id: channel.id, author_id: "someone", text, audience, metadata: { project_note: true, ...metadata } } as any);
+    await insertWorkEvent(org, "project.note.created", "oak", minutes, { actor_user_id: user, payload: { message_id: message.id } }); return message;
+  };
+  await write(1, "Gate code changed,\n  call first"); await write(600, "Only for sales", {}, ["sales"]);
+  const base = await backgroundAuthContext(org, user), read = async (ctx: any) => ((await runKindPage({ ctx, orgId: org } as any, "activity", { definition: { filter: { match: "all", rules: [] } } as any })) as any).rows.filter((row: any) => row.type === "project.note.created").map((row: any) => row.words || "");
+  assert.deepEqual(await read(base), ["Gate code changed, call first", "Only for sales"]);
+  assert.deepEqual(await read({ ...base, role: "viewer", userId: "crew_member", user: { roles: {} }, accessProfile: { ...base!.accessProfile, access_role_ids: ["crew_field"] } }), ["Gate code changed, call first", ""]);
+});
+
 test("activity: a project and a contact show their own lines and nobody else's", async () => {
   const { org, user } = await organization(), { upsertDocument } = await import("../platform/storage.js"), { insertWorkEvent } = await workEvents();
   const { createContact, saveProjectContacts } = await import("../contacts/records.js"), { runKindPage } = await import("../crm/views.js"), { backgroundAuthContext } = await import("../platform/auth.js");

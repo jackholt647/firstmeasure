@@ -93,8 +93,17 @@ Read from `work_events`. Two tables decide everything, and each has one job:
 
 **Folding** (`foldOf`): the same thing, by one person, on one project, within six hours is one line with a `count` and its
 `items`; a few things that come in bursts (leads, contacts, messages, door knocks, clocking in) fold across projects, clocking in
-across people too. The cursor is the last event placed in a line, so none is shown twice. A line that goes on in the next page
+across people too. What an import or an automation makes for many projects at once (`BULK`: documents, material lists,
+measurement reports, invoices) with nobody to name is one line for all of it within the hour. The cursor is the last event placed in a line, so none is shown twice. A line that goes on in the next page
 or gets a new event later is still one line in the browser (`fold`, `fold_until`), keeps its key, and stays open.
+
+**Layouts**: `list` (by day), `projects` and `people` put the same lines under their project or person, the one something
+happened to last first, what has neither at the end. They ask the server for nothing else: a line of several projects or
+people is split in the browser into one for each. Three lines of each stand open; because short groups never fill a screen,
+only a few pages are read before **Show earlier** asks.
+
+**A note's line says what the note says** (`words`), read through `readableNotes` (`channels/service.ts`), so a note kept to
+some departments or people shows its words only to them. No other message's words are sent.
 
 **Who did it** (`doneBy`) is a person here, the customer, FirstMate (`auto`), or nobody. FirstMate is named only when the event
 says an automation did it, or a step finished with no one behind it.
