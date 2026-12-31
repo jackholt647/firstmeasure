@@ -31,19 +31,19 @@ test('a moved event glides, a new one arrives, one that went leaves, and nothing
   const [a, b, c] = [visit('stays', 19, '09'), visit('moves', 20, '09'), visit('goes', 21, '09')];
   await page.evaluate((events) => window.draw(events), [a, b, c]);
   await page.waitForTimeout(600);
-  const now = await page.evaluate((events) => { window.draw(events); return window.moving(); }, [a, visit('moves', 22, '13'), visit('comes', 23, '09')]);
+  const now = await page.evaluate(async (events) => { window.draw(events); await Promise.resolve(); return window.moving(); }, [a, visit('moves', 22, '13'), visit('comes', 23, '09')]);
   assert.deepEqual([...new Set(now)].sort(), ['comes', 'leaving', 'moves']);
   await page.waitForFunction(() => !window.moving().length && !document.querySelector('.prs-event-leaving'));
   assert.equal(await page.locator('[data-prs-event-id="goes"]').count(), 0);
   // The same again: nothing changed, nothing moves.
-  assert.deepEqual(await page.evaluate((events) => { window.draw(events); return window.moving(); }, [a, visit('moves', 22, '13'), visit('comes', 23, '09')]), []);
+  assert.deepEqual(await page.evaluate(async (events) => { window.draw(events); await Promise.resolve(); return window.moving(); }, [a, visit('moves', 22, '13'), visit('comes', 23, '09')]), []);
 });
 
 test('nothing moves with reduced motion', async () => {
   const page = await calendar({ reducedMotion: 'reduce' });
   await page.evaluate((events) => window.draw(events), [visit('moves', 20, '09'), visit('goes', 21, '09')]);
   await page.waitForTimeout(100);
-  assert.deepEqual(await page.evaluate((events) => { window.draw(events); return window.moving(); }, [visit('moves', 22, '13')]), []);
+  assert.deepEqual(await page.evaluate(async (events) => { window.draw(events); await Promise.resolve(); return window.moving(); }, [visit('moves', 22, '13')]), []);
   assert.equal(await page.locator('.prs-event-leaving').count(), 0);
 });
 
