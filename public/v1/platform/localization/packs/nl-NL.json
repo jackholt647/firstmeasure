@@ -1486,7 +1486,41 @@
     "m_74ad498594c0ac": "Beginwaarden (JSON)",
     "m_bf364e4e682d22": "Werkomschrijvingversie opslaan",
     "m_bbad3c5157576d": "Volledig plan",
-    "m_9d5f6a454749fd": "Werkomschrijvingversie opgeslagen. Nieuwe plannen gebruiken deze versie."
+    "m_9d5f6a454749fd": "Werkomschrijvingversie opgeslagen. Nieuwe plannen gebruiken deze versie.",
+    "pres_visual": "Visualisatie",
+    "pres_visual_delete": "Verwijderen",
+    "pres_visual_delete_sure": {
+      "message": "“{name}” verwijderen? Slides die het tonen laten zien dat het weg is.",
+      "format": "icu"
+    },
+    "pres_visual_delete_failed": "Verwijderen is niet gelukt.",
+    "pres_activity": "Activiteit",
+    "studio_list_activity": "Activiteit",
+    "pb_present_offline_ready": "Klaar voor offline",
+    "pb_present_offline": "Offline maken",
+    "pb_present_offline_again": {
+      "message": "Opgeslagen op dit apparaat {when}. Druk om opnieuw op te slaan.",
+      "format": "icu"
+    },
+    "pb_present_offline_tip": "Slaat de dia's, foto's, 3D en video's op dit apparaat op",
+    "pb_present_here_note": "Volledig scherm, op de prijzen van dit concept. Ze kiezen hun opties en tekenen aan het eind.",
+    "pb_present_send": "Verstuur naar hen",
+    "pb_present_send_note": "Ze bekijken het zelf. Jij beoordeelt hun keuzes voordat een contract wordt verstuurd.",
+    "pb_present_send_go": "Verstuur",
+    "pb_present_offline_saving": "Opslaan",
+    "pres_showroom": "Showroomscherm",
+    "pres_showroom_code": "Code om met het scherm te scannen",
+    "pres_showroom_about": "Speelt vanzelf af, begint opnieuw als niemand het aanraakt, en toont altijd wat gepubliceerd is.",
+    "pres_showroom_off": "Link uitschakelen",
+    "pres_showroom_off_all": {
+      "message": "Schakel alle {n} links uit",
+      "format": "icu"
+    },
+    "pres_showroom_copy": "Link kopiëren",
+    "pres_showroom_make": "Link ophalen",
+    "pres_showroom_failed": "De link kon niet worden gemaakt.",
+    "pres_showroom_off_failed": "De link kon niet worden uitgeschakeld.",
+    "pres_showroom_copied": "Gekopieerd."
   },
   "equipment": {
     "m_f326bdcd77881a": "Beschikbaar",
@@ -14283,7 +14317,13 @@
     "conf_insights_tip": "Een klein markeringetje naast waar een aanbeveling over gaat",
     "conf_insights_ask": "Vragen kunnen in één worden gesteld",
     "conf_party_large_words": "Een groot feestelijk effect",
-    "conf_party_small_words": "Een klein feestelijk effect"
+    "conf_party_small_words": "Een klein feestelijk effect",
+    "documents_presentations": "Presentaties",
+    "documents_activity": "Registreer wat klanten bekijken",
+    "documents_activity_tip": {
+      "message": "Welke dia's worden bekeken en hoe lang, wat wordt geopend en gekozen. Nooit wat iemand typt of van wie het apparaat is. Bewaard voor {days} dagen, daarna alleen de totalen.",
+      "format": "icu"
+    }
   },
   "settings-developer": {
     "title": "Ontwikkelaarsinstellingen",
@@ -14978,5 +15018,563 @@
       "format": "icu"
     },
     "map_open": "Openen in Canvassing"
+  },
+  "visuals": {
+    "picker_search": "Zoeken",
+    "picker_all": {
+      "message": "Alle {count}",
+      "format": "icu"
+    },
+    "picker_yours": "Van jullie",
+    "picker_nothing": "Geen resultaten",
+    "picker_fits": "Past bij deze dia",
+    "picker_recent": "Onlangs gebruikt",
+    "picker_others": "Andere vakgebieden",
+    "tap_nothing": "Laat alleen zien",
+    "settings_start": "Start hier",
+    "settings_choose_set": "Weergeven",
+    "settings_no_look": "Geen beeld",
+    "settings_no_look_tip": "Het beeld verandert niet als je dit kiest. Kies hoe het eruitziet.",
+    "settings_change": "Iets anders weergeven",
+    "settings_edit": "Materialen aanpassen",
+    "settings_gone": "Niet meer aanwezig",
+    "settings_layers": "Lagen",
+    "settings_choices": "Keuzes",
+    "settings_views": "Weergaven",
+    "settings_buttons": "Knoppen erop",
+    "settings_follow_nothing": "Niets",
+    "settings_follows": {
+      "message": "{choice} volgt",
+      "format": "icu"
+    },
+    "settings_follows_tip": "Als je het hier kiest, wordt het ook in de offerte gekozen, en andersom.",
+    "settings_estimate": "In de offerte",
+    "settings_taps": "Bij tikken",
+    "settings_tap_hint": "Tik op iets in het beeld",
+    "upload_failed": "De afbeelding kon niet worden opgeslagen.",
+    "maker_logo": "Logo toevoegen",
+    "maker_brand_save": "Dit merk gebruiken",
+    "maker_brand_name": "Merk",
+    "maker_no_brand": "Geen merk",
+    "maker_new_brand": "Nieuw merk…",
+    "maker_add": "Toevoegen",
+    "maker_color": "Kleur",
+    "maker_color_name": "Kleurnaam",
+    "maker_title": "Nieuw materiaal",
+    "maker_name": "Hoe heet het?",
+    "close": "Sluiten",
+    "maker_wide": "Breed",
+    "maker_tall": "Hoog",
+    "unit_in": "in",
+    "unit_ft": "ft",
+    "unit": "Eenheid",
+    "maker_sort": "Shingle, gevelbekleding, dakpan…",
+    "maker_kind": "Wat is het",
+    "maker_matte": "Mat",
+    "maker_satin": "Satijn",
+    "maker_gloss": "Glanzend",
+    "maker_finish": "Afwerking",
+    "maker_size": "Echt",
+    "maker_size_tip": "Hoe breed en hoog wat binnen de hoeken zit is",
+    "maker_as_photo": "Zoals op de foto",
+    "maker_more_colors": "Nog een kleur",
+    "maker_done": "Klaar",
+    "maker_its_photo": "Een foto ervan",
+    "remove": "Verwijderen",
+    "on_roof": "Dak",
+    "on_everywhere": "Overal",
+    "on_edges": "Langs dakranden",
+    "on_joints": "Dakbeschotnaden",
+    "on_walls": "Wanden",
+    "on_corners": "Hoeken",
+    "on_base": "Langs de onderkant",
+    "on_around": "Rondom openingen",
+    "on_openings": "Ramen en deuren",
+    "on_whole": "Geheel",
+    "on_frame": "Kozijn",
+    "on_glass": "Glas",
+    "on_panel": "Paneel",
+    "on_trim": "Afwerking",
+    "on_gutters": "Goten en boeidelen",
+    "on_gutter": "Goten",
+    "on_downspouts": "Regenpijpen",
+    "on_fascia": "Boeideel",
+    "on_soffit": "Overstek",
+    "on_ridge_cap": "Nokvorst",
+    "on_ridge_vent": "Nokventilatie",
+    "on_drip_edge": "Druiprand",
+    "edge_eave": "Dakvoet",
+    "edge_rake": "Windveren",
+    "edge_valley": "Kilgoten",
+    "edge_ridge": "Nokken",
+    "edge_hip": "Hoekkepers",
+    "edge_wall_side": "Zijaansluitingen",
+    "edge_wall_head": "Kopaansluitingen",
+    "edge_chimney": "Schoorstenen",
+    "edge_skylight": "Dakramen",
+    "edge_transition": "Hellingovergangen",
+    "edge_parapet": "Parapetten",
+    "type_window": "Ramen",
+    "type_door": "Deuren",
+    "type_garage": "Garagedeuren",
+    "type_skylight": "Dakramen",
+    "type_vent": "Ventilatieopeningen",
+    "file_bad": "Dit is geen .glb-bestand.",
+    "file_outside": "Dit 3D-bestand heeft andere bestanden nodig. Exporteer het als één .glb.",
+    "file_unnamed": "Niets in dit 3D-bestand heeft een naam, dus de onderdelen zijn niet uit elkaar te houden.",
+    "builder": "Visualisatie",
+    "back": "Terug",
+    "name": "Naam",
+    "done": "Klaar",
+    "new_title": "Nieuwe visualisatie",
+    "failed": "Dat werkte niet.",
+    "way_photo": "Een foto",
+    "way_home": "Het huis van deze klant",
+    "way_file": "Een 3D-bestand",
+    "photo_name": "Jouw foto",
+    "start": "Start",
+    "file_wide": "Hoe breed is het echt?",
+    "start_search": "Of kopieer er één, of begin met een lege ruimte of woning",
+    "start_fits": "Voor jouw vak",
+    "start_empty": "Leeg",
+    "start_yours": "Van jou",
+    "start_copy": "Kopieer er één",
+    "start_scenes": "Huizen en ruimtes",
+    "aim_house": "Tik waar het op ligt",
+    "aim_parts": "Tik wat het bedekt",
+    "material_photo": "Foto van een staal",
+    "material_plain": "Effen kleur",
+    "material_search": "Zoek een materiaal",
+    "material_fits": "Past hier",
+    "aim": "Tik op de visualisatie",
+    "width": "Breedte",
+    "drag": "Verplaats",
+    "made_of": "Gemaakt van",
+    "before": "Vooraf",
+    "customer_chooses": "De klant kiest",
+    "copy": "Kopieer",
+    "was_there": "Was er al",
+    "layer": "Laag",
+    "starts_with": "Begint hiermee",
+    "add_option": "Optie toevoegen",
+    "start_with": "Begin hiermee",
+    "remove_option": "Deze eruit halen",
+    "every_sort": {
+      "message": "Elke {sort}, ook nieuwe",
+      "format": "icu"
+    },
+    "look": "Bekijk vanaf hier",
+    "start_here": "Begint hier",
+    "view": "Weergave",
+    "area_outline": "Omlijnen",
+    "area_flat": "Perspectief",
+    "area_wide": "Echte breedte",
+    "area_tall": "Echte hoogte",
+    "area_more": "Omlijn nog een stuk",
+    "area_close": "Tik op de eerste hoek om af te ronden",
+    "area_tap": "Tik de hoeken aan, één voor één",
+    "undo": "Ongedaan maken",
+    "cancel": "Annuleren",
+    "part_roof": "Dak",
+    "part_siding": "Gevelbekleding",
+    "part_wall": "Wand",
+    "part_floor": "Vloer",
+    "part_counter": "Werkblad",
+    "part_cabinets": "Kasten",
+    "part_door": "Deur",
+    "part_drive": "Oprit",
+    "add": "Toevoegen",
+    "area_name": "Wat is dit?",
+    "area": "Oppervlak",
+    "add_area": "Nog een oppervlak",
+    "area_first": "Omlijn wat kan veranderen: een dak, een wand, een vloer.",
+    "add_layer": "Laag",
+    "no_choices": "Nog niets voor de klant om te kiezen",
+    "add_choice": "Keuze",
+    "add_view": "Deze weergave",
+    "show_finished": "Afgewerkt",
+    "show_layers": "Eerste laag",
+    "show_cutaway": "Opengesneden",
+    "opens_with": "Opent met",
+    "on_their_home": "Op het eigen huis van de klant",
+    "on_their_home_tip": "Gebruikt het ingemeten model van de woning. Dit huis is een tijdelijke vervanger als die er niet is.",
+    "mode_areas": "Oppervlakken",
+    "mode_parts": "Onderdelen",
+    "mode_layers": "Lagen",
+    "mode_choices": "Keuzes",
+    "mode_views": "Weergaven",
+    "redo": "Opnieuw",
+    "duplicate": "Kopie maken",
+    "delete": "Verwijderen",
+    "delete_sure": {
+      "message": "“{name}” verwijderen? Slides die het tonen laten zien dat het weg is.",
+      "format": "icu"
+    },
+    "picker_3d": "3D en lagen",
+    "picker_fits_page": "Past op deze pagina",
+    "picker_next": "Volgende-knop",
+    "picker_back": "Terug-knop",
+    "m_e08d9959addb6f": "\nif(uLaid",
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
+  },
+  "presentation-activity": {
+    "part_of": {
+      "message": "{part} van {whole}",
+      "format": "icu"
+    },
+    "in_person": "Persoonlijk",
+    "by_link": "Via link",
+    "signed": "Getekend",
+    "not_signed": "Niet getekend",
+    "last_7": "Laatste 7 dagen",
+    "last_30": "Laatste 30 dagen",
+    "last_90": "Laatste 90 dagen",
+    "last_365": "Laatste 12 maanden",
+    "how": "Hoe",
+    "outcome": "Resultaat",
+    "presented_by": "Gepresenteerd door",
+    "branch": "Filiaal",
+    "version": "Versie",
+    "version_since": {
+      "message": "{version}, vanaf {day}",
+      "format": "icu"
+    },
+    "back": "Terug",
+    "filters": "Filters",
+    "download": "Downloaden",
+    "remove_filter": {
+      "message": "{name} verwijderen",
+      "format": "icu"
+    },
+    "dates": "Datums",
+    "show": "Weergeven",
+    "from": "Van",
+    "to": "Tot",
+    "other_dates": "Andere datums",
+    "download_csv": "Downloaden als CSV",
+    "needs": {
+      "message": "Heeft {n} nodig",
+      "format": "icu"
+    },
+    "shown": "Getoond",
+    "before": {
+      "message": "{n} eerder",
+      "format": "icu"
+    },
+    "before_tip": {
+      "message": "Hetzelfde aantal dagen ervoor: {n}",
+      "format": "icu"
+    },
+    "typical": "Typische tijd",
+    "typical_tip": "Helft nam minder, helft meer",
+    "customers": "Klanten",
+    "signed_value": "Getekende waarde",
+    "none": "geen",
+    "off": "Presentatieactiviteit uit",
+    "turn_on": "Inschakelen",
+    "nothing_shown": "Niets gepresenteerd in deze periode",
+    "times": {
+      "message": "{count, plural, one {# keer} other {# keer}}",
+      "format": "icu"
+    },
+    "saw_it_n": {
+      "message": "{count, plural, one {# keer gezien} other {# keer gezien}}",
+      "format": "icu"
+    },
+    "tile_activity": "Getoonde presentaties",
+    "tile_presentations": "Presentaties die tekenen",
+    "tile_people": "Wie presenteert",
+    "opened": "Geopend",
+    "played": "Afgespeeld",
+    "looked_at": "Bekeken",
+    "tapped": "Getikt",
+    "answered": "Beantwoord",
+    "slides": "Dia's",
+    "what_was_used": "Wat werd geopend",
+    "choices": "Keuzes",
+    "saw_it": {
+      "message": "{part} zag het",
+      "format": "icu"
+    },
+    "stopped_here": {
+      "message": "{part} stopte hier",
+      "format": "icu"
+    },
+    "too_few": "te weinig",
+    "holds": "Houdt het langst",
+    "loses": "Meeste stoppen hier",
+    "whole": "Hele presentatie",
+    "compare_needs": {
+      "message": "Heeft {n} van elk nodig: {signed} getekend, {not} niet getekend",
+      "format": "icu"
+    },
+    "no_difference": "Nog geen duidelijk verschil",
+    "in_sittings": {
+      "message": "In {n} van {of} presentaties",
+      "format": "icu"
+    },
+    "extras": "Extra's",
+    "chosen_by": {
+      "message": "Gekozen door {n} van {of} klanten",
+      "format": "icu"
+    },
+    "signed_with": {
+      "message": "Getekend ermee: {n}",
+      "format": "icu"
+    },
+    "n_signed": {
+      "message": "{n} getekend",
+      "format": "icu"
+    },
+    "signed_n_of": {
+      "message": "{n} getekend",
+      "format": "icu"
+    },
+    "when_they_sign": "Wanneer ze tekenen",
+    "everyone": "Iedereen",
+    "signed_or_not": "Getekend of niet",
+    "removed": {
+      "message": "Niet meer erin: {names}",
+      "format": "icu"
+    },
+    "show_less": "Minder tonen",
+    "show_all": {
+      "message": "Alles tonen {n}",
+      "format": "icu"
+    },
+    "slide_of": {
+      "message": "Dia {n} van {of}",
+      "format": "icu"
+    },
+    "previous": "Vorige dia",
+    "next": "Volgende dia",
+    "saw": "Zag het",
+    "finished": "Voltooid",
+    "stopped": "Stopte hier",
+    "on_it": "Op deze dia",
+    "slide": "Dia",
+    "tried": {
+      "message": "{count, plural, one {# keer geprobeerd} other {# keer geprobeerd}}",
+      "format": "icu"
+    },
+    "activity": "Activiteit",
+    "presentations": "Presentaties",
+    "people": "Mensen",
+    "days": "Dagen",
+    "last_shown": "Laatst getoond",
+    "signed_of": {
+      "message": "{n} getekend",
+      "format": "icu"
+    },
+    "presentation": "Presentatie",
+    "archived": "Gearchiveerd",
+    "presenting": "Presenteren",
+    "has_stopped": "Stopte met presenteren",
+    "has_stopped_tip": "Gepresenteerd in de dagen ervoor, daarna niet meer",
+    "person": "Persoon",
+    "stopped_since": {
+      "message": "{count, plural, one {Laatst op {day}, # keer eerder} other {Laatst op {day}, # keer eerder}}",
+      "format": "icu"
+    },
+    "today_at": {
+      "message": "Vandaag {time}",
+      "format": "icu"
+    },
+    "last_night_at": {
+      "message": "Gisteravond {time}",
+      "format": "icu"
+    },
+    "yesterday_at": {
+      "message": "Gisteren {time}",
+      "format": "icu"
+    },
+    "customer": "Klant",
+    "looking_now": {
+      "message": "{name} kijkt nu",
+      "format": "icu"
+    },
+    "looked": {
+      "message": "{name} keek",
+      "format": "icu"
+    },
+    "was_shown": {
+      "message": "Gepresenteerd door {name}",
+      "format": "icu"
+    },
+    "visits": "Presentatiebezoeken",
+    "now": "Nu",
+    "slides_seen": {
+      "message": "{n} van {of} dia's",
+      "format": "icu"
+    },
+    "again": "Opnieuw bekeken",
+    "tried_out": "Geprobeerd",
+    "no_visits": "Nog niemand gekeken",
+    "visits_n": {
+      "message": "{count, plural, one {# bezoek} other {# bezoeken}}",
+      "format": "icu"
+    },
+    "time_on_it": "Tijd erop",
+    "stopped_before": {
+      "message": "{count, plural, one {# keer eerder} other {# keren eerder}}",
+      "format": "icu"
+    },
+    "no_difference_tip": "Bij dit aantal kan verschil toeval zijn"
+  },
+  "platform-offline": {
+    "sync_presentation_activity": "Presentatieactiviteit",
+    "sync_presentation_choice": "Keuze in een presentatie",
+    "sync_presentation_slides": "Dia's voor deze klant",
+    "sync_presentation_drawing": "Tekening op een dia"
+  },
+  "doc-present": {
+    "sign_recording": "Ondertekenen…",
+    "sign_changed": "De overeenkomst is gewijzigd terwijl deze openstond. Deze is opnieuw geladen: bekijk deze opnieuw en teken opnieuw.",
+    "sign_failed": "Uw handtekening kon niet worden vastgelegd. Probeer het opnieuw.",
+    "sign_step_signed": "Uw handtekening is vastgelegd op de overeenkomst",
+    "sign_step_sealing": "De ondertekende kopie wordt verzegeld en voorzien van een tijdstempel",
+    "sign_finish": "Klaar",
+    "sign_step_sealed": "De ondertekende kopie is verzegeld en voorzien van een tijdstempel",
+    "sign_step_seal_later": "De verzegelde kopie volgt binnenkort per e-mail",
+    "sign_unavailable_detail": "De overeenkomst kon niet worden voorbereid voor ondertekening.",
+    "region": "presentatie",
+    "slide": "dia",
+    "spoken": {
+      "message": "Dia {n} van {of}: {name}",
+      "format": "icu"
+    },
+    "popup": "Pop-up",
+    "close": "Sluiten",
+    "back": "Terug",
+    "next": "Volgende",
+    "back_key": "Terug (←)",
+    "slides": "Dia's",
+    "next_key": "Volgende (→)",
+    "draw": "Tekenen",
+    "more": "Meer",
+    "full": "Volledig scherm",
+    "close_key": "Sluiten (Esc)",
+    "slides_at": {
+      "message": "Dia's, nu {n} van {of}",
+      "format": "icu"
+    },
+    "slide_n": {
+      "message": "Dia {n}",
+      "format": "icu"
+    },
+    "prices_last": "Laatst bekende prijzen",
+    "prices_last_why": "Geen verbinding. Keuzes worden bewaard en prijzen worden opnieuw berekend wanneer de verbinding terug is.",
+    "send": "Verzenden",
+    "way_link": "Link",
+    "way_text": "Sms",
+    "way_email": "E-mail",
+    "sent": "Verzonden",
+    "qr": "Code om te scannen met een telefoon",
+    "copy": "Link kopiëren",
+    "phone": "Telefoonnummer",
+    "email": "E-mailadres",
+    "message": "Bericht",
+    "ends": "Geldig voor",
+    "days": {
+      "message": "{n} dagen",
+      "format": "icu"
+    },
+    "they_can": "Zij kunnen",
+    "can_choose": "Kiezen en ondertekenen",
+    "can_view": "Alleen bekijken",
+    "from_here": "Openen bij deze dia",
+    "make_link": "Link ophalen",
+    "need_phone": "Voer een telefoonnummer in.",
+    "need_email": "Voer een e-mailadres in.",
+    "need_message": "Schrijf een bericht. De link wordt erachter toegevoegd.",
+    "failed": "Dat is niet gelukt. Probeer het opnieuw.",
+    "copied": "Gekopieerd",
+    "find": "Zoek een dia",
+    "locked": "Vergrendeld: altijd getoond",
+    "hidden_always": "Verborgen in de presentatie",
+    "show_again": "Toon deze dia",
+    "keep_back": "Verberg voor deze klant",
+    "none_found": "Geen dia heeft dat",
+    "not_saved": "Dat kon niet worden opgeslagen.",
+    "pointer": "Aanwijzer",
+    "black": "Zwart scherm",
+    "notes": "Notities en volgende dia",
+    "send_menu": "Verzenden…",
+    "full_leave": "Volledig scherm verlaten",
+    "restart": "Opnieuw starten",
+    "pen": "Pen",
+    "marker": "Markeerstift",
+    "erase": "Gum",
+    "undo": "Ongedaan maken",
+    "save_picture": "Opslaan in het project",
+    "done": "Klaar",
+    "saved_later": "Opgeslagen. Het gaat naar het project als er verbinding is.",
+    "saved_picture": "Opgeslagen in het project",
+    "black_off": "Toon de dia opnieuw",
+    "notes_blocked": "De browser blokkeerde het notitievenster.",
+    "next_is": {
+      "message": "Volgende: {name}",
+      "format": "icu"
+    },
+    "last_slide": "Laatste dia",
+    "sign_intro_company_read": {
+      "message": "Uw overeenkomst met {company}. Lees alles en teken dan.",
+      "format": "icu"
+    },
+    "sign_intro_company_total": {
+      "message": "Uw overeenkomst met {company}, {total}. Lees alles en teken dan.",
+      "format": "icu"
+    },
+    "sign_pages": {
+      "message": "{count} pagina's",
+      "format": "icu"
+    },
+    "sign_page_label": {
+      "message": "Pagina {number}",
+      "format": "icu"
+    },
+    "sign_copy_to": {
+      "message": "Ondertekenen als klant · een gewaarmerkt exemplaar gaat naar {email}",
+      "format": "icu"
+    },
+    "sign_done": {
+      "message": "Getekend. Bedankt, {name}.",
+      "format": "icu"
+    },
+    "sign_step_mail": {
+      "message": "Uw exemplaar e-mailen naar {email}",
+      "format": "icu"
+    },
+    "sign_step_mailed": {
+      "message": "Een exemplaar is onderweg naar {email}",
+      "format": "icu"
+    },
+    "m_e7caff65df9a61": "Kon die dia niet toevoegen.",
+    "m_ab0aa4be627e5f": "Bibliotheek",
+    "sign_dialog": "Overeenkomst ondertekenen",
+    "sign_contract": "De overeenkomst",
+    "sign_read": "Lezen",
+    "sign_preparing": "Overeenkomst voorbereiden…",
+    "sign_disclosure_title": "Verklaring elektronische documenten en handtekeningen",
+    "sign_disclosure_close": "Terug naar de overeenkomst",
+    "sign_read_done": "Ondertekenen",
+    "sign_one_page": "1 pagina",
+    "sign_pdf_failed": "De overeenkomst kon niet worden geopend.",
+    "sign_unavailable": "Dit kan hier nu niet worden ondertekend",
+    "sign_back": "Terug naar de presentatie",
+    "sign_title": "Beoordelen en ondertekenen",
+    "sign_intro_read": "Lees alles, en teken dan.",
+    "sign_consent": "Ik ga akkoord om elektronisch te tekenen en documenten te ontvangen.",
+    "sign_disclosure": "Verklaring",
+    "sign_full_name": "Volledige naam",
+    "sign_type": "Typen",
+    "sign_draw": "Tekenen",
+    "sign_draw_hint": "Teken hier je handtekening met je vinger of muis",
+    "sign_clear": "Wissen",
+    "sign_adopt": "Overnemen & ondertekenen",
+    "sign_fine": "Overnemen & ondertekenen past deze handtekening toe op de getoonde overeenkomst, precies zoals nu. Vingerafdruk overeenkomst:",
+    "sign_need_consent": "Vink het vakje aan om akkoord te gaan met elektronisch ondertekenen.",
+    "sign_need_name": "Typ je volledige naam.",
+    "sign_need_drawing": "Teken je handtekening, of schakel over naar Typen."
   }
 }

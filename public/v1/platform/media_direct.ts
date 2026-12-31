@@ -9,7 +9,7 @@
  * - URLs are signed at the start of a time window, so every read inside the window returns the same URL and the
  *   browser keeps what it fetched. A URL works for two windows from its start, so one handed out at the end of a
  *   window still has a whole window left.
- * - Only raster images. Anything a browser could run (SVG, HTML) or that is served as a download keeps its route.
+ * - Only raster images, and for a `<video>` element on a customer's presentation its video. Anything a browser could run (SVG, HTML) or that is served as a download keeps its route.
  * - Receipts keep their route (never kept by a browser), and so does everything while the person's organization has
  *   offline on: the service worker saves pictures by reading them from the API, which it cannot do across origins
  *   until the bucket allows it.
@@ -98,6 +98,22 @@ export function mediaDirectUrl(orgId: string, metadataValue: unknown, variant = 
   } catch {
     return "";
   }
+}
+
+const VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime"]);
+/**
+ * A signed URL for a video a `<video>` element on a customer's presentation plays, or "": the bucket answers the many
+ * small ranges a phone asks for, where this process would read the whole file for each. Same rules as a picture's: the
+ * caller has checked the record for this organization, nothing is stored, and the type is fixed, so it can only play.
+ */
+export function mediaDirectVideoUrl(request: FastifyRequest, orgId: string, metadataValue: unknown, options: { now?: number } = {}) {
+  const headers = (request.headers || {}) as Record<string, unknown>, metadata = asObject(metadataValue), organizationId = text(orgId);
+  if (!directMediaFor(null) || text(headers["sec-fetch-dest"]).toLowerCase() !== "video" || text(headers["sec-fetch-mode"]).toLowerCase() !== "no-cors") return "";
+  if (!organizationId || (text(metadata.organization_id) && text(metadata.organization_id) !== organizationId) || isReceiptMedia(metadata)) return "";
+  const entry = mediaVariantEntry(metadata, "original"), contentType = text(entry.content_type || metadata.content_type).toLowerCase().split(";")[0]!, key = mediaKey(organizationId, text(metadata.id), text(entry.path));
+  if (!VIDEO_TYPES.has(contentType) || !key) return "";
+  const window = directUrlWindow(options.now);
+  try { return (signerOverride || presignSharedObjectGet)(key, { signedAt: window.signedAt, expiresSeconds: window.expiresSeconds, response: { "response-content-type": contentType } }); } catch { return ""; }
 }
 
 /** `{ thumb_320: url, ... }` for the variants served directly; empty when none are. */

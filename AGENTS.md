@@ -366,7 +366,7 @@ item there ("Filled-in values"); its look is stored on its run. Run `tests/docum
 `tests/document-editor-insert-value-browser.test.ts`, `tests/document-editor-theme-browser.test.ts` and
 `tests/template-workspace-browser.test.mjs` for changes here.
 
-## Presentation visuals, taps and pop-ups
+## Presentation visuals, taps, pop-ups and presenting
 
 Read [presentation visuals](docs/architecture/presentation-visuals.md) before changing 3D views, layer diagrams, product
 materials and textures, what a tap on a slide does, pop-ups, the search over things to add, or what is recorded while a
@@ -374,8 +374,17 @@ presentation is shown. A trade, product, room or diagram is config library data 
 `visual_material`, `visual_scene`, `visual_set`), never code: there is one widget, `doc.visual`, and one engine. Materials
 are laid at their real size in each surface's own plane. A maker's picture or logo always carries a `credit` with its
 permission. What a tap can do is one list (`firstmate-present-actions.js`); a pop-up is a page that is not a slide, so count
-slides with `FMPresentActions.slides`. Run `tests/visuals.test.ts` and `tests/doc-present-popups-browser.test.mjs` in
-`public/v1` for changes here.
+slides with `FMPresentActions.slides`. What is tapped, swiped or played on a slide is a click widget (`slide-widgets.js`),
+drawn for the canvas, a presentation and paper by one `draw`. What can be added is one list, `FMFind.things`, drawn by one
+picker (`FMPicker`), never a second list or an icon for a tile. What is recorded never holds typed text or a device, and a
+report reads the daily totals, never the events. On a phone a slide is one column the renderer makes from the slide itself:
+it is never saved, and no slide has a second version. What a customer is not shown (hidden, left out for them, a rule) never
+leaves the server. Run `tests/visuals.test.ts`, `tests/presentation-presenting.test.ts`,
+`tests/doc-present-presenting-browser.test.mjs`, `tests/visual-geometry.test.ts`,
+`tests/visual-library.test.ts`, `tests/presentation-library.test.ts`, `tests/visuals-browser.test.mjs`, `tests/visuals-print-browser.test.ts`,
+`tests/visual-builder-browser.test.ts`, `tests/doc-present-popups-browser.test.mjs`, `tests/slide-widgets-browser.test.mjs`,
+`tests/presentation-edit-flow.test.ts`, `tests/presentation-activity.test.ts` and `tests/presentation-activity-browser.test.ts`
+in `public/v1`, and `tests/present-activity-recorder.test.mjs`, for changes here.
 
 ## Website pages on phones and tablets
 

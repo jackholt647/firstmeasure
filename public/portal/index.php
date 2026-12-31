@@ -2543,9 +2543,13 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/documents-api/documents-api.js?v=<?= portalAssetVersion('../libraries/documents-api/documents-api.js') ?>"></script>
   <script src="../libraries/doc-model/firstmate-doc-model.js?v=<?= portalAssetVersion('../libraries/doc-model/firstmate-doc-model.js') ?>"></script>
   <script src="../libraries/doc-widgets/firstmate-doc-widgets.js?v=<?= portalAssetVersion('../libraries/doc-widgets/firstmate-doc-widgets.js') ?>"></script>
+  <script src="../libraries/doc-widgets/slide-widgets.js?v=<?= portalAssetVersion('../libraries/doc-widgets/slide-widgets.js') ?>"></script>
   <script src="../libraries/doc-renderer/firstmate-doc-renderer.js?v=<?= portalAssetVersion('../libraries/doc-renderer/firstmate-doc-renderer.js') ?>"></script>
   <script src="../libraries/doc-parts/firstmate-doc-parts.js?v=<?= portalAssetVersion('../libraries/doc-parts/firstmate-doc-parts.js') ?>"></script>
+  <script src="../libraries/visuals/firstmate-visuals.js?v=<?= portalAssetVersion('../libraries/visuals/firstmate-visuals.js') ?>"></script>
+  <script src="../libraries/doc-present/firstmate-present-actions.js?v=<?= portalAssetVersion('../libraries/doc-present/firstmate-present-actions.js') ?>"></script>
   <script src="../libraries/doc-present/firstmate-doc-present.js?v=<?= portalAssetVersion('../libraries/doc-present/firstmate-doc-present.js') ?>"></script>
+  <script src="../libraries/doc-present/firstmate-present-activity.js?v=<?= portalAssetVersion('../libraries/doc-present/firstmate-present-activity.js') ?>"></script>
   <script src="../libraries/doc-present/templates/roofing-presentation.js?v=<?= portalAssetVersion('../libraries/doc-present/templates/roofing-presentation.js') ?>"></script>
   <script src="../libraries/doc-present/firstmate-present-signing.js?v=<?= portalAssetVersion('../libraries/doc-present/firstmate-present-signing.js') ?>"></script>
   <script src="../libraries/doc-workflow/firstmate-doc-workflow.js?v=<?= portalAssetVersion('../libraries/doc-workflow/firstmate-doc-workflow.js') ?>"></script>
@@ -2561,7 +2565,16 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/doc-fields/variable-blocks.js?v=<?= portalAssetVersion('../libraries/doc-fields/variable-blocks.js') ?>"></script>
   <script src="../libraries/doc-fields/doc-fields.js?v=<?= portalAssetVersion('../libraries/doc-fields/doc-fields.js') ?>"></script>
   <script src="../libraries/doc-inline-edit/doc-inline-edit.js?v=<?= portalAssetVersion('../libraries/doc-inline-edit/doc-inline-edit.js') ?>"></script>
+  <script src="../libraries/visuals/find.js?v=<?= portalAssetVersion('../libraries/visuals/find.js') ?>"></script>
+  <script src="../libraries/visuals/library.js?v=<?= portalAssetVersion('../libraries/visuals/library.js') ?>"></script>
+  <script src="../libraries/visuals/picker.js?v=<?= portalAssetVersion('../libraries/visuals/picker.js') ?>"></script>
   <script src="../libraries/visual-editor/firstmate-visual-editor.js?v=<?= portalAssetVersion('../libraries/visual-editor/firstmate-visual-editor.js') ?>"></script>
+  <script src="../libraries/visuals/visual-settings.js?v=<?= portalAssetVersion('../libraries/visuals/visual-settings.js') ?>"></script>
+  <script src="../libraries/visuals/photo-tools.js?v=<?= portalAssetVersion('../libraries/visuals/photo-tools.js') ?>"></script>
+  <script src="../libraries/visuals/material-maker.js?v=<?= portalAssetVersion('../libraries/visuals/material-maker.js') ?>"></script>
+  <script src="../libraries/visuals/set-builder.js?v=<?= portalAssetVersion('../libraries/visuals/set-builder.js') ?>"></script>
+  <script src="../libraries/doc-present/presentation-taps.js?v=<?= portalAssetVersion('../libraries/doc-present/presentation-taps.js') ?>"></script>
+  <script src="../libraries/doc-present/presentation-media.js?v=<?= portalAssetVersion('../libraries/doc-present/presentation-media.js') ?>"></script>
   <script src="../libraries/doc-present/firstmate-presentation-editor.js?v=<?= portalAssetVersion('../libraries/doc-present/firstmate-presentation-editor.js') ?>"></script>
   <script src="../libraries/apps/documents/presentation-editor.js?v=<?= portalAssetVersion('../libraries/apps/documents/presentation-editor.js') ?>"></script>
   <script src="../libraries/doc-workflow/firstmate-workflow-editor.js?v=<?= portalAssetVersion('../libraries/doc-workflow/firstmate-workflow-editor.js') ?>"></script>
@@ -2652,6 +2665,7 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/apps/documents/project.js?v=<?= portalAssetVersion('../libraries/apps/documents/project.js') ?>"></script>
   <?php endif; ?>
   <script src="../libraries/app-screens/app-screens.js?v=<?= portalAssetVersion('../libraries/app-screens/app-screens.js') ?>"></script>
+  <script src="../libraries/apps/presentation-activity/core.js?v=<?= portalAssetVersion('../libraries/apps/presentation-activity/core.js') ?>"></script>
   <script src="../libraries/apps/finance/core.js?v=<?= portalAssetVersion('../libraries/apps/finance/core.js') ?>"></script>
   <script src="../libraries/apps/finance/app.js?v=<?= portalAssetVersion('../libraries/apps/finance/app.js') ?>"></script>
   <?php if ($platformExpandedAssets): ?>

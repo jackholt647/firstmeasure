@@ -1,10 +1,11 @@
-import { randomUUID } from "node:crypto";
-import { assetUrl } from "../config-library/assets.js";
+import { createHash, randomUUID } from "node:crypto";
+import { assetUrl, MAX_ASSET_BYTES } from "../config-library/assets.js";
 import { libraryEntries, libraryEntry } from "../config-library/library.js";
 import { readCompanyProfile } from "../company-profile/profile.js";
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { badRequest, conflict, notFound } from "../platform/errors.js";
-import { deleteDocument, listDocuments, readDocument, upsertDocument, type JsonObject } from "../platform/storage.js";
+import { deleteDocument, listDocuments, readDocument, readMediaFile, upsertDocument, type JsonObject } from "../platform/storage.js";
+import { readGlb } from "./files.js";
 import { sharedLibrary } from "./shared.js";
 import { splitRef, VISUAL_SCHEMAS, visualProblems, type VisualBrand, type VisualData, type VisualKind, type VisualMaterial, type VisualScene, type VisualSet, type VisualTrade } from "./schemas.js";
 
@@ -13,10 +14,13 @@ import { splitRef, VISUAL_SCHEMAS, visualProblems, type VisualBrand, type Visual
  * (`visual_library`), read and searched the same way (docs/architecture/presentation-visuals.md).
  */
 export const VISUAL_COLLECTION = "visual_library";
-export type Found = { id: string; kind: string; name: string; about?: string; trades?: string[]; tags?: string[]; terms?: string[]; brand?: string; own?: boolean; recent?: boolean };
-type FindOptions = { query?: string; trades?: string[]; kinds?: string[]; tags?: string[]; names?: Record<string, string> };
-const { find } = sharedLibrary<{ find<T extends Found>(items: T[], options: FindOptions): { items: T[]; others: T[] } }>("visuals/find.js");
-export { find as findVisuals };
+export type Found = { id: string; kind: string; name: string; about?: string; trades?: string[]; tags?: string[]; terms?: string[]; brand?: string; own?: boolean; recent?: boolean; /** What it lets the customer choose, by name, and their ids in the same order. */ choices?: string[]; choice_ids?: string[];
+  /** Changes when anything drawn in it does: a kept picture of it is good until then. */ stamp?: string; revision?: number; scene?: string; source?: string; shape?: string; sort?: string; /** A material as a swatch: its first color, picture and how wide one repeat is. */ hex?: string; image?: string; w?: number; h?: number; /** How a drawn one is drawn. */ look?: VisualMaterial["look"]; colors?: Array<{ id: string; name: string; hex: string; blend?: string[]; image?: string }> };
+/** What it is wanted for: the slide's words, what the estimate lets the customer choose, what is on the slide already. */
+export type Slide = { text?: string; estimate?: string[]; here?: string[] };
+type FindOptions = { query?: string; trades?: string[]; kinds?: string[]; tags?: string[]; names?: Record<string, string>; slide?: Slide | null; recent?: string[] };
+const { find, wears } = sharedLibrary<{ wears<T extends { id: string; sort?: string; trades?: string[] }>(name: string, rows: T[], trades: string[], vocabulary: Record<string, string[]>): T | null; find<T extends Found>(items: T[], options: FindOptions): { items: T[]; others: T[] } }>("visuals/find.js");
+export { find as findVisuals, wears as visualWears };
 
 type Row<K extends VisualKind = VisualKind> = { kind: K; id: string; data: VisualData[K]; own: boolean; revision: number };
 const text = (value: unknown) => String(value ?? "").trim();
@@ -46,13 +50,29 @@ export async function companyTrades(orgId: string): Promise<string[]> {
     .map((entry) => ({ id: entry.id, order: entry.data.order, at: Math.min(...entry.data.services.map((id) => services.indexOf(id)).filter((at) => at >= 0), Infinity) }))
     .filter((entry) => Number.isFinite(entry.at)).sort((a, b) => a.at - b.at || a.order - b.order).map((entry) => entry.id);
 }
+/** The words of each trade, its own name first: what a part of a picture is likely called. */
+export const tradeWords = (visuals: Visuals) => Object.fromEntries(visuals.all("visual_trade").sort((a, b) => a.data.order - b.data.order).map((row) => [row.id, [row.data.name, ...row.data.terms]]));
 export const tradeNames = (visuals: Visuals) => Object.fromEntries(visuals.all("visual_trade").map((row) => [row.id, row.data.name]));
 
-/** Sets and materials as search rows. */
-export function visualRows(visuals: Visuals, kinds: VisualKind[] = ["visual_set", "visual_material", "visual_scene"]): Found[] {
+/** Sets, materials and scenes as search rows, with what a list needs to draw them. */
+export function visualRows(visuals: Visuals, kinds: VisualKind[] = ["visual_set", "visual_material", "visual_scene"], pictures: Pictures = {}): Found[] {
+  const revisions = new Map<string, number>((["visual_set", "visual_scene", "visual_material"] as const).flatMap((kind) => visuals.all(kind).map((row) => [`${kind}:${row.id}`, row.revision] as const)));
+  const sorts = new Map<string, string[]>();
+  for (const row of visuals.all("visual_material")) sorts.set(row.data.sort, [...(sorts.get(row.data.sort) || []), row.id]);
   return kinds.flatMap((kind) => visuals.all(kind).map((row): Found => {
     const data = row.data as VisualSet & VisualMaterial, brand = data.brand ? visuals.get("visual_brand", data.brand)?.name : undefined;
-    return { id: row.id, kind, name: data.name, about: data.about, trades: data.trades, tags: [...(data.tags || []), ...(data.sort ? [data.sort] : [])], terms: [...(data.terms || []), ...(data.colors || []).map((color) => color.name)], ...(brand ? { brand } : {}), ...(row.own ? { own: true } : {}) };
+    const base: Found = { id: row.id, kind, name: data.name, about: data.about, trades: data.trades, tags: [...(data.tags || []), ...(data.sort ? [data.sort] : [])], terms: [...(data.terms || []), ...(data.colors || []).map((color) => color.name)], revision: row.revision, ...(brand ? { brand } : {}), ...(row.own ? { own: true } : {}) };
+    if (kind === "visual_set") {
+      const set = row.data as VisualSet, used = [...set.layers.flatMap((layer) => layer.material ? [layer.material] : []), ...set.choices.flatMap((choice) => [...choice.options, ...choice.sorts.flatMap((sort) => sorts.get(sort) || [])])].map((ref) => splitRef(ref).id);
+      const stamp = ([`visual_set:${row.id}`, `visual_scene:${set.scene}`, ...new Set(used.map((id) => `visual_material:${id}`))] as const).map((id) => `${id}@${revisions.get(id) || 0}`).join(" ");
+      return { ...base, scene: set.scene, source: set.source, shape: visuals.get("visual_scene", set.scene)?.shape.type, choices: set.choices.map((choice) => choice.name), choice_ids: set.choices.map((choice) => choice.id), stamp: createHash("sha1").update(stamp).digest("hex").slice(0, 12) };
+    }
+    if (kind === "visual_scene") return { ...base, shape: (row.data as VisualScene).shape.type, stamp: String(row.revision) };
+    if (kind === "visual_material") {
+      const entry = drawn(row.data as VisualMaterial, pictures), first = entry.colors[0], look = first?.look || entry.look;
+      return { ...base, sort: entry.sort, stamp: String(row.revision), ...(first ? { hex: first.hex } : look.type === "pattern" && /^#[0-9a-f]{6}$/i.test(String(look.options.color)) ? { hex: String(look.options.color) } : {}), ...(look.type === "image" && !look.tint ? { image: look.image } : {}), ...(look.type !== "color" ? { w: look.w, h: look.h } : {}), ...(look.type === "pattern" ? { look } : {}), colors: entry.colors.map(({ id, name, hex, blend, look: own }) => ({ id, name, hex, ...(blend?.length ? { blend } : {}), ...(own?.type === "image" && !own.tint ? { image: own.image } : {}) })) };
+    }
+    return base;
   }));
 }
 
@@ -97,12 +117,29 @@ export function visualBundle(visuals: Visuals, setId: string, pictures: Pictures
   return drawn({ id: setId, set: { ...set, choices }, scene, materials, brands }, pictures);
 }
 
+/** An entry as it is stored, and the same as a page draws it: a builder changes the first and shows the second. */
+export function visualEntry(visuals: Visuals, kind: VisualKind, id: string, pictures: Pictures = {}) {
+  const data = visuals.get(kind, id);
+  return data ? { id, kind, own: id.startsWith("org."), revision: visuals.all(kind).find((row) => row.id === id)?.revision || 1, data, drawn: drawn(data, pictures) } : null;
+}
+/** Is the organization's own 3D file one a page may open, and are its parts in it? Library files were checked on upload. */
+async function fileProblems(orgId: string, scene: VisualScene): Promise<string[]> {
+  if (scene.shape.type !== "file" || !scene.shape.file.startsWith("media:")) return [];
+  const file = await readMediaFile(orgId, scene.shape.file.slice(6)).catch(() => null);
+  if (!file) return ["The 3D file is no longer there."];
+  const found = file.bytes.length > MAX_ASSET_BYTES ? { problem: `A 3D file is at most ${MAX_ASSET_BYTES / 1024 / 1024} MB.` } : readGlb(file.bytes);
+  if (!("names" in found)) return [found.problem];
+  const names = new Set((found as { names: string[] }).names);
+  return Object.entries(scene.shape.parts).filter(([, meshes]) => !meshes.some((name) => names.has(name))).map(([part]) => `Nothing in the 3D file is the part ${part}.`);
+}
+
 /** Saves one of the organization's own. The caller has checked who may. */
 export async function saveOwnVisual(ctx: PlatformAuthContext, kind: VisualKind, value: unknown, id = "", expectedRevision?: number) {
   const parsed = VISUAL_SCHEMAS[kind].safeParse(value);
   if (!parsed.success) throw badRequest("visual_invalid", "This is not ready to save.", { errors: parsed.error.issues.slice(0, 12).map((issue) => `${issue.path.join(".") || "entry"}: ${issue.message}`) });
   if (id && !id.startsWith("org.")) throw badRequest("visual_shared", "FirstMate's own are not changed here. Copy it and change the copy.");
   const visuals = await readVisuals(ctx.orgId), errors = visualProblems(kind, parsed.data, visuals.get);
+  if (kind === "visual_scene" && !errors.length) errors.push(...await fileProblems(ctx.orgId, parsed.data as VisualScene));
   if (errors.length) throw badRequest("visual_invalid", errors[0]!, { errors });
   const documentId = id ? id.slice(4) : `v_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
   const current = id ? ownRow(await readDocument(ctx.orgId, VISUAL_COLLECTION, documentId) as unknown as JsonObject) : null;

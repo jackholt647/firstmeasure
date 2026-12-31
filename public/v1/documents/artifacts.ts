@@ -222,6 +222,7 @@ export async function renderUnsavedTemplatePdf(input: { orgId: string; templateI
   let rendered: { bytes: Buffer; fileName: string; pageCount: number };
   try {
     const html = await buildRenderHarnessHtml({
+      organization_id: input.orgId,
       resolved_definition: resolved.resolved_definition,
       language_snapshot: await companyDocumentLanguage(input.orgId, branchId),
       theme: resolved.theme,

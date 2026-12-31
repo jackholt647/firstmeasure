@@ -95,6 +95,21 @@
   });
   function again(ctx){ for (const one of ctx.data.tags) ctx.forget(`tag:${one.id}`); ctx.fresh('tags'); }
 
+  // ---- What is recorded while a presentation is shown (docs/architecture/presentation-visuals.md, "What is recorded") ----------
+  const activityAt = (ctx) => `${new URL(root.PlatformAPI.baseUrl().replace(/\/platform\/?$/, '/document-modules'), root.location.href).href.replace(/\/$/, '')}/organizations/${encodeURIComponent(ctx.org)}/presentation-activity/settings`;
+  S.define({
+    id:'presentations', icon:'fa-desktop', title:() => t('documents_presentations', 'Presentations'), find:'presentation activity slides time watched viewed analytics record tracking privacy', allowed:(ctx) => company() && ctx.can('documents.templates_studio'),
+    async load(ctx){ ctx.data.activity = await ctx.read('activity', () => root.PlatformAPI.request(activityAt(ctx))); },
+    draw(ctx){
+      const now = object(ctx.data.activity);
+      ctx.doc('presentations:activity', () => ({
+        value:{ on:object(now.settings).on !== false },
+        write:async (value) => { await root.PlatformAPI.request(activityAt(ctx), { method:'PUT', body:{ on:value.on !== false } }); return null; }
+      }));
+      return `<div data-doc="presentations:activity">${group('', toggle('on', t('documents_activity', 'Record what customers look at'), { icon:'fa-chart-column', tip:t('documents_activity_tip', 'Which slides are looked at and for how long, what is opened and what is chosen. Never what somebody types or whose device it is. Kept for {days} days, then only the totals.', { days:Number(now.events_days) || 90 }) }))}</div>`;
+    }
+  });
+
   // Domains have a category of their own in Settings, so the page is only behind the gear.
   S.define({
     id:'domains', icon:'fa-globe', title:() => t('documents_domains', 'Domains & Hosting'), allowed:(ctx) => ctx.options.rail !== false && !!ctx.options.openWebsite && ctx.can('apps.web_editor') && ctx.can('web_editor.custom_domains') && company(),

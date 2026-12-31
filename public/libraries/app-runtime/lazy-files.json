@@ -16,12 +16,21 @@
   "libraries/doc-fields/variable-blocks.js",
   "libraries/doc-fields/doc-fields.js",
   "libraries/doc-inline-edit/doc-inline-edit.js",
+  "libraries/visuals/find.js",
+  "libraries/visuals/library.js",
+  "libraries/visuals/picker.js",
   "libraries/visual-editor/firstmate-visual-editor.js",
+  "libraries/visuals/visual-settings.js",
+  "libraries/visuals/photo-tools.js",
+  "libraries/visuals/material-maker.js",
+  "libraries/visuals/set-builder.js",
+  "libraries/doc-present/presentation-taps.js",
   "libraries/doc-present/firstmate-presentation-editor.js",
   "libraries/apps/documents/presentation-editor.js",
   "libraries/doc-workflow/firstmate-workflow-editor.js",
   "libraries/apps/documents/document-editor.js",
   "libraries/apps/documents/project.js",
+  "libraries/apps/presentation-activity/core.js",
   "libraries/apps/stats/app.js",
   "libraries/apps/payroll/journey-map.js",
   "libraries/apps/training/app.js",
@@ -35,6 +44,9 @@
   "libraries/apps/settings/form-editor.js"
  ],
  "routed": {
+  "libraries/apps/docs/project.js": [
+   "FirstMatePresentationActivity"
+  ],
   "libraries/platform-widgets/theme-widgets.js": [
    "FirstMateEditorFrame"
   ],
@@ -48,7 +60,9 @@
    "FMWorkflowEditor"
   ],
   "libraries/apps/documents/studio.js": [
-   "FMPresentationEditorHost"
+   "FMPresentationEditorHost",
+   "FMSetBuilder",
+   "FMVisualLibrary"
   ],
   "libraries/platform-assistant/platform-assistant.js": [
    "FirstMateFlowEditor"
@@ -172,6 +186,7 @@
    "libraries/editor-frame/editor-frame.js",
    "libraries/doc-workflow/firstmate-workflow-editor.js",
    "libraries/apps/documents/document-editor.js",
+   "libraries/apps/presentation-activity/core.js",
    "libraries/apps/documents/template-editor.js"
   ],
   "libraries/apps/documents/template-editor.js": [
@@ -217,7 +232,13 @@
   ],
   "libraries/doc-present/firstmate-presentation-editor.js": [
    "libraries/editor-frame/editor-frame.js",
-   "libraries/visual-editor/firstmate-visual-editor.js"
+   "libraries/visuals/find.js",
+   "libraries/visuals/library.js",
+   "libraries/visuals/picker.js",
+   "libraries/visual-editor/firstmate-visual-editor.js",
+   "libraries/visuals/visual-settings.js",
+   "libraries/visuals/set-builder.js",
+   "libraries/doc-present/presentation-taps.js"
   ],
   "libraries/doc-workflow/firstmate-workflow-editor.js": [
    "libraries/flows/flow-editor.js",
@@ -231,11 +252,37 @@
    "libraries/message-editor/message-format.js"
   ],
   "libraries/visual-editor/firstmate-visual-editor.js": [
-   "libraries/doc-editor/firstmate-doc-editor.js"
+   "libraries/doc-editor/firstmate-doc-editor.js",
+   "libraries/doc-widgets/widget-previews.js",
+   "libraries/visuals/find.js",
+   "libraries/visuals/library.js",
+   "libraries/visuals/picker.js"
+  ],
+  "libraries/visuals/material-maker.js": [
+   "libraries/visuals/library.js",
+   "libraries/visuals/picker.js",
+   "libraries/visuals/photo-tools.js"
+  ],
+  "libraries/visuals/picker.js": [
+   "libraries/visuals/find.js"
+  ],
+  "libraries/visuals/set-builder.js": [
+   "libraries/editor-frame/editor-frame.js",
+   "libraries/visuals/find.js",
+   "libraries/visuals/library.js",
+   "libraries/visuals/picker.js",
+   "libraries/visuals/photo-tools.js",
+   "libraries/visuals/material-maker.js"
+  ],
+  "libraries/visuals/visual-settings.js": [
+   "libraries/visuals/library.js",
+   "libraries/visuals/picker.js"
   ]
  },
  "provides": {
   "FMPresentationEditorHost": "libraries/apps/documents/presentation-editor.js",
+  "FMSetBuilder": "libraries/visuals/set-builder.js",
+  "FMVisualLibrary": "libraries/visuals/library.js",
   "FMWorkflowEditor": "libraries/doc-workflow/firstmate-workflow-editor.js",
   "FirstMateAutomations": "libraries/apps/automations/app.js",
   "FirstMateEditorFrame": "libraries/editor-frame/editor-frame.js",
@@ -243,6 +290,7 @@
   "FirstMateFormEditor": "libraries/apps/settings/form-editor.js",
   "FirstMateJourneyMap": "libraries/apps/payroll/journey-map.js",
   "FirstMateMessageEditor": "libraries/message-editor/message-editor.js",
+  "FirstMatePresentationActivity": "libraries/apps/presentation-activity/core.js",
   "FirstMateTemplateEditor": "libraries/apps/documents/template-editor.js"
  },
  "files": [
@@ -348,6 +396,7 @@
   "libraries/apps/photos/app.js",
   "libraries/apps/photos/feed.js",
   "libraries/apps/photos/project.js",
+  "libraries/apps/presentation-activity/core.js",
   "libraries/apps/pricebook/app.js",
   "libraries/apps/pricebook/bridge.js",
   "libraries/apps/project-map/app.js",
@@ -405,9 +454,11 @@
   "libraries/doc-inline-edit/doc-inline-edit.js",
   "libraries/doc-model/firstmate-doc-model.js",
   "libraries/doc-present/firstmate-presentation-editor.js",
+  "libraries/doc-present/presentation-taps.js",
   "libraries/doc-renderer/firstmate-doc-renderer.js",
   "libraries/doc-viewer/firstmate-doc-viewer.js",
   "libraries/doc-widgets/firstmate-doc-widgets.js",
+  "libraries/doc-widgets/slide-widgets.js",
   "libraries/doc-widgets/widget-previews.js",
   "libraries/doc-workflow/firstmate-doc-workflow.js",
   "libraries/doc-workflow/firstmate-workflow-editor.js",
@@ -457,6 +508,13 @@
   "libraries/view-kinds/photos.js",
   "libraries/view-kinds/view-kinds.js",
   "libraries/visual-editor/firstmate-visual-editor.js",
+  "libraries/visuals/find.js",
+  "libraries/visuals/library.js",
+  "libraries/visuals/material-maker.js",
+  "libraries/visuals/photo-tools.js",
+  "libraries/visuals/picker.js",
+  "libraries/visuals/set-builder.js",
+  "libraries/visuals/visual-settings.js",
   "libraries/web-widgets/firstmate-web-widgets.js",
   "libraries/websites-api/websites-api.js",
   "libraries/window-manager/project-windows.js",

@@ -1486,7 +1486,41 @@
     "m_74ad498594c0ac": "Indledende input (JSON)",
     "m_bf364e4e682d22": "Gem scopeversion",
     "m_bbad3c5157576d": "Hele planen",
-    "m_9d5f6a454749fd": "Scopeversion gemt. Nye planer bruger denne version."
+    "m_9d5f6a454749fd": "Scopeversion gemt. Nye planer bruger denne version.",
+    "pres_visual": "Visualisering",
+    "pres_visual_delete": "Slet",
+    "pres_visual_delete_sure": {
+      "message": "Slet “{name}”? Slides, der viser det, vil sige, at det er væk.",
+      "format": "icu"
+    },
+    "pres_visual_delete_failed": "Den kunne ikke slettes.",
+    "pres_activity": "Aktivitet",
+    "studio_list_activity": "Aktivitet",
+    "pb_present_offline_ready": "Klar til offline",
+    "pb_present_offline": "Gør klar til offline",
+    "pb_present_offline_again": {
+      "message": "Gemt på denne enhed {when}. Tryk for at gemme igen.",
+      "format": "icu"
+    },
+    "pb_present_offline_tip": "Gemmer slides, billeder, 3D og videoer på denne enhed",
+    "pb_present_here_note": "Fuld skærm på priserne i dette udkast. De vælger og underskriver til sidst.",
+    "pb_present_send": "Send det til dem",
+    "pb_present_send_note": "De gennemgår det selv. Du gennemgår deres valg, før en kontrakt sendes.",
+    "pb_present_send_go": "Send",
+    "pb_present_offline_saving": "Gemmer",
+    "pres_showroom": "Showroom-skærm",
+    "pres_showroom_code": "Kode til at scanne med skærmen",
+    "pres_showroom_about": "Afspiller automatisk, starter forfra når ingen rører den, og viser altid det publicerede.",
+    "pres_showroom_off": "Slå linket fra",
+    "pres_showroom_off_all": {
+      "message": "Slå alle {n} links fra",
+      "format": "icu"
+    },
+    "pres_showroom_copy": "Kopiér link",
+    "pres_showroom_make": "Få et link",
+    "pres_showroom_failed": "Linket kunne ikke oprettes.",
+    "pres_showroom_off_failed": "Linket kunne ikke slås fra.",
+    "pres_showroom_copied": "Kopieret."
   },
   "equipment": {
     "m_f326bdcd77881a": "Tilgængelig",
@@ -14271,7 +14305,13 @@
     "conf_insights_tip": "Et lille mærke ved siden af det, en anbefaling handler om",
     "conf_insights_ask": "Spørgsmål kan stilles i en",
     "conf_party_large_words": "En stor fejring",
-    "conf_party_small_words": "En lille fejring"
+    "conf_party_small_words": "En lille fejring",
+    "documents_presentations": "Præsentationer",
+    "documents_activity": "Registrer hvad kunder ser på",
+    "documents_activity_tip": {
+      "message": "Hvilke slides der ses på og hvor længe, hvad der åbnes og vælges. Aldrig hvad nogen skriver eller hvilken enhed det er. Opbevares i {days} dage, derefter kun totalerne.",
+      "format": "icu"
+    }
   },
   "settings-developer": {
     "title": "Udviklerindstillinger",
@@ -14966,5 +15006,563 @@
       "format": "icu"
     },
     "map_open": "Åbn i Canvassing"
+  },
+  "visuals": {
+    "picker_search": "Søg",
+    "picker_all": {
+      "message": "Alle {count}",
+      "format": "icu"
+    },
+    "picker_yours": "Dine",
+    "picker_nothing": "Intet med det navn",
+    "picker_fits": "Passer til denne slide",
+    "picker_recent": "Senest brugt",
+    "picker_others": "Andre fag",
+    "tap_nothing": "Viser den kun",
+    "settings_start": "Starter her",
+    "settings_choose_set": "Vis",
+    "settings_no_look": "Intet billede",
+    "settings_no_look_tip": "Billedet ændrer sig ikke, når dette vælges. Vælg, hvordan det skal se ud.",
+    "settings_change": "Vis noget andet",
+    "settings_edit": "Skift, hvad den er lavet af",
+    "settings_gone": "Ikke længere der",
+    "settings_layers": "Lag",
+    "settings_choices": "Valg",
+    "settings_views": "Visninger",
+    "settings_buttons": "Knapper på den",
+    "settings_follow_nothing": "Intet",
+    "settings_follows": {
+      "message": "{choice} følger",
+      "format": "icu"
+    },
+    "settings_follows_tip": "At vælge det her vælger det i tilbuddet, og omvendt.",
+    "settings_estimate": "I tilbuddet",
+    "settings_taps": "Ved tryk",
+    "settings_tap_hint": "Tryk på noget i billedet",
+    "upload_failed": "Billedet kunne ikke gemmes.",
+    "maker_logo": "Tilføj et logo",
+    "maker_brand_save": "Brug dette brand",
+    "maker_brand_name": "Brand",
+    "maker_no_brand": "Intet brand",
+    "maker_new_brand": "Nyt brand…",
+    "maker_add": "Tilføj",
+    "maker_color": "Farve",
+    "maker_color_name": "Farvens navn",
+    "maker_title": "Nyt materiale",
+    "maker_name": "Hvad hedder det?",
+    "close": "Luk",
+    "maker_wide": "Bred",
+    "maker_tall": "Høj",
+    "unit_in": "in",
+    "unit_ft": "ft",
+    "unit": "Enhed",
+    "maker_sort": "Tagsten, facade, flise…",
+    "maker_kind": "Hvad det er",
+    "maker_matte": "Mat",
+    "maker_satin": "Silkemat",
+    "maker_gloss": "Blank",
+    "maker_finish": "Overflade",
+    "maker_size": "Reelt",
+    "maker_size_tip": "Hvor bredt og højt det inde i hjørnerne er",
+    "maker_as_photo": "Som på fotoet",
+    "maker_more_colors": "En anden farve",
+    "maker_done": "Færdig",
+    "maker_its_photo": "Et foto af det",
+    "remove": "Fjern",
+    "on_roof": "Tag",
+    "on_everywhere": "Overalt",
+    "on_edges": "Langs kanter",
+    "on_joints": "Dæksamlinger",
+    "on_walls": "Vægge",
+    "on_corners": "Hjørner",
+    "on_base": "Langs bunden",
+    "on_around": "Rundt om åbninger",
+    "on_openings": "Vinduer og døre",
+    "on_whole": "Hele",
+    "on_frame": "Ramme",
+    "on_glass": "Glas",
+    "on_panel": "Fyldning",
+    "on_trim": "Inddækning",
+    "on_gutters": "Tagrender og inddækning",
+    "on_gutter": "Tagrender",
+    "on_downspouts": "Nedløbsrør",
+    "on_fascia": "Vindskede",
+    "on_soffit": "Udhæng",
+    "on_ridge_cap": "Rygningssten",
+    "on_ridge_vent": "Rygventilation",
+    "on_drip_edge": "Drypkant",
+    "edge_eave": "Tagfod",
+    "edge_rake": "Gavlkanter",
+    "edge_valley": "Dale",
+    "edge_ridge": "Rygninger",
+    "edge_hip": "Grater",
+    "edge_wall_side": "Sidevægge",
+    "edge_wall_head": "Overvægge",
+    "edge_chimney": "Skorstene",
+    "edge_skylight": "Ovenlysvinduer",
+    "edge_transition": "Hældningsskift",
+    "edge_parapet": "Parapeter",
+    "type_window": "Vinduer",
+    "type_door": "Døre",
+    "type_garage": "Garageporte",
+    "type_skylight": "Ovenlysvinduer",
+    "type_vent": "Udluftninger",
+    "file_bad": "Dette er ikke en .glb-fil.",
+    "file_outside": "Denne 3D-fil kræver andre filer. Eksportér den som én .glb.",
+    "file_unnamed": "Intet i denne 3D-fil har et navn, så delene kan ikke skelnes fra hinanden.",
+    "builder": "Visualisering",
+    "back": "Tilbage",
+    "name": "Navn",
+    "done": "Færdig",
+    "new_title": "Ny visualisering",
+    "failed": "Det virkede ikke.",
+    "way_photo": "Et foto",
+    "way_home": "Denne kundes hus",
+    "way_file": "En 3D-fil",
+    "photo_name": "Dit foto",
+    "start": "Start",
+    "file_wide": "Hvor bred er den i virkeligheden?",
+    "start_search": "Eller kopiér en, eller start med et tomt rum eller hus",
+    "start_fits": "Til dit fag",
+    "start_empty": "Tom",
+    "start_yours": "Dine",
+    "start_copy": "Kopiér en",
+    "start_scenes": "Huse og rum",
+    "aim_house": "Tryk der, hvor det ligger",
+    "aim_parts": "Tryk på det, det dækker",
+    "material_photo": "Foto af en prøve",
+    "material_plain": "Ensfarvet",
+    "material_search": "Find et materiale",
+    "material_fits": "Passer her",
+    "aim": "Tryk på billedet",
+    "width": "Bredde",
+    "drag": "Flyt",
+    "made_of": "Lavet af",
+    "before": "Før",
+    "customer_chooses": "Kunden vælger",
+    "copy": "Kopiér",
+    "was_there": "Var der før",
+    "layer": "Lag",
+    "starts_with": "Starter med dette",
+    "add_option": "Tilføj en mulighed",
+    "start_with": "Start med denne",
+    "remove_option": "Fjern denne",
+    "every_sort": {
+      "message": "Alle {sort}, også nye",
+      "format": "icu"
+    },
+    "look": "Se herfra",
+    "start_here": "Starter her",
+    "view": "Visning",
+    "area_outline": "Opmærkning",
+    "area_flat": "Perspektiv",
+    "area_wide": "Reel bredde",
+    "area_tall": "Reel højde",
+    "area_more": "Markér endnu et stykke",
+    "area_close": "Tryk på det første hjørne for at afslutte",
+    "area_tap": "Tryk på hjørnerne, et efter et",
+    "undo": "Fortryd",
+    "cancel": "Annuller",
+    "part_roof": "Tag",
+    "part_siding": "Facadebeklædning",
+    "part_wall": "Væg",
+    "part_floor": "Gulv",
+    "part_counter": "Bordplade",
+    "part_cabinets": "Skabe",
+    "part_door": "Dør",
+    "part_drive": "Indkørsel",
+    "add": "Tilføj",
+    "area_name": "Hvad er det her?",
+    "area": "Område",
+    "add_area": "Et område mere",
+    "area_first": "Markér det, der kan ændres: et tag, en væg, et gulv.",
+    "add_layer": "Lag",
+    "no_choices": "Der er ikke noget, kunden kan vælge endnu",
+    "add_choice": "Valg",
+    "add_view": "Denne visning",
+    "show_finished": "Færdigt",
+    "show_layers": "Første lag",
+    "show_cutaway": "Gennemskåret",
+    "opens_with": "Åbner med",
+    "on_their_home": "På kundens eget hus",
+    "on_their_home_tip": "Bruger husets opmålte model. Dette hus bruges, når der ikke er en.",
+    "mode_areas": "Områder",
+    "mode_parts": "Dele",
+    "mode_layers": "Lag",
+    "mode_choices": "Valg",
+    "mode_views": "Visninger",
+    "redo": "Gendan",
+    "duplicate": "Lav en kopi",
+    "delete": "Slet",
+    "delete_sure": {
+      "message": "Slet “{name}”? Slides, der viser det, vil sige, at det er væk.",
+      "format": "icu"
+    },
+    "picker_3d": "3D og lag",
+    "picker_fits_page": "Passer til denne side",
+    "picker_next": "Næste-knap",
+    "picker_back": "Tilbage-knap",
+    "m_e08d9959addb6f": "\nif(uLaid",
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
+  },
+  "presentation-activity": {
+    "part_of": {
+      "message": "{part} af {whole}",
+      "format": "icu"
+    },
+    "in_person": "Personligt",
+    "by_link": "Via link",
+    "signed": "Signeret",
+    "not_signed": "Ikke signeret",
+    "last_7": "Sidste 7 dage",
+    "last_30": "Sidste 30 dage",
+    "last_90": "Sidste 90 dage",
+    "last_365": "Sidste 12 måneder",
+    "how": "Hvordan",
+    "outcome": "Resultat",
+    "presented_by": "Præsenteret af",
+    "branch": "Afdeling",
+    "version": "Version",
+    "version_since": {
+      "message": "{version}, fra {day}",
+      "format": "icu"
+    },
+    "back": "Tilbage",
+    "filters": "Filtre",
+    "download": "Download",
+    "remove_filter": {
+      "message": "Fjern {name}",
+      "format": "icu"
+    },
+    "dates": "Datoer",
+    "show": "Vis",
+    "from": "Fra",
+    "to": "Til",
+    "other_dates": "Andre datoer",
+    "download_csv": "Download som CSV",
+    "needs": {
+      "message": "Skal bruge {n}",
+      "format": "icu"
+    },
+    "shown": "Vist",
+    "before": {
+      "message": "{n} før",
+      "format": "icu"
+    },
+    "before_tip": {
+      "message": "Samme antal dage lige før: {n}",
+      "format": "icu"
+    },
+    "typical": "Typisk tid",
+    "typical_tip": "Halvdelen tog kortere, halvdelen længere",
+    "customers": "Kunder",
+    "signed_value": "Signeret værdi",
+    "none": "ingen",
+    "off": "Præsentationsaktivitet er slået fra",
+    "turn_on": "Slå til",
+    "nothing_shown": "Intet blev præsenteret i disse datoer",
+    "times": {
+      "message": "{count, plural, one {# gang} other {# gange}}",
+      "format": "icu"
+    },
+    "saw_it_n": {
+      "message": "{count, plural, one {Set # gang} other {Set # gange}}",
+      "format": "icu"
+    },
+    "tile_activity": "Præsentationer vist",
+    "tile_presentations": "Præsentationer der signeres",
+    "tile_people": "Hvem præsenterer",
+    "opened": "Åbnet",
+    "played": "Afspillet",
+    "looked_at": "Set",
+    "tapped": "Tappet",
+    "answered": "Besvaret",
+    "slides": "Slides",
+    "what_was_used": "Hvad blev åbnet",
+    "choices": "Valg",
+    "saw_it": {
+      "message": "{part} så den",
+      "format": "icu"
+    },
+    "stopped_here": {
+      "message": "{part} stoppede her",
+      "format": "icu"
+    },
+    "too_few": "for få",
+    "holds": "Holder længst",
+    "loses": "Flest stopper her",
+    "whole": "Hele præsentationen",
+    "compare_needs": {
+      "message": "Skal bruge {n} af hver: {signed} signeret, {not} ikke signeret endnu",
+      "format": "icu"
+    },
+    "no_difference": "Ingen klar forskel endnu",
+    "in_sittings": {
+      "message": "I {n} af {of} præsentationer",
+      "format": "icu"
+    },
+    "extras": "Ekstra",
+    "chosen_by": {
+      "message": "Valgt af {n} af {of} kunder",
+      "format": "icu"
+    },
+    "signed_with": {
+      "message": "Signeret med den: {n}",
+      "format": "icu"
+    },
+    "n_signed": {
+      "message": "{n} signeret",
+      "format": "icu"
+    },
+    "signed_n_of": {
+      "message": "{n} signeret",
+      "format": "icu"
+    },
+    "when_they_sign": "Når de signerer",
+    "everyone": "Alle",
+    "signed_or_not": "Signeret eller ej",
+    "removed": {
+      "message": "Ikke længere i den: {names}",
+      "format": "icu"
+    },
+    "show_less": "Vis færre",
+    "show_all": {
+      "message": "Vis alle {n}",
+      "format": "icu"
+    },
+    "slide_of": {
+      "message": "Slide {n} af {of}",
+      "format": "icu"
+    },
+    "previous": "Forrige slide",
+    "next": "Næste slide",
+    "saw": "Så den",
+    "finished": "Færdig",
+    "stopped": "Stoppede her",
+    "on_it": "På denne slide",
+    "slide": "Slide",
+    "tried": {
+      "message": "{count, plural, one {Prøvet # gang} other {Prøvet # gange}}",
+      "format": "icu"
+    },
+    "activity": "Aktivitet",
+    "presentations": "Præsentationer",
+    "people": "Personer",
+    "days": "Dage",
+    "last_shown": "Sidst vist",
+    "signed_of": {
+      "message": "{n} signeret",
+      "format": "icu"
+    },
+    "presentation": "Præsentation",
+    "archived": "Arkiveret",
+    "presenting": "Præsenterer",
+    "has_stopped": "Stoppet med at præsentere",
+    "has_stopped_tip": "Præsenteret i dagene lige før disse, og ikke siden",
+    "person": "Person",
+    "stopped_since": {
+      "message": "{count, plural, one {Sidst {day}, # gang før} other {Sidst {day}, # gange før}}",
+      "format": "icu"
+    },
+    "today_at": {
+      "message": "I dag {time}",
+      "format": "icu"
+    },
+    "last_night_at": {
+      "message": "I nat {time}",
+      "format": "icu"
+    },
+    "yesterday_at": {
+      "message": "I går {time}",
+      "format": "icu"
+    },
+    "customer": "Kunde",
+    "looking_now": {
+      "message": "{name} ser på den nu",
+      "format": "icu"
+    },
+    "looked": {
+      "message": "{name} så",
+      "format": "icu"
+    },
+    "was_shown": {
+      "message": "Præsenteret af {name}",
+      "format": "icu"
+    },
+    "visits": "Præsentationsbesøg",
+    "now": "Nu",
+    "slides_seen": {
+      "message": "{n} af {of} slides",
+      "format": "icu"
+    },
+    "again": "Set igen",
+    "tried_out": "Prøvet",
+    "no_visits": "Ingen har set endnu",
+    "visits_n": {
+      "message": "{count, plural, one {# besøg} other {# besøg}}",
+      "format": "icu"
+    },
+    "time_on_it": "Tid på den",
+    "stopped_before": {
+      "message": "{count, plural, one {# gang før} other {# gange før}}",
+      "format": "icu"
+    },
+    "no_difference_tip": "Med så mange kunne forskellene være tilfældige"
+  },
+  "platform-offline": {
+    "sync_presentation_activity": "Præsentationsaktivitet",
+    "sync_presentation_choice": "Valg i en præsentation",
+    "sync_presentation_slides": "Slides til denne kunde",
+    "sync_presentation_drawing": "Tegning på en slide"
+  },
+  "doc-present": {
+    "sign_recording": "Underskriver…",
+    "sign_changed": "Aftalen blev ændret, mens den var åben. Den er blevet genindlæst: gennemgå den og underskriv igen.",
+    "sign_failed": "Din underskrift kunne ikke registreres. Prøv igen.",
+    "sign_step_signed": "Din underskrift er registreret på aftalen",
+    "sign_step_sealing": "Forsegler og tidsstempler den underskrevne kopi",
+    "sign_finish": "Færdig",
+    "sign_step_sealed": "Den underskrevne kopi er forseglet og tidsstemplet",
+    "sign_step_seal_later": "Den forseglede kopi følger snart via e-mail",
+    "sign_unavailable_detail": "Aftalen kunne ikke klargøres til underskrift.",
+    "region": "præsentation",
+    "slide": "slide",
+    "spoken": {
+      "message": "Slide {n} af {of}: {name}",
+      "format": "icu"
+    },
+    "popup": "Pop-up",
+    "close": "Luk",
+    "back": "Tilbage",
+    "next": "Næste",
+    "back_key": "Tilbage (←)",
+    "slides": "Slides",
+    "next_key": "Næste (→)",
+    "draw": "Tegn",
+    "more": "Mere",
+    "full": "Fuld skærm",
+    "close_key": "Luk (Esc)",
+    "slides_at": {
+      "message": "Slides, nu {n} af {of}",
+      "format": "icu"
+    },
+    "slide_n": {
+      "message": "Slide {n}",
+      "format": "icu"
+    },
+    "prices_last": "Sidst kendte priser",
+    "prices_last_why": "Ingen forbindelse. Valg gemmes, og priser beregnes igen, når den er tilbage.",
+    "send": "Send",
+    "way_link": "Link",
+    "way_text": "Tekst",
+    "way_email": "E-mail",
+    "sent": "Sendt",
+    "qr": "Kode til at scanne med telefon",
+    "copy": "Kopiér link",
+    "phone": "Telefonnummer",
+    "email": "E-mailadresse",
+    "message": "Besked",
+    "ends": "Gælder i",
+    "days": {
+      "message": "{n} dage",
+      "format": "icu"
+    },
+    "they_can": "De kan",
+    "can_choose": "Vælge og underskrive",
+    "can_view": "Kun se",
+    "from_here": "Åbn på denne slide",
+    "make_link": "Få linket",
+    "need_phone": "Indtast et telefonnummer.",
+    "need_email": "Indtast en e-mailadresse.",
+    "need_message": "Skriv en besked. Linket føjes til efter.",
+    "failed": "Det gik ikke igennem. Prøv igen.",
+    "copied": "Kopieret",
+    "find": "Find en slide",
+    "locked": "Låst: vises altid",
+    "hidden_always": "Skjult i præsentationen",
+    "show_again": "Vis denne slide",
+    "keep_back": "Skjul for denne kunde",
+    "none_found": "Ingen slide har det",
+    "not_saved": "Det kunne ikke gemmes.",
+    "pointer": "Pointer",
+    "black": "Sort skærm",
+    "notes": "Noter og næste slide",
+    "send_menu": "Send…",
+    "full_leave": "Forlad fuldskærm",
+    "restart": "Start forfra",
+    "pen": "Pen",
+    "marker": "Markeringspen",
+    "erase": "Viskelæder",
+    "undo": "Fortryd",
+    "save_picture": "Gem til projektet",
+    "done": "Færdig",
+    "saved_later": "Gemt. Det føjes til projektet, når der er forbindelse.",
+    "saved_picture": "Gemt til projektet",
+    "black_off": "Vis sliden igen",
+    "notes_blocked": "Browseren blokerede notesvinduet.",
+    "next_is": {
+      "message": "Næste: {name}",
+      "format": "icu"
+    },
+    "last_slide": "Sidste slide",
+    "sign_intro_company_read": {
+      "message": "Din aftale med {company}. Læs det hele, og skriv så under.",
+      "format": "icu"
+    },
+    "sign_intro_company_total": {
+      "message": "Din aftale med {company}, {total}. Læs det hele, og skriv så under.",
+      "format": "icu"
+    },
+    "sign_pages": {
+      "message": "{count} sider",
+      "format": "icu"
+    },
+    "sign_page_label": {
+      "message": "Side {number}",
+      "format": "icu"
+    },
+    "sign_copy_to": {
+      "message": "Underskriver som kunden · en forseglet kopi sendes til {email}",
+      "format": "icu"
+    },
+    "sign_done": {
+      "message": "Underskrevet. Tak, {name}.",
+      "format": "icu"
+    },
+    "sign_step_mail": {
+      "message": "Sender din kopi til {email}",
+      "format": "icu"
+    },
+    "sign_step_mailed": {
+      "message": "En kopi er på vej til {email}",
+      "format": "icu"
+    },
+    "m_e7caff65df9a61": "Kunne ikke tilføje den slide.",
+    "m_ab0aa4be627e5f": "Bibliotek",
+    "sign_dialog": "Underskriv aftalen",
+    "sign_contract": "Aftalen",
+    "sign_read": "Læs",
+    "sign_preparing": "Forbereder din aftale…",
+    "sign_disclosure_title": "Oplysning om elektroniske dokumenter og signatur",
+    "sign_disclosure_close": "Tilbage til aftalen",
+    "sign_read_done": "Underskriv",
+    "sign_one_page": "1 side",
+    "sign_pdf_failed": "Aftalen kunne ikke åbnes.",
+    "sign_unavailable": "Kan ikke underskrives her lige nu",
+    "sign_back": "Tilbage til præsentationen",
+    "sign_title": "Gennemgå og underskriv",
+    "sign_intro_read": "Læs det hele, og underskriv derefter.",
+    "sign_consent": "Jeg accepterer at underskrive og modtage dokumenter elektronisk.",
+    "sign_disclosure": "Oplysning",
+    "sign_full_name": "Fulde navn",
+    "sign_type": "Skriv",
+    "sign_draw": "Tegn",
+    "sign_draw_hint": "Underskriv her med finger eller mus",
+    "sign_clear": "Ryd",
+    "sign_adopt": "Godkend & underskriv",
+    "sign_fine": "Godkend & underskriv anvender denne signatur på den viste aftale, præcis som den er nu. Aftalefingeraftryk:",
+    "sign_need_consent": "Marker boksen for at acceptere elektronisk underskrift.",
+    "sign_need_name": "Indtast dit fulde navn.",
+    "sign_need_drawing": "Tegn din signatur, eller skift til Skriv."
   }
 }

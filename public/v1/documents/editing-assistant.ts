@@ -249,7 +249,8 @@ export async function documentPageImages(orgId: string, document: JsonObject, pa
 /** What those pictures are drawn from: the resolved document, its theme and its widgets' data. */
 export async function documentPagesInput(orgId: string, document: JsonObject, definition?: JsonObject, samples?: (data: JsonObject, resolved: JsonObject) => Promise<JsonObject>) {
   const resolved = await resolveDocumentInstance(orgId, document, definition ? { target: "static", definition, overrides: [] } : { target: "static" });
-  const input = {
+  const input: Parameters<typeof renderHarnessPayload>[0] & { organization_id?: string } = {
+    organization_id: orgId,
     resolved_definition: resolved.resolved_definition,
     theme: resolved.theme,
     themeContext: { overrides: resolved.theme_vars } as JsonObject,
@@ -259,7 +260,7 @@ export async function documentPagesInput(orgId: string, document: JsonObject, de
   return { input: samples ? await (await import("./sample-media.js")).withSamplePhotos(input) : input, paper: FMDocModel.documentPaper(resolved.resolved_definition, resolved.theme || {}) };
 }
 
-export async function drawDocumentPages(input: Parameters<typeof renderHarnessPayload>[0], paper: ReturnType<typeof FMDocModel.documentPaper>, title: string, options: { pages?: number[]; scale?: number; inspect?: { script: string; arg: unknown } } = {}) {
+export async function drawDocumentPages(input: Parameters<typeof renderHarnessPayload>[0] & { organization_id?: string }, paper: ReturnType<typeof FMDocModel.documentPaper>, title: string, options: { pages?: number[]; scale?: number; inspect?: { script: string; arg: unknown } } = {}) {
   const html = await buildRenderHarnessHtml({ ...input, title, deferPayload: true });
   return renderDocumentPageImages({ html, payload: renderHarnessPayload(input), paper, ...options });
 }

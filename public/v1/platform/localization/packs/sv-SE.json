@@ -1450,7 +1450,41 @@
     "m_74ad498594c0ac": "Ursprungliga indata (JSON)",
     "m_bf364e4e682d22": "Spara arbetsversion",
     "m_bbad3c5157576d": "Hela planen",
-    "m_9d5f6a454749fd": "Arbetsversionen har sparats. Nya planer använder den här versionen."
+    "m_9d5f6a454749fd": "Arbetsversionen har sparats. Nya planer använder den här versionen.",
+    "pres_visual": "Visualisering",
+    "pres_visual_delete": "Ta bort",
+    "pres_visual_delete_sure": {
+      "message": "Ta bort ”{name}”? Bilder som visar den kommer att säga att den är borta.",
+      "format": "icu"
+    },
+    "pres_visual_delete_failed": "Den gick inte att ta bort.",
+    "pres_activity": "Aktivitet",
+    "studio_list_activity": "Aktivitet",
+    "pb_present_offline_ready": "Redo för offline",
+    "pb_present_offline": "Gör redo för offline",
+    "pb_present_offline_again": {
+      "message": "Sparad på den här enheten {when}. Tryck för att spara igen.",
+      "format": "icu"
+    },
+    "pb_present_offline_tip": "Sparar bilderna, 3D och videor på den här enheten",
+    "pb_present_here_note": "Fullskärm, på priserna i detta utkast. De väljer tillval och signerar i slutet.",
+    "pb_present_send": "Skicka till dem",
+    "pb_present_send_note": "De går igenom det själva. Du granskar deras val innan ett avtal skickas ut.",
+    "pb_present_send_go": "Skicka",
+    "pb_present_offline_saving": "Sparar",
+    "pres_showroom": "Showroom-skärm",
+    "pres_showroom_code": "Kod att skanna med skärmen",
+    "pres_showroom_about": "Den spelar själv, startar om när ingen rör den och visar alltid det publicerade.",
+    "pres_showroom_off": "Stäng av länken",
+    "pres_showroom_off_all": {
+      "message": "Stäng av alla {n} länkar",
+      "format": "icu"
+    },
+    "pres_showroom_copy": "Kopiera länk",
+    "pres_showroom_make": "Hämta en länk",
+    "pres_showroom_failed": "Länken kunde inte skapas.",
+    "pres_showroom_off_failed": "Länken kunde inte stängas av.",
+    "pres_showroom_copied": "Kopierad."
   },
   "equipment": {
     "m_f326bdcd77881a": "Tillgänglig",
@@ -13850,7 +13884,13 @@
     "conf_insights_tip": "En liten markering bredvid det som en rekommendation handlar om",
     "conf_insights_ask": "Frågor kan ställas i en",
     "conf_party_large_words": "Ett stort firande",
-    "conf_party_small_words": "Ett litet firande"
+    "conf_party_small_words": "Ett litet firande",
+    "documents_presentations": "Presentationer",
+    "documents_activity": "Registrera vad kunder tittar på",
+    "documents_activity_tip": {
+      "message": "Vilka bilder som tittas på och hur länge, vad som öppnas och vad som väljs. Aldrig vad någon skriver eller vems enhet det är. Sparas i {days} dagar, sedan bara totalerna.",
+      "format": "icu"
+    }
   },
   "settings-developer": {
     "title": "Utvecklarinställningar",
@@ -14545,5 +14585,563 @@
       "format": "icu"
     },
     "map_open": "Öppna i Canvassing"
+  },
+  "visuals": {
+    "picker_search": "Sök",
+    "picker_all": {
+      "message": "Alla {count}",
+      "format": "icu"
+    },
+    "picker_yours": "Dina",
+    "picker_nothing": "Inget med det namnet",
+    "picker_fits": "Passar den här bilden",
+    "picker_recent": "Nyligen använda",
+    "picker_others": "Andra yrken",
+    "tap_nothing": "Visar bara",
+    "settings_start": "Börjar här",
+    "settings_choose_set": "Visa",
+    "settings_no_look": "Ingen bild",
+    "settings_no_look_tip": "Bilden ändras inte när du väljer detta. Välj hur det ska se ut.",
+    "settings_change": "Visa något annat",
+    "settings_edit": "Ändra vad den är gjord av",
+    "settings_gone": "Finns inte längre",
+    "settings_layers": "Lager",
+    "settings_choices": "Val",
+    "settings_views": "Vy­er",
+    "settings_buttons": "Knappar på den",
+    "settings_follow_nothing": "Inget",
+    "settings_follows": {
+      "message": "{choice} följer",
+      "format": "icu"
+    },
+    "settings_follows_tip": "Att välja det här väljer det i offerten, och tvärtom.",
+    "settings_estimate": "I offerten",
+    "settings_taps": "Vid tryck",
+    "settings_tap_hint": "Tryck på något i bilden",
+    "upload_failed": "Bilden kunde inte sparas.",
+    "maker_logo": "Lägg till en logotyp",
+    "maker_brand_save": "Använd det här märket",
+    "maker_brand_name": "Märke",
+    "maker_no_brand": "Inget märke",
+    "maker_new_brand": "Nytt märke…",
+    "maker_add": "Lägg till",
+    "maker_color": "Färg",
+    "maker_color_name": "Färgnamn",
+    "maker_title": "Nytt material",
+    "maker_name": "Vad heter den?",
+    "close": "Stäng",
+    "maker_wide": "Bredd",
+    "maker_tall": "Höjd",
+    "unit_in": "tum",
+    "unit_ft": "ft",
+    "unit": "Enhet",
+    "maker_sort": "Takshingel, fasad, plattor…",
+    "maker_kind": "Typ",
+    "maker_matte": "Matt",
+    "maker_satin": "Satin",
+    "maker_gloss": "Glansig",
+    "maker_finish": "Yta",
+    "maker_size": "Verklig",
+    "maker_size_tip": "Hur bred och hög det som är innanför hörnen är",
+    "maker_as_photo": "Som i fotot",
+    "maker_more_colors": "En till färg",
+    "maker_done": "Klar",
+    "maker_its_photo": "Ett foto av den",
+    "remove": "Ta bort",
+    "on_roof": "Tak",
+    "on_everywhere": "Överallt",
+    "on_edges": "Längs kanter",
+    "on_joints": "Råspontsskarvar",
+    "on_walls": "Väggar",
+    "on_corners": "Hörn",
+    "on_base": "Längs nederkanten",
+    "on_around": "Runt öppningar",
+    "on_openings": "Fönster och dörrar",
+    "on_whole": "Hela",
+    "on_frame": "Karm",
+    "on_glass": "Glas",
+    "on_panel": "Panel",
+    "on_trim": "Foder",
+    "on_gutters": "Hängrännor och foder",
+    "on_gutter": "Hängrännor",
+    "on_downspouts": "Stuprör",
+    "on_fascia": "Vindskiva",
+    "on_soffit": "Takfot",
+    "on_ridge_cap": "Nockpannor",
+    "on_ridge_vent": "Nockventilation",
+    "on_drip_edge": "Droppbleck",
+    "edge_eave": "Takfötter",
+    "edge_rake": "Gavlar",
+    "edge_valley": "Dalar",
+    "edge_ridge": "Nockar",
+    "edge_hip": "Valmar",
+    "edge_wall_side": "Sidoväggar",
+    "edge_wall_head": "Överväggar",
+    "edge_chimney": "Skorstenar",
+    "edge_skylight": "Takfönster",
+    "edge_transition": "Lutningsbyten",
+    "edge_parapet": "Parapeter",
+    "type_window": "Fönster",
+    "type_door": "Dörrar",
+    "type_garage": "Garageportar",
+    "type_skylight": "Takfönster",
+    "type_vent": "Ventiler",
+    "file_bad": "Det här är inte en .glb-fil.",
+    "file_outside": "Den här 3D-filen behöver andra filer. Exportera den som en enda .glb.",
+    "file_unnamed": "Inget i den här 3D-filen har ett namn, så delarna går inte att skilja åt.",
+    "builder": "Visualisering",
+    "back": "Tillbaka",
+    "name": "Namn",
+    "done": "Klar",
+    "new_title": "Ny visualisering",
+    "failed": "Det gick inte.",
+    "way_photo": "Ett foto",
+    "way_home": "Kundens hem",
+    "way_file": "En 3D-fil",
+    "photo_name": "Ditt foto",
+    "start": "Starta",
+    "file_wide": "Hur bred är den i verkligheten?",
+    "start_search": "Eller kopiera en, eller börja med ett tomt rum eller hus",
+    "start_fits": "För ditt yrke",
+    "start_empty": "Tom",
+    "start_yours": "Dina",
+    "start_copy": "Kopiera en",
+    "start_scenes": "Hus och rum",
+    "aim_house": "Tryck där den ligger",
+    "aim_parts": "Tryck på det den täcker",
+    "material_photo": "Foto av ett prov",
+    "material_plain": "Enfärgad",
+    "material_search": "Hitta ett material",
+    "material_fits": "Passar här",
+    "aim": "Tryck på bilden",
+    "width": "Bredd",
+    "drag": "Flytta",
+    "made_of": "Består av",
+    "before": "Före",
+    "customer_chooses": "Kunden väljer",
+    "copy": "Kopiera",
+    "was_there": "Fanns innan",
+    "layer": "Lager",
+    "starts_with": "Börjar med detta",
+    "add_option": "Lägg till ett alternativ",
+    "start_with": "Börja med den här",
+    "remove_option": "Ta bort den här",
+    "every_sort": {
+      "message": "Alla {sort}, även nya",
+      "format": "icu"
+    },
+    "look": "Titta härifrån",
+    "start_here": "Startar här",
+    "view": "Vy",
+    "area_outline": "Markera",
+    "area_flat": "Perspektiv",
+    "area_wide": "Verklig bredd",
+    "area_tall": "Verklig höjd",
+    "area_more": "Markera en del till",
+    "area_close": "Tryck på första hörnet för att avsluta",
+    "area_tap": "Tryck på hörnen, ett i taget",
+    "undo": "Ångra",
+    "cancel": "Avbryt",
+    "part_roof": "Tak",
+    "part_siding": "Fasad",
+    "part_wall": "Vägg",
+    "part_floor": "Golv",
+    "part_counter": "Bänkskiva",
+    "part_cabinets": "Skåp",
+    "part_door": "Dörr",
+    "part_drive": "Uppfart",
+    "add": "Lägg till",
+    "area_name": "Vad är det här?",
+    "area": "Yta",
+    "add_area": "En till yta",
+    "area_first": "Markera det som kan ändras: ett tak, en vägg, ett golv.",
+    "add_layer": "Lager",
+    "no_choices": "Inget för kunden att välja än",
+    "add_choice": "Val",
+    "add_view": "Den här vyn",
+    "show_finished": "Färdigt",
+    "show_layers": "Första lagret",
+    "show_cutaway": "Genomskuret",
+    "opens_with": "Öppnar med",
+    "on_their_home": "På kundens eget hem",
+    "on_their_home_tip": "Använder hemmets uppmätta modell. Det här huset används när det saknas en.",
+    "mode_areas": "Ytor",
+    "mode_parts": "Delar",
+    "mode_layers": "Lager",
+    "mode_choices": "Val",
+    "mode_views": "Vyer",
+    "redo": "Gör om",
+    "duplicate": "Skapa en kopia",
+    "delete": "Ta bort",
+    "delete_sure": {
+      "message": "Ta bort ”{name}”? Bilder som visar den kommer att säga att den är borta.",
+      "format": "icu"
+    },
+    "picker_3d": "3D och lager",
+    "picker_fits_page": "Passar den här sidan",
+    "picker_next": "Nästa-knapp",
+    "picker_back": "Tillbaka-knapp",
+    "m_e08d9959addb6f": "\nif(uLaid",
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
+  },
+  "presentation-activity": {
+    "part_of": {
+      "message": "{part} av {whole}",
+      "format": "icu"
+    },
+    "in_person": "På plats",
+    "by_link": "Via länk",
+    "signed": "Signerat",
+    "not_signed": "Inte signerat",
+    "last_7": "Senaste 7 dagarna",
+    "last_30": "Senaste 30 dagarna",
+    "last_90": "Senaste 90 dagarna",
+    "last_365": "Senaste 12 månaderna",
+    "how": "Hur",
+    "outcome": "Resultat",
+    "presented_by": "Presenterades av",
+    "branch": "Avdelning",
+    "version": "Version",
+    "version_since": {
+      "message": "{version}, från {day}",
+      "format": "icu"
+    },
+    "back": "Tillbaka",
+    "filters": "Filter",
+    "download": "Ladda ner",
+    "remove_filter": {
+      "message": "Ta bort {name}",
+      "format": "icu"
+    },
+    "dates": "Datum",
+    "show": "Visa",
+    "from": "Från",
+    "to": "Till",
+    "other_dates": "Andra datum",
+    "download_csv": "Ladda ner som CSV",
+    "needs": {
+      "message": "Behöver {n}",
+      "format": "icu"
+    },
+    "shown": "Visad",
+    "before": {
+      "message": "{n} före",
+      "format": "icu"
+    },
+    "before_tip": {
+      "message": "Samma antal dagar precis innan: {n}",
+      "format": "icu"
+    },
+    "typical": "Vanlig tid",
+    "typical_tip": "Hälften tog kortare, hälften längre",
+    "customers": "Kunder",
+    "signed_value": "Signerat värde",
+    "none": "ingen",
+    "off": "Presentationsaktivitet är av",
+    "turn_on": "Slå på",
+    "nothing_shown": "Inget presenterades under dessa datum",
+    "times": {
+      "message": "{count, plural, one {# gång} other {# gånger}}",
+      "format": "icu"
+    },
+    "saw_it_n": {
+      "message": "{count, plural, one {Visad # gång} other {Visad # gånger}}",
+      "format": "icu"
+    },
+    "tile_activity": "Visade presentationer",
+    "tile_presentations": "Presentationer som signeras",
+    "tile_people": "Vem presenterar",
+    "opened": "Öppnad",
+    "played": "Spelad",
+    "looked_at": "Tittad på",
+    "tapped": "Tryckt på",
+    "answered": "Besvarad",
+    "slides": "Bilder",
+    "what_was_used": "Vad öppnades",
+    "choices": "Val",
+    "saw_it": {
+      "message": "{part} såg den",
+      "format": "icu"
+    },
+    "stopped_here": {
+      "message": "{part} stannade här",
+      "format": "icu"
+    },
+    "too_few": "för få",
+    "holds": "Hålls längst",
+    "loses": "Flest stannar här",
+    "whole": "Hela presentationen",
+    "compare_needs": {
+      "message": "Behöver {n} av varje: {signed} signerade, {not} inte signerade hittills",
+      "format": "icu"
+    },
+    "no_difference": "Ingen tydlig skillnad ännu",
+    "in_sittings": {
+      "message": "I {n} av {of} presentationer",
+      "format": "icu"
+    },
+    "extras": "Extramaterial",
+    "chosen_by": {
+      "message": "Vald av {n} av {of} kunder",
+      "format": "icu"
+    },
+    "signed_with": {
+      "message": "Signerad med den: {n}",
+      "format": "icu"
+    },
+    "n_signed": {
+      "message": "{n} signerade",
+      "format": "icu"
+    },
+    "signed_n_of": {
+      "message": "{n} signerade",
+      "format": "icu"
+    },
+    "when_they_sign": "När de signerar",
+    "everyone": "Alla",
+    "signed_or_not": "Signerat eller inte",
+    "removed": {
+      "message": "Inte längre med: {names}",
+      "format": "icu"
+    },
+    "show_less": "Visa färre",
+    "show_all": {
+      "message": "Visa alla {n}",
+      "format": "icu"
+    },
+    "slide_of": {
+      "message": "Bild {n} av {of}",
+      "format": "icu"
+    },
+    "previous": "Föregående bild",
+    "next": "Nästa bild",
+    "saw": "Såg den",
+    "finished": "Avslutade",
+    "stopped": "Stannade här",
+    "on_it": "På den här bilden",
+    "slide": "Bild",
+    "tried": {
+      "message": "{count, plural, one {Testade # gång} other {Testade # gånger}}",
+      "format": "icu"
+    },
+    "activity": "Aktivitet",
+    "presentations": "Presentationer",
+    "people": "Personer",
+    "days": "Dagar",
+    "last_shown": "Senast visad",
+    "signed_of": {
+      "message": "{n} signerade",
+      "format": "icu"
+    },
+    "presentation": "Presentation",
+    "archived": "Arkiverad",
+    "presenting": "Presenterar",
+    "has_stopped": "Har slutat presentera",
+    "has_stopped_tip": "Visades dagarna precis innan dessa, men inte sedan dess",
+    "person": "Person",
+    "stopped_since": {
+      "message": "{count, plural, one {Senast {day}, # gång tidigare} other {Senast {day}, # gånger tidigare}}",
+      "format": "icu"
+    },
+    "today_at": {
+      "message": "Idag {time}",
+      "format": "icu"
+    },
+    "last_night_at": {
+      "message": "I går kväll {time}",
+      "format": "icu"
+    },
+    "yesterday_at": {
+      "message": "I går {time}",
+      "format": "icu"
+    },
+    "customer": "Kund",
+    "looking_now": {
+      "message": "{name} tittar nu",
+      "format": "icu"
+    },
+    "looked": {
+      "message": "{name} tittade",
+      "format": "icu"
+    },
+    "was_shown": {
+      "message": "Presenterades av {name}",
+      "format": "icu"
+    },
+    "visits": "Presentationsbesök",
+    "now": "Nu",
+    "slides_seen": {
+      "message": "{n} av {of} bilder",
+      "format": "icu"
+    },
+    "again": "Tittade igen",
+    "tried_out": "Testade",
+    "no_visits": "Ingen har tittat ännu",
+    "visits_n": {
+      "message": "{count, plural, one {# besök} other {# besök}}",
+      "format": "icu"
+    },
+    "time_on_it": "Tid på den",
+    "stopped_before": {
+      "message": "{count, plural, one {# gång innan} other {# gånger innan}}",
+      "format": "icu"
+    },
+    "no_difference_tip": "Med så här många kan skillnader bero på slumpen"
+  },
+  "platform-offline": {
+    "sync_presentation_activity": "Presentationsaktivitet",
+    "sync_presentation_choice": "Val i en presentation",
+    "sync_presentation_slides": "Bilder för den här kunden",
+    "sync_presentation_drawing": "Ritning på en bild"
+  },
+  "doc-present": {
+    "sign_recording": "Signerar…",
+    "sign_changed": "Avtalet ändrades medan det var öppet. Det har laddats om: granska det och signera igen.",
+    "sign_failed": "Din signatur kunde inte registreras. Försök igen.",
+    "sign_step_signed": "Din signatur är registrerad på avtalet",
+    "sign_step_sealing": "Förseglar och tidsstämplar den signerade kopian",
+    "sign_finish": "Klart",
+    "sign_step_sealed": "Den signerade kopian är förseglad och tidsstämplad",
+    "sign_step_seal_later": "Den förseglade kopian skickas via e-post strax",
+    "sign_unavailable_detail": "Avtalet kunde inte förberedas för signering.",
+    "region": "presentation",
+    "slide": "bild",
+    "spoken": {
+      "message": "Bild {n} av {of}: {name}",
+      "format": "icu"
+    },
+    "popup": "Pop-up",
+    "close": "Stäng",
+    "back": "Tillbaka",
+    "next": "Nästa",
+    "back_key": "Tillbaka (←)",
+    "slides": "Bilder",
+    "next_key": "Nästa (→)",
+    "draw": "Rita",
+    "more": "Mer",
+    "full": "Helskärm",
+    "close_key": "Stäng (Esc)",
+    "slides_at": {
+      "message": "Bilder, nu {n} av {of}",
+      "format": "icu"
+    },
+    "slide_n": {
+      "message": "Bild {n}",
+      "format": "icu"
+    },
+    "prices_last": "Senast kända priser",
+    "prices_last_why": "Ingen anslutning. Val sparas, och priser beräknas igen när den är tillbaka.",
+    "send": "Skicka",
+    "way_link": "Länk",
+    "way_text": "SMS",
+    "way_email": "E-post",
+    "sent": "Skickat",
+    "qr": "Kod att skanna med telefon",
+    "copy": "Kopiera länk",
+    "phone": "Telefonnummer",
+    "email": "E-postadress",
+    "message": "Meddelande",
+    "ends": "Gäller i",
+    "days": {
+      "message": "{n} dagar",
+      "format": "icu"
+    },
+    "they_can": "De kan",
+    "can_choose": "Välja och signera",
+    "can_view": "Endast titta",
+    "from_here": "Öppna vid denna bild",
+    "make_link": "Hämta länken",
+    "need_phone": "Ange ett telefonnummer.",
+    "need_email": "Ange en e-postadress.",
+    "need_message": "Skriv ett meddelande. Länken läggs till efteråt.",
+    "failed": "Det gick inte igenom. Försök igen.",
+    "copied": "Kopierat",
+    "find": "Hitta en bild",
+    "locked": "Låst: visas alltid",
+    "hidden_always": "Dold i presentationen",
+    "show_again": "Visa den här bilden",
+    "keep_back": "Dölj för kunden",
+    "none_found": "Ingen bild har det",
+    "not_saved": "Det gick inte att spara.",
+    "pointer": "Pekare",
+    "black": "Svart skärm",
+    "notes": "Anteckningar och nästa bild",
+    "send_menu": "Skicka…",
+    "full_leave": "Lämna helskärm",
+    "restart": "Börja om",
+    "pen": "Penna",
+    "marker": "Markeringspenna",
+    "erase": "Sudd",
+    "undo": "Ångra",
+    "save_picture": "Spara till projektet",
+    "done": "Klart",
+    "saved_later": "Sparat. Läggs till i projektet när anslutning finns.",
+    "saved_picture": "Sparat till projektet",
+    "black_off": "Visa bilden igen",
+    "notes_blocked": "Webbläsaren blockerade anteckningsfönstret.",
+    "next_is": {
+      "message": "Nästa: {name}",
+      "format": "icu"
+    },
+    "last_slide": "Sista bilden",
+    "sign_intro_company_read": {
+      "message": "Ditt avtal med {company}. Läs igenom allt och skriv sedan under.",
+      "format": "icu"
+    },
+    "sign_intro_company_total": {
+      "message": "Ditt avtal med {company}, {total}. Läs igenom allt och skriv sedan under.",
+      "format": "icu"
+    },
+    "sign_pages": {
+      "message": "{count} sidor",
+      "format": "icu"
+    },
+    "sign_page_label": {
+      "message": "Sida {number}",
+      "format": "icu"
+    },
+    "sign_copy_to": {
+      "message": "Signerar som kund · en förseglad kopia skickas till {email}",
+      "format": "icu"
+    },
+    "sign_done": {
+      "message": "Signerat. Tack, {name}.",
+      "format": "icu"
+    },
+    "sign_step_mail": {
+      "message": "Skickar din kopia till {email}",
+      "format": "icu"
+    },
+    "sign_step_mailed": {
+      "message": "En kopia är på väg till {email}",
+      "format": "icu"
+    },
+    "m_e7caff65df9a61": "Kunde inte lägga till den bilden.",
+    "m_ab0aa4be627e5f": "Bibliotek",
+    "sign_dialog": "Skriv under avtalet",
+    "sign_contract": "Avtalet",
+    "sign_read": "Läs",
+    "sign_preparing": "Förbereder ditt avtal…",
+    "sign_disclosure_title": "Upplysning om elektroniska handlingar och signatur",
+    "sign_disclosure_close": "Tillbaka till avtalet",
+    "sign_read_done": "Skriv under",
+    "sign_one_page": "1 sida",
+    "sign_pdf_failed": "Avtalet kunde inte öppnas.",
+    "sign_unavailable": "Detta kan inte signeras här just nu",
+    "sign_back": "Tillbaka till presentationen",
+    "sign_title": "Granska och signera",
+    "sign_intro_read": "Läs allt, signera sedan.",
+    "sign_consent": "Jag godkänner att signera och ta emot handlingar elektroniskt.",
+    "sign_disclosure": "Upplysning",
+    "sign_full_name": "Fullständigt namn",
+    "sign_type": "Skriv",
+    "sign_draw": "Rita",
+    "sign_draw_hint": "Signera här med fingret eller musen",
+    "sign_clear": "Rensa",
+    "sign_adopt": "Använd & signera",
+    "sign_fine": "Använd & signera använder denna signatur på det visade avtalet, exakt som det är nu. Avtalsfingeravtryck:",
+    "sign_need_consent": "Markera rutan för att godkänna elektronisk signering.",
+    "sign_need_name": "Skriv ditt fullständiga namn.",
+    "sign_need_drawing": "Rita din signatur, eller byt till Skriv."
   }
 }

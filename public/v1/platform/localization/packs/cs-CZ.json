@@ -1430,7 +1430,41 @@
     "m_74ad498594c0ac": "Počáteční vstupy (JSON)",
     "m_bf364e4e682d22": "Uložit verzi rozsahu prací",
     "m_bbad3c5157576d": "Celý plán",
-    "m_9d5f6a454749fd": "Verze rozsahu prací uložena. Nové plány budou používat tuto verzi."
+    "m_9d5f6a454749fd": "Verze rozsahu prací uložena. Nové plány budou používat tuto verzi.",
+    "pres_visual": "Vizualizace",
+    "pres_visual_delete": "Smazat",
+    "pres_visual_delete_sure": {
+      "message": "Smazat „{name}“? Snímky, které ho zobrazují, ukážou, že už není k dispozici.",
+      "format": "icu"
+    },
+    "pres_visual_delete_failed": "Nepodařilo se smazat.",
+    "pres_activity": "Aktivita",
+    "studio_list_activity": "Aktivita",
+    "pb_present_offline_ready": "Připraveno offline",
+    "pb_present_offline": "Připravit offline",
+    "pb_present_offline_again": {
+      "message": "Uloženo na tomto zařízení {when}. Klepněte pro uložení znovu.",
+      "format": "icu"
+    },
+    "pb_present_offline_tip": "Uloží snímky, obrázky, 3D a videa na toto zařízení",
+    "pb_present_here_note": "Na celou obrazovku, ceny tohoto návrhu. Vyberou možnosti a podepíšou na konci.",
+    "pb_present_send": "Poslat jim",
+    "pb_present_send_note": "Projdou si to sami. Zkontrolujete volby před odesláním smlouvy.",
+    "pb_present_send_go": "Odeslat",
+    "pb_present_offline_saving": "Ukládání",
+    "pres_showroom": "Obrazovka showroomu",
+    "pres_showroom_code": "Kód pro skenování na obrazovce",
+    "pres_showroom_about": "Přehrává se samo, spustí znovu bez dotyku a vždy ukazuje publikované.",
+    "pres_showroom_off": "Vypnout odkaz",
+    "pres_showroom_off_all": {
+      "message": "Vypnout všech {n} odkazů",
+      "format": "icu"
+    },
+    "pres_showroom_copy": "Kopírovat odkaz",
+    "pres_showroom_make": "Získat odkaz",
+    "pres_showroom_failed": "Odkaz se nepodařilo vytvořit.",
+    "pres_showroom_off_failed": "Odkaz se nepodařilo vypnout.",
+    "pres_showroom_copied": "Zkopírováno."
   },
   "equipment": {
     "m_f326bdcd77881a": "Dostupné",
@@ -13780,7 +13814,13 @@
     "conf_insights_tip": "Malá značka vedle toho, čeho se doporučení týká",
     "conf_insights_ask": "Otázky lze pokládat v jedné",
     "conf_party_large_words": "Velká oslava",
-    "conf_party_small_words": "Malá oslava"
+    "conf_party_small_words": "Malá oslava",
+    "documents_presentations": "Prezentace",
+    "documents_activity": "Zaznamenávat, co zákazníci prohlížejí",
+    "documents_activity_tip": {
+      "message": "Které snímky jsou prohlíženy a jak dlouho, co je otevřeno a co je vybráno. Nikdy ne to, co někdo píše nebo čí zařízení je. Uchováváno {days} dní, pak pouze součty.",
+      "format": "icu"
+    }
   },
   "settings-developer": {
     "title": "Nastavení pro vývojáře",
@@ -14475,5 +14515,563 @@
       "format": "icu"
     },
     "map_open": "Otevřít v Canvassingu"
+  },
+  "visuals": {
+    "picker_search": "Hledat",
+    "picker_all": {
+      "message": "Vše ({count})",
+      "format": "icu"
+    },
+    "picker_yours": "Vaše",
+    "picker_nothing": "Nic s tímto názvem",
+    "picker_fits": "Hodí se k tomuto snímku",
+    "picker_recent": "Nedávno použité",
+    "picker_others": "Ostatní řemesla",
+    "tap_nothing": "Jen to zobrazí",
+    "settings_start": "Začíná tady",
+    "settings_choose_set": "Zobrazit",
+    "settings_no_look": "Bez vzhledu",
+    "settings_no_look_tip": "Při výběru se obrázek nemění. Vyberte, jak to má vypadat.",
+    "settings_change": "Zobrazit něco jiného",
+    "settings_edit": "Změnit materiály",
+    "settings_gone": "Už tam není",
+    "settings_layers": "Vrstvy",
+    "settings_choices": "Volby",
+    "settings_views": "Pohledy",
+    "settings_buttons": "Tlačítka na něm",
+    "settings_follow_nothing": "Nic",
+    "settings_follows": {
+      "message": "{choice} podle",
+      "format": "icu"
+    },
+    "settings_follows_tip": "Volba tady se promítne do rozpočtu a naopak.",
+    "settings_estimate": "V rozpočtu",
+    "settings_taps": "Při klepnutí",
+    "settings_tap_hint": "Klepněte na něco v obrázku",
+    "upload_failed": "Obrázek se nepodařilo uložit.",
+    "maker_logo": "Přidat logo",
+    "maker_brand_save": "Použít tuto značku",
+    "maker_brand_name": "Značka",
+    "maker_no_brand": "Bez značky",
+    "maker_new_brand": "Nová značka…",
+    "maker_add": "Přidat",
+    "maker_color": "Barva",
+    "maker_color_name": "Název barvy",
+    "maker_title": "Nový materiál",
+    "maker_name": "Jak se to jmenuje?",
+    "close": "Zavřít",
+    "maker_wide": "Šířka",
+    "maker_tall": "Výška",
+    "unit_in": "in",
+    "unit_ft": "ft",
+    "unit": "Jednotka",
+    "maker_sort": "Šindel, obklad, taška…",
+    "maker_kind": "Typ",
+    "maker_matte": "Mat",
+    "maker_satin": "Satén",
+    "maker_gloss": "Lesk",
+    "maker_finish": "Povrch",
+    "maker_size": "Skutečná",
+    "maker_size_tip": "Jak široké a vysoké je to, co je uvnitř rohů",
+    "maker_as_photo": "Jako na fotce",
+    "maker_more_colors": "Další barva",
+    "maker_done": "Hotovo",
+    "maker_its_photo": "Jeho fotka",
+    "remove": "Odebrat",
+    "on_roof": "Střecha",
+    "on_everywhere": "Všude",
+    "on_edges": "Podél hran",
+    "on_joints": "Spoje záklopu",
+    "on_walls": "Stěny",
+    "on_corners": "Rohy",
+    "on_base": "Podél spodní hrany",
+    "on_around": "Kolem otvorů",
+    "on_openings": "Okna a dveře",
+    "on_whole": "Celé",
+    "on_frame": "Rám",
+    "on_glass": "Sklo",
+    "on_panel": "Výplň",
+    "on_trim": "Lišty",
+    "on_gutters": "Okapy a lišty",
+    "on_gutter": "Okapy",
+    "on_downspouts": "Svodové roury",
+    "on_fascia": "Čelní prkno",
+    "on_soffit": "Podhled",
+    "on_ridge_cap": "Hřebenáč",
+    "on_ridge_vent": "Hřebenové odvětrání",
+    "on_drip_edge": "Okapnice",
+    "edge_eave": "Okapy",
+    "edge_rake": "Štíty",
+    "edge_valley": "Úžlabí",
+    "edge_ridge": "Hřebeny",
+    "edge_hip": "Nároží",
+    "edge_wall_side": "Boční stěny",
+    "edge_wall_head": "Horní stěny",
+    "edge_chimney": "Komíny",
+    "edge_skylight": "Střešní okna",
+    "edge_transition": "Změny sklonu",
+    "edge_parapet": "Atiky",
+    "type_window": "Okna",
+    "type_door": "Dveře",
+    "type_garage": "Garážová vrata",
+    "type_skylight": "Střešní okna",
+    "type_vent": "Odvětrání",
+    "file_bad": "Toto není soubor .glb.",
+    "file_outside": "Tento 3D soubor potřebuje další soubory. Vyexportujte ho jako jeden .glb.",
+    "file_unnamed": "V tomto 3D souboru není nic pojmenované, takže nelze rozlišit jeho části.",
+    "builder": "Vizualizace",
+    "back": "Zpět",
+    "name": "Název",
+    "done": "Hotovo",
+    "new_title": "Nová vizualizace",
+    "failed": "To nevyšlo.",
+    "way_photo": "Fotka",
+    "way_home": "Dům zákazníka",
+    "way_file": "3D soubor",
+    "photo_name": "Vaše fotka",
+    "start": "Začít",
+    "file_wide": "Jak je to doopravdy široké?",
+    "start_search": "Nebo zkopírujte některou, nebo začněte s prázdnou místností či domem",
+    "start_fits": "Pro váš obor",
+    "start_empty": "Prázdné",
+    "start_yours": "Vaše",
+    "start_copy": "Zkopírovat",
+    "start_scenes": "Domy a místnosti",
+    "aim_house": "Klepněte, kam to patří",
+    "aim_parts": "Klepněte, co to pokrývá",
+    "material_photo": "Fotka vzorku",
+    "material_plain": "Jednobarevná",
+    "material_search": "Najít materiál",
+    "material_fits": "Hodí se sem",
+    "aim": "Klepněte na obrázek",
+    "width": "Šířka",
+    "drag": "Posunout",
+    "made_of": "Materiál",
+    "before": "Předtím",
+    "customer_chooses": "Zákazník vybírá",
+    "copy": "Zkopírovat",
+    "was_there": "Bylo tam předtím",
+    "layer": "Vrstva",
+    "starts_with": "Začíná tímhle",
+    "add_option": "Přidat možnost",
+    "start_with": "Začít s touto",
+    "remove_option": "Odebrat",
+    "every_sort": {
+      "message": "Každý {sort}, i nově přidané",
+      "format": "icu"
+    },
+    "look": "Pohled odsud",
+    "start_here": "Začíná tady",
+    "view": "Pohled",
+    "area_outline": "Obrys",
+    "area_flat": "Perspektiva",
+    "area_wide": "Skutečná šířka",
+    "area_tall": "Skutečná výška",
+    "area_more": "Vymezte další část",
+    "area_close": "K dokončení klepněte na první roh",
+    "area_tap": "Klepejte na rohy postupně",
+    "undo": "Zpět",
+    "cancel": "Zrušit",
+    "part_roof": "Střecha",
+    "part_siding": "Obklad",
+    "part_wall": "Stěna",
+    "part_floor": "Podlaha",
+    "part_counter": "Pracovní deska",
+    "part_cabinets": "Skříňky",
+    "part_door": "Dveře",
+    "part_drive": "Příjezdová cesta",
+    "add": "Přidat",
+    "area_name": "Co je tohle?",
+    "area": "Plocha",
+    "add_area": "Další plocha",
+    "area_first": "Vymezte, co se může měnit: střechu, stěnu, podlahu.",
+    "add_layer": "Vrstva",
+    "no_choices": "Zatím tu není nic k výběru pro zákazníka",
+    "add_choice": "Volba",
+    "add_view": "Tenhle pohled",
+    "show_finished": "Hotovo",
+    "show_layers": "První vrstva",
+    "show_cutaway": "Řez",
+    "opens_with": "Otevírá se s",
+    "on_their_home": "Na domě zákazníka",
+    "on_their_home_tip": "Použije zaměřený model domu. Tento dům slouží jako zástupný, když žádný není.",
+    "mode_areas": "Plochy",
+    "mode_parts": "Části",
+    "mode_layers": "Vrstvy",
+    "mode_choices": "Volby",
+    "mode_views": "Pohledy",
+    "redo": "Znovu",
+    "duplicate": "Vytvořit kopii",
+    "delete": "Smazat",
+    "delete_sure": {
+      "message": "Smazat „{name}“? Snímky, které ho zobrazují, ukážou, že už není k dispozici.",
+      "format": "icu"
+    },
+    "picker_3d": "3D a vrstvy",
+    "picker_fits_page": "Hodí se na tuto stránku",
+    "picker_next": "Tlačítko Další",
+    "picker_back": "Tlačítko Zpět",
+    "m_e08d9959addb6f": "\nif(uLaid",
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
+  },
+  "presentation-activity": {
+    "part_of": {
+      "message": "{part} z {whole}",
+      "format": "icu"
+    },
+    "in_person": "Osobně",
+    "by_link": "Odkazem",
+    "signed": "Podepsáno",
+    "not_signed": "Nepodepsáno",
+    "last_7": "Posledních 7 dní",
+    "last_30": "Posledních 30 dní",
+    "last_90": "Posledních 90 dní",
+    "last_365": "Posledních 12 měsíců",
+    "how": "Jak",
+    "outcome": "Výsledek",
+    "presented_by": "Prezentoval",
+    "branch": "Pobočka",
+    "version": "Verze",
+    "version_since": {
+      "message": "{version}, od {day}",
+      "format": "icu"
+    },
+    "back": "Zpět",
+    "filters": "Filtry",
+    "download": "Stáhnout",
+    "remove_filter": {
+      "message": "Odstranit {name}",
+      "format": "icu"
+    },
+    "dates": "Data",
+    "show": "Zobrazit",
+    "from": "Od",
+    "to": "Do",
+    "other_dates": "Jiná data",
+    "download_csv": "Stáhnout jako CSV",
+    "needs": {
+      "message": "Potřebuje {n}",
+      "format": "icu"
+    },
+    "shown": "Zobrazeno",
+    "before": {
+      "message": "{n} předtím",
+      "format": "icu"
+    },
+    "before_tip": {
+      "message": "Stejný počet dní těsně předtím: {n}",
+      "format": "icu"
+    },
+    "typical": "Typická doba",
+    "typical_tip": "Polovina méně, polovina více",
+    "customers": "Zákazníci",
+    "signed_value": "Hodnota podepsaných",
+    "none": "žádné",
+    "off": "Sledování prezentací je vypnuto",
+    "turn_on": "Zapnout",
+    "nothing_shown": "V těchto datech nic nebylo prezentováno",
+    "times": {
+      "message": "{count, plural, one {#krát} other {#krát}}",
+      "format": "icu"
+    },
+    "saw_it_n": {
+      "message": "{count, plural, one {Zobrazeno #krát} other {Zobrazeno #krát}}",
+      "format": "icu"
+    },
+    "tile_activity": "Prezentace zobrazené",
+    "tile_presentations": "Prezentace, které vedou k podpisu",
+    "tile_people": "Kdo prezentuje",
+    "opened": "Otevřeno",
+    "played": "Přehráno",
+    "looked_at": "Prohlédnuto",
+    "tapped": "Klepnuto",
+    "answered": "Odpovězeno",
+    "slides": "Snímky",
+    "what_was_used": "Co bylo otevřeno",
+    "choices": "Volby",
+    "saw_it": {
+      "message": "{part} vidělo",
+      "format": "icu"
+    },
+    "stopped_here": {
+      "message": "{part} skončilo tady",
+      "format": "icu"
+    },
+    "too_few": "příliš málo",
+    "holds": "Drží nejdéle",
+    "loses": "Nejvíce končí tady",
+    "whole": "Celá prezentace",
+    "compare_needs": {
+      "message": "Potřebuje {n} z každé: {signed} podepsáno, {not} nepodepsáno",
+      "format": "icu"
+    },
+    "no_difference": "Zatím žádný jasný rozdíl",
+    "in_sittings": {
+      "message": "V {n} z {of} prezentací",
+      "format": "icu"
+    },
+    "extras": "Doplňky",
+    "chosen_by": {
+      "message": "Vybráno {n} z {of} zákazníků",
+      "format": "icu"
+    },
+    "signed_with": {
+      "message": "Podepsáno s tím: {n}",
+      "format": "icu"
+    },
+    "n_signed": {
+      "message": "{n} podepsáno",
+      "format": "icu"
+    },
+    "signed_n_of": {
+      "message": "{n} podepsáno",
+      "format": "icu"
+    },
+    "when_they_sign": "Kdy podepisují",
+    "everyone": "Všichni",
+    "signed_or_not": "Podepsáno nebo ne",
+    "removed": {
+      "message": "Už v tom není: {names}",
+      "format": "icu"
+    },
+    "show_less": "Zobrazit méně",
+    "show_all": {
+      "message": "Zobrazit všechny {n}",
+      "format": "icu"
+    },
+    "slide_of": {
+      "message": "Snímek {n} z {of}",
+      "format": "icu"
+    },
+    "previous": "Předchozí snímek",
+    "next": "Další snímek",
+    "saw": "Viděl",
+    "finished": "Dokončil",
+    "stopped": "Skončil tady",
+    "on_it": "Na tomto snímku",
+    "slide": "Snímek",
+    "tried": {
+      "message": "{count, plural, one {Vyzkoušeno #krát} other {Vyzkoušeno #krát}}",
+      "format": "icu"
+    },
+    "activity": "Aktivita",
+    "presentations": "Prezentace",
+    "people": "Lidé",
+    "days": "Dny",
+    "last_shown": "Naposledy zobrazeno",
+    "signed_of": {
+      "message": "{n} podepsáno",
+      "format": "icu"
+    },
+    "presentation": "Prezentace",
+    "archived": "Archivováno",
+    "presenting": "Prezentuje",
+    "has_stopped": "Přestal prezentovat",
+    "has_stopped_tip": "Prezentováno těsně předtím, od té doby ne",
+    "person": "Osoba",
+    "stopped_since": {
+      "message": "{count, plural, one {Naposledy {day}, #krát předtím} other {Naposledy {day}, #krát předtím}}",
+      "format": "icu"
+    },
+    "today_at": {
+      "message": "Dnes {time}",
+      "format": "icu"
+    },
+    "last_night_at": {
+      "message": "Včera večer {time}",
+      "format": "icu"
+    },
+    "yesterday_at": {
+      "message": "Včera {time}",
+      "format": "icu"
+    },
+    "customer": "Zákazník",
+    "looking_now": {
+      "message": "{name} se na to dívá teď",
+      "format": "icu"
+    },
+    "looked": {
+      "message": "{name} se díval",
+      "format": "icu"
+    },
+    "was_shown": {
+      "message": "Prezentoval {name}",
+      "format": "icu"
+    },
+    "visits": "Návštěvy prezentace",
+    "now": "Teď",
+    "slides_seen": {
+      "message": "{n} z {of} snímků",
+      "format": "icu"
+    },
+    "again": "Znovu prohlédnuto",
+    "tried_out": "Vyzkoušeno",
+    "no_visits": "Nikdo se ještě nedíval",
+    "visits_n": {
+      "message": "{count, plural, one {# návštěva} other {# návštěv}}",
+      "format": "icu"
+    },
+    "time_on_it": "Čas na něm",
+    "stopped_before": {
+      "message": "{count, plural, one {#× předtím} few {#× předtím} many {#× předtím} other {#× předtím}}",
+      "format": "icu"
+    },
+    "no_difference_tip": "U tohoto počtu může být rozdíl náhodný"
+  },
+  "platform-offline": {
+    "sync_presentation_activity": "Aktivita prezentací",
+    "sync_presentation_choice": "Volba v prezentaci",
+    "sync_presentation_slides": "Snímky pro tohoto zákazníka",
+    "sync_presentation_drawing": "Kresba na snímku"
+  },
+  "doc-present": {
+    "need_message": "Napište zprávu. Odkaz se přidá za ni.",
+    "failed": "To se nepodařilo. Zkuste to znovu.",
+    "copied": "Zkopírováno",
+    "find": "Najít snímek",
+    "locked": "Uzamčeno: vždy zobrazeno",
+    "hidden_always": "Skryto v prezentaci",
+    "show_again": "Zobrazit tento snímek",
+    "keep_back": "Skrýt pro tohoto zákazníka",
+    "none_found": "Žádný snímek to nemá",
+    "not_saved": "To se nepodařilo uložit.",
+    "pointer": "Ukazovátko",
+    "black": "Černá obrazovka",
+    "notes": "Poznámky a další snímek",
+    "send_menu": "Odeslat…",
+    "full_leave": "Opustit celou obrazovku",
+    "restart": "Začít znovu",
+    "pen": "Pero",
+    "marker": "Zvýrazňovač",
+    "erase": "Guma",
+    "undo": "Zpět",
+    "save_picture": "Uložit do projektu",
+    "done": "Hotovo",
+    "saved_later": "Uloženo. Přidá se do projektu při připojení.",
+    "saved_picture": "Uloženo do projektu",
+    "black_off": "Zobrazit snímek znovu",
+    "notes_blocked": "Prohlížeč zablokoval okno poznámek.",
+    "next_is": {
+      "message": "Další: {name}",
+      "format": "icu"
+    },
+    "last_slide": "Poslední snímek",
+    "sign_intro_company_read": {
+      "message": "Vaše smlouva s {company}. Přečtěte si ji celou a poté podepište.",
+      "format": "icu"
+    },
+    "sign_intro_company_total": {
+      "message": "Vaše smlouva s {company}, {total}. Přečtěte si ji celou a poté podepište.",
+      "format": "icu"
+    },
+    "sign_pages": {
+      "message": "{count} stránek",
+      "format": "icu"
+    },
+    "sign_page_label": {
+      "message": "Strana {number}",
+      "format": "icu"
+    },
+    "sign_copy_to": {
+      "message": "Podepisujete jako zákazník · zapečetěná kopie odejde na {email}",
+      "format": "icu"
+    },
+    "sign_done": {
+      "message": "Podepsáno. Děkujeme, {name}.",
+      "format": "icu"
+    },
+    "sign_step_mail": {
+      "message": "Odesíláme vaši kopii na {email}",
+      "format": "icu"
+    },
+    "sign_step_mailed": {
+      "message": "Kopie je na cestě na {email}",
+      "format": "icu"
+    },
+    "sign_recording": "Podepisování…",
+    "sign_changed": "Smlouva se změnila, zatímco byla otevřená. Byla znovu načtena: prosím zkontrolujte ji a podepište znovu.",
+    "sign_failed": "Váš podpis se nepodařilo zaznamenat. Zkuste to prosím znovu.",
+    "sign_step_signed": "Váš podpis byl zaznamenán na smlouvě",
+    "sign_step_sealing": "Zapečeťování a časové razítko podepsané kopie",
+    "sign_finish": "Hotovo",
+    "sign_step_sealed": "Podepsaná kopie je zapečetěna a opatřena časovým razítkem",
+    "sign_step_seal_later": "Zapečetěná kopie bude brzy odeslána e-mailem",
+    "sign_unavailable_detail": "Smlouvu nebylo možné připravit k podpisu.",
+    "region": "prezentace",
+    "slide": "snímek",
+    "spoken": {
+      "message": "Snímek {n} z {of}: {name}",
+      "format": "icu"
+    },
+    "popup": "Pop-up",
+    "close": "Zavřít",
+    "back": "Zpět",
+    "next": "Další",
+    "back_key": "Zpět (←)",
+    "slides": "Snímky",
+    "next_key": "Další (→)",
+    "draw": "Kreslit",
+    "more": "Více",
+    "full": "Celá obrazovka",
+    "close_key": "Zavřít (Esc)",
+    "slides_at": {
+      "message": "Snímky, nyní {n} z {of}",
+      "format": "icu"
+    },
+    "slide_n": {
+      "message": "Snímek {n}",
+      "format": "icu"
+    },
+    "prices_last": "Poslední známé ceny",
+    "prices_last_why": "Žádné připojení. Volby jsou zachovány a ceny budou přepočítány, až se vrátí.",
+    "send": "Odeslat",
+    "way_link": "Odkaz",
+    "way_text": "Text",
+    "way_email": "E-mail",
+    "sent": "Odesláno",
+    "qr": "Kód ke skenování telefonem",
+    "copy": "Kopírovat odkaz",
+    "phone": "Telefonní číslo",
+    "email": "E-mailová adresa",
+    "message": "Zpráva",
+    "ends": "Platí pro",
+    "days": {
+      "message": "{n} dní",
+      "format": "icu"
+    },
+    "they_can": "Mohou",
+    "can_choose": "Vybrat a podepsat",
+    "can_view": "Pouze prohlížet",
+    "from_here": "Otevřít na tomto snímku",
+    "make_link": "Získat odkaz",
+    "need_phone": "Zadejte telefonní číslo.",
+    "need_email": "Zadejte e-mailovou adresu.",
+    "m_e7caff65df9a61": "Tento snímek nelze přidat.",
+    "m_ab0aa4be627e5f": "Knihovna",
+    "sign_dialog": "Podepsat smlouvu",
+    "sign_contract": "Smlouva",
+    "sign_read": "Číst",
+    "sign_preparing": "Připravuje se vaše smlouva…",
+    "sign_disclosure_title": "Sdělení o elektronických záznamech a podpisech",
+    "sign_disclosure_close": "Zpět na smlouvu",
+    "sign_read_done": "Podepsat",
+    "sign_one_page": "1 stránka",
+    "sign_pdf_failed": "Smlouvu nelze otevřít.",
+    "sign_unavailable": "Toto zde nyní nelze podepsat",
+    "sign_back": "Zpět na prezentaci",
+    "sign_title": "Zkontrolovat a podepsat",
+    "sign_intro_read": "Přečtěte vše a poté podepište.",
+    "sign_consent": "Souhlasím s elektronickým podpisem a přijímáním záznamů.",
+    "sign_disclosure": "Sdělení",
+    "sign_full_name": "Celé jméno",
+    "sign_type": "Psát",
+    "sign_draw": "Kreslit",
+    "sign_draw_hint": "Podepište se zde prstem nebo myší",
+    "sign_clear": "Vymazat",
+    "sign_adopt": "Přijmout a podepsat",
+    "sign_fine": "Přijmout a podepsat použije tento podpis na zobrazenou smlouvu přesně tak, jak je nyní. Otisk smlouvy:",
+    "sign_need_consent": "Zaškrtněte políčko pro souhlas s elektronickým podpisem.",
+    "sign_need_name": "Zadejte své celé jméno.",
+    "sign_need_drawing": "Nakreslete podpis nebo přepněte na Psát."
   }
 }

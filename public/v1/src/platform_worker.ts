@@ -84,6 +84,9 @@ const jobs: Array<{ name: string; interval: number; run: () => Promise<unknown> 
   { name: "agent-schedules", interval: 60000, run: () => agents.sweepAgentSchedules() },
   // Photo search index (docs/architecture/media-search.md): new and changed photos within seconds.
   { name: "media-search-index", interval: 10000, run: async () => (await import("../media-search/indexer.js")).indexMediaTick({ log: (message, detail) => app.log.warn({ detail }, message) }) },
+  // What presentations did, added up for the days that changed (documents/modules/presentation-activity-totals.ts).
+  { name: "presentation-activity-totals", interval: 10000, run: async () => (await import("../documents/modules/presentation-activity-totals.js")).makeActivityTotals() },
+  { name: "presentation-activity-retention", interval: 3600000, run: async () => (await import("../documents/modules/presentation-activity-totals.js")).purgeActivity() },
   // Storms (docs/architecture/weather.md): the day that is going on every half hour, history when there is nothing newer.
   { name: "weather-storms", interval: 60000, run: async () => (await import("../weather/ingest.js")).weatherTick({ log: (message, detail) => app.log.warn({ detail }, message) }) },
   { name: "session-replay-index", interval: 60000, run: async () => (await import("../session-replay/insights/jobs.js")).indexPendingReplaySessions({ log: (message, error) => app.log.warn({ error }, message) }) }

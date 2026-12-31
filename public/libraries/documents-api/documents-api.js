@@ -379,7 +379,15 @@
     async create(orgId, body = {}){ return { presentation: (await request(decksAt(orgId, 'presentation-modules'), { method: 'POST', body })).module }; },
     async duplicate(orgId, id, body = {}){ return { presentation: (await request(decksAt(orgId, `presentation-modules/${enc(id)}/duplicate`), { method: 'POST', body })).module }; },
     /** `{ name, status: 'active' | 'archived' }` */
-    async patch(orgId, id, patch){ return { presentation: (await request(decksAt(orgId, `presentation-modules/${enc(id)}`), { method: 'PATCH', body: patch })).module }; }
+    async patch(orgId, id, patch){ return { presentation: (await request(decksAt(orgId, `presentation-modules/${enc(id)}`), { method: 'PATCH', body: patch })).module }; },
+    /** It, filled in with the company alone, to play from another one or on a showroom's screen. */
+    play(orgId, id){ return request(decksAt(orgId, `presentation-modules/${enc(id)}/play`)); },
+    /** Links that play it round and round on a showroom's screen: list { links }, create -> { link, url }, off. */
+    showroom: {
+      list(orgId, id){ return request(decksAt(orgId, `presentation-modules/${enc(id)}/showroom`)); },
+      create(orgId, id, body = {}){ return request(decksAt(orgId, `presentation-modules/${enc(id)}/showroom`), { method: 'POST', body }); },
+      off(orgId, id){ return request(decksAt(orgId, `presentation-modules/${enc(id)}/showroom`), { method: 'DELETE' }); }
+    }
   };
 
   // The pictures of themes, templates, folder documents and presentations (documents/thumbnails.ts). A list gives each row

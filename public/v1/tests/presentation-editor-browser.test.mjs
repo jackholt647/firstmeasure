@@ -9,8 +9,8 @@ import {chromium} from 'playwright-core';
 const libraries=new URL('../../libraries/',import.meta.url);
 const shots=new URL('../../../output/presentation-editor-20261007/',import.meta.url);
 const launch=()=>chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
-// The deck is a config library entry: the checked-in snapshot is what /v1/config-library/read/presentation_deck serves.
-const decks=new URL('../config-library/snapshot/presentation_deck/',import.meta.url);
+// The editor is driven on a fixed deck, so the library's decks can change without it (presentation-library.test.ts checks those).
+const decks=new URL('./fixtures/presentation-decks/',import.meta.url);
 const readDecks=async()=>JSON.stringify({ok:true,kind:'presentation_deck',entries:await Promise.all(['roofing_gutters','roofing_itemized','roofing_options'].map(async id=>{const entry=JSON.parse(await readFile(new URL(id+'.json',decks),'utf8'));return {id:entry.id,revision:entry.revision,title:entry.title,data:entry.data};}))});
 const types={js:'application/javascript; charset=utf-8',html:'text/html; charset=utf-8',css:'text/css; charset=utf-8',svg:'image/svg+xml'};
 
@@ -52,7 +52,7 @@ test('the canvas shows one slide, the strip switches and reorders slides, and Pr
   assert.deepEqual(await page.locator('[data-editor-action]').evaluateAll(all=>all.map(el=>[el.dataset.editorAction,el.classList.contains('is-primary')])),[['present',true]]);
   // The + offers a blank slide or a duplicate (how Match & move is authored).
   await page.locator('[data-ch-page-new]').click();
-  assert.deepEqual(await page.locator('.efr-pop button').allTextContents(),['Blank slide','Duplicate this slide']);
+  assert.deepEqual(await page.locator('.efr-pop button').allTextContents(),['Blank slide','Duplicate this slide','Pop-up under this slide']);
   await page.locator('.efr-pop button').nth(1).click();
   await frame(page);
   const pages=await page.evaluate(()=>editor.getDocument().pages.map(entry=>({id:entry.id,name:entry.name,steps:(entry.steps||[]).length})));
@@ -60,6 +60,7 @@ test('the canvas shows one slide, the strip switches and reorders slides, and Pr
   assert.deepEqual(await shown(page),[pages[4].id],'the copy opens');
   const copied=await page.evaluate(()=>{const d=editor.getDocument(),p=d.pages[4],ids=new Set();FMDocModel.walkNodes({...d,pages:[p]},n=>{ids.add(n.id);});return p.steps.every(step=>step.actions.every(action=>ids.has(action.node)));});
   assert.equal(copied,true,'its steps animate its own elements');
+  await page.waitForTimeout(500);
   // Drag the copy in front of the slide it came from.
   await page.locator(`[data-ch-page-card="${pages[4].id}"]`).dragTo(page.locator('[data-ch-page-card="anatomy"]'),{targetPosition:{x:8,y:30}});
   await frame(page);
@@ -154,11 +155,12 @@ test('a widget is inserted with its assembly and pieces; a required piece is mar
  const browser=await launch();try{
   const {page,errors,dialogs}=await open(browser,'?slide=about');
   const before=await page.evaluate(()=>Object.keys(editor.getDocument().assemblies).length);
-  await page.locator('[data-ch-tab="interactive"]').click();
+  await page.locator('[data-ch-tab="widgets"]').click();
   const listed=await page.evaluate(()=>FMDocParts.list().reduce((sum,type)=>sum+type.presets.length,0));
-  assert.equal(await page.locator('[data-fmpe-preset]').count(),listed,'every preset of every assembly type is offered');
-  await page.waitForFunction(()=>document.querySelector('[data-fmpe-preset="choice_selection:list"] .fmdoc-page'));
-  await page.locator('[data-fmpe-preset="choice_selection:list"]').click();
+  await page.locator('[data-fmpk-chip="choices"]').click();
+  await page.waitForFunction(count=>document.querySelectorAll('.fmpk-tile[data-fmpk-kind="choice"]').length===count,listed,{timeout:10000});// every preset of every assembly type
+  await page.waitForFunction(()=>document.querySelector('[data-fmpk-item="choice_selection:list"] .fmdoc-page'));
+  await page.locator('[data-fmpk-item="choice_selection:list"]').click();
   await frame(page);
   const made=await page.evaluate(()=>{const d=editor.getDocument(),id=Object.keys(d.assemblies).pop(),entry=d.assemblies[id],parts=FMDocModel.assemblyParts(d,id,[]);
    return {count:Object.keys(d.assemblies).length,id,entry,roles:parts.map(part=>part.role),pages:Array.from(new Set(parts.map(part=>part.page.id))),missing:FMDocModel.assemblyMissingParts(entry,parts),selected:editor.selection()};});
@@ -226,12 +228,12 @@ test('any element gets a click action, buttons come ready, and the slide has a b
   await frame(page);
   assert.equal(await page.evaluate(()=>FMDocModel.findNode(editor.getDocument(),'about_photo').node.props.action.type),'custom');
   // Ready-made buttons.
-  await page.locator('[data-ch-tab="interactive"]').click();
-  await page.locator('[data-fmpe-button="next"]').click();
+  await page.locator('[data-ch-tab="widgets"]').click();
+  await page.locator('[data-fmpk-item="button:next"]').click();
   await frame(page);
   const button=await page.evaluate(()=>{const node=FMDocModel.findNode(editor.getDocument(),editor.selection()[0]);return {page:node.page.id,action:node.node.props.action,label:node.node.children[0].props.blocks[0].runs[0].text};});
   assert.deepEqual(button,{page:'about',action:{type:'next'},label:'Next'});
-  await page.locator('[data-fmpe-button="back"]').click();
+  await page.locator('[data-fmpk-item="button:back"]').click();
   await frame(page);
   assert.deepEqual(await page.evaluate(()=>FMDocModel.findNode(editor.getDocument(),editor.selection()[0]).node.props.action),{type:'back'});
   await openPanel(page,'Design');
@@ -278,6 +280,44 @@ async function openHost(browser,viewport={width:1600,height:900}){
 }
 const stateIs=(page,id)=>page.waitForFunction(id=>document.querySelector('[data-editor-state]').dataset.state===id,id);
 const calls=page=>page.evaluate(()=>requests.map(entry=>entry.method+' '+entry.path.split('/').pop()));
+
+test('a pop-up is made from When clicked, hangs under its slide, goes with a copy, and lets its taps go when deleted',async()=>{
+ const browser=await launch();try{
+  const {page,errors}=await open(browser);page.acceptDialogs=true;
+  const pages=()=>page.evaluate(()=>editor.getDocument().pages.map(entry=>({id:entry.id,name:entry.name,popup:entry.popup||null,size:entry.children.length}))),settle=()=>page.waitForTimeout(500);
+  const opens=()=>page.evaluate(()=>{const out=[];FMDocModel.walkNodes(editor.getDocument(),node=>{if(node.props?.action?.type==='open')out.push(node.props.action.page);});return out;});
+  const button=await page.evaluate(()=>{editor.insertButton('next');return editor.selected().id;});await settle();await openPanel(page,'Design');
+  await page.locator('[data-fmpe-action]').first().selectOption('new');await settle();
+  let all=await pages();const made=all[1];assert.equal(all.length,11);assert.ok(made.popup,'it comes right after the slide it belongs to');assert.deepEqual(await opens(),[made.id]);
+  assert.deepEqual(await shown(page),[made.id],'the canvas goes there');
+  assert.equal(await page.locator('.fmwe-ch-pagecard[data-ch-page-card]').count(),10,'a pop-up is not a slide');assert.match(await page.locator('[data-ch-pages-label]').textContent(),/\/10$/);
+  const middle=async()=>{const canvas=await page.locator('.fmde-canvas').boundingBox(),panel=await page.locator('.fmde-inspector').boundingBox(),box=await page.locator('.fmde-stage .fmdoc-page[data-fmde-current]').boundingBox();const right=panel?Math.min(canvas.x+canvas.width,panel.x):canvas.x+canvas.width;return Math.abs(box.x+box.width/2-(canvas.x+right)/2);};
+  assert.ok(await middle()<3,'at its own size, in the middle');
+  // Starting from a template, then another shape: what is in it still fits.
+  await page.locator('[data-fmpe-popup-start="questions"]').click();await settle();
+  await page.locator('[data-fmpe-popup-style="side"]').click();await settle();
+  const outside=()=>page.evaluate(()=>{const now=editor.getDocument().pages.find(entry=>entry.id===editor.currentSlide()),size=FMDocModel.pageSize?FMDocModel.pageSize(editor.getDocument(),now):{w_pt:now.popup.w_pt,h_pt:now.popup.h_pt};return now.children.filter(node=>node.frame.x+node.frame.w>size.w_pt+1||node.frame.y+node.frame.h>size.h_pt+1).map(node=>node.id);});
+  assert.deepEqual(await outside(),[]);assert.equal((await pages())[1].popup.style,'side');
+  await page.locator('[data-fmpe-popup-style="window"]').click();await settle();assert.deepEqual(await outside(),[]);assert.ok(await middle()<3);
+  // Back to the slide, and in again from its pill in the strip.
+  await page.locator('.fmpe-up').click();await settle();assert.deepEqual(await shown(page),['cover']);
+  await page.locator('[data-ch-page-card="cover"] .fmpe-pop').first().click();await settle();assert.deepEqual(await shown(page),[made.id]);await page.locator('.fmpe-up').click();await settle();
+  // A copy of the slide has its own copy of the pop-up.
+  await page.locator('[data-ch-page-card="cover"] [data-ch-page-more]').click();await page.getByText(/^Duplicate/).first().click();await settle();all=await pages();
+  assert.equal(all.filter(entry=>entry.popup).length,2);const taps=await opens();assert.equal(taps.length,2);assert.equal(new Set(taps).size,2,'the copy opens its own');
+  await page.evaluate(()=>editor.undo());await settle();assert.equal((await pages()).length,11,'one undo takes both away');
+  // Present: Escape puts the pop-up away and the presentation stays.
+  await page.evaluate(()=>editor.present());await page.waitForSelector('.fmdp');await page.waitForTimeout(700);
+  await page.evaluate(id=>document.querySelector(`.fmdp [data-node-id="${id}"]`).click(),button);await page.waitForSelector('.fmdp-box');await page.waitForTimeout(400);
+  await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('.fmdp-box'));await settle();assert.equal(await page.locator('.fmdp').count(),1,'still presenting');
+  await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('.fmdp'));
+  // Deleted, nothing points at it; undo brings both back.
+  await page.locator('[data-ch-page-card="cover"] .fmpe-pop').first().click();await settle();
+  await page.locator('.fmpe-ibtn.danger[title="Delete"],.fmpe-ibtn.danger[aria-label="Delete"]').first().click();await settle();assert.equal((await pages()).length,10);assert.deepEqual(await opens(),[]);
+  await page.evaluate(()=>editor.undo());await settle();assert.equal((await pages()).length,11);assert.deepEqual(await opens(),[made.id]);
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});
 
 test('the Docs host keeps every change as a draft, publishes when asked, and closes without asking',async()=>{
  const browser=await launch();try{
@@ -370,8 +410,8 @@ test('screenshots for review',async()=>{
   await settle();
   await page.screenshot({path:fileURLToPath(new URL('animate-shingle-choice.png',shots))});
   await page.evaluate(()=>editor.select([]));
-  await page.locator('[data-ch-tab="interactive"]').click();
-  await page.waitForFunction(()=>document.querySelectorAll('[data-fmpe-preset] .fmdoc-page').length===document.querySelectorAll('[data-fmpe-preset]').length);
+  await page.locator('[data-ch-tab="widgets"]').click();
+  await page.waitForFunction(()=>document.querySelectorAll('.fmpk-tile .fmdoc-page').length>3);
   await settle();
   await page.screenshot({path:fileURLToPath(new URL('widget-insert-panel.png',shots))});
   await page.locator('[data-ch-tab="layers"]').click();

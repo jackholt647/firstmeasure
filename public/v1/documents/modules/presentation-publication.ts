@@ -2,7 +2,7 @@ import { badRequest } from "../../platform/errors.js";
 import { registerAction, type ActionDefinition } from "../../platform/publication/actions.js";
 import { backendImplementationDigest } from "../../platform/publication/implementation.js";
 import type { JsonSchema, TargetRef } from "../../platform/publication/contracts.js";
-import { changePresentation, createPresentation, producePresentationContract, sharePresentation } from "./presentation-service.js";
+import { changePresentation, createPresentation, hidePresentationSlides, producePresentationContract, sharePresentation } from "./presentation-service.js";
 
 /** Business actions for workflows, scopes and agents. State is read as typed data
  * through `document-modules.value`; these reuse the presentation service and its
@@ -25,12 +25,16 @@ export function registerPresentationActions() {
     summary(await createPresentation(ctx, { ...input as Parameters<typeof createPresentation>[1], projectId: target.projectId! })));
   register("input.write", "Change declared interactive inputs of a presentation and return the repriced state.", manage, { expectedRevision: revision, changes: { type: "array", minItems: 1, maxItems: 20, items: { type: "object", properties: { input: string, value: {} }, required: ["input"], additionalProperties: false } } }, ["expectedRevision", "changes"], async (ctx, target, input) =>
     summary(await changePresentation(ctx, instance(target), input as Parameters<typeof changePresentation>[2])));
+  register("slides.hide", "Leave slides out of one customer's presentation: `hidden` is every slide (its id) this customer is not shown, so an empty list shows them all again. A locked slide stays.", manage, { expectedRevision: revision, hidden: { type: "array", maxItems: 400, items: string } }, ["hidden"], async (ctx, target, input) => {
+    const presentation = await hidePresentationSlides(ctx, instance(target), input as Parameters<typeof hidePresentationSlides>[2]) as Awaited<ReturnType<typeof hidePresentationSlides>> & { hidden_slides?: string[]; kept_back?: unknown };
+    return { ...summary(presentation), hidden_slides: presentation.hidden_slides, kept_back: presentation.kept_back };
+  });
   register("contract.produce", "Write a presentation's current choices onto its draft contract document.", manage, { expectedRevision: revision, documentId: string }, ["expectedRevision"], async (ctx, target, input) => {
     const result = await producePresentationContract(ctx, instance(target), input as Parameters<typeof producePresentationContract>[2]);
     return { ...summary(result.presentation), document: result.document };
   });
   // The link is emailed to the recipients; a caller never receives the bearer token.
-  register("share", "Email recipients a link to view, or choose within, a presentation.", "issue_documents", { expectedRevision: revision, access: { enum: ["view", "choose"] }, recipients: { type: "array", minItems: 1, maxItems: 10, items: { type: "object", properties: { name: { type: "string" }, email: string }, required: ["email"], additionalProperties: false } }, message: { type: "string", maxLength: 4000 } }, ["expectedRevision", "recipients"], async (ctx, target, input) => {
+  register("share", "Email recipients a link to view, or choose within, a presentation.", "issue_documents", { expectedRevision: revision, access: { enum: ["view", "choose"] }, recipients: { type: "array", minItems: 1, maxItems: 10, items: { type: "object", properties: { name: { type: "string" }, email: string }, required: ["email"], additionalProperties: false } }, message: { type: "string", maxLength: 4000 }, slide: { ...string, description: "The slide (its id) it opens at." }, expiresAt: { ...string, format: "date-time", description: "When the link stops working; 30 days from now when left out." } }, ["expectedRevision", "recipients"], async (ctx, target, input) => {
     const result = await sharePresentation(ctx, instance(target), { ...input as Parameters<typeof sharePresentation>[2], deliver: true });
     return { id: result.presentation.id, revision: result.presentation.revision, shareId: result.share.id, access: result.share.access, emailed: result.emailed.length };
   });

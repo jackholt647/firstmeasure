@@ -1,7 +1,7 @@
 {
-  "files": 585,
-  "namespaces": 146,
-  "messages": 25672,
+  "files": 608,
+  "namespaces": 147,
+  "messages": 26157,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -609,8 +609,8 @@
       "file": "public/libraries/apps/documents/project.js",
       "namespace": "documents",
       "references": 263,
-      "candidates": 88,
-      "edits": 56
+      "candidates": 87,
+      "edits": 55
     },
     {
       "file": "public/libraries/apps/documents/studio.js",
@@ -1271,6 +1271,41 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/apps/presentation-activity/core.js",
+      "namespace": "presentation-activity",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/presentation-activity/dashboard.js",
+      "namespace": "presentation-activity",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/presentation-activity/one.js",
+      "namespace": "presentation-activity",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/presentation-activity/overview.js",
+      "namespace": "presentation-activity",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/presentation-activity/visits.js",
+      "namespace": "presentation-activity",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/apps/pricebook/app.js",
       "namespace": "pricebook",
       "references": 4,
@@ -1589,8 +1624,8 @@
       "file": "public/libraries/apps/settings/search-index.js",
       "namespace": "settings",
       "references": 0,
-      "candidates": 925,
-      "edits": 925
+      "candidates": 927,
+      "edits": 927
     },
     {
       "file": "public/libraries/apps/settings/search.js",
@@ -2198,11 +2233,18 @@
       "file": "public/libraries/doc-present/firstmate-doc-present.js",
       "namespace": "doc-present",
       "references": 0,
-      "candidates": 31,
-      "edits": 22
+      "candidates": 21,
+      "edits": 21
     },
     {
       "file": "public/libraries/doc-present/firstmate-present-actions.js",
+      "namespace": "doc-present",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/doc-present/firstmate-present-activity.js",
       "namespace": "doc-present",
       "references": 0,
       "candidates": 0,
@@ -2216,18 +2258,39 @@
       "edits": 1
     },
     {
-      "file": "public/libraries/doc-present/firstmate-presentation-editor.js",
+      "file": "public/libraries/doc-present/firstmate-present-tools.js",
       "namespace": "doc-present",
       "references": 0,
-      "candidates": 57,
-      "edits": 35
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/doc-present/firstmate-presentation-editor.js",
+      "namespace": "doc-present",
+      "references": 1,
+      "candidates": 58,
+      "edits": 41
+    },
+    {
+      "file": "public/libraries/doc-present/presentation-media.js",
+      "namespace": "doc-present",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/doc-present/presentation-taps.js",
+      "namespace": "doc-present",
+      "references": 0,
+      "candidates": 7,
+      "edits": 7
     },
     {
       "file": "public/libraries/doc-present/templates/roofing-presentation.js",
       "namespace": "doc-present",
       "references": 0,
-      "candidates": 4,
-      "edits": 4
+      "candidates": 5,
+      "edits": 5
     },
     {
       "file": "public/libraries/doc-renderer/firstmate-doc-renderer.js",
@@ -2246,16 +2309,23 @@
     {
       "file": "public/libraries/doc-widgets/firstmate-doc-widgets.js",
       "namespace": "doc-widgets",
-      "references": 135,
+      "references": 108,
       "candidates": 7,
       "edits": 7
+    },
+    {
+      "file": "public/libraries/doc-widgets/slide-widgets.js",
+      "namespace": "doc-widgets",
+      "references": 1,
+      "candidates": 6,
+      "edits": 6
     },
     {
       "file": "public/libraries/doc-widgets/widget-previews.js",
       "namespace": "doc-widgets",
       "references": 0,
-      "candidates": 190,
-      "edits": 190
+      "candidates": 185,
+      "edits": 185
     },
     {
       "file": "public/libraries/doc-workflow/firstmate-doc-workflow.js",
@@ -3196,6 +3266,13 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/platform-offline/contracts/presentations.js",
+      "namespace": "platform-offline",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/platform-offline/contracts/projects.js",
       "namespace": "platform-offline",
       "references": 0,
@@ -3975,7 +4052,7 @@
     {
       "file": "public/libraries/visual-editor/firstmate-visual-editor.js",
       "namespace": "visual-editor",
-      "references": 153,
+      "references": 154,
       "candidates": 3,
       "edits": 3
     },
@@ -3994,7 +4071,91 @@
       "edits": 1
     },
     {
+      "file": "public/libraries/visuals/library.js",
+      "namespace": "visuals",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/visuals/material-maker.js",
+      "namespace": "visuals",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/visuals/photo-tools.js",
+      "namespace": "visuals",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/visuals/picker.js",
+      "namespace": "visuals",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/visuals/set-builder.js",
+      "namespace": "visuals",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/visuals/visual-canvas.js",
+      "namespace": "visuals",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/visuals/visual-engine.js",
+      "namespace": "visuals",
+      "references": 0,
+      "candidates": 2,
+      "edits": 1
+    },
+    {
+      "file": "public/libraries/visuals/visual-file.js",
+      "namespace": "visuals",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/visuals/visual-geometry.js",
+      "namespace": "visuals",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/visuals/visual-house.js",
+      "namespace": "visuals",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/visuals/visual-patterns.js",
+      "namespace": "visuals",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/visuals/visual-photo.js",
+      "namespace": "visuals",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/visuals/visual-settings.js",
       "namespace": "visuals",
       "references": 0,
       "candidates": 0,

@@ -11,8 +11,8 @@ import { previewMany } from "../../documents/widgets/samples.js";
 export const SHOTS = process.env.WIDGET_TRAY_SHOTS || "";
 const PUBLIC = new URL("../../../", import.meta.url);
 const ORIGIN = "http://fm.test";
-const FILES = ["doc-model/firstmate-doc-model.js", "doc-widgets/firstmate-doc-widgets.js", "doc-renderer/firstmate-doc-renderer.js", "doc-markdown/firstmate-markdown.js",
-  "editor-frame/editor-frame.js", "doc-editor/firstmate-doc-editor.js", "doc-widgets/widget-previews.js", "doc-editor/sample-previews.js", "doc-editor/widget-tray.js", "doc-fields/variable-blocks.js", "doc-fields/doc-fields.js", "visual-editor/firstmate-visual-editor.js", "apps/documents/template-editor.js"];
+const FILES = ["doc-model/firstmate-doc-model.js", "doc-widgets/firstmate-doc-widgets.js", "doc-widgets/slide-widgets.js", "doc-renderer/firstmate-doc-renderer.js", "doc-markdown/firstmate-markdown.js",
+  "editor-frame/editor-frame.js", "doc-editor/firstmate-doc-editor.js", "doc-widgets/widget-previews.js", "doc-editor/sample-previews.js", "doc-editor/widget-tray.js", "doc-fields/variable-blocks.js", "doc-fields/doc-fields.js", "visuals/find.js", "visuals/library.js", "visuals/picker.js", "visual-editor/firstmate-visual-editor.js", "apps/documents/template-editor.js"];
 const TYPES: Record<string, string> = { css: "text/css", js: "text/javascript", jpg: "image/jpeg", png: "image/png", webp: "image/webp", svg: "image/svg+xml" };
 export const definitions = new Map<string, DocumentWidgetDefinition>();
 for (const file of await readdir(new URL("../../config-library/snapshot/document_widget/", import.meta.url))) {

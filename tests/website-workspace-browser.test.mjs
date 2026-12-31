@@ -12,8 +12,8 @@ const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Applic
 const SHOTS = process.env.WEBSITE_WORKSPACE_SHOTS || '';
 const ORIGIN = 'http://fm.test';
 const PUBLIC = new URL('../public/', import.meta.url);
-const SCRIPTS = ['doc-model/firstmate-doc-model.js', 'doc-widgets/firstmate-doc-widgets.js', 'doc-renderer/firstmate-doc-renderer.js', 'web-widgets/firstmate-web-widgets.js',
-  'portal-widgets/firstmate-portal-widgets.js', 'editor-frame/editor-frame.js', 'doc-editor/firstmate-doc-editor.js', 'visual-editor/firstmate-visual-editor.js', 'apps/web-editor/app.js'];
+const SCRIPTS = ['doc-model/firstmate-doc-model.js', 'doc-widgets/firstmate-doc-widgets.js', 'doc-widgets/slide-widgets.js', 'doc-renderer/firstmate-doc-renderer.js', 'web-widgets/firstmate-web-widgets.js',
+  'portal-widgets/firstmate-portal-widgets.js', 'editor-frame/editor-frame.js', 'doc-editor/firstmate-doc-editor.js', 'visuals/find.js', 'visuals/library.js', 'visuals/picker.js', 'visual-editor/firstmate-visual-editor.js', 'apps/web-editor/app.js'];
 
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>html,body{margin:0;height:100%;font-family:system-ui,sans-serif;--primary:#b42318}#app{position:fixed;inset:0}</style><script>
@@ -193,7 +193,7 @@ test('something added keeps its size at every width, however tall a section has 
     const hero = await page.evaluate(() => window.__server.definitions.pg_home.root.children[0].id);
     await page.addStyleTag({ content: `.fmde-stage [data-node-id="${hero}"]{min-height:1100px!important}` });
     for (let n = 1; n <= 3; n += 1) {
-      const tile = page.locator('[data-ch-widget-item][title="Lead form"]').first();
+      const tile = page.locator('[data-fmpk-item="el_lead_form"]').first();
       const sheet = page.locator('.fmde-insp-closable [aria-label="Close"]').first();
       if (viewport.width < 900 && await sheet.isVisible()) await sheet.click();
       if (!await tile.isVisible()) await page.locator('[data-ch-tab="widgets"]').first().click();

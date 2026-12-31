@@ -2,9 +2,10 @@
  * FMFind: one search over everything that can go on a slide (docs/architecture/presentation-visuals.md, "Finding things").
  *
  * The person's search box and the assistant's search tool both call this, so they find the same things in the same
- * order. An item is { id, kind, name, about?, trades?, tags?, terms?, brand?, own? }. The company's own trades come
- * first; what belongs only to other trades is returned apart, for the closed "Other trades" part of the list.
- * No DOM, no network: also required by the server.
+ * order. An item is { id, kind, name, about?, trades?, tags?, terms?, choices?, brand?, own? }. The company's own trades
+ * come first; what belongs only to other trades is returned apart, for the closed "Other trades" part of the list.
+ * `slide` is what it is for: { text, estimate: [names of what the estimate lets the customer choose], here: [ids on it] }.
+ * `things` makes that list from what the platform has, so there is one of it. No DOM, no network: also required by the server.
  */
 (function (root, factory) {
   const api = factory();
@@ -36,7 +37,7 @@
     }
     return best;
   }
-  const FIELDS = [['name', 10], ['brand', 7], ['tags', 6], ['terms', 6], ['trades', 5], ['about', 2]];
+  const FIELDS = [['name', 10], ['brand', 7], ['choices', 7], ['tags', 6], ['terms', 6], ['trades', 5], ['about', 2]];
   /** 0 when a word of the search is nowhere in the item. */
   function score(item, query, names) {
     const asked = words(query).map(stem);
@@ -53,13 +54,26 @@
     }
     return total / asked.length + (plain(item.name).startsWith(plain(query)) ? 5 : 0);
   }
+  // Words every slide and estimate has: they say nothing about what fits.
+  const COMMON = new Set('a an and are as at be before after but by can do for from get have here how i if in is it its just like make me more my new no not of on one or our out see so than that the their them there these they this to up us was we what when where which who why will with work you your choose choice option pick add slide project job home house customer company 1 2 3 4 5'.split(' '));
+  const telling = (value) => [...new Set(words(value).map(stem))].filter((word) => word.length > 2 && !COMMON.has(word));
+  /** How well an item suits a slide, from its words and what the estimate has. 0: nothing says so. Under 3 is chance. */
+  function fit(item, slide) {
+    const about = slide || {}, said = telling(about.text), sold = telling(arr(about.estimate).join(' '));
+    if (arr(about.here).includes(item.id) || !(said.length || sold.length)) return 0;
+    const text = [['name', 3], ['choices', 3], ['tags', 2], ['terms', 2]].map(([field, weight]) => [arr(Array.isArray(item[field]) ? item[field] : [item[field]]).flatMap(words).map(stem), weight]);
+    const points = (word) => Math.max(0, ...text.map(([list, weight]) => (list.includes(word) ? weight : 0)));
+    const total = said.reduce((sum, word) => sum + points(word), 0) + sold.reduce((sum, word) => sum + points(word), 0) * 1.2;
+    // A thing with many words would otherwise match everything a little.
+    return total / Math.max(1, Math.sqrt(text.reduce((sum, [list]) => sum + list.length, 0) / 12));
+  }
   /**
-   * find(items, { query, trades, kinds, tags, names }) -> { items, others }
+   * find(items, { query, trades, kinds, tags, names, slide, recent }) -> { items, others }
    * `trades`: the company's own. An item with no trade suits everyone. `others` is what only another trade would use.
    */
   function find(items, options) {
-    const { query = '', trades = [], kinds = [], tags = [], names = {} } = options || {};
-    const mine = new Set(arr(trades)), rows = [];
+    const { query = '', trades = [], kinds = [], tags = [], names = {}, slide = null, recent = [] } = options || {};
+    const mine = new Set(arr(trades)), asked = !!plain(query), rows = [];
     arr(items).forEach((item, index) => {
       if (kinds.length && !kinds.includes(item.kind)) return;
       if (tags.length && !tags.every((tag) => arr(item.tags).includes(tag))) return;
@@ -68,10 +82,88 @@
       const place = arr(trades).findIndex((id) => arr(item.trades).includes(id));
       const other = arr(item.trades).length > 0 && place < 0 && mine.size > 0;
       // The company's first trade a little before its second; what it made itself before what came with FirstMate.
-      rows.push({ item, other, index, points: points + (place >= 0 ? 3 - Math.min(place, 10) * .1 : 0) + (item.own ? 1.5 : 0) + (item.recent ? 1 : 0) });
+      rows.push({ item, other, index, points: points + (place >= 0 ? 3 - Math.min(place, 10) * .1 : 0) + (item.own ? 1.5 : 0) + (item.recent || arr(recent).includes(item.id) ? 1 : 0) + (slide ? Math.min(fit(item, slide), 6) * (asked ? .3 : 1) : 0) });
     });
     rows.sort((a, b) => b.points - a.points || a.index - b.index);
     return { items: rows.filter((row) => !row.other).map((row) => row.item), others: rows.filter((row) => row.other).map((row) => row.item) };
   }
-  return { find, score };
+  /**
+   * What a person sees before typing: a few that fit this slide, the last few they used, then everything of the kind in
+   * order. arrange(items, options as in find + { few }) -> { fits, recent, items, others }
+   */
+  function arrange(items, options) {
+    const opts = Object.assign({}, options, { query: '' }), few = opts.few || 4, all = find(items, Object.assign({}, opts, { slide: null }));
+    const fits = opts.slide ? all.items.map((item, at) => ({ item, at, points: fit(item, opts.slide) })).filter((row) => row.points >= 3).sort((a, b) => b.points - a.points || a.at - b.at).slice(0, few).map((row) => row.item) : [];
+    const used = arr(opts.recent).map((id) => all.items.find((item) => item.id === id) || all.others.find((item) => item.id === id)).filter((item) => item && !fits.includes(item)).slice(0, few);
+    return { fits, recent: used, items: all.items, others: all.others };
+  }
+  /** Words people look a widget up by, beside its name and what its definition says. */
+  const WIDGET_TERMS = {
+    'doc.line_items': ['prices', 'estimate', 'scope', 'total', 'table'], 'doc.payment_schedule': ['payments', 'deposit', 'terms'], 'doc.pay_now': ['payment', 'card', 'checkout', 'deposit'],
+    'doc.signature': ['sign', 'accept', 'approve', 'contract', 'agreement'], 'doc.choice_group': ['options', 'pick'], 'doc.qr': ['code', 'scan', 'link'], 'doc.photo_grid': ['photos', 'pictures', 'gallery', 'before', 'after'],
+    'doc.photo_carousel': ['photos', 'pictures', 'gallery', 'slideshow'], 'doc.media_popup': ['photo', 'video', 'zoom'], 'doc.audio': ['sound', 'voice', 'recording'], 'doc.measurement_report': ['measurements', 'roof', 'report', 'area'],
+    'doc.layers_diagram': ['layers', 'diagram'], 'doc.financing': ['monthly', 'loan', 'payments'], 'doc.money_metrics': ['money', 'totals'], 'doc.form_field': ['form', 'question', 'input']
+  };
+  // A photo or a video is media, and a visualization is offered set by set.
+  const APART = new Set(['doc.photo', 'doc.video', 'doc.visual']);
+  const offered = (widget) => !!widget && String(widget.id || '').startsWith('doc.') && !APART.has(widget.id) && widget.offer !== false;
+  const drop = (row) => Object.fromEntries(Object.entries(row).filter(([, value]) => value !== undefined && value !== null && value !== ''));
+  const widgetThing = (widget) => drop({ id: widget.id, kind: 'widget', name: widget.title || widget.id, about: widget.about || widget.description, icon: widget.icon, trades: widget.trades, tags: widget.tags, terms: [...arr(widget.terms), ...arr(WIDGET_TERMS[widget.id])], widget: widget.id });
+  /** A widget that comes with something in it (tabs with their pages): it stands in for the bare one it `covers`. */
+  const starterThing = (starter) => drop({ ...widgetThing({ ...starter, id: `starter:${starter.id}`, title: starter.name }), widget: undefined, starter: starter.id, covers: starter.widget || `doc.${starter.id}` });
+  function partThings(part) {
+    return arr(part.presets).map((preset) => {
+      const title = String(part.title || ''), label = String(preset.label || preset.title || preset.id);
+      return drop({
+        id: `${part.id}:${preset.id}`, kind: 'choice', name: !label || title === label || part.presets.length < 2 ? title || label : `${title}: ${label.charAt(0).toLowerCase()}${label.slice(1)}`, about: part.description, icon: part.icon,
+        trades: part.trades, tags: [...arr(part.tags), 'choices', 'prices'], terms: [...arr(part.terms), 'options', 'price', 'upgrade', 'good better best'], part: part.id, preset: preset.id
+      });
+    });
+  }
+  /** Every slide of the library's decks. One that only titles or closes a deck is offered once, not per deck. */
+  function slideThings(decks) {
+    const seen = new Set();
+    return arr(decks).flatMap((deck) => arr(deck.data && deck.data.layout && deck.data.layout.pages).map((page, index) => {
+      const name = String(page.name || '').trim() || `${deck.data.name} ${index + 1}`;
+      if (page.popup || seen.has(plain(name))) return null;
+      seen.add(plain(name));
+      return drop({ id: `slide:${deck.id}:${page.id}`, kind: 'slide', name, detail: deck.data.name, icon: 'fa-desktop', trades: deck.data.trades, tags: deck.data.tags, terms: deck.data.terms, deck: deck.id, page: page.id });
+    }).filter(Boolean));
+  }
+  /**
+   * Everything that can be added to a slide, as one list: the picker draws it and the assistant's search reads it.
+   * things({ visuals: rows of the library, parts: FMDocParts.list(), decks: presentation_deck entries,
+   *          widgets: FMDocWidgets.list(), buttons: { next, back } names or false }) -> items for find() and arrange()
+   * kinds: visual_set (visual_material, visual_scene as given) | choice { part, preset } | slide { deck, page } | button { button } | widget { widget }
+   */
+  function things(sources) {
+    const { visuals, parts, decks, widgets, starters, buttons } = sources || {}, ready = arr(starters).map(starterThing), covered = new Set(ready.map((item) => item.covers)), names = Object.assign({ next: 'Next button', back: 'Back button' }, buttons);
+    return [
+      ...arr(visuals), ...arr(parts).flatMap(partThings), ...slideThings(decks),
+      ...(buttons === false ? [] : ['next', 'back'].map((button) => ({ id: `button:${button}`, kind: 'button', name: names[button], icon: 'fa-arrow-pointer', terms: ['click', 'link'], button }))),
+      ...ready, ...arr(widgets).filter((widget) => offered(widget) && !covered.has(widget.id)).map(widgetThing)
+    ];
+  }
+  /**
+   * What a part called `name` most likely wears, so a counter starts as a countertop and a roof as shingles. `rows` are
+   * materials ({ id, sort, trades }), `trades` the ones it is for, `vocabulary` each trade's own words ({ roofing: ['Roof', …] }).
+   * A sort that is the word itself; then, of what the trade that uses the word lists and the sorts with the word in them,
+   * the one there is most of. A name that says nothing gets what there is most of for those trades.
+   */
+  function wears(name, rows, trades, vocabulary) {
+    const said = words(name).map(stem), all = arr(rows).filter((row) => row && row.sort), lexicon = vocabulary || {}, own = arr(trades);
+    const sorted = [...all.filter((row) => arr(row.trades).some((trade) => own.includes(trade))), ...all.filter((row) => !arr(row.trades).some((trade) => own.includes(trade)))];
+    const same = (word, sort) => { const key = plain(sort).split(' ').map(stem); return key.length === 1 && (key[0] === word || (word.length > 3 && key[0].startsWith(word))); };
+    const listed = (trade) => { for (const word of arr(lexicon[trade]).flatMap(words).map(stem)) { const row = sorted.find((entry) => arr(entry.trades).includes(trade) && same(word, entry.sort)); if (row) return row; } return null; };
+    for (const word of said) { const row = sorted.find((entry) => same(word, entry.sort)); if (row) return row; }
+    const many = (row) => all.filter((entry) => entry.sort === row.sort).length;
+    const close = [...Object.keys(lexicon).filter((trade) => arr(lexicon[trade]).flatMap(words).map(stem).some((word) => said.includes(word))).map(listed),
+      ...sorted.filter((row) => plain(row.sort).split(' ').map(stem).some((word) => word.length > 3 && said.includes(word)))].filter(Boolean);
+    const most = (list) => list.reduce((best, row) => (!best || many(row) > many(best) ? row : best), null);
+    if (close.length) return most(close);
+    for (const trade of own) { const row = listed(trade); if (row) return row; }
+    return most(sorted.filter((row) => arr(row.trades).some((trade) => own.includes(trade)))) || most(sorted);
+  }
+
+  return { find, arrange, fit, score, things, offered, widgetThing, wears };
 });

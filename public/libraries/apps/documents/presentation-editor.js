@@ -90,7 +90,7 @@
     // What the slides are filled with: the company and "your customer" (the server's `company`, as in the card's picture),
     // what the host knows better (`scope`: this customer), and sample prices.
     const branding = obj(global.__APP?.orgBranding || global.Portal?.cfg?.branding), sample = global.FMRoofingPresentation;
-    let company = {};
+    let company = {}, media = null;
     const tell = () => { listeners.forEach((fn) => fn()); };
 
     // ---------------------------------------------------------------- saving
@@ -171,10 +171,13 @@
         document: baseline ? JSON.parse(baseline) : clone(open.layout),
         shell: (extra) => head.shell(extra), palette: EF().palette('presentation'),
         ...(company.theme ? { theme: company.theme } : {}), themeContext: opts.themeContext || { branding, ...(company.theme_vars ? { overrides: company.theme_vars } : {}) },
-        media: opts.media || (global.PlatformAPI?.media?.fileUrl ? { url: (ref, variant) => { const media = typeof ref === 'string' ? { media_id: ref } : obj(ref); return media.url || (text(media.media_id || media.id) ? global.PlatformAPI.media.fileUrl(orgId, text(media.media_id || media.id), variant || media.variant || 'original') : ''); } } : undefined),
+        media: opts.media || (media ||= global.FMPresentationMedia?.create({ orgId, owner: { type: 'document_template', id: moduleId }, dropped: (id) => editor?.dropMedia(id) })),
         scope: { org: company.org, customer: company.customer, ...obj(opts.scope) }, ...(sample ? { sampleState: sample.priceSample(sample.sampleState()), priceSample: sample.priceSample } : {}),
         chrome: { orgId },
         agent: place.frame.agent,
+        // A slide that plays another presentation plays it here too, as it is published.
+        openPresentation: async (id) => { const played = obj(obj(await request(`/presentation-modules/${encodeURIComponent(id)}/play`, 'GET')).presentation); return { document: played.layout, widgetData: obj(played.widgetData), theme: played.theme, themeContext: { branding, overrides: obj(played.theme_vars) } }; },
+        presentations: async () => (obj(await request('/presentation-modules', 'GET')).modules || []).filter((entry) => entry.id !== moduleId).map((entry) => ({ id: entry.id, name: entry.name })),
         onChange: (doc) => settle(doc)
       });
       if (slide) editor.showSlide(slide);
@@ -185,7 +188,7 @@
     const failure = () => { if (!place) return; place.el.innerHTML = `<div class="fmpeh-wait" role="alert"><span>${esc(text(broken?.message) || lt('present_open_failed', 'The presentation could not be opened.'))}</span><button type="button" class="efr-btn">${esc(lt('present_close', 'Close'))}</button></div>`; place.el.querySelector('button').addEventListener('click', () => void close()); };
 
     // ------------------------------------------------------------- open, close
-    const beforeUnload = (event) => { if (saver.dirty || saver.state === 'saving') { event.preventDefault(); event.returnValue = ''; } };
+    const beforeUnload = (event) => { if (saver.dirty || saver.state === 'saving' || media?.busy()) { event.preventDefault(); event.returnValue = ''; } };
     async function close() {
       if (closing) return;
       if (open) await flush();

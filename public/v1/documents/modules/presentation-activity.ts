@@ -17,7 +17,9 @@ export const activityEventSchema = z.object({
   /** The element that was used, and what in it: a pop-up, a layer, an option, a link's kind. */
   node: ref.optional(), what: ref.optional(), value: z.union([ref, z.number(), z.boolean()]).optional(),
   /** `slide`, `open` and `video`: how long it was looked at, with idle time left out. */
-  ms: z.number().int().min(0).max(24 * 3600_000).optional()
+  ms: z.number().int().min(0).max(24 * 3600_000).optional(),
+  /** The same stay, continued: a long one is sent in pieces, so what was seen is known even if the last piece never comes. */
+  more: z.literal(true).optional()
 }).strict();
 export type ActivityEvent = z.infer<typeof activityEventSchema>;
 export const activityBatchSchema = z.object({
@@ -27,6 +29,8 @@ export const activityBatchSchema = z.object({
   part: z.number().int().min(1).max(5000),
   /** Someone of ours with the customer beside them, or the customer alone with a link. A preview is not recorded. */
   how: z.enum(["in_person", "link"]), version: z.string().max(80).optional(),
+  /** When the sitting began by the device's clock: one kept offline is counted on its own day. The server holds it to what is possible. */
+  began: z.string().datetime().optional(),
   events: z.array(activityEventSchema).min(1).max(200)
 }).strict();
 export type ActivityBatch = z.infer<typeof activityBatchSchema>;

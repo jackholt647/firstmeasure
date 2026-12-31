@@ -2758,7 +2758,8 @@
         .fmdx-pb-way-text{display:grid;gap:3px;min-width:0}
         .fmdx-pb-way-text strong{font-size:14px;color:var(--fm-text,#101828)}
         .fmdx-pb-way-text small{font-size:12.5px;line-height:1.45;color:var(--fm-text-3,#667085)}
-        .fmdx-pb-way .fmdx-pb-launch{grid-column:2;margin-top:8px}
+        .fmdx-pb-way-do{grid-column:2;margin-top:8px;display:flex;flex-wrap:wrap;gap:8px}
+        .fmdx-pb-way-do [data-ready]{color:var(--fm-success,#067647)}
         .fmdx-pb-present h3{margin:0;font-size:17px;color:var(--fm-text,#101828)}
         .fmdx-pb-facts{display:grid;gap:4px;padding:14px 16px;background:var(--fm-surface-2,#f9fafb);border-radius:14px}
         .fmdx-pb-facts div{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--fm-text-2,#344054)}
@@ -2942,7 +2943,7 @@
         }
       };
       // Presenting (GP-613): the two ways a customer goes through the presentation, each its own card in one column from
-      // the top of the pane: here, full screen, or on their own from an emailed link (sendPresentation, asked here).
+      // the top of the pane: here, full screen (and ready for a home with no signal), or on their own from a link.
       const presentWidget = {
         mount(el){
           ensureProposalBuilderStyles();
@@ -2954,13 +2955,17 @@
             state.presentOptions = options;
             const can = canPresent(options);
             const total = proposalTotalCents(doc);
-            const contact = objectValue(projectContacts().find((entry) => entry.primary && entry.email) || projectContacts().find((entry) => entry.email));
+            const contact = objectValue(projectContacts().find((entry) => entry.primary) || projectContacts()[0]);
+            const ready = can ? await presentationReadyAt(docId) : '';
+            if (gone) return;
             const customer = firstText(contact.name, project().customer_name, project().name, project().title, pbText('pb_present_customer_none', 'This project\'s customer'));
-            const choice = (attr, icon, title, note, button, enabled) => `<div class="fmdx-pb-way">
+            const choice = (attr, icon, title, note, button, more = '') => `<div class="fmdx-pb-way">
                 <span class="fmdx-pb-way-icon"><i class="fas ${icon}" aria-hidden="true"></i></span>
                 <div class="fmdx-pb-way-text"><strong>${esc(title)}</strong><small>${esc(note)}</small></div>
-                <button type="button" class="fmdx-btn ${attr === 'data-pb-launch' ? 'primary ' : ''}fmdx-pb-launch" ${attr} ${enabled ? '' : 'disabled'}>${esc(button)}</button>
+                <div class="fmdx-pb-way-do"><button type="button" class="fmdx-btn ${attr === 'data-pb-launch' ? 'primary ' : ''}fmdx-pb-launch" ${attr}>${esc(button)}</button>${more}</div>
               </div>`;
+            const offline = (at) => `<i class="fas ${at ? 'fa-circle-check' : 'fa-download'}" aria-hidden="true"></i> ${esc(at ? pbText('pb_present_offline_ready', 'Ready for offline') : pbText('pb_present_offline', 'Get ready for offline'))}`;
+            const offlineButton = can && offlineHere() ? `<button type="button" class="fmdx-btn" data-pb-offline ${ready ? 'data-ready' : ''} title="${esc(ready ? pbText('pb_present_offline_again', 'Saved on this device {when}. Press to save it again.', { when: new Date(ready).toLocaleString() }) : pbText('pb_present_offline_tip', 'Saves the slides, pictures, 3D and videos on this device'))}">${offline(ready)}</button>` : '';
             el.innerHTML = `<div class="fmdx-pb-pane"><div class="fmdx-pb-present">
               <h3>${esc(firstText(doc.title, pbText('pb_proposal', 'Proposal')))}</h3>
               <div class="fmdx-pb-facts">
@@ -2968,20 +2973,23 @@
                 ${total ? `<div><span>${esc(pbText('pb_present_total', 'Total'))}</span><strong>${esc(moneyFromCents(total))}</strong></div>` : ''}
                 <div><span>${esc(pbText('pb_present_choices', 'Customer choices'))}</span><strong>${esc(String(Number(objectValue(doc.params).customer_choice_count) || 0))}</strong></div>
               </div>
-              ${can ? `${choice('data-pb-launch', 'fa-chalkboard-user', pbText('pb_present_here', 'Present it now'), pbText('pb_present_note', 'The presentation opens full screen on the live prices of this draft. The customer can pick their options, sign and pay at the end.'), pbText('pb_present_launch', 'Launch presentation'), true)}
-              ${choice('data-pb-share', 'fa-envelope', pbText('pb_present_share', 'Email them a link'), cleanText(contact.email)
-                ? pbText('pb_present_share_note', '{name} goes through it on their own at {email}. You review their choices before a contract goes out.', { name: firstText(contact.name, contact.email), email: cleanText(contact.email) })
-                : pbText('pb_present_share_none', 'Add the customer\u2019s email to the project first.'), pbText('pb_present_share_go', 'Email link'), !!cleanText(contact.email))}`
+              ${can ? `${choice('data-pb-launch', 'fa-chalkboard-user', pbText('pb_present_here', 'Present it now'), pbText('pb_present_here_note', 'Full screen, on the prices of this draft. They pick their options and sign at the end.'), pbText('pb_present_launch', 'Launch presentation'), offlineButton)}
+              ${choice('data-pb-share', 'fa-paper-plane', pbText('pb_present_send', 'Send it to them'), pbText('pb_present_send_note', 'They go through it on their own. You review their choices before a contract goes out.'), pbText('pb_present_send_go', 'Send'))}`
               : `<p class="fmdx-pb-note" style="margin:0">${esc(pbText('pb_present_unavailable', "This proposal's template has no presentation. Send it instead, or ask the agent."))}</p>`}
             </div></div>`;
             el.querySelector('[data-pb-launch]')?.addEventListener('click', () => { void openPresentation(); });
-            el.querySelector('[data-pb-share]')?.addEventListener('click', async (event) => {
+            el.querySelector('[data-pb-share]')?.addEventListener('click', () => { void sendPresentation(); });
+            el.querySelector('[data-pb-offline]')?.addEventListener('click', async (event) => {
               const button = event.currentTarget;
               button.disabled = true;
-              const sent = await sendPresentation({ confirmed: true });
+              button.innerHTML = `<i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i> ${esc(pbText('pb_present_offline_saving', 'Saving'))}`;
+              let at = ready;
+              try { at = await readyPresentation(docId); }
+              catch (error) { showToast('Presentation', isOffline(error) ? 'This needs a connection.' : errorMessage(error, 'It could not be saved on this device.'), false); }
               if (gone || !button.isConnected) return;
-              button.disabled = sent;
-              if (sent) button.innerHTML = `<i class="fas fa-check" aria-hidden="true"></i> ${esc(pbText('pb_present_share_done', 'Sent'))}`;
+              button.disabled = false;
+              button.toggleAttribute('data-ready', !!at);
+              button.innerHTML = offline(at);
             });
           };
           void show();
@@ -4222,7 +4230,7 @@
         { label: dw('document_duplicate', 'Duplicate'), icon: 'fa-copy', run: async () => { await flushAllWrites(); await duplicateDoc(state.doc, null); } },
         ...(open && cleanText(doc.document_type).toLowerCase() === 'proposal' && isMultiOptionDoc(doc, objectValue(doc.params)) ? [{ label: dw('document_add_option', 'Add an option'), icon: 'fa-layer-group', run: () => void addVariant() }] : []),
         ...(deck && window.FMPresentationEditorHost ? [{ label: dw('document_edit_presentation', 'Edit presentation'), icon: 'fa-pen-ruler', run: () => editPresentation(objectValue(objectValue(state.presentOptions).presentation).moduleId) }] : []),
-        ...(deck ? [{ label: dw('document_send_presentation', 'Email the presentation'), icon: 'fa-envelope-open-text', run: () => void sendPresentation() }] : [])
+        ...(deck ? [{ label: dw('document_send_the_presentation', 'Send the presentation'), icon: 'fa-paper-plane', run: () => void sendPresentation() }] : [])
       ];
     }
     function loadPresentOptions(){
@@ -6069,26 +6077,94 @@
         if (result.saved) showToast('Presentation', 'Saved. New proposals use this version.', true);
       } catch (error) { showToast('Presentation', errorMessage(error, 'The presentation editor could not be opened.'), false); }
     }
-    /** Email the customer a link to go through the presentation on their own. */
-    async function sendPresentation(options = {}){
+    /**
+     * What "Send" needs to know and do, on a slide or in the project window: a link of the customer's own, by link or code,
+     * by text or by email, for as long as it is meant to work (doc-present/firstmate-present-tools.js, `sendSheet`).
+     */
+    function presentationSending(share){
+      const contacts = projectContacts(), first = objectValue(contacts.find((entry) => entry.primary) || contacts[0]);
+      const every = (name) => [...new Set([first, ...contacts].map((entry) => cleanText(objectValue(entry)[name])).filter(Boolean))];
+      return {
+        emails: every('email'), phones: every('phone'),
+        create: async ({ way, to, message, days, access, slide }) => {
+          const name = way === 'link' ? '' : cleanText(objectValue(contacts.find((entry) => cleanText(entry[way === 'text' ? 'phone' : 'email']) === to)).name);
+          const recipients = way === 'link' ? [] : [{ ...(name ? { name } : {}), ...(way === 'text' ? { phone: to } : { email: to }) }];
+          const result = objectValue(await share({
+            access, expiresAt: new Date(Date.now() + days * 86400000).toISOString(), ...(slide ? { slide } : {}), ...(message ? { message } : {}),
+            ...(access === 'choose' && way !== 'email' ? { contract: { signer: 'customer' } } : {}), // no email in it to say who signs
+            ...(recipients.length ? { deliver: true, recipients } : {})
+          }));
+          const missed = undeliveredEmails(result), unsent = arrayValue(result.texted).map(objectValue).find((entry) => entry.ok === false || entry.success === false);
+          if (missed.length) throw new Error(undeliveredText(missed));
+          if (unsent) throw new Error(firstText(unsent.message, unsent.error, 'The text did not go out.'));
+          return { url: cleanText(result.url) };
+        }
+      };
+    }
+    /** The presentation of this draft as it is on its latest lines: the one already started, or a new one. */
+    async function preparedPresentation(request, documentId){
+      const read = (response) => objectValue(objectValue(response).presentation);
+      await flushAllWrites();
+      const open = arrayValue((await presentationOptions(documentId)).presentations).map(objectValue).find((entry) => entry.frozen !== true);
+      if (!open) return read(await request('/presentations', 'POST', { documentId }));
+      const current = read(await request(`/presentations/${encodeURIComponent(open.id)}`));
+      return read(await request(`/presentations/${encodeURIComponent(open.id)}/evaluate`, 'POST', { expectedRevision: current.revision, refresh: true }));
+    }
+    /** A link for the customer to go through the presentation on their own. Resolves true once one was made. */
+    async function sendPresentation(){
       const request = presentationRequest();
       const documentId = cleanText(state.doc?.id);
-      if (!documentId) return false;
-      // The proposal builder's Present card (GP-613) is the question itself: it asks nothing more.
-      if (options.confirmed !== true && !window.confirm('Email the customer a link to this presentation? They can make their own choices; you review them before a contract goes out.')) return false;
-      try {
-        await flushAllWrites();
-        const read = (response) => objectValue(objectValue(response).presentation);
-        const open = arrayValue((await presentationOptions(documentId)).presentations).map(objectValue).find((entry) => entry.frozen !== true);
-        let current = open ? read(await request(`/presentations/${encodeURIComponent(open.id)}`)) : read(await request('/presentations', 'POST', { documentId }));
-        if (open) current = read(await request(`/presentations/${encodeURIComponent(open.id)}/evaluate`, 'POST', { expectedRevision: current.revision, refresh: true }));
-        const contact = objectValue(projectContacts().find((entry) => entry.primary && entry.email) || projectContacts().find((entry) => entry.email));
-        if (!cleanText(contact.email)) { showToast('Presentation', 'Add the customer\u2019s email to the project first.', false); return false; }
-        const shared = objectValue(await request(`/presentations/${encodeURIComponent(current.id)}/shares`, 'POST', { expectedRevision: current.revision, access: 'choose', deliver: true, recipients: [{ name: firstText(contact.name, contact.email), email: cleanText(contact.email) }] }));
-        const missed = undeliveredEmails(shared);
-        showToast('Presentation', missed.length ? undeliveredText(missed) : `${firstText(contact.name, contact.email)} has been emailed a link.`, !missed.length);
-        return !missed.length;
-      } catch (error) { showToast('Presentation', errorMessage(error, 'The presentation could not be sent.'), false); return false; }
+      if (!documentId || !window.FMDocPresent) return false;
+      let tools;
+      try { tools = await window.FMDocPresent.loadTools(); } catch (error) { showToast('Presentation', 'This needs a connection.', false); return false; }
+      const host = document.createElement('div');
+      host.style.cssText = 'position:fixed;inset:0;z-index:2147483540;overflow:hidden';
+      host.tabIndex = -1;
+      const from = document.activeElement;
+      document.body.append(host);
+      return new Promise((resolve) => {
+        let made = false;
+        const sending = presentationSending(async (input) => {
+          const current = await preparedPresentation(request, documentId);
+          const result = await request(`/presentations/${encodeURIComponent(current.id)}/shares`, 'POST', { expectedRevision: current.revision, ...input });
+          made = true;
+          return result;
+        });
+        tools.sendSheet(host, { ...sending, onClose: () => { setTimeout(() => host.remove(), 320); resolve(made); } }, from);
+      });
+    }
+
+    // ---------------------------------------------------------------- ready for offline
+    const isOffline = (error) => { const code = firstText(objectValue(objectValue(error).data).error, objectValue(error).code); return code === 'offline_unavailable' || (!Number(objectValue(error).status || 0) && navigator.onLine === false); };
+    const offlineHere = () => { const now = window.PlatformOffline?.state?.(); return !!(now && now.supported && now.controlled); };
+    const preparedKey = (documentId) => `fm-presentation-ready:${orgId()}:${documentId}`;
+    /** When this draft's presentation was last put on this device, or '' when it is not (or no longer) here. */
+    async function presentationReadyAt(documentId){
+      if (!offlineHere()) return '';
+      let at = '';
+      try { at = localStorage.getItem(preparedKey(documentId)) || ''; } catch (e) { /* private window */ }
+      if (!at) return '';
+      const pin = arrayValue(await window.PlatformOffline.pinned().catch(() => [])).map(objectValue).find((entry) => entry.project === projectId());
+      return pin && pin.refreshedAt ? at : '';
+    }
+    /** Puts the presentation on this device, whole: its slides, pictures, 3D and videos, on the latest prices. */
+    async function readyPresentation(documentId){
+      const current = await preparedPresentation(presentationRequest(), documentId);
+      const pin = objectValue(await window.PlatformOffline.pinProject(orgId(), projectId()));
+      if (!pin.refreshedAt) throw new Error('It could not all be saved on this device. Try again with a better connection.');
+      const videos = new Set();
+      const look = (value) => {
+        if (Array.isArray(value)) { value.forEach(look); return; }
+        if (!value || typeof value !== 'object') return;
+        const id = cleanText(value.media_id);
+        if (id && /^video\//.test(firstText(value.content_type, value.mime_type))) { const url = mediaBridge().url(value); if (url) videos.add(new URL(url, location.href).pathname + new URL(url, location.href).search); }
+        Object.values(value).forEach(look);
+      };
+      look(objectValue(current.layout).pages);
+      if (videos.size) await window.PlatformOffline.keepFiles(orgId(), projectId(), [...videos]);
+      const at = new Date().toISOString();
+      try { localStorage.setItem(preparedKey(documentId), at); } catch (e) { /* private window */ }
+      return at;
     }
     /** The company's colors as the variables slides use, for a deck opened before the document's theme has resolved. */
     function presentationColors(presentation){
@@ -6100,7 +6176,8 @@
     function presentationRequest(){
       const platform = window.PlatformAPI;
       const base = new URL(platform.baseUrl().replace(/\/platform\/?$/, '/document-modules'), location.href).href.replace(/\/$/, '');
-      return (path, method = 'GET', body) => platform.request(`${base}/organizations/${encodeURIComponent(orgId())}${path}`, { method, ...(body === undefined ? {} : { body }) });
+      const address = (path) => `${base}/organizations/${encodeURIComponent(orgId())}${path}`;
+      return Object.assign((path, method = 'GET', body) => platform.request(address(path), { method, ...(body === undefined ? {} : { body }) }), { address });
     }
     /** What this draft's last step offers: { offers, presentation, presentations }. Empty when it offers nothing. */
     async function presentationOptions(documentId){
@@ -6115,28 +6192,45 @@
       const request = presentationRequest();
       const parts = window.FMDocParts;
       const documentId = cleanText(state.doc?.id);
-      if (!documentId || !window.FMDocPresent || !parts) return;
+      if (!documentId || !window.FMDocPresent || !parts || document.querySelector('.fmdx-present-overlay')) return;
       const read = (response) => objectValue(objectValue(response).presentation);
-      let current;
-      try {
-        await flushAllWrites();
-        // Carry on with the presentation already started for this draft, on its latest lines.
-        const open = arrayValue((await presentationOptions(documentId)).presentations).map(objectValue).find((entry) => entry.frozen !== true);
-        if (open) {
-          current = read(await request(`/presentations/${encodeURIComponent(open.id)}`));
-          current = read(await request(`/presentations/${encodeURIComponent(open.id)}/evaluate`, 'POST', { expectedRevision: current.revision, refresh: true }));
-        } else current = read(await request('/presentations', 'POST', { documentId }));
-      } catch (error) { showToast('Present', errorMessage(error, 'The presentation could not be opened.'), false); return; }
-      if (state.destroyed || !current.id) return;
-
       const overlay = document.createElement('div');
       overlay.className = 'fmdx-present-overlay';
       overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483540;background:#0b0d12'; // above the project window
       document.body.appendChild(overlay);
-      let player = null;
+      const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const motion = [{ opacity: 0, transform: 'scale(.985)' }, { opacity: 1, transform: 'none' }];
+      if (!still) overlay.animate?.(motion, { duration: 200, easing: 'cubic-bezier(.22,.8,.26,1)' });
+      let player = null, activity = null;
+      let closed = false;
+      const from = document.activeElement;
+      const close = () => {
+        if (closed) return;
+        closed = true;
+        activity?.stop();
+        const gone = () => { try { player?.destroy(); } catch (e) {} overlay.remove(); if (from?.isConnected) from.focus?.({ preventScroll: true }); };
+        const leaving = still ? null : overlay.animate?.(motion.slice().reverse(), { duration: 170, easing: 'ease-in', fill: 'both' });
+        if (leaving) leaving.finished.then(gone, gone); else gone();
+      };
+      // Asked for now, while the tap still counts as one: the slides are drawn into it when they come.
+      try { overlay.requestFullscreen?.().catch(() => {}); } catch (e) { /* not here */ }
+      const flushed = flushAllWrites();
+      flushed.catch(() => {});
+      let current, started = false;
+      try {
+        // Carry on with the presentation already started for this draft. What it last held is shown at once; its latest
+        // lines and prices follow (below), before anybody has come to a price.
+        const known = state.presentOptions && cleanText(state.doc?.id) === documentId ? arrayValue(state.presentOptions.presentations).map(objectValue).find((entry) => entry.frozen !== true) : null;
+        const open = known || arrayValue((await presentationOptions(documentId)).presentations).map(objectValue).find((entry) => entry.frozen !== true);
+        if (open) current = read(await request(`/presentations/${encodeURIComponent(open.id)}`));
+        if (current && cleanText(objectValue(current.source).documentId) !== documentId) current = null;
+        if (!current || current.frozen === true) { await flushed; current = read(await request('/presentations', 'POST', { documentId })); started = true; }
+      } catch (error) { showToast('Present', isOffline(error) ? 'This presentation is not on this device. Get it ready while you have a connection.' : errorMessage(error, 'The presentation could not be opened.'), false); close(); return; }
+      if (state.destroyed || !current.id || closed) { close(); return; }
+      if (started && state.presentOptions) state.presentOptions = { ...state.presentOptions, presentations: [{ id: current.id, revision: current.revision, frozen: false }] };
+
       // Writes go one at a time, each on the revision the one before returned.
       let writes = Promise.resolve();
-      const close = () => { try { player?.destroy(); } catch (e) {} overlay.remove(); };
       // Everything from here happens in front of the customer, so it stays in
       // the presentation: nothing of the app shows until the device is handed back.
       const company = firstText(objectValue(window.__APP?.orgBranding || window.Portal?.cfg?.branding).name, window.__APP?.orgName, window.Portal?.cfg?.orgName, 'our team');
@@ -6299,28 +6393,68 @@
       const rereadPresentation = async (known) => {
         try { return read(await request(`/presentations/${encodeURIComponent(known.id)}`)); } catch (e) { return known; }
       };
+      // What was looked at, timed (firstmate-present-activity.js); the company can turn it off.
+      activity = window.FMPresentActivity?.start({ config: current.activity, how: 'in_person', key: current.id, root: overlay,
+        send: window.FMPresentActivity.throughPlatform(window.PlatformAPI, request.address(`/presentations/${encodeURIComponent(current.id)}/activity`)) });
+      const theme = () => ({ theme: objectValue(state.resolved?.theme), themeContext: { branding: objectValue(window.__APP?.orgBranding || window.Portal?.cfg?.branding), overrides: { ...presentationColors(current), ...objectValue(state.resolved?.theme_vars) } } });
+      const at = (path) => `/presentations/${encodeURIComponent(current.id)}${path}`;
+      /** One change to the presentation, after the ones before it. */
+      const write = (path, body) => (writes = writes.catch(() => {}).then(async () => {
+        current = read(await request(at(path), 'PATCH', { expectedRevision: current.revision, ...body }));
+        player.sync(current);
+        return current;
+      }));
+      const live = {
+        state: parts.stateFromPresentation(current),
+        readonly: current.frozen === true,
+        // A choice can bring a slide or take one away; the player follows what the server answers.
+        onInput: async (input) => { const body = parts.inputWrite(input); return body ? parts.stateFromPresentation(await write('/inputs', body)) : null; },
+        onError: (error) => showToast('Present', isOffline(error) ? 'This needs a connection.' : errorMessage(error, 'That choice could not be saved.'), false)
+      };
       player = window.FMDocPresent.mount(overlay, {
         document: current.layout,
         widgetData: objectValue(current.widgetData),
         orgId: orgId(),
-        theme: objectValue(state.resolved?.theme),
-        themeContext: { branding: objectValue(window.__APP?.orgBranding || window.Portal?.cfg?.branding), overrides: { ...presentationColors(current), ...objectValue(state.resolved?.theme_vars) } },
+        ...theme(),
         mediaUrl: (ref, variant) => mediaBridge().url(ref, variant),
-        live: {
-          state: parts.stateFromPresentation(current),
-          readonly: current.frozen === true,
-          onInput: (input) => (writes = writes.catch(() => {}).then(async () => {
-            const write = parts.inputWrite(input);
-            if (!write) return null;
-            current = read(await request(`/presentations/${encodeURIComponent(current.id)}/inputs`, 'PATCH', { expectedRevision: current.revision, ...write }));
-            return parts.stateFromPresentation(current);
-          })),
-          onError: (error) => showToast('Present', errorMessage(error, 'That choice could not be saved.'), false)
+        fullscreenEl: overlay,
+        live,
+        keptBack: arrayValue(current.kept_back).map((entry) => cleanText(objectValue(entry).id)),
+        presenter: {
+          mayUnlock: hasPermission('manage_company_settings'),
+          // A slide its own rule keeps back is not this customer's to bring in; only what was left out by hand is.
+          onKeepBack: async (_all, id) => {
+            const hidden = arrayValue(current.hidden_slides).map(cleanText);
+            await write('/slides', { hidden: hidden.includes(id) ? hidden.filter((entry) => entry !== id) : [...hidden, id] });
+            return arrayValue(current.kept_back).map((entry) => cleanText(objectValue(entry).id));
+          },
+          onSaveDrawing: (drawing) => request(at('/drawings'), 'POST', drawing),
+          send: presentationSending((input) => (writes = writes.catch(() => {}).then(async () => {
+            const result = await request(at('/shares'), 'POST', { expectedRevision: current.revision, ...input });
+            current = await rereadPresentation(current);
+            return result;
+          })))
         },
-        onAction: (name) => { if (name === 'sign') sign(); else if (name === 'send') finish(); },
+        openPresentation: async (id) => { const other = read(await request(at(`/played/${encodeURIComponent(id)}`))); return { document: other.layout, widgetData: objectValue(other.widgetData), ...theme() }; },
+        onActivity: (event) => activity?.note(event),
+        onAction: (name) => { if (name === 'sign' || name === 'send') activity?.hold(); if (name === 'sign') sign(); else if (name === 'send') finish(); },
         onExit: close
       });
-      try { player.fullscreen(); } catch (e) { /* needs a user gesture; the top bar has the button */ }
+      if (started) return;
+      // The latest lines and prices of the draft. Whatever is chosen meanwhile waits for them.
+      const drawn = JSON.stringify([current.layout, current.widgetData]);
+      writes = (async () => {
+        try { await flushed; current = read(await request(at('/evaluate'), 'POST', { expectedRevision: current.revision, refresh: true })); }
+        catch (error) {
+          // No signal: the prices are the last ones the server gave, and say so.
+          if (isOffline(error)) current = { ...current, prices_waiting: true };
+          else if (!closed) showToast('Present', errorMessage(error, 'The latest prices could not be read.'), false);
+        }
+        if (closed) return;
+        live.state = parts.stateFromPresentation(current);
+        if (JSON.stringify([current.layout, current.widgetData]) === drawn) { player.setState(live.state); player.sync(current); }
+        else player.update({ document: current.layout, widgetData: objectValue(current.widgetData), keptBack: arrayValue(current.kept_back).map((entry) => cleanText(objectValue(entry).id)), live });
+      })();
     }
 
     // ================================================================ send

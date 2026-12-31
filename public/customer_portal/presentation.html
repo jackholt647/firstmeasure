@@ -1,8 +1,9 @@
 <!doctype html>
 <!-- A presentation opened from a link sent to the customer. The token is in the
      URL fragment (never sent to the server in a request line or logged as a
-     path); the page runs the same player the salesperson presents with, and
-     its buttons mean the same thing. -->
+     path), with the slide to open at behind it (#token?slide=id). The page runs
+     the same player the salesperson presents with, and its buttons mean the
+     same thing. A showroom link (`kiosk`) plays round and round. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -10,12 +11,26 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <title>Presentation</title>
+<script>
+// Asked for before anything else loads: the slides and the player arrive together.
+(function () {
+  const [token, more] = location.hash.replace(/^#/, '').split('?');
+  const at = window.presentationLink = { token: '', slide: new URLSearchParams(more || '').get('slide') || '', base: '' };
+  try { at.token = decodeURIComponent(token); } catch (e) { /* not a link of ours */ }
+  if (!at.token) return;
+  at.base = '../v1/document-modules/public/presentations/' + encodeURIComponent(at.token);
+  at.first = fetch(at.base, { credentials: 'omit', cache: 'no-store' });
+  at.first.catch(() => {});
+})();
+</script>
 <link rel="stylesheet" href="../libraries/fontawesome/css/all.min.css" onerror="this.remove()">
 <style>
 html,body{margin:0;height:100%;background:#0b0d12;font-family:Inter,"Segoe UI",system-ui,sans-serif;color:#e7eaf0}
 #host{position:fixed;inset:0}
 .note{position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center}
 .note[hidden]{display:none}
+.note.wait{opacity:0;animation:wait .3s .7s forwards}
+@keyframes wait{to{opacity:1}}
 .note div{max-width:420px}
 .note h1{font-size:20px;margin:0 0 8px}
 .note p{margin:0;color:#aeb5c2;font-size:14px;line-height:1.5}
@@ -24,19 +39,23 @@ html,body{margin:0;height:100%;background:#0b0d12;font-family:Inter,"Segoe UI",s
 </head>
 <body>
 <div id="host"></div>
-<div class="note" id="note"><div><h1>Opening your presentation…</h1><p></p></div></div>
+<div class="note wait" id="note" role="status"><div><h1>Opening your presentation…</h1><p></p></div></div>
 <script src="../libraries/doc-model/firstmate-doc-model.js"></script>
 <script src="../libraries/doc-markdown/firstmate-markdown.js?v=20261010"></script>
 <script src="../libraries/doc-renderer/firstmate-doc-renderer.js"></script>
 <script src="../libraries/doc-widgets/firstmate-doc-widgets.js"></script>
+<script src="../libraries/doc-widgets/slide-widgets.js"></script>
 <script src="../libraries/doc-parts/firstmate-doc-parts.js"></script>
+<script src="../libraries/visuals/firstmate-visuals.js"></script>
+<script src="../libraries/doc-present/firstmate-present-actions.js"></script>
 <script src="../libraries/doc-present/firstmate-doc-present.js"></script>
+<script src="../libraries/doc-present/firstmate-present-activity.js"></script>
 <script>
 (function () {
   'use strict';
-  const token = decodeURIComponent(location.hash.replace(/^#/, ''));
+  const { token, slide, base, first } = window.presentationLink;
   const note = document.getElementById('note');
-  const say = (title, body) => { note.hidden = false; note.querySelector('h1').textContent = title; note.querySelector('p').textContent = body || ''; };
+  const say = (title, body) => { note.hidden = false; note.classList.remove('wait'); note.querySelector('h1').textContent = title; note.querySelector('p').textContent = body || ''; };
   let toastTimer = 0;
   function toast(message) {
     document.querySelectorAll('.toast').forEach((el) => el.remove());
@@ -50,21 +69,35 @@ html,body{margin:0;height:100%;background:#0b0d12;font-family:Inter,"Segoe UI",s
   }
   if (!token || !window.FMDocPresent || !window.FMDocParts) { say('This link is not complete', 'Open the link from your email again, or ask us to send a new one.'); return; }
 
-  const base = '../v1/document-modules/public/presentations/' + encodeURIComponent(token);
-  async function call(path, method, body) {
-    const response = await fetch(base + path, { method: method || 'GET', headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, credentials: 'omit', cache: 'no-store' });
+  async function call(path, method, body, asked) {
+    const response = await (asked || fetch(base + path, { method: method || 'GET', headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, credentials: 'omit', cache: 'no-store' }));
     const data = await response.json().catch(() => ({}));
     if (!response.ok) { const error = new Error(data.message || 'Something went wrong.'); error.code = data.error; throw error; }
     return data;
   }
 
-  call('').then((data) => {
+  const GONE = ['public_link_expired', 'public_link_revoked', 'public_link_not_found'];
+  const inactive = () => say('This link is no longer active', 'Ask us to send you a new one.');
+  /** How one presentation looks: the company's theme when it comes with one, else its color. */
+  function dressed(presentation) {
+    const colors = (presentation.org && presentation.org.colors) || {}, primary = colors.primary || colors.brand || colors.accent || '';
+    return { theme: presentation.theme || undefined, themeContext: { overrides: Object.assign(primary ? { '--fm-primary': primary, '--fm-color-primary': primary } : {}, presentation.theme_vars) } };
+  }
+  /** Another presentation this one plays: to look at, with the company's own words in it. */
+  // What this link shows is read with the link itself; the server gives nothing else.
+  const mediaOf = (id) => (media, variant) => {
+    if (!media || typeof media === 'string') return media || '';
+    const query = new URLSearchParams(Object.assign({}, variant ? { variant } : {}, id ? { played: id } : {})).toString();
+    return media.url || (media.media_id ? base + '/media/' + encodeURIComponent(media.media_id) + (query ? '?' + query : '') : '');
+  };
+  const played = (id) => call('/played/' + encodeURIComponent(id)).then(({ presentation }) => Object.assign({ document: presentation.layout, widgetData: presentation.widgetData || {}, mediaUrl: mediaOf(id) }, dressed(presentation)));
+
+  call('', 'GET', undefined, first).then((data) => {
     let current = data.presentation || {};
-    const parts = window.FMDocParts;
+    const parts = window.FMDocParts, kiosk = current.kiosk || null;
     const colors = (current.org && current.org.colors) || {};
     const primary = colors.primary || colors.brand || colors.accent || '';
     document.title = (current.org && current.org.name ? current.org.name + ' — ' : '') + (current.name || 'Presentation');
-    note.hidden = true;
     // Writes go one at a time, each on the revision the one before returned.
     let writes = Promise.resolve();
     const canChoose = current.access === 'choose' && current.frozen !== true;
@@ -115,10 +148,15 @@ html,body{margin:0;height:100%;background:#0b0d12;font-family:Inter,"Segoe UI",s
       }
       finishing = false;
     }
-    const player = window.FMDocPresent.mount(document.getElementById('host'), {
+    // What they look at, for whoever sent it (firstmate-present-activity.js). It never gets in the way of the presentation.
+    const activity = window.FMPresentActivity ? window.FMPresentActivity.start({ config: current.activity, how: 'link', key: current.id, keep: current.id, send: window.FMPresentActivity.throughLink(base + '/activity') }) : null;
+    const player = window.FMDocPresent.mount(document.getElementById('host'), Object.assign({
       document: current.layout,
       widgetData: current.widgetData || {},
-      themeContext: { overrides: primary ? { '--fm-primary': primary, '--fm-color-primary': primary } : {} },
+      start: { page: slide },
+      openPresentation: played,
+      // Each time it starts over, whatever is published by now.
+      kiosk: kiosk ? Object.assign({ onReset: refresh }, kiosk) : null,
       live: {
         state: parts.stateFromPresentation(current),
         readonly: !canChoose,
@@ -126,17 +164,30 @@ html,body{margin:0;height:100%;background:#0b0d12;font-family:Inter,"Segoe UI",s
           const write = parts.inputWrite(input);
           if (!write) return null;
           current = (await call('/inputs', 'PATCH', Object.assign({ expectedRevision: current.revision }, write))).presentation;
+          player.sync(current); // a choice can bring a slide, or take one away
           return parts.stateFromPresentation(current);
         })),
         onError: (error) => toast(error && error.message ? error.message : 'That choice could not be saved.')
       },
-      onAction: (name) => { if (name === 'sign' || name === 'send') finish(name); },
+      mediaUrl: mediaOf(''),
+      onActivity: (event) => activity && activity.note(event),
+      onAction: (name) => { if (name === 'sign' || name === 'send') { if (activity) activity.hold(); finish(name); } },
       onExit: () => {}
-    });
+    }, dressed(current)));
+    player.first().then(() => { note.hidden = true; });
     window.presentation = player;
+    let read = Date.now();
+    async function refresh() {
+      if (Date.now() - read < 300000) return;
+      read = Date.now();
+      try {
+        const now = (await call('')).presentation;
+        if (now.revision !== current.revision) { current = now; player.update({ document: now.layout, widgetData: now.widgetData || {} }); }
+      } catch (e) { if (GONE.includes(e.code)) { player.destroy(); inactive(); } /* no signal: it plays what it has */ }
+    }
   }).catch((error) => {
-    const gone = error.code === 'public_link_expired' || error.code === 'public_link_revoked' || error.code === 'public_link_not_found';
-    say(gone ? 'This link is no longer active' : 'We could not open your presentation', gone ? 'Ask us to send you a new one.' : (error.message || 'Please try again in a moment.'));
+    if (GONE.includes(error.code)) inactive();
+    else say('We could not open your presentation', error.message || 'Please try again in a moment.');
   });
 })();
 </script>

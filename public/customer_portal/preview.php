@@ -69,6 +69,7 @@ $portalJsVer = @md5_file(__DIR__ . '/customer_portal.js') ?: (string)$assetVer;
   <script defer src="../libraries/documents-api/documents-api.js?v=<?php echo (int)$assetVer; ?>"></script>
   <script defer src="../libraries/doc-model/firstmate-doc-model.js?v=<?php echo (int)$assetVer; ?>"></script>
   <script defer src="../libraries/doc-widgets/firstmate-doc-widgets.js?v=<?php echo (int)$assetVer; ?>"></script>
+  <script defer src="../libraries/doc-widgets/slide-widgets.js?v=<?php echo (int)$assetVer; ?>"></script>
   <script defer src="../libraries/web-widgets/firstmate-web-widgets.js?v=<?php echo (int)$assetVer; ?>"></script>
   <script defer src="../libraries/portal-widgets/firstmate-portal-widgets.js?v=<?php echo (int)$assetVer; ?>"></script>
   <!-- Live chat: loaded inert (data-auto="false"); customer_portal.js starts it

@@ -6710,7 +6710,7 @@
   async function orderDocRenderer(){
     if (window.FMDocRenderer?.render && window.FMDocModel && window.FMDocWidgets) return;
     orderRendererReady ||= (async () => {
-      for (const [global, url] of [['FMDocModel', '/libraries/doc-model/firstmate-doc-model.js'], ['FMDocWidgets', '/libraries/doc-widgets/firstmate-doc-widgets.js'], ['FMDocRenderer', '/libraries/doc-renderer/firstmate-doc-renderer.js']]) {
+      for (const [global, url] of [['FMDocModel', '/libraries/doc-model/firstmate-doc-model.js'], ['FMDocWidgets', '/libraries/doc-widgets/firstmate-doc-widgets.js'], ['FMSlideWidgets', '/libraries/doc-widgets/slide-widgets.js'], ['FMDocRenderer', '/libraries/doc-renderer/firstmate-doc-renderer.js']]) {
         if (window[global]) continue;
         await new Promise((resolve, reject) => { const script = document.createElement('script'); script.src = url; script.onload = resolve; script.onerror = () => reject(new Error('The purchase order preview could not load.')); document.head.append(script); });
       }
