@@ -256,18 +256,24 @@
     if (choices.length) ui.append(goods, bar);
     const logoOf = (entry) => { const brand = obj(obj(visual.brands)[entry.brand]), src = dark() ? brand.logo_dark || '' : brand.logo || ''; return { name: brand.name || '', src }; };
     const mark = (entry) => { const { name, src } = logoOf(entry); if (!src) return name ? document.createTextNode(name) : null; const image = h('img'); image.src = src; image.alt = name; image.addEventListener('error', () => image.replaceWith(name)); return image; };
-    let drawn = '';
+    let drawn = '', filled = '';
+    /** The products to pick from are drawn when somebody opens them: a picture of each is work the first picture
+        should not wait for, nor the tray while it opens. */
+    function fill() {
+      const choice = choices.find((entry) => entry.id === current), key = `${current}|${dark()}`; if (!choice || filled === key) return;
+      filled = key; goods.replaceChildren(); [...new Set(choice.options.map((ref) => splitRef(ref).id))].forEach((id) => { const item = material(id); if (!item.name) return; const card = tip(h('button'), item.name), face = h('em'); card.dataset.id = id; face.style.setProperty('--c', made.swatch(id)); const photo = item.photo?.image || (item.look?.type === 'image' && !item.look.tint ? item.look.image : ''); if (photo) face.style.backgroundImage = `url("${photo}")`; else setTimeout(() => { if (face.isConnected) face.style.backgroundImage = sample(id, 102, 64); }, samples.has(`${id}|102`) ? 0 : 240); const maker = h('small'), by = mark(item); if (by) maker.append(by); card.append(face, h('b', '', item.name), maker); press(goods, card, () => { command({ do: 'choose', choice: choice.id, option: choice.options.find((ref) => splitRef(ref).id === id && splitRef(ref).color === splitRef(state.choices[choice.id]).color) || id }, 'person'); pop(goods, false); }); });
+    }
     function drawChoice() {
       const choice = choices.find((entry) => entry.id === current); if (!choice) return;
       const now = splitRef(state.choices[choice.id]), entry = material(now.id), key = `${choice.id}|${now.id}|${dark()}`;
       if (drawn !== key) {
-        const swap = !drawn.startsWith(`${choice.id}|`); drawn = key;
+        drawn = key;
         pick.replaceChildren(h('span', '', entry.name || '')); tip(pick, entry.name || ''); const many = new Set(choice.options.map((ref) => splitRef(ref).id)).size > 1;
         if (many) pick.append(icon('down')); pick.disabled = !many; pick.style.cursor = many ? '' : 'default'; pick.setAttribute('aria-expanded', String(goods.classList.contains('open')));
         dots.replaceChildren(); arr(entry.colors).forEach((option) => { const dot = tip(h('button'), option.name); dot.dataset.color = option.id; dot.style.setProperty('--c', option.hex); press(dots, dot, () => command({ do: 'choose', choice: choice.id, option: `${now.id}#${option.id}` }, 'person')); }); dots.hidden = arr(entry.colors).length < 2; color.hidden = dots.hidden;
-        if (swap || !goods.children.length) { goods.replaceChildren(); [...new Set(choice.options.map((ref) => splitRef(ref).id))].forEach((id) => { const item = material(id); if (!item.name) return; const card = tip(h('button'), item.name), face = h('em'); card.dataset.id = id; face.style.setProperty('--c', made.swatch(id)); const photo = item.photo?.image || (item.look?.type === 'image' && !item.look.tint ? item.look.image : ''); face.style.backgroundImage = photo ? `url("${photo}")` : sample(id, 102, 64); const maker = h('small'), by = mark(item); if (by) maker.append(by); card.append(face, h('b', '', item.name), maker); press(goods, card, () => { command({ do: 'choose', choice: choice.id, option: choice.options.find((ref) => splitRef(ref).id === id && splitRef(ref).color === splitRef(state.choices[choice.id]).color) || id }, 'person'); pop(goods, false); }); }); }
       }
       [...dots.children].forEach((dot) => { const on = dot.dataset.color === now.color || (!now.color && dot === dots.firstChild); if (on && !dot.classList.contains('on')) reveal(dots, dot); dot.classList.toggle('on', on); dot.setAttribute('aria-pressed', String(on)); if (on) color.textContent = dot.title; });
+      if (goods.classList.contains('open')) fill();
       [...goods.children].forEach((card) => { card.classList.toggle('on', card.dataset.id === now.id); card.setAttribute('aria-pressed', String(card.dataset.id === now.id)); });
       tab.forEach((node, id) => { node.classList.toggle('on', id === current); node.setAttribute('aria-pressed', String(id === current)); });
     }
@@ -275,7 +281,7 @@
     const faded = () => { dots.classList.toggle('more-l', dots.scrollLeft > 4); dots.classList.toggle('more-r', dots.scrollLeft + dots.clientWidth < dots.scrollWidth - 4); };
     dots.addEventListener('scroll', faded, { passive: true });
     /** Opens or closes a small panel; it leaves the way it came. */
-    function pop(panel, on = !panel.classList.contains('open')) { panel.classList.toggle('open', on); if (panel === goods) pick.setAttribute('aria-expanded', String(on)); if (panel === looks) tool.views?.classList.toggle('on', on); }
+    function pop(panel, on = !panel.classList.contains('open')) { panel.classList.toggle('open', on); if (panel === goods && on) drawChoice(); if (panel === goods) pick.setAttribute('aria-expanded', String(on)); if (panel === looks) tool.views?.classList.toggle('on', on); }
     const away = (event) => { if (!event.target.closest?.('.fmv-pop,.fmv-pick,.fmv-tools')) { pop(goods, false); pop(looks, false); } };
     el.addEventListener('pointerdown', away);
     el.addEventListener('keydown', (event) => { if (event.key === 'Escape' && el.querySelector('.fmv-pop.open')) { event.stopPropagation(); pop(goods, false); pop(looks, false); } });
@@ -322,7 +328,7 @@
       waiting ||= engine(visual).then(async (kind) => {
         if (gone) return;
         const next = kind.create(stage, { visual, reduced: opts.reduced }); await next.ready; if (gone) { next.destroy(); return; }
-        view = next; drawn = ''; goods.replaceChildren(); tune(el); place();
+        view = next; drawn = filled = ''; tune(el); place();
         Object.entries(state.choices).forEach(([choice, ref]) => view.choose(choice, ref));
         view.showLayers(state.layers, true); view.look(views.find((entry) => entry.id === state.view), true);
         if (start.show === 'cutaway') { const face = view.cutaway(true, true); state.cut = !!face; if (face) view.look({ face }, true); }

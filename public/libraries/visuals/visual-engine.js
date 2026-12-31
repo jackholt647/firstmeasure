@@ -367,8 +367,12 @@
         made.u.uLift.value = made.lift * squeeze.value + (move && !move.show ? k * .5 : 0); made.u.uThick.value = made.flat ? 0 : made.thick * squeeze.value; // both, or a thick layer comes through the one on it
         const index = layerList.indexOf(made.layer); made.mesh.position.y = pulled * index * (house ? 1.15 : .25);
       });
+      const skin = house && !opened && !cut.open.value && pulled < .001 ? layerList.filter((layer) => visible.has(layer.id) && !moving.has(layer.id) && wraps(layer)).at(-1) : null, over = skin && !layers.get(skin.id)?.mesh.material.transparent ? layerList.indexOf(skin) : -1;
+      layerList.forEach((layer, i) => { const made = layers.get(layer.id); if (made && wraps(layer) && visible.has(layer.id) && !moving.has(layer.id)) made.mesh.visible = i >= over; });
       const under = fixed.get('framing'); if (under) under.visible = !fixed.has('roof') && !fixed.has('roof_flat') && (!covers() || pulled > .02);
     }
+    /** A layer over every wall. What lies under the last of them is drawn only once it can be seen, or its cut ends show as lines at the corners. */
+    const wraps = (layer) => obj(layer.on).surface === 'walls' && (layer.on.cover || 'all') === 'all';
     /** Is there a layer over the whole roof, so nothing under it can be seen? */
     const covers = () => layerList.some((layer) => visible.has(layer.id) && obj(layer.on).surface === 'roof' && (layer.on.cover || 'all') === 'all' && !moving.has(layer.id));
     const cut = { open: new Glide(0) }, spreadTo = new Glide(0);
@@ -422,7 +426,7 @@
     }
     function carve() {
       layers.forEach((made) => { made.u.uFace.value = -1; if (made.lip) made.lip.visible = false; });
-      if (!cut.open.value) { if (!cut.open.goal) opened = null; return; }
+      if (!cut.open.value) { if (!cut.open.goal && opened) { opened = null; dirty = true; } return; }
       if (!opened) return;
       const { surface, index, list, cuts } = opened, low = cuts[0][2];
       list.forEach((layer, i) => {

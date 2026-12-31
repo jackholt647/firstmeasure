@@ -72,7 +72,8 @@ test('the picture answers a tap with what was touched, at any scale of the slide
 
 test('a pick changes the estimate, and the estimate changes the picture without answering back', async () => {
   const { page, errors } = await open(visual(), { config: { links: { shingle: { group: 'shingles', options: { opt_oak: 'oak', opt_slate: 'slate' } } } } });
-  await page.locator('.fmv-pick').click(); await page.waitForTimeout(260); await page.locator('.fmv-goods button', { hasText: 'Slate' }).click();
+  assert.equal(await page.locator('.fmv-goods button').count(), 0, 'products are drawn when somebody opens them');
+  await page.locator('.fmv-pick').click(); await page.waitForFunction(() => [...document.querySelectorAll('.fmv-goods em')].length === 2 && [...document.querySelectorAll('.fmv-goods em')].some((face) => face.style.backgroundImage)); await page.locator('.fmv-goods button', { hasText: 'Slate' }).click();
   assert.deepEqual(await page.evaluate(() => events.filter((event) => event.type === 'input').map((event) => event.input)), [{ type: 'choice', group: 'shingles', option: 'opt_slate' }]);
   await page.evaluate(() => { events.length = 0; live.follow({ groups: [{ id: 'shingles', options: [{ id: 'opt_oak', title: 'Oak Ridge', selected: true }, { id: 'opt_slate', title: 'Slate' }] }] }); });
   assert.equal((await state(page)).choices.shingle, 'oak#gray'); assert.equal(await page.evaluate(() => events.filter((event) => event.type === 'input').length), 0);
@@ -101,7 +102,7 @@ test('names and controls are light on whatever is dark behind them, and dark on 
   const look = (setup) => page.evaluate(async (setup) => {
     const host = document.querySelector('#host'); document.querySelector('#shape')?.remove(); document.body.style.background = setup.page || '#fff'; host.style.setProperty('--fmdoc-text', setup.text || '#1b2430');
     if (setup.shape) { const shape = document.createElement('div'); shape.id = 'shape'; Object.assign(shape.style, { position: 'absolute', left: 0, top: 0, width: '900px', height: '560px', background: setup.shape }); host.before(shape); }
-    live.resume(); await new Promise((done) => setTimeout(done, 300)); const c = getComputedStyle(document.querySelector('.fmv-rail button.in')).color.match(/[\d.]+/g).map(Number); return [document.querySelector('.fmv').hasAttribute('data-dark'), c[0] > 150];
+    live.resume(); await new Promise((done) => setTimeout(done, 60)); await Promise.all(document.getAnimations().filter((one) => one instanceof CSSTransition).map((one) => one.finished.catch(() => {}))); const c = getComputedStyle(document.querySelector('.fmv-rail button.in')).color.match(/[\d.]+/g).map(Number); return [document.querySelector('.fmv').hasAttribute('data-dark'), c[0] > 150];
   }, setup);
   assert.deepEqual(await look({}), [false, false]);
   assert.deepEqual(await look({ page: '#12161d' }), [true, true], 'a dark page in a deck with dark words');

@@ -29,14 +29,16 @@
   function prepare(model) {
     const roof = G.roofOf(model), zs = roof.flatMap((face) => face.rings[0].map((p) => p[2]));
     const measured = arr(model.walls).length > 0, ground = model.ground ?? Math.min(...(zs.length ? zs : [10])) - 9.5;
-    const walls = G.wallsOf(measured ? model.walls : G.plainWalls(roof, ground, OVERHANG), arr(model.openings));
+    const walls = G.wallsOf(measured ? model.walls : G.plainWalls(roof, ground, OVERHANG), arr(model.openings), roof);
     const wallOf = new Map(walls.map((wall) => [wall.id, wall])), openings = arr(model.openings).flatMap((opening) => {
       const wall = wallOf.get(opening.wall), up = opening.type === 'skylight' ? [0, 0, 1] : wall?.n, frame = G.prepare([{ id: opening.id, ring: opening.ring, normal: up }], null)[0];
       return frame ? [{ id: opening.id, type: opening.type, frame }] : [];
     });
     // A hole in a roof that nothing stands in: what the report says goes through it.
-    const near = (p, wall) => { const [a, b] = wall.box2 ||= [0, 1].map((i) => [Math.min(...wall.rings[0].map((q) => G.place(wall, q)[i])) - .4, Math.max(...wall.rings[0].map((q) => G.place(wall, q)[i])) + .4]); return p[0] > a[0] && p[0] < a[1] && p[1] > b[0] && p[1] < b[1]; };
-    const drawn = (ring) => measured && walls.some((wall) => wall.area < 400 && near(ring.reduce((sum, p) => add(sum, p, 1 / ring.length), [0, 0, 0]), wall) && Math.max(...wall.rings[0].map((q) => G.place(wall, q)[2])) > ring[0][2]) || arr(model.openings).some((opening) => opening.type === 'skylight' && len(sub(opening.ring[0], ring[0])) < 3);
+    const near = (p, wall) => { const [a, b] = wall.box2 ||= [0, 1].map((i) => [Math.min(...wall.rings[0].map((q) => q[i])) - .4, Math.max(...wall.rings[0].map((q) => q[i])) + .4]); return p[0] > a[0] && p[0] < a[1] && p[1] > b[0] && p[1] < b[1]; };
+    const boxed = (wall) => { near([0, 0], wall); return wall.box2; }; // a wide chimney: its walls stand round the hole, none of them near its middle
+    const ringed = (ring) => { const top = Math.max(...ring.map((p) => p[2])), box = [0, 1].map((i) => [Math.min(...ring.map((p) => p[i])) - 1.2, Math.max(...ring.map((p) => p[i])) + 1.2]); return walls.filter((wall) => boxed(wall).every(([a, b], i) => a > box[i][0] && b < box[i][1]) && Math.max(...wall.rings[0].map((p) => p[2])) > top + .3).length > 1; };
+    const drawn = (ring) => measured && ringed(ring) || measured && walls.some((wall) => wall.area < 400 && near(ring.reduce((sum, p) => add(sum, p, 1 / ring.length), [0, 0, 0]), wall) && Math.max(...wall.rings[0].map((q) => q[2])) > ring[0][2]) || arr(model.openings).some((opening) => opening.type === 'skylight' && len(sub(opening.ring[0], ring[0])) < 3);
     // Nor where another roof stands over it: the hole a turret or a dormer comes up through.
     const roofed = (ring, own) => { const mid = ring.reduce((sum, p) => add(sum, p, 1 / ring.length), [0, 0, 0]), low = Math.min(...ring.map((p) => p[2])); return roof.some((face) => face !== own && face.n[2] > .05 && inside(face, mid) && G.heightAt(face, mid[0], mid[1]) > low + .5); };
     const stands = roof.flatMap((face) => face.rings.slice(1).map((ring, i) => ({ id: `${face.id}_${i}`, face, ring, kind: face.edges.some((edge) => edge.ring === i + 1 && edge.type === 'skylight') ? 'skylight' : 'chimney' })).filter((item) => !drawn(item.ring) && !roofed(item.ring, item.face)));

@@ -340,11 +340,14 @@
     }
     return out;
   }
+  const within = (ring, p) => ring.reduce((is, a, i) => { const b = ring[(i + 1) % ring.length]; return (a[1] > p[1]) !== (b[1] > p[1]) && p[0] < a[0] + (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) ? !is : is; }, false);
   /**
    * Which way is out of a wall: from places all over it, the side that sees the open air. A wall with a garage against its
-   * lower half is only outside above it; one that sees no air either way goes by how many walls a level line crosses.
+   * lower half is only outside above it; one that sees the air both ways, a gable up in the roof, has the roof over its
+   * back; one that sees none either way goes by how many walls a level line crosses.
    */
-  function outward(walls) {
+  function outward(walls, roof) {
+    const covers = roof.map((surface) => ({ surface, rings: surface.rings[0].map((p) => [p[0], p[1]]) })), under = (p) => covers.some(({ surface, rings }) => Math.abs(surface.n[2]) > .05 && within(rings, p) && heightAt(surface, p[0], p[1]) > p[2] - .3);
     const plan = walls.map((wall) => { const zs = wall.ring.map((p) => p[2]); return { wall, low: Math.min(...zs), high: Math.max(...zs) }; });
     const hits = (own, from, d) => {
       const z = from[2]; let count = 0;
@@ -358,27 +361,34 @@
     };
     return (entry, n) => {
       if (Math.hypot(n[0], n[1]) < .3) return n;
-      const d = unit([n[0], n[1], 0]), back = [-d[0], -d[1], 0], along = [-d[1], d[0], 0], o = entry.ring[0], uv = entry.ring.map((p) => [dot(sub(p, o), along), p[2]]); let open = 0, odd = 0;
+      const d = unit([n[0], n[1], 0]), back = [-d[0], -d[1], 0], along = [-d[1], d[0], 0], o = entry.ring[0], uv = entry.ring.map((p) => [dot(sub(p, o), along), p[2]]); let open = 0, odd = 0, free = 0, roofed = 0;
       for (const piece of triangulate([uv])) for (const [a, b, c] of [[1, 1, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4]]) {
         const k = a + b + c, size = Math.abs(area2(piece)), u = (piece[0][0] * a + piece[1][0] * b + piece[2][0] * c) / k, z = (piece[0][1] * a + piece[1][1] * b + piece[2][1] * c) / k, at = [o[0] + along[0] * u, o[1] + along[1] * u, z];
         const ahead = hits(entry, add(at, d, .05), d), behind = hits(entry, add(at, back, .05), back); open += size * ((ahead ? 0 : 1) - (behind ? 0 : 1)); odd += size * (ahead % 2 ? -1 : 1);
+        if (!ahead && !behind) { free += size; for (const far of [2.5, 4.5]) roofed += size * ((under(add(at, back, far)) ? 1 : 0) - (under(add(at, d, far)) ? 1 : 0)); }
       }
-      return (Math.abs(open) > .5 ? open : odd) < 0 ? n.map((v) => -v) : n;
+      return (Math.abs(open) > .5 ? open : free && Math.abs(roofed) > free * .2 ? roofed : odd) < 0 ? n.map((v) => -v) : n;
     };
   }
   /** Walls with their openings cut out, facing out. Edge kinds: corner, inside, base, top, opening, end. */
-  function wallsOf(list, openings) {
-    const cut = list.map((wall) => {
+  function wallsOf(list, openings, roof = []) {
+    const over = (wall, n, p) => { const flat = Math.abs(n[0]) > Math.abs(n[1]) ? 1 : 0, at = (q) => (Math.abs(n[2]) > .7 ? [q[0], q[1]] : [q[flat], q[2]]); return within(wall.ring.map(at), at(p)); };
+    // Reports draw a wall up to the roof's own face; a real one stops under the deck, or its top edge shows through the roof.
+    const under = (p) => { let z = p[2]; for (const surface of roof) if (surface.n[2] > .2 && within(surface.rings[0], p)) { const top = heightAt(surface, p[0], p[1]); if (Math.abs(top - p[2]) < .25) z = Math.min(z, top - .1); } return z === p[2] ? p : [p[0], p[1], z]; };
+    const cut = list.map((entry) => {
+      const wall = { ...entry, ring: entry.ring.map(under) };
       const holes = arr(wall.holes).slice(), n = newell(wall.ring);
       for (const opening of openings) {
-        if (opening.wall !== wall.id || !n) continue;
+        if (!n) continue;
         const mid = opening.ring.reduce((sum, p) => add(sum, p, 1 / opening.ring.length), [0, 0, 0]);
+        // A window can be a small wall of its own, lying in a bigger one: the bigger one is cut too.
+        if (opening.wall !== wall.id && (opening.ring.some((p) => Math.abs(dot(sub(p, wall.ring[0]), n)) > .35) || !over(wall, n, mid))) continue;
         if (holes.some((hole) => len(sub(hole.reduce((sum, p) => add(sum, p, 1 / hole.length), [0, 0, 0]), mid)) < .3)) continue;
         holes.push(opening.ring.map((p) => add(p, n, -dot(sub(p, wall.ring[0]), n))));
       }
       return { ...wall, holes };
     });
-    return prepare(cut, outward(cut), (surface, edge) => {
+    return prepare(cut, outward(cut, roof), (surface, edge) => {
       if (edge.ring) return 'opening';
       const d = unit(sub(edge.b, edge.a));
       if (Math.abs(d[2]) > .9) { if (!edge.twin) return 'end'; const inward = cross(surface.n, d), fold = dot(inward, edge.twin.surface.n); return Math.abs(fold) < .1 ? 'flat' : fold < 0 ? 'corner' : 'inside'; }

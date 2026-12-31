@@ -137,11 +137,16 @@ test("on every sample house the top layer covers what is under it, and nothing c
 test("walls face the open air, a small roof's sides are what they are, and no chimney stands where a turret does", () => {
   const two = H.prepare(houseSchema.parse(JSON.parse(readFileSync(new URL("./fixtures/visual-houses/house_two_story.json", import.meta.url), "utf8")).shape.house));
   const right = two.walls.find((wall: { id: string }) => wall.id === "right"); assert.ok(right.n[0] > .99, "the wall over the garage faces away from the house");
+  // A gable up in the roof, drawn the wrong way round, with nothing before or behind it at its own height but the roof.
+  const slopes = [[[0, 0, 10], [5, 0, 15], [5, 20, 15], [0, 20, 10]], [[5, 0, 15], [10, 0, 10], [10, 20, 10], [5, 20, 15]]].map((ring, i) => ({ id: `r${i}`, ring: ring as P3[] })), gable: P3[] = [[1, 1, 11], [5, 1, 15], [9, 1, 11]];
+  for (const ring of [gable, gable.slice().reverse()]) assert.ok(H.prepare({ faces: slopes, edges: [], walls: [{ id: "g", ring }], openings: [] }).walls[0].n[1] < -.99, "a gable faces away from its roof");
   // A porch roof against a wall, every side called an eave, as some reports do.
   const ring: P3[] = [[0, 0, 9], [10, 0, 9], [10, 6, 12], [0, 6, 12]], edges = ring.map((a, i) => ({ face: "porch", type: "eave" as const, a, b: ring[(i + 1) % 4]! }));
   assert.deepEqual(G.roofOf({ faces: [{ id: "porch", ring }], edges })[0].edges.map((edge: { type: string }) => edge.type), ["eave", "rake", "wall_head", "rake"]);
   const hole: P3[] = [[4, 2, 10], [6, 2, 10], [6, 4, 11], [4, 4, 11]], turret: P3[] = [[3, 1, 16], [7, 1, 16], [7, 5, 16], [3, 5, 16]];
   assert.equal(H.prepare({ faces: [{ id: "porch", ring, holes: [hole] }], edges: [], walls: [], openings: [] }).chimneys.length, 1);
+  const stack: P3[][] = hole.map((p, i) => { const q = hole[(i + 1) % 4]!; return [[p[0], p[1], 8], [q[0], q[1], 8], [q[0], q[1], 15], [p[0], p[1], 15]]; });
+  assert.equal(H.prepare({ faces: [{ id: "porch", ring, holes: [hole] }], edges: [], walls: stack.map((side, i) => ({ id: `c${i}`, ring: side })), openings: [] }).chimneys.length, 0, "a chimney the report measured is not drawn twice");
   assert.equal(H.prepare({ faces: [{ id: "porch", ring, holes: [hole] }, { id: "top", ring: turret }], edges: [], walls: [], openings: [] }).chimneys.length, 0);
 });
 
@@ -168,4 +173,7 @@ test("a door that reaches the wall's own edge, and windows side by side, are cut
   ]);
   const pieces = G.lifted(wall, 0).pieces as P3[][];
   assert.ok(Math.abs(pieces.reduce((sum, piece) => sum + Math.abs(G.area2(piece)), 0) - (200 - 72 - 24)) < .01);
+  // A window drawn as a small wall of its own, lying in a bigger one.
+  const [big] = G.wallsOf([{ id: "big", ring: box(0, 0, 20, 10) }, { id: "small", ring: box(4, 3, 9, 7) }], [{ wall: "small", ring: box(4, 3, 9, 7) }]);
+  assert.ok(Math.abs((G.lifted(big, 0).pieces as P3[][]).reduce((sum, piece) => sum + Math.abs(G.area2(piece)), 0) - 180) < .01);
 });
