@@ -200,7 +200,9 @@ html[data-fm-theme="dark"] .fmdoc-page {
 .fmdoc-view iframe,
 .fmdoc-view table { max-width: 100%; }
 /* Text at a width other than the one it was designed at (sizeViewText). */
-.fmdoc-view .fmdoc-block { zoom: var(--fmdoc-text-zoom, 1); }
+.fmdoc-view .fmdoc-block, .fmdoc-page[data-phone] .fmdoc-block { zoom: var(--fmdoc-text-zoom, 1); }
+.fmdoc-page[data-phone] > .fmdoc-chrome, .fmdoc-page[data-phone] > .fmdoc-master-hf { display: none; }
+.fmdoc-page[data-phone] .fmdoc-text { overflow-wrap: anywhere; }
 .fmdoc-view [data-view-variant="mobile"] { display: none !important; }
 /* A narrow website section is its own responsive container, including inside
    the desktop editor's simulated phone (where browser media queries would
@@ -2573,6 +2575,151 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
   }
 
   // ---------------------------------------------------------------------------
+  // Slides on a phone (GP-808): the same drawing-only idea for the pages of a presentation. FMDocModel.slidePhonePlan
+  // reads a slide into one column; here it is laid over the authored styles, and taken off again when the phone is
+  // turned. The elements stay the same ones, so a video goes on playing and a 3D view keeps its place.
+  // ---------------------------------------------------------------------------
+
+  const NARROW_WIDGETS = /^(doc\.visual|doc\.(video|media|image|photo|gallery|map|before)[a-z_]*)/;
+
+  function sizeSlideText(elm) {
+    if (!elm.__fmTextSize) {
+      let size = 0, longest = 0;
+      for (const run of elm.querySelectorAll(".fmdoc-run")) {
+        size = Math.max(size, parseFloat(getComputedStyle(run).fontSize) / PT_TO_PX || 0);
+        for (const word of String(run.textContent).split(/[\s\-–—/]+/)) longest = Math.max(longest, word.length);
+      }
+      elm.__fmTextSize = { size, longest };
+    }
+    const text = elm.__fmTextSize;
+    if (!text.size) return;
+    elm.style.setProperty("--fmdoc-text-zoom", String(Math.round(model().slideTextSizePt(text.size, text.longest) / text.size * 1000) / 1000));
+  }
+
+  /** A card made wider: what begins on its right half stays at its right edge, what reaches across grows. */
+  function widenCard(state, cardEl, node, by) {
+    const width = Number(node.frame.w) || 1, elements = childElements(cardEl);
+    for (const child of node.children || []) {
+      const elm = child && elements.get(String(child.id)), f = (child && child.frame) || {};
+      if (!elm || typeof f.x !== "number" || typeof f.w !== "number") continue;
+      if (f.x > width * 0.5) overlayStyle(state, elm, { translate: by + "px 0" });
+      else if (f.x + f.w > width * 0.6 && child.type !== "image" && child.type !== "widget") overlayStyle(state, elm, { width: f.w * PT_TO_PX + by + "px" });
+    }
+  }
+
+  /** One column of a slide (`page`: { minHeight }) or of a panel on it, `widthPx` wide. */
+  function stackSlideFrame(state, frameEl, node, widthPx, page) {
+    const plan = model().slidePhonePlan(node, 0, { page: !!page });
+    const elements = childElements(frameEl), nodes = new Map((node.children || []).map((child) => [String(child && child.id), child]));
+    const authoredWidth = Number(node.frame && node.frame.w) || 960;
+    // A frame that only holds things together adds no room of its own.
+    const look = page ? null : getComputedStyle(frameEl);
+    const seen = !page && (!/^rgba\(.*, 0\)$|^transparent$/.test(look.backgroundColor) || look.backgroundImage !== "none" || look.boxShadow !== "none" || parseFloat(look.borderTopWidth) > 0);
+    const gutter = page ? PHONE_GUTTER_PX - 2 : seen ? 16 : 0;
+    frameEl.setAttribute("data-view-stacked", "true");
+    // Room left over on a tall screen goes where the slide has its own room; with none, below everything.
+    const grows = new Map();
+    for (const item of plan.items) if (item.grow) grows.set(item.row, Math.max(grows.get(item.row) || 0, item.grow));
+    const tracks = Array.from({ length: plan.rows }, (_, index) => grows.has(index + 1) ? "minmax(max-content, " + grows.get(index + 1) + "fr)" : "max-content");
+    if (page) tracks.push(grows.size ? "0px" : "minmax(0px, 1fr)");
+    overlayStyle(state, frameEl, { position: page ? "relative" : frameEl.style.position, inset: page ? "auto" : frameEl.style.inset, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gridTemplateRows: tracks.join(" "), height: "auto", minHeight: page ? page.minHeight + "px" : "0", overflow: page ? "hidden" : frameEl.style.overflow });
+    const placed = { position: "relative", left: "auto", top: "auto", translate: "none", minWidth: "0", maxWidth: "none", gridColumn: "1" };
+    const holders = [], shapes = [];
+    for (const item of plan.items) {
+      const elm = elements.get(String(item.id)), child = nodes.get(String(item.id));
+      if (!elm || !child) continue;
+      if (item.role === "away" || item.role === "hidden") { overlayStyle(state, elm, { display: "none" }); continue; }
+      if (item.role === "decor") {
+        const zoom = Math.min(1, widthPx / (authoredWidth * PT_TO_PX) * 1.5), right = item.x + item.w > authoredWidth;
+        overlayStyle(state, elm, { position: "absolute", zoom: String(zoom), left: right ? "auto" : item.x * PT_TO_PX + "px", right: right ? (authoredWidth - item.x - item.w) * PT_TO_PX + "px" : "auto", top: item.y * PT_TO_PX + "px" });
+        continue;
+      }
+      const over = child.type === "frame" && (child.children || []).some((inner) => inner && inner.props && inner.props.part && inner.props.part.role === "detail");
+      if (over) { // what opens over the slide, opens over what can be seen of it
+        const zoom = Math.min(1.1, (widthPx - 24) / (item.w * PT_TO_PX));
+        overlayStyle(state, elm, Object.assign({}, placed, { position: "sticky", bottom: 12 / zoom + "px", zoom: String(zoom), gridRow: "1 / -1", alignSelf: "end", justifySelf: "center", margin: "0", zIndex: "40", width: item.w * PT_TO_PX + "px", height: item.h * PT_TO_PX + "px" }));
+        continue;
+      }
+      while (holders.length && !(holders[holders.length - 1].row <= item.row && holders[holders.length - 1].end >= item.end)) holders.pop();
+      const holder = holders[holders.length - 1] || null;
+      const x = Number(child.frame && child.frame.x) || 0, touches = page && item.role === "backdrop" && (x <= 2 || x + item.w >= authoredWidth - 2);
+      const wide = item.bleed || touches || (!item.depth && item.role === "media" && item.w >= authoredWidth * 0.97);
+      const flushTop = item.first && !holder && (item.bleed_top || (wide && item.gap <= 4));
+      const side = wide ? 0 : gutter + Math.min(1, item.depth) * (page ? 0 : 6);
+      const room = Math.max(40, widthPx - side * 2);
+      const edge = page ? (px) => clampPx(px * 0.55, 24, 44) : seen ? (px) => clampPx(px, 10, 20) : () => 0;
+      let above = item.first ? (flushTop ? 0 : edge(item.gap * PT_TO_PX)) : clampPx(item.gap * PT_TO_PX * 0.9, 6, item.role === "card" ? 12 : 28);
+      if (!item.first && item.role === "panel") above = Math.max(above, 18);
+      let below = item.last ? (item.bleed_bottom && !holder ? 0 : edge(item.pad * PT_TO_PX)) : 0;
+      if (item.first && holder) above += holder.above;
+      if (item.last && holder) below += holder.below;
+      if (item.role === "backdrop") holders.push({ row: item.row, end: item.end, above, below });
+      const heightPx = item.h * PT_TO_PX, natural = item.w * PT_TO_PX, across = Math.min(room, natural), ratio = item.h / Math.max(1, item.w);
+      const own = item.align === "center" ? "center" : "start";
+      const full = page && item.role === "backdrop" && item.end > plan.rows;
+      const style = Object.assign({}, placed, { gridRow: item.row + " / " + (full ? item.end + 1 : item.end), alignSelf: item.grow ? "end" : "start", justifySelf: "stretch", margin: above + "px " + side + "px " + below + "px", width: "auto", height: "auto", minHeight: "0" });
+      const type = String((child.props && child.props.widget) || "").split("@")[0];
+      if (item.role === "backdrop") { style.alignSelf = "stretch"; if (child.type === "image" && !full) style.minHeight = Math.min(320, room * ratio) + "px"; }
+      else if (item.role === "drawing" || item.role === "card") {
+        const box = item.box || item, zoom = Math.min(item.role === "card" ? 1.3 : 1.15, room / (box.w * PT_TO_PX));
+        const lead = Math.max(0, (room - box.w * PT_TO_PX * zoom) / 2);
+        Object.assign(style, { zoom: String(zoom), justifySelf: "start", width: natural + "px", height: heightPx + "px",
+          margin: (above / zoom + (item.dy || 0) * PT_TO_PX) + "px 0 " + (below / zoom + Math.max(0, box.h - (item.dy || 0) - item.h) * PT_TO_PX) + "px " + ((side + lead) / zoom + (item.dx || 0) * PT_TO_PX) + "px" });
+        if (item.role === "card" && box.w * PT_TO_PX * zoom < room - 2) { // a small card is as wide as the others, not as large
+          const each = Math.min(1.15, zoom), widthNow = room / each;
+          Object.assign(style, { zoom: String(each), width: widthNow + "px", margin: above / each + "px 0 " + below / each + "px " + side / each + "px" });
+          widenCard(state, elm, child, widthNow - natural);
+        }
+      } else if (item.role === "media" && child.type === "image" && item.h <= 96) Object.assign(style, { justifySelf: own, width: Math.min(across, room * 0.6) + "px", height: Math.min(across, room * 0.6) * ratio + "px" });
+      else if (item.role === "media") style.height = room * clampPx(ratio, 0.05, 1.1) + "px";
+      else if (item.role === "keep") Object.assign(style, { justifySelf: own, width: across + "px", height: across * ratio + "px" });
+      else if (item.role === "line") Object.assign(style, { justifySelf: own, width: item.w >= authoredWidth * 0.4 ? room + "px" : across + "px", height: Math.max(1, heightPx) + "px" });
+      else if (item.role === "button") Object.assign(style, { justifySelf: "stretch", height: Math.max(48, heightPx) + "px" });
+      else if (item.role === "widget") {
+        const tall = NARROW_WIDGETS.test(type) ? Math.max(room * ratio, type === "doc.visual" ? Math.min(room * 1.05, page ? page.minHeight * 0.62 : 420) : 0) : Math.max(room * ratio, Math.min(heightPx, 160));
+        Object.assign(style, NARROW_WIDGETS.test(type) ? { height: tall + "px" } : elm.hasAttribute("data-fmdoc-content-height") ? {} : { minHeight: tall + "px" });
+      } else if (item.role === "on") {
+        const shift = (item.dx + item.w / 2 - item.host_w / 2) * PT_TO_PX;
+        Object.assign(style, { justifySelf: own, width: natural + "px", height: heightPx + "px", margin: above + item.dy * PT_TO_PX + "px 0 0 " + (own === "center" ? 0 : side + item.dx * PT_TO_PX) + "px", translate: own === "center" ? shift + "px 0" : "none" });
+      }
+      overlayStyle(state, elm, style);
+      if (item.role === "text") {
+        sizeSlideText(elm);
+        // Words set against the right edge had something at their left; in a column they start where the others do.
+        for (const block of elm.querySelectorAll(".fmdoc-block")) if (/^(right|end)$/.test(getComputedStyle(block).textAlign)) overlayStyle(state, block, { textAlign: "left" });
+      }
+      if (item.role === "panel") {
+        if (child.frame && child.frame.layout === "flow") { trimViewPadding(state, elm, child, 18, 1); elm.querySelectorAll(".fmdoc-text").forEach(sizeSlideText); }
+        else stackSlideFrame(state, elm, child, room, null);
+      }
+      if (child.type === "shape") shapes.push([elm, child]);
+    }
+    for (const entry of shapes) fitShape(state, entry[0], entry[1]);
+  }
+
+  /** Lays the pages out as one column `width` px wide, at least `minHeight` tall, drawn `zoom` times as large; or as authored (null). */
+  function layoutSlides(state, how) {
+    if (!state.root || !state.scaleWrap || docOf(state).kind === "view") return;
+    restoreViewStyles(state);
+    for (const elm of state.root.querySelectorAll(".fmdoc-text")) if (elm.style.getPropertyValue("--fmdoc-text-zoom")) elm.style.removeProperty("--fmdoc-text-zoom");
+    state.phone = how || null;
+    const pages = new Map((docOf(state).pages || []).map((page) => [String(page.id), page]));
+    for (const pageEl of state.pageEls) {
+      const page = pages.get(pageEl.getAttribute("data-page-id"));
+      pageEl.toggleAttribute("data-phone", !!how);
+      if (!how || !page) continue;
+      const paper = model().pagePaper ? Object.assign({}, widestPaper(docOf(state)), model().pagePaper(docOf(state), page)) : widestPaper(docOf(state));
+      overlayStyle(state, pageEl, { width: how.width + "px", height: "auto", minHeight: how.minHeight + "px" });
+      const content = pageEl.querySelector(":scope > .fmdoc-page-content");
+      if (content) stackSlideFrame(state, content, { id: page.id, frame: { x: 0, y: 0, w: paper.w_pt, h: paper.h_pt }, children: page.children || [] }, how.width, { minHeight: how.minHeight });
+    }
+    if (how) {
+      overlayStyle(state, state.scaleWrap, { transform: "none", width: how.width + "px", zoom: String(how.zoom || 1) });
+      overlayStyle(state, state.root, { width: how.width * (how.zoom || 1) + "px", height: "auto" });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // Page building
   // ---------------------------------------------------------------------------
 
@@ -3595,7 +3742,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
       return;
     }
     state.pageEls.forEach((pageEl, index) => {
-      const pageNumber = index + 1;
+      const pageNumber = index + 1 + (state.opts.pageAt ? Number(state.opts.pageAt.index) || 0 : 0);
       for (const kind of ["header", "footer"]) {
         let use = "base";
         if (options.different_first && pageNumber === 1) use = "first";
@@ -3608,10 +3755,13 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
   }
 
   function fillPageNumbers(state) {
-    const total = state.pageEls.length;
+    // A slide drawn on its own is still the third of twelve (`pageAt`, from the player).
+    const at = state.opts.pageAt || null, before = at ? Number(at.index) || 0 : 0;
+    const total = at ? Number(at.total) || state.pageEls.length : state.pageEls.length;
     const rawConfig = ((docOf(state).metadata || {}).page_numbers);
     const autoConfig = rawConfig && typeof rawConfig === "object" ? rawConfig : (rawConfig ? { enabled: true } : null);
-    state.pageEls.forEach((pageEl, index) => {
+    state.pageEls.forEach((pageEl, place) => {
+      const index = place + before;
       pageEl.setAttribute("data-page-number", String(index + 1));
       for (const placeholder of Array.from(pageEl.querySelectorAll("[data-fmdoc-page-number]"))) {
         const format = placeholder.getAttribute("data-fmdoc-page-format") || "Page {page} of {pages}";
@@ -3772,6 +3922,11 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
         syncViewSectionWidths(state, state.viewSurfaceWidthPx);
         return handle;
       },
+      /** A presentation on a phone: each page as one column ({ width, minHeight, zoom }), or as it was made (null). */
+      layoutSlides(how) {
+        layoutSlides(state, how || null);
+        return handle;
+      },
       /** Website editor rails and trays consume browser width, so the host
        * supplies the canvas pixels that are genuinely available to sections. */
       setViewSurfaceWidth(nextWidth) {
@@ -3850,6 +4005,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
     state.chainLayouts = {};
     state.viewStyled = [];
     state.viewShapes = [];
+    state.phone = null;
     state.rctx = null;
     if (state.staging && state.staging.parentNode) state.staging.parentNode.removeChild(state.staging);
     if (state.root && state.root.parentNode) state.root.parentNode.removeChild(state.root);

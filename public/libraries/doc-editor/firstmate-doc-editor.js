@@ -500,7 +500,24 @@
       return false;
     }
 
+    /** A locked slide (page.locked) stays as it is: what is on it, and all of its own but the lock and its section's name. */
+    function pageLocked(d, cmd) {
+      const locked = (d.pages || []).filter(function (page) { return page && page.locked === true; });
+      if (!locked.length) return false;
+      const root = String(cmd.prop || "").split(".")[0];
+      if (cmd.type === "page.move" || cmd.type === "page.insert" || cmd.type.indexOf("doc.") === 0) return false;
+      if (cmd.type === "page.set" && (root === "locked" || root === "section")) return false;
+      if (cmd.page_id && locked.some(function (page) { return page.id === cmd.page_id; })) return true;
+      return [cmd.node_id, cmd.parent_id].concat(cmd.node_ids || []).some(function (id) { return id && onLockedPage(d, id, locked); });
+    }
+    function onLockedPage(d, id, locked) {
+      const found = M.findNode(d, id);
+      return !!found && !!found.page && locked.indexOf(found.page) >= 0;
+    }
+
     function lockBlocked(node, key) {
+      const locked = (doc().pages || []).filter(function (page) { return page && page.locked === true; });
+      if (locked.length && node && onLockedPage(doc(), node.id, locked)) return true;
       const value = node && node.locks ? node.locks[key] : undefined;
       if (value === true) return true;
       if (typeof value === "string" && value.indexOf("role:") === 0) {
@@ -569,6 +586,7 @@
       // Fill profile: only text content edits pass the bus (widget inputs go
       // through the renderer's interactive widgets, not commands).
       if (profile() === "fill" && cmd.type !== "text.edit" && cmd.type !== "header_footer.sync") return reject("profile_readonly");
+      if (pageLocked(d, cmd)) return reject("locked:slide");
       switch (cmd.type) {
         case "node.set": {
           const found = M.findNode(d, cmd.node_id);
@@ -2121,6 +2139,7 @@
 
     function reasonText(reason) {
       const r = String(reason || "");
+      if (r === "locked:slide") return "That slide is locked. Unlock it first.";
       if (r.indexOf("locked:") === 0) return "That element is locked (" + r.slice(7) + ")";
       if (r.indexOf("feature_disabled:") === 0) return "Not available in this mode (" + r.slice(17) + ")";
       if (r === "profile_readonly") return "This document is fill-only";

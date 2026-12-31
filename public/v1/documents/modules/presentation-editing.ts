@@ -13,6 +13,7 @@ import { DOCUMENT_CAPABILITIES } from "../capability_policy.js";
 import { FMDocModel } from "../schemas.js";
 import { dropLostTaps, slidesOf } from "./presentation-pages.js";
 import { validateModuleDefinition } from "./schemas.js";
+import { lockedSlidesChanged, slideFieldProblems } from "./presentation-visibility.js";
 import { storeModuleVersion } from "./service.js";
 import { getRecord, MODULES, saveRecord, VERSIONS } from "./storage.js";
 
@@ -92,6 +93,10 @@ export async function savePresentationDraft(ctx: PlatformAuthContext, moduleId: 
   const layout = change.layout ? jsonClone(change.layout) : started ? asObject(draft.layout) : asObject(published.renderer);
   const name = cleanText(change.name).slice(0, 200) || (started && cleanText(draft.name)) || cleanText(published.name);
   if (!slidesOf(layout).length) throw badRequest("presentation_needs_slide", "A presentation needs at least one slide.");
+  const problems = slideFieldProblems(layout);
+  if (problems.length) throw badRequest("presentation_slide_invalid", problems[0]!, { problems });
+  const locked = change.layout ? lockedSlidesChanged(started ? asObject(draft.layout) : asObject(published.renderer), layout) : [];
+  if (locked.length) throw forbidden("presentation_slide_locked", `${locked[0]} is locked. Unlock it first.`, { slides: locked });
   definitionWith(published, layout, name);
   const { id: _id, revision: _revision, ...record } = module;
   const saved = await saveRecord(ctx.orgId, MODULES, moduleId, { ...record, draft: { layout, name, base_version: started ? cleanText(draft.base_version) : cleanText(module.version), saved_at: new Date().toISOString(), saved_by_user_id: ctx.userId } }, revision || undefined);

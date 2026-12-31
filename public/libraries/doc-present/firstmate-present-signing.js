@@ -11,8 +11,9 @@
  *     onBack         // back to the presentation, before anything is signed
  *   }) -> { close }
  *
- * The contract on the left is the retained review PDF the engine signs (the
- * exact bytes its content hash covers), drawn page by page. The right side is
+ * The contract (on the left; above on a phone, where one tap gives it the whole
+ * screen) is the retained review PDF the engine signs (the
+ * exact bytes its content hash covers), drawn page by page. Beside it is
  * the one consent checkbox with the disclosure beside it, the adopted
  * signature and Adopt & sign. Signing runs through the documents signing
  * engine's presenter route: the presenter attested before handing the screen
@@ -44,69 +45,93 @@
   }
 
   const STYLE = `
-.fmps{position:absolute;inset:0;z-index:2147483600;display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,400px);background:#0b0d12;color:#101828;font-family:var(--fm-body-font,Inter),system-ui,Segoe UI,Arial,sans-serif}
+.fmps{position:absolute;inset:0;z-index:2147483600;display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,400px);background:#0b0d12;color:var(--fm-text,#101828);font-family:var(--fm-body-font,Inter),system-ui,Segoe UI,Arial,sans-serif}
 .fmps-doc{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column;background:#3b414c}
 .fmps-doc-head{flex:none;display:flex;align-items:center;gap:10px;padding:12px 18px;color:#e7eaf0;font-size:13px;font-weight:600}
 .fmps-doc-head strong{font-size:14px;font-weight:800;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fmps-doc-head span{margin-left:auto;color:#aab2c0;font-weight:600;white-space:nowrap}
 .fmps-pages{flex:1;min-height:0;overflow:auto;padding:4px 18px 28px;display:flex;flex-direction:column;align-items:center;gap:14px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .fmps-pages canvas{display:block;background:#fff;box-shadow:0 6px 22px rgba(0,0,0,.35);border-radius:2px;max-width:100%}
+.fmps-pages[data-close]{align-items:flex-start}
+.fmps-pages[data-close] canvas{max-width:none}
 .fmps-pages iframe{flex:1;width:100%;min-height:70vh;border:0;background:#fff}
 .fmps-wait{margin:auto;display:grid;justify-items:center;gap:12px;color:#d0d5dd;font-size:14px;font-weight:600;text-align:center;max-width:420px}
 .fmps-spin{width:28px;height:28px;border-radius:50%;border:3px solid rgba(255,255,255,.25);border-top-color:#fff;animation:fmps-spin .8s linear infinite}
 @keyframes fmps-spin{to{transform:rotate(360deg)}}
-.fmps-disclosure{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;background:#fff;transform:translateX(-100%);transition:transform .28s cubic-bezier(.2,.8,.2,1);visibility:hidden}
+.fmps-disclosure{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;background:var(--fm-surface,#fff);transform:translateX(-100%);transition:transform .28s cubic-bezier(.2,.8,.2,1);visibility:hidden}
 .fmps.disclosure-open .fmps-disclosure{transform:none;visibility:visible}
-.fmps-disclosure-head{flex:none;display:flex;align-items:center;gap:12px;padding:16px 22px;border-bottom:1px solid #eaecf0;font-size:15px;font-weight:800}
+.fmps-disclosure-head{flex:none;display:flex;align-items:center;gap:12px;padding:16px 22px;border-bottom:1px solid var(--fm-border,#eaecf0);font-size:15px;font-weight:800}
 .fmps-disclosure-head button{margin-left:auto}
-.fmps-disclosure-text{flex:1;overflow:auto;padding:18px 26px 30px;font-size:14px;line-height:1.6;color:#344054;max-width:760px}
-.fmps-disclosure-text h4{margin:16px 0 2px;font-size:14px;color:#101828}
+.fmps-disclosure-text{flex:1;overflow:auto;padding:18px 26px 30px;font-size:14px;line-height:1.6;color:var(--fm-text-2,#344054);max-width:760px}
+.fmps-disclosure-text h4{margin:16px 0 2px;font-size:14px;color:var(--fm-text,#101828)}
 .fmps-disclosure-text p{margin:0}
-.fmps-side{min-height:0;overflow:auto;background:#fff;display:flex;flex-direction:column;padding:26px 26px 20px;box-shadow:-12px 0 30px rgba(0,0,0,.25)}
+.fmps-side{min-height:0;overflow:auto;background:var(--fm-surface,#fff);display:flex;flex-direction:column;padding:26px 26px 20px;box-shadow:-12px 0 30px rgba(0,0,0,.25)}
+.fmps [hidden]{display:none!important}
+.fmps-side>*{flex:none}
 .fmps-side h2{margin:0 0 4px;font-size:22px;font-weight:800;letter-spacing:-.01em}
-.fmps-sub{margin:0 0 18px;font-size:13.5px;line-height:1.5;color:#475467}
-.fmps-who{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid #eaecf0;border-radius:12px;background:#f9fafb;margin-bottom:16px}
-.fmps-avatar{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--fm-primary,#d93025);color:#fff;font-weight:800}
+.fmps-sub{margin:0 0 18px;font-size:13.5px;line-height:1.5;color:var(--fm-text-2,#475467)}
+.fmps-who{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--fm-border,#eaecf0);border-radius:12px;background:var(--fm-surface-2,#f9fafb);margin-bottom:16px}
+.fmps-avatar{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--fm-primary,var(--primary,#d93025));color:var(--on-primary,#fff);font-weight:800}
 .fmps-who strong{display:block;font-size:14px}
-.fmps-who small{display:block;font-size:12.5px;color:#667085;overflow-wrap:anywhere}
-.fmps-consent{display:flex;gap:12px;align-items:flex-start;padding:14px;border:1.5px solid #d0d5dd;border-radius:12px;cursor:pointer;font-size:14px;line-height:1.45;margin-bottom:16px;transition:border-color .15s,background .15s}
-.fmps-consent input{flex:none;width:20px;height:20px;margin:1px 0 0;accent-color:var(--fm-primary,#d93025)}
-.fmps-consent.checked{border-color:var(--fm-primary,#d93025);background:color-mix(in srgb,var(--fm-primary,#d93025) 6%,#fff)}
+.fmps-who small{display:block;font-size:12.5px;color:var(--fm-text-2,#667085);overflow-wrap:anywhere}
+.fmps-consent{display:flex;gap:12px;align-items:flex-start;padding:14px;border:1.5px solid var(--fm-border,#d0d5dd);border-radius:12px;cursor:pointer;font-size:14px;line-height:1.45;margin-bottom:16px;transition:border-color .15s,background .15s}
+.fmps-consent input{flex:none;width:20px;height:20px;margin:1px 0 0;accent-color:var(--fm-primary,var(--primary,#d93025))}
+.fmps-consent.checked{border-color:var(--fm-primary,var(--primary,#d93025));background:color-mix(in srgb,var(--fm-primary,var(--primary,#d93025)) 8%,var(--fm-surface,#fff))}
 .fmps-consent.nudge{animation:fmps-nudge .35s}
 @keyframes fmps-nudge{20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
-.fmps-link{border:0;background:none;padding:0;color:#1d4ed8;font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
-.fmps-label{display:block;font-size:12px;font-weight:700;color:#475467;margin:0 0 6px}
-.fmps-input{width:100%;box-sizing:border-box;border:1.5px solid #d0d5dd;border-radius:10px;padding:12px 14px;font:600 16px/1.2 inherit;color:#101828;margin-bottom:14px}
-.fmps-input:focus{outline:none;border-color:var(--fm-primary,#d93025)}
-.fmps-tabs{display:flex;gap:4px;padding:4px;border-radius:10px;background:#f2f4f7;margin-bottom:10px}
-.fmps-tabs button{flex:1;border:0;border-radius:8px;background:none;padding:9px;font:700 13px/1 inherit;color:#475467;cursor:pointer}
-.fmps-tabs button.on{background:#fff;color:#101828;box-shadow:0 1px 3px rgba(16,24,40,.12)}
+.fmps-link{border:0;background:none;padding:0;color:var(--primary-readable,#1d4ed8);font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.fmps-label{display:block;font-size:12px;font-weight:700;color:var(--fm-text-2,#475467);margin:0 0 6px}
+.fmps-input{width:100%;box-sizing:border-box;border:1.5px solid var(--fm-border,#d0d5dd);border-radius:10px;padding:12px 14px;font-family:inherit;font-weight:600;font-size:16px;line-height:1.2;color:var(--fm-text,#101828);margin-bottom:14px}
+.fmps-input:focus{outline:none;border-color:var(--fm-primary,var(--primary,#d93025))}
+.fmps-tabs{display:flex;gap:4px;padding:4px;border-radius:10px;background:var(--fm-surface-2,#f2f4f7);margin-bottom:10px}
+.fmps-tabs button{flex:1;border:0;border-radius:8px;background:none;padding:9px;font-family:inherit;font-weight:700;font-size:13px;line-height:1;color:var(--fm-text-2,#475467);cursor:pointer}
+.fmps-tabs button.on{background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:0 1px 3px rgba(16,24,40,.12)}
 .fmps-pad{position:relative;height:120px;border:1.5px dashed #d0d5dd;border-radius:12px;background:#fcfcfd;margin-bottom:6px;overflow:hidden}
 .fmps-pad .typed{position:absolute;inset:0;display:grid;place-items:center;padding:0 14px;font-size:40px;color:#101828;white-space:nowrap;overflow:hidden}
 .fmps-pad canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
 .fmps-pad .hint{position:absolute;left:14px;bottom:8px;font-size:11.5px;color:#98a2b3;pointer-events:none}
 .fmps-pad-tools{display:flex;justify-content:space-between;align-items:center;min-height:26px;margin-bottom:14px}
 .fmps-styles{display:flex;gap:6px}
-.fmps-styles button{border:1px solid #d0d5dd;border-radius:8px;background:#fff;padding:3px 10px;font-size:17px;cursor:pointer}
-.fmps-styles button.on{border-color:var(--fm-primary,#d93025)}
+.fmps-styles button{border:1px solid var(--fm-border,#d0d5dd);border-radius:8px;background:var(--fm-surface,#fff);padding:3px 10px;font-size:17px;cursor:pointer}
+.fmps-styles button.on{border-color:var(--fm-primary,var(--primary,#d93025))}
 .fmps-error{min-height:0;margin:0 0 10px;padding:0;border-radius:10px;font-size:13.5px;font-weight:600;line-height:1.45;color:#b42318;background:#fef3f2;overflow:hidden;max-height:0;transition:max-height .2s,padding .2s}
 .fmps-error.on{max-height:160px;padding:10px 12px}
-.fmps-go{width:100%;border:0;border-radius:12px;background:var(--fm-primary,#d93025);color:#fff;font:800 16px/1 inherit;padding:16px;cursor:pointer}
+.fmps-go{width:100%;border:0;border-radius:12px;background:var(--fm-primary,var(--primary,#d93025));color:var(--on-primary,#fff);font-family:inherit;font-weight:800;font-size:16px;line-height:1;padding:16px;cursor:pointer}
 .fmps-go[disabled]{opacity:.6;cursor:default}
-.fmps-fine{margin:12px 0 0;font-size:11.5px;line-height:1.5;color:#667085}
-.fmps-fine code{font-size:11px;color:#344054;word-break:break-all}
-.fmps-back{margin-top:auto;padding-top:16px;border:0;background:none;color:#667085;font:600 13px/1 inherit;cursor:pointer;align-self:flex-start}
+.fmps-fine{margin:12px 0 0;font-size:11.5px;line-height:1.5;color:var(--fm-text-2,#667085)}
+.fmps-fine code{font-size:11px;color:var(--fm-text-2,#344054);word-break:break-all}
+.fmps-back{margin-top:auto;padding-top:16px;border:0;background:none;color:var(--fm-text-2,#667085);font-family:inherit;font-weight:600;font-size:13px;line-height:1;cursor:pointer;align-self:flex-start}
 .fmps-done{display:grid;justify-items:center;text-align:center;gap:10px;margin:auto 0}
-.fmps-mark{width:72px;height:72px;border-radius:50%;display:grid;place-items:center;background:var(--fm-primary,#d93025);color:#fff;font-size:32px;font-weight:800;margin-bottom:6px}
-.fmps-steps{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px;text-align:left;font-size:13.5px;color:#344054}
+.fmps-mark{width:72px;height:72px;border-radius:50%;display:grid;place-items:center;background:var(--fm-primary,var(--primary,#d93025));color:var(--on-primary,#fff);font-size:32px;font-weight:800;margin-bottom:6px}
+.fmps-steps{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px;text-align:left;font-size:13.5px;color:var(--fm-text-2,#344054)}
 .fmps-steps li{display:flex;gap:10px;align-items:center}
 .fmps-steps li i{flex:none;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:800;background:#ecfdf3;color:#067647}
-.fmps-steps li.wait i{background:#f2f4f7;color:#667085;animation:fmps-pulse 1.2s ease-in-out infinite}
+.fmps-steps li.wait i{background:var(--fm-surface-2,#f2f4f7);color:var(--fm-text-2,#667085);animation:fmps-pulse 1.2s ease-in-out infinite}
 @keyframes fmps-pulse{50%{opacity:.4}}
-@media (max-width:820px),(orientation:portrait) and (max-width:1024px){
-  .fmps{grid-template-columns:1fr;grid-template-rows:minmax(0,46%) minmax(0,1fr)}
-  .fmps-side{box-shadow:0 -12px 30px rgba(0,0,0,.25);padding:20px 18px}
-}`;
+.fmps-read{display:none;flex:none;border:0;border-radius:10px;background:rgba(255,255,255,.14);color:#fff;font-family:inherit;font-weight:700;font-size:13px;line-height:1;padding:0 14px;height:40px;cursor:pointer}
+.fmps button:focus-visible,.fmps-pages:focus-visible{outline:2.5px solid var(--fm-primary,var(--primary,#d93025));outline-offset:2px}
+/* held upright: the agreement above, and one tap gives it the whole screen */
+@media (max-width:700px),(orientation:portrait) and (max-width:1100px){
+  .fmps{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,38fr) minmax(0,62fr);transition:grid-template-rows .3s cubic-bezier(.2,.8,.2,1)}
+  .fmps[data-reading]{grid-template-rows:minmax(0,100fr) minmax(0,0fr)}
+  .fmps[data-reading] .fmps-side{visibility:hidden;transition:visibility 0s .3s}
+  .fmps-read{display:block}
+  .fmps-doc-head{padding:calc(8px + env(safe-area-inset-top,0px)) 10px 8px 16px}
+  .fmps-pages{padding:4px 10px 20px}
+  .fmps-side{position:relative;box-shadow:0 -12px 30px rgba(0,0,0,.25);padding:20px 18px calc(18px + env(safe-area-inset-bottom,0px));overscroll-behavior:contain}
+  .fmps-side>*{width:100%;max-width:560px;margin-inline:auto!important;box-sizing:border-box}
+  .fmps-side>.fmps-back{min-height:44px;text-align:left;padding-inline:0}
+  .fmps-pad{height:150px}
+  .fmps-disclosure-head{padding:12px 16px}.fmps-disclosure-text{padding:14px 18px 24px}
+}
+/* a phone on its side */
+@media (max-height:480px) and (orientation:landscape){
+  .fmps{grid-template-columns:minmax(0,1fr) minmax(320px,46%)}
+  .fmps-side{padding:14px 16px}
+  .fmps-doc-head{padding:8px 14px}
+}
+@media (prefers-reduced-motion:reduce){.fmps,.fmps-disclosure{transition:none}}
+`;
 
   function open(container, options) {
     const opts = Object.assign({}, options || {});
@@ -117,10 +142,11 @@
     const el = document.createElement('div');
     el.className = 'fmps';
     el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
     el.setAttribute('aria-label', t('sign_dialog', 'Sign the agreement'));
     el.innerHTML = `
       <section class="fmps-doc" aria-label="${esc(t('sign_contract', 'The agreement'))}">
-        <div class="fmps-doc-head"><strong>${esc(opts.title || t('sign_contract', 'The agreement'))}</strong><span data-pages></span></div>
+        <div class="fmps-doc-head"><strong>${esc(opts.title || t('sign_contract', 'The agreement'))}</strong><span data-pages></span><button type="button" class="fmps-read" data-read aria-expanded="false">${esc(t('sign_read', 'Read'))}</button></div>
         <div class="fmps-pages" data-doc tabindex="0"><div class="fmps-wait"><div class="fmps-spin"></div>${esc(t('sign_preparing', 'Preparing your agreement…'))}</div></div>
         <aside class="fmps-disclosure" aria-label="${esc(t('sign_disclosure_title', 'Electronic records and signature disclosure'))}">
           <div class="fmps-disclosure-head">${esc(t('sign_disclosure_title', 'Electronic records and signature disclosure'))}<button type="button" class="fmps-link" data-disclosure-close>${esc(t('sign_disclosure_close', 'Back to the agreement'))}</button></div>
@@ -133,11 +159,39 @@
     const docEl = el.querySelector('[data-doc]');
     let review = null;
     let closed = false;
-    const close = () => { closed = true; el.remove(); };
-    const setDisclosure = (on) => el.classList.toggle('disclosure-open', on);
+    const still = () => !!root.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const motion = [{ opacity: 0, transform: 'translateY(28px)' }, { opacity: 1, transform: 'none' }];
+    const back = document.activeElement;
+    if (!still()) el.animate?.(motion, { duration: 280, easing: 'cubic-bezier(.2,.7,.2,1)' });
+    /** It goes the way it came. */
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      el.style.pointerEvents = 'none';
+      const animation = still() ? null : el.animate?.(motion.slice().reverse(), { duration: 200, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'forwards' });
+      const done = () => { el.remove(); if (back?.isConnected) back.focus?.({ preventScroll: true }); };
+      if (animation) animation.finished.then(done, done); else done();
+    };
+    /** On a phone: the agreement over the whole screen, and back to signing. */
+    const reading = (on) => {
+      const button = el.querySelector('[data-read]');
+      el.toggleAttribute('data-reading', on);
+      button.textContent = on ? t('sign_read_done', 'Sign') : t('sign_read', 'Read');
+      button.setAttribute('aria-expanded', String(on));
+    };
+    el.querySelector('[data-read]').addEventListener('click', () => reading(!el.hasAttribute('data-reading')));
+    // Keys here are for signing, not for the slides under it; Tab stays inside.
+    el.addEventListener('keydown', (event) => {
+      event.stopPropagation();
+      if (event.key === 'Escape' && el.classList.contains('disclosure-open')) { event.preventDefault(); setDisclosure(false); return; }
+      if (event.key !== 'Tab') return;
+      const stops = Array.from(el.querySelectorAll('button,input,[tabindex="0"]')).filter((node) => !node.disabled && node.offsetParent !== null && getComputedStyle(node).visibility !== 'hidden'), at = stops.indexOf(document.activeElement);
+      if (stops.length && (event.shiftKey ? at <= 0 : at === stops.length - 1)) { event.preventDefault(); stops[event.shiftKey ? stops.length - 1 : 0].focus(); }
+    });
+    const setDisclosure = (on) => { el.classList.toggle('disclosure-open', on); if (on && root.matchMedia?.('(max-width:700px),(orientation:portrait) and (max-width:1100px)').matches) reading(true); else if (!on) reading(false); };
     el.querySelector('[data-disclosure-close]').addEventListener('click', () => setDisclosure(false));
 
-    /** The pages of a PDF, drawn to the width of the left side. */
+    /** The pages of a PDF, drawn to the width there is. */
     async function showPdf(bytes) {
       const pages = el.querySelector('[data-pages]');
       try {
@@ -151,7 +205,7 @@
           const page = await pdf.getPage(number);
           const unscaled = page.getViewport({ scale: 1 });
           const scale = Math.min(2, width / unscaled.width);
-          const ratio = Math.min(2, root.devicePixelRatio || 1);
+          const ratio = width < 640 ? 2.5 : Math.min(2, root.devicePixelRatio || 1); // on a phone, enough to bring it close
           const viewport = page.getViewport({ scale: scale * ratio });
           const canvas = document.createElement('canvas');
           canvas.width = Math.floor(viewport.width); canvas.height = Math.floor(viewport.height);
@@ -166,6 +220,20 @@
         docEl.innerHTML = `<iframe title="${esc(t('sign_contract', 'The agreement'))}" src="${esc(url)}"></iframe>`;
       }
     }
+    // A page as wide as a phone is too small to read: a tap brings it close, where it was tapped, and another takes it back.
+    docEl.addEventListener('click', (event) => {
+      const canvas = event.target.closest('canvas');
+      if (!canvas) return;
+      const near = docEl.hasAttribute('data-close');
+      if (!near && canvas.clientWidth >= 640) return;
+      const was = canvas.getBoundingClientRect(), x = (event.clientX - was.left) / was.width, y = (event.clientY - was.top) / was.height, times = near ? 1 : Math.min(2.4, 640 / was.width);
+      docEl.toggleAttribute('data-close', !near);
+      docEl.querySelectorAll('canvas').forEach((page) => { page.__wide = page.__wide || page.style.width; page.style.width = near ? page.__wide : `${Math.round(parseFloat(page.__wide) * times)}px`; });
+      const now = canvas.getBoundingClientRect();
+      docEl.scrollLeft += now.left + x * now.width - event.clientX;
+      docEl.scrollTop += now.top + y * now.height - event.clientY;
+      if (!still()) canvas.animate?.([{ transformOrigin: `${x * 100}% ${y * 100}%`, transform: `scale(${was.width / now.width})` }, { transformOrigin: `${x * 100}% ${y * 100}%`, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.7,.2,1)' });
+    });
     async function loadPdf() {
       const response = await fetch(base + '/pdf', { credentials: 'include', cache: 'no-store' });
       if (!response.ok) throw new Error(t('sign_pdf_failed', 'The agreement could not be opened.'));
@@ -181,10 +249,10 @@
     };
 
     function form() {
-      const fingerprint = clean(review.content_hash);
+      const fingerprint = clean(review.content_hash), company = opts.total ? opts.company : clean(opts.company).replace(/\.$/, ''); // "Summit Roofing Co." ends the sentence itself
       side.innerHTML = `
         <h2>${esc(t('sign_title', 'Review and sign'))}</h2>
-        <p class="fmps-sub">${esc(opts.company ? t('sign_intro_company', `Your agreement with ${opts.company}${opts.total ? `, ${opts.total}` : ''}. The full agreement is on the left.`, { company: opts.company, total: opts.total || '' }) : t('sign_intro', 'The full agreement is on the left.'))}</p>
+        <p class="fmps-sub">${esc(opts.company ? opts.total ? t('sign_intro_company_total', `Your agreement with ${company}, ${opts.total}. Read all of it, then sign.`, { company, total: opts.total }) : t('sign_intro_company_read', `Your agreement with ${company}. Read all of it, then sign.`, { company }) : t('sign_intro_read', 'Read all of it, then sign.'))}</p>
         <div class="fmps-who"><span class="fmps-avatar">${esc((signer.name || signer.email || '?').trim().charAt(0).toUpperCase())}</span><span><strong>${esc(signer.name || signer.email)}</strong><small>${esc(t('sign_copy_to', `Signing as the customer · a sealed copy goes to ${signer.email}`, { email: signer.email }))}</small></span></div>
         <label class="fmps-consent" data-consent-row><input type="checkbox" data-consent><span>${esc(t('sign_consent', 'I agree to sign and receive records electronically.'))} <button type="button" class="fmps-link" data-disclosure-open>${esc(t('sign_disclosure', 'Disclosure'))}</button></span></label>
         <label class="fmps-label" for="fmps-name">${esc(t('sign_full_name', 'Full name'))}</label>
@@ -272,7 +340,7 @@
         <button type="button" class="fmps-go" data-finish>${esc(t('sign_finish', 'Done'))}</button>`;
       let sealed = false;
       side.querySelector('[data-finish]').addEventListener('click', () => { close(); opts.onDone?.({ signed: true, sealed }); });
-      // The left side now shows the executed copy, signature in place.
+      // The agreement beside it now shows the executed copy, signature in place.
       loadPdf().then(showPdf).catch(() => {});
       const started = Date.now();
       const poll = async () => {
@@ -295,7 +363,7 @@
     }
 
     async function start() {
-      side.innerHTML = `<div class="fmps-wait" style="color:#475467"><div class="fmps-spin" style="border-color:#eaecf0;border-top-color:var(--fm-primary,#d93025)"></div>${esc(t('sign_preparing', 'Preparing your agreement…'))}</div>`;
+      side.innerHTML = `<div class="fmps-wait" style="color:var(--fm-text-2,#475467)"><div class="fmps-spin" style="border-color:var(--fm-border,#eaecf0);border-top-color:var(--fm-primary,var(--primary,#d93025))"></div>${esc(t('sign_preparing', 'Preparing your agreement…'))}</div>`;
       try {
         review = await request(base + '/prepare', { method: 'POST', body: {} });
         if (closed) return;

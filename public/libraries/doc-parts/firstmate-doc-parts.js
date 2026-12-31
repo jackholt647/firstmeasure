@@ -437,7 +437,9 @@
       addons: arr(offered.optional).map(option),
       variants: arr(offered.variants),
       totals: { subtotal_cents: Number(totals.subtotal_cents) || 0, tax_cents: Number(totals.tax_cents) || 0, total_cents: total, deposit_cents: deposit, balance_cents: total - deposit },
-      values: {}
+      values: {},
+      // Chosen with no signal: these are the last prices the server gave, for what was chosen before.
+      ...(p.prices_waiting === true ? { prices_waiting: true } : {})
     };
   }
   /** The server write for a part's input: the body of PATCH .../inputs (without expectedRevision). */
@@ -602,7 +604,7 @@
         });
         each('option.title', (el) => e.setText(el, option.title));
         each('option.description', (el) => e.setText(el, option.description));
-        each('option.image', (el) => e.setImage(el, option.image_url, optionBackground(option, text(e.config.texture) || textureKind(group), index)));
+        each('option.image', (el) => { const art = optionBackground(option, text(e.config.texture) || textureKind(group), index); el.toggleAttribute('data-part-bare', !option.image_url && !art); e.setImage(el, option.image_url, art); });
         each('option.more', (el) => { el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', 'More about ' + text(option.title)); el.setAttribute('aria-expanded', looking(option) ? 'true' : 'false'); });
         each('option.mark', (el) => el.toggleAttribute('data-part-selected', !!option.selected));
         // "difference": what choosing this one adds to or takes off the current price.

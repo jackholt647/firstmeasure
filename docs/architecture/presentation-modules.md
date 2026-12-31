@@ -139,7 +139,7 @@ and `presentation` metadata (source, shares, contract, submission).
 | Actor | Authority | Can |
 | --- | --- | --- |
 | Staff, read | `view_projects` | read state and the change log |
-| Staff, write | `manage_documents`, `manage_projects` or `manage_company_settings` | create, change, refresh, produce the contract |
+| Staff, write | `manage_documents`, `manage_projects` or `manage_company_settings` | create, change, refresh, leave slides out for this customer, keep a drawing, produce the contract |
 | Staff, issue | `issue_documents` | share, send the contract |
 | Link holder | the share's public link | read customer exports; with `choose`, change customer inputs and submit |
 
@@ -152,6 +152,13 @@ Every accepted change writes a `document_module_executions` record: actor
 (user id, or share id with IP and user agent), the change, and for a selection
 the set that was presented with its prices and what was chosen. The actor is
 derived by the server, never taken from the request.
+
+A share may name the slide it opens at (`slide`), its end (`expiresAt`) and recipients by email or phone; a text needs the
+company's own `message`. A link that ends in
+signing names its signer: a recipient with an email, or `contract.signer: "customer"` when there is none (a link to hand
+over, a text), which means the customer the draft is for; with no email on file for them, the choice comes back for review. A **showroom link** has no instance behind it: it is a public link to the published version, filled in
+with the company alone (`presentation-presenting.ts`). What a customer's page is sent has gone through
+[slides kept back](presentation-visuals.md#slides-kept-back) first.
 
 ## What freezes when
 
@@ -182,7 +189,7 @@ validates the shape and that the module exists. A template can name one in
   evaluation has no data or action access. Data arrives by capture.
 - A presentation produced by a presentation, and proposal option slots
   (`proposal_options`).
-- SMS delivery of a share, and resending a share (create a new one).
+- Resending a share (create a new one).
 - A UI, and the portal page a shared link lands on
   (`PRESENTATION_PORTAL_PATH`).
 - In-person signing without issuing. Accept & sign issues the contract to the

@@ -175,6 +175,9 @@
         scope: { org: company.org, customer: company.customer, ...obj(opts.scope) }, ...(sample ? { sampleState: sample.priceSample(sample.sampleState()), priceSample: sample.priceSample } : {}),
         chrome: { orgId },
         agent: place.frame.agent,
+        // A slide that plays another presentation plays it here too, as it is published.
+        openPresentation: async (id) => { const played = obj(obj(await request(`/presentation-modules/${encodeURIComponent(id)}/play`, 'GET')).presentation); return { document: played.layout, widgetData: obj(played.widgetData), theme: played.theme, themeContext: { branding, overrides: obj(played.theme_vars) } }; },
+        presentations: async () => (obj(await request('/presentation-modules', 'GET')).modules || []).filter((entry) => entry.id !== moduleId).map((entry) => ({ id: entry.id, name: entry.name })),
         onChange: (doc) => settle(doc)
       });
       if (slide) editor.showSlide(slide);

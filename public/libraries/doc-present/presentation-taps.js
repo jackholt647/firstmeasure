@@ -290,6 +290,7 @@
     // -------------------------------------------------------- when clicked
     const onPage = (doc, test) => { const found = [], page = obj(M.findPage(doc, current())).page; if (page) M.walkNodes({ ...doc, pages: [page] }, (node) => { if (node.type === 'widget' && test(text(obj(node.props).widget))) found.push(node); }); return found; };
     const visuals = new Map();
+    let others = null;
     /** What a 3D view can be told, from its own set: its sides, its layers, its choices. */
     function visualSet(id) {
       if (!visuals.has(id)) visuals.set(id, (opts.visualSet ? Promise.resolve(opts.visualSet(id)) : (root.PlatformAPI?.fetch || root.fetch)(`/v1/visuals/organizations/${encodeURIComponent(text(obj(opts.chrome).orgId))}/sets/${encodeURIComponent(id)}`, { credentials: 'same-origin' }).then(async (response) => { if (!response.ok) throw new Error(); return (await response.json()).visual; })).catch(() => { visuals.delete(id); return null; }));
@@ -315,9 +316,9 @@
       box.setAttribute('data-fmpe-what', '');
       if (ask.disabled) { box.appendChild(el('span', 'fmpe-hint', text(obj(Actions().get(action.type)).name) || 'Nothing')); return box; }
       const three = onPage(doc, (ref) => /^doc\.visual@/.test(ref)), playable = onPage(doc, (ref) => PLAYS.test(ref)).filter((node) => node.id !== actor || ask.inside);
-      const offered = Actions().ACTIONS.filter((entry) => entry.type === action.type || !((entry.type === 'close' && !inPopup) || (entry.type === 'visual' && !three.length) || (entry.type === 'play' && !playable.length) || (entry.type === 'open' && !Actions().popups(doc).length) || (entry.type === 'first' && inPopup)));
+      const offered = Actions().ACTIONS.filter((entry) => entry.type === action.type || !((entry.type === 'close' && !inPopup) || (entry.type === 'visual' && !three.length) || (entry.type === 'play' && !playable.length) || (entry.type === 'open' && !Actions().popups(doc).length) || (entry.type === 'first' && inPopup) || (entry.type === 'presentation' && !opts.presentations)));
       const pageOf = (type) => (type === 'goto' ? text(obj(slides(doc).find((entry) => entry.id !== slideId(doc)) || slides(doc)[0]).id) : text(obj(Actions().popupsOf(doc, slideId(doc)).find((entry) => entry.id !== current()) || Actions().popups(doc)[0]).id));
-      const start = { goto: () => ({ page: pageOf('goto') }), open: () => ({ page: pageOf('open') }), show: () => ({ nodes: [], mode: 'toggle' }), visual: () => ({ node: text(obj(three[0]).id), command: { do: 'play' } }), play: () => ({ node: text(obj(playable[0]).id) }), link: () => ({ url: '' }), file: () => ({ file: null }), custom: () => ({ name: '' }) };
+      const start = { goto: () => ({ page: pageOf('goto') }), open: () => ({ page: pageOf('open') }), show: () => ({ nodes: [], mode: 'toggle' }), visual: () => ({ node: text(obj(three[0]).id), command: { do: 'play' } }), play: () => ({ node: text(obj(playable[0]).id) }), link: () => ({ url: '' }), file: () => ({ file: null }), custom: () => ({ name: '' }), presentation: () => ({ module: '' }) };
       const select = choose(text(action.type), [['', 'Nothing'], ['new', 'New pop-up'], ...offered.map((entry) => [entry.type, entry.name])], (type) => {
         if (type === 'new') { newPopup({}, (open) => ask.commands(open)); return; }
         commit(type ? { type, ...(start[type] ? start[type]() : {}) } : null);
@@ -368,6 +369,11 @@
         url.setAttribute('data-fmpe-action-url', ''); box.appendChild(url);
       } else if (action.type === 'file') {
         const file = obj(action.file); two(el('span', 'fmpe-hint', text(file.file_name || file.name) || (file.media_id ? 'File' : 'No file yet')), press('fmpe-mini', icon('fa-folder-open'), 'Choose a file', () => void pickFile()));
+      } else if (action.type === 'presentation') {
+        // Which one is asked for once and kept; until it is known the field says what is chosen.
+        const place = el('div'), show = (list) => place.replaceChildren(choose(text(action.module), [...(list.some((entry) => entry.id === action.module) ? [] : [[text(action.module), action.module ? (list.length ? 'Gone' : '\u2026') : 'Choose\u2026']]), ...list.map((entry) => [entry.id, text(entry.name) || 'Untitled'])], (module) => set({ module }), 'Presentation'));
+        place.setAttribute('data-fmpe-action-presentation', ''); show(others || []); box.appendChild(place);
+        if (!others && opts.presentations) Promise.resolve(opts.presentations()).then((list) => { others = arr(list); if (box.isConnected) show(others); }, () => {});
       } else if (action.type === 'custom') {
         const name = field(text(action.name), (words) => set({ name: text(words) }), 'sign, send\u2026', 'Name'); name.title = 'Handed to whatever is showing the presentation, such as signing or sending the estimate.'; name.setAttribute('data-fmpe-action-name', ''); box.appendChild(name);
       }

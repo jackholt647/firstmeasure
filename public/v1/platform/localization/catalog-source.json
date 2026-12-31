@@ -4974,7 +4974,32 @@
     "pres_visual_delete_failed": "It could not be deleted.",
     "settings_presentations": "Presentations",
     "pres_activity": "Activity",
-    "studio_list_activity": "Activity"
+    "studio_list_activity": "Activity",
+    "pb_present_offline_ready": "Ready for offline",
+    "pb_present_offline": "Get ready for offline",
+    "pb_present_offline_again": {
+      "message": "Saved on this device {when}. Press to save it again.",
+      "format": "icu"
+    },
+    "pb_present_offline_tip": "Saves the slides, pictures, 3D and videos on this device",
+    "pb_present_here_note": "Full screen, on the prices of this draft. They pick their options and sign at the end.",
+    "pb_present_send": "Send it to them",
+    "pb_present_send_note": "They go through it on their own. You review their choices before a contract goes out.",
+    "pb_present_send_go": "Send",
+    "pb_present_offline_saving": "Saving",
+    "pres_showroom": "Showroom screen",
+    "pres_showroom_code": "Code to scan with the screen",
+    "pres_showroom_about": "It plays by itself, starts over when nobody touches it, and always shows what is published.",
+    "pres_showroom_off": "Turn off the link",
+    "pres_showroom_off_all": {
+      "message": "Turn off all {n} links",
+      "format": "icu"
+    },
+    "pres_showroom_copy": "Copy link",
+    "pres_showroom_make": "Get a link",
+    "pres_showroom_failed": "The link could not be made.",
+    "pres_showroom_off_failed": "The link could not be turned off.",
+    "pres_showroom_copied": "Copied."
   },
   "equipment": {
     "m_f326bdcd77881a": "Available",
@@ -26455,7 +26480,153 @@
     "m_c00b0cc4fd8625": "Handed to whatever is showing the presentation, such as signing or sending the estimate.",
     "m_4c68db9f933cff": "Nothing on this slide yet.",
     "m_e7caff65df9a61": "Could not add that slide.",
-    "m_ab0aa4be627e5f": "Library"
+    "m_ab0aa4be627e5f": "Library",
+    "sign_dialog": "Sign the agreement",
+    "sign_contract": "The agreement",
+    "sign_read": "Read",
+    "sign_preparing": "Preparing your agreement…",
+    "sign_disclosure_title": "Electronic records and signature disclosure",
+    "sign_disclosure_close": "Back to the agreement",
+    "sign_read_done": "Sign",
+    "sign_one_page": "1 page",
+    "sign_pdf_failed": "The agreement could not be opened.",
+    "sign_unavailable": "This can’t be signed here right now",
+    "sign_back": "Back to the presentation",
+    "sign_title": "Review and sign",
+    "sign_intro_read": "Read all of it, then sign.",
+    "sign_consent": "I agree to sign and receive records electronically.",
+    "sign_disclosure": "Disclosure",
+    "sign_full_name": "Full name",
+    "sign_type": "Type",
+    "sign_draw": "Draw",
+    "sign_draw_hint": "Sign here with your finger or mouse",
+    "sign_clear": "Clear",
+    "sign_adopt": "Adopt & sign",
+    "sign_fine": "Adopt & sign applies this signature to the agreement shown, exactly as it is now. Agreement fingerprint:",
+    "sign_need_consent": "Please check the box to agree to sign electronically.",
+    "sign_need_name": "Please type your full name.",
+    "sign_need_drawing": "Please draw your signature, or switch to Type.",
+    "sign_recording": "Signing…",
+    "sign_changed": "The agreement changed while it was open. It has been reloaded: please review it and sign again.",
+    "sign_failed": "Your signature could not be recorded. Please try again.",
+    "sign_step_signed": "Your signature is recorded on the agreement",
+    "sign_step_sealing": "Sealing and timestamping the signed copy",
+    "sign_finish": "Done",
+    "sign_step_sealed": "The signed copy is sealed and timestamped",
+    "sign_step_seal_later": "The sealed copy will follow by email shortly",
+    "sign_unavailable_detail": "The agreement could not be prepared for signing.",
+    "region": "presentation",
+    "slide": "slide",
+    "spoken": {
+      "message": "Slide {n} of {of}: {name}",
+      "format": "icu"
+    },
+    "popup": "Pop-up",
+    "close": "Close",
+    "back": "Back",
+    "next": "Next",
+    "back_key": "Back (←)",
+    "slides": "Slides",
+    "next_key": "Next (→)",
+    "draw": "Draw",
+    "more": "More",
+    "full": "Full screen",
+    "close_key": "Close (Esc)",
+    "slides_at": {
+      "message": "Slides, now {n} of {of}",
+      "format": "icu"
+    },
+    "slide_n": {
+      "message": "Slide {n}",
+      "format": "icu"
+    },
+    "prices_last": "Last known prices",
+    "prices_last_why": "No connection. Choices are kept, and prices are worked out again when it is back.",
+    "send": "Send",
+    "way_link": "Link",
+    "way_text": "Text",
+    "way_email": "Email",
+    "sent": "Sent",
+    "qr": "Code to scan with a phone",
+    "copy": "Copy link",
+    "phone": "Phone number",
+    "email": "Email address",
+    "message": "Message",
+    "ends": "Works for",
+    "days": {
+      "message": "{n} days",
+      "format": "icu"
+    },
+    "they_can": "They can",
+    "can_choose": "Choose and sign",
+    "can_view": "Only look",
+    "from_here": "Open at this slide",
+    "make_link": "Get the link",
+    "need_phone": "Enter a phone number.",
+    "need_email": "Enter an email address.",
+    "need_message": "Write a message. The link is added after it.",
+    "failed": "That did not go through. Try again.",
+    "copied": "Copied",
+    "find": "Find a slide",
+    "locked": "Locked: always shown",
+    "hidden_always": "Hidden in the presentation",
+    "show_again": "Show this slide",
+    "keep_back": "Hide for this customer",
+    "none_found": "No slide has that",
+    "not_saved": "That could not be saved.",
+    "pointer": "Pointer",
+    "black": "Black screen",
+    "notes": "Notes and next slide",
+    "send_menu": "Send…",
+    "full_leave": "Leave full screen",
+    "restart": "Start over",
+    "pen": "Pen",
+    "marker": "Highlighter",
+    "erase": "Eraser",
+    "undo": "Undo",
+    "save_picture": "Save to the project",
+    "done": "Done",
+    "saved_later": "Saved. It goes to the project when there is a connection.",
+    "saved_picture": "Saved to the project",
+    "black_off": "Show the slide again",
+    "notes_blocked": "The browser blocked the notes window.",
+    "next_is": {
+      "message": "Next: {name}",
+      "format": "icu"
+    },
+    "last_slide": "Last slide",
+    "sign_intro_company_read": {
+      "message": "Your agreement with {company}. Read all of it, then sign.",
+      "format": "icu"
+    },
+    "sign_intro_company_total": {
+      "message": "Your agreement with {company}, {total}. Read all of it, then sign.",
+      "format": "icu"
+    },
+    "sign_pages": {
+      "message": "{count} pages",
+      "format": "icu"
+    },
+    "sign_page_label": {
+      "message": "Page {number}",
+      "format": "icu"
+    },
+    "sign_copy_to": {
+      "message": "Signing as the customer · a sealed copy goes to {email}",
+      "format": "icu"
+    },
+    "sign_done": {
+      "message": "Signed. Thank you, {name}.",
+      "format": "icu"
+    },
+    "sign_step_mail": {
+      "message": "Emailing your copy to {email}",
+      "format": "icu"
+    },
+    "sign_step_mailed": {
+      "message": "A copy is on its way to {email}",
+      "format": "icu"
+    }
   },
   "image-viewer": {
     "m_2d8510904d5879": "Fit",
@@ -27152,7 +27323,10 @@
     "m_ab3df34a8730df": "Receipt",
     "m_db97f048cd99aa": "Required",
     "m_9c9b98b1f4e8c9": "Document",
-    "sync_presentation_activity": "Presentation activity"
+    "sync_presentation_activity": "Presentation activity",
+    "sync_presentation_choice": "Choice in a presentation",
+    "sync_presentation_slides": "Slides for this customer",
+    "sync_presentation_drawing": "Drawing on a slide"
   },
   "camera-capture": {
     "waiting_upload": "Saved on this device. Uploads when you are back online."

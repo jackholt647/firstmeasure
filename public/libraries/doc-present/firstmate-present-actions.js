@@ -31,6 +31,8 @@
     { type: 'file', name: 'Open a file', icon: 'fa-file', fields: { file: { kind: 'file', required: true } } },
     /** `at`: from this second of it, playing; without it, play or pause. */
     { type: 'play', name: 'Play or pause', icon: 'fa-play', fields: { node: { kind: 'media', required: true }, at: { kind: 'number' } } },
+    /** Another presentation, over this one; closing it comes back to this slide. */
+    { type: 'presentation', name: 'Play a presentation', icon: 'fa-display', fields: { module: { kind: 'presentation', required: true } } },
     /** The host's own (sign, send). */
     { type: 'custom', name: 'Custom', icon: 'fa-bolt', fields: { name: { kind: 'text', required: true } } }
   ];

@@ -1,12 +1,14 @@
 <!doctype html>
 <!-- Presentation player harness: the roofing deck with sample prices. Open through the local stack:
      /libraries/doc-present/dev-present.html  (?page=4&step=2 starts there, ?primary=%23d93025 sets the brand color,
-     ?deck=options|gutters shows the Good / Better / Best or the gutter deck) -->
+     ?deck=options|gutters shows the Good / Better / Best or the gutter deck, ?presenter has the presenter's tools,
+     ?kiosk is a showroom screen, ?sign opens signing with a sample agreement, ?theme=dark is the dark scheme) -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Presentation player</title>
+<link rel="stylesheet" href="/portal/theme.css">
 <style>html,body{margin:0;height:100%;background:#0b0d12;font-family:Inter,"Segoe UI",system-ui,sans-serif}#host{width:100vw;height:100vh}</style>
 </head>
 <body>
@@ -24,6 +26,8 @@
 <script>
 (async function () {
   const query = new URLSearchParams(location.search);
+  document.documentElement.dataset.fmTheme = query.get('theme') || 'light';
+  document.documentElement.style.setProperty('--primary', query.get('primary') || '#1f6feb');
   const primary = query.get('primary') || '#1f6feb';
   const logo = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 144"><path d="M20 96 72 40l52 56" fill="none" stroke="' + primary + '" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><text x="150" y="86" font-family="Segoe UI,Arial" font-weight="800" font-size="46" fill="#8fa3bd">Summit Roofing</text></svg>');
   const deck = query.get('deck') || 'itemized';
@@ -42,8 +46,26 @@
       onInput: () => FMRoofingPresentation.priceSample(JSON.parse(JSON.stringify(window.player.state())))
     },
     onAction: (name) => { window.lastAction = name; },
+    ...(query.has('presenter') ? { presenter: {
+      onKeepBack: async (ids) => ids,
+      onSaveDrawing: async (drawing) => { window.lastDrawing = drawing; return {}; },
+      send: { create: async (request) => { window.lastSend = request; return { url: 'https://example.com/customer_portal/presentation.html#sample' }; }, phones: [], emails: [] }
+    } } : {}),
+    ...(query.has('kiosk') ? { kiosk: { idle_s: Number(query.get('kiosk')) || 90, slide_s: 12 } } : {}),
     onExit: () => { window.exited = true; }
   });
+  if (query.has('sign')) {
+    // Signing with an agreement that is only here: nothing is recorded anywhere.
+    const script = document.createElement('script');
+    script.src = 'firstmate-present-signing.js';
+    script.onload = () => {
+      const fetched = window.fetch, pdf = query.get('sign') || '';
+      window.fetch = (url, how) => (String(url).startsWith('/sample-signing/') ? (pdf ? fetched(pdf) : Promise.reject(new Error('Add ?sign=<address of a PDF>.'))) : fetched(url, how));
+      const answers = { prepare: { signer: { id: 'sample' }, challenge: 'sample', content_hash: '9f2c4a7be1d05836aa', fields: ['signature'], receipts: {}, disclosure: { hash: 'sample', text: 'Electronic records\nYou can read and keep the agreement electronically, and ask for a paper copy.' } }, status: { signing: { seal_status: 'sealed' } } };
+      window.signing = FMPresentSigning.open(document.getElementById('host'), { base: '/sample-signing', request: async (url) => answers[url.split('/').pop()] || {}, signer: { name: 'Maria Alvarez', email: 'maria@example.com' }, title: 'Roof replacement agreement', company: 'Summit Roofing Co.', presenterAttested: true, onDone: (done) => { window.signed = done; } });
+    };
+    document.head.append(script);
+  }
 })();
 </script>
 </body>

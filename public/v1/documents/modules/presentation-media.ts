@@ -15,10 +15,11 @@ const missing = () => notFound("presentation_media_not_found", "This is not part
 const PLAYS_OR_SHOWS = /^(image\/(jpeg|png|webp|gif|avif)|video\/|audio\/|application\/pdf$)/i;
 
 export async function sendPresentationMedia(request: FastifyRequest, reply: FastifyReply, token: string, mediaId: string) {
-  const { organizationId } = await publicPresentationMedia(token, mediaId);
+  const query = (request.query || {}) as Record<string, unknown>;
+  const { organizationId } = await publicPresentationMedia(token, mediaId, String(query.played || "").slice(0, 160));
   const metadata = await readMediaMetadata(organizationId, mediaId).catch(() => null) as JsonObject | null;
   if (!metadata || metadata.deleted_at || isReceiptMedia(metadata) || isDisputeEvidenceMedia(metadata)) throw missing();
-  const asked = String((request.query as Record<string, unknown> | undefined)?.variant || "original"), variant = Object.keys(mediaVariantEntry(metadata, asked)).length ? asked : "original";
+  const asked = String(query.variant || "original"), variant = Object.keys(mediaVariantEntry(metadata, asked)).length ? asked : "original";
   const location = mediaFileRedirect(request, organizationId, metadata, variant, null)?.location || mediaDirectVideoUrl(request, organizationId, metadata);
   void reply.header("Referrer-Policy", "no-referrer").header("X-Content-Type-Options", "nosniff");
   if (location) return reply.header("Cache-Control", "private, no-cache").header("Vary", "Sec-Fetch-Dest, Sec-Fetch-Mode").redirect(location, 302);

@@ -82,6 +82,7 @@ export function presentationActions(host) {
         ...(host.activity ? [{ icon: 'fa-chart-column', label: lt('pres_activity', 'Activity'), onSelect: () => host.activity(id) }] : []),
         { icon: 'fa-i-cursor', label: lt('m_e32e6dab52dcf9', 'Rename'), onSelect: () => host.rename({ title: lt('pres_rename', 'Rename presentation'), value: name, onSave: async (value) => { await api.presentations.patch(orgId, id, { name: value }); await host.reload(); } }) },
         { icon: 'fa-copy', label: lt('m_24fc1d3519ef6a', 'Duplicate'), onSelect: () => act(() => api.presentations.duplicate(orgId, id), lt('pres_duplicate_failed', 'The presentation could not be duplicated.')) },
+        ...(row.version ? [{ icon: 'fa-tv', label: lt('pres_showroom', 'Showroom screen'), onSelect: () => showroom(host, id) }] : []),
         { icon: 'fa-box-archive', label: lt('m_5546a92389e386', 'Archive'), danger: true, onSelect: async () => {
           const words = used ? lt('pres_archive_used', 'Archive “{name}”? Proposals that show it keep showing it.', { name }) : lt('pres_archive', 'Archive “{name}”?', { name });
           if (await host.confirm(words)) await act(() => api.presentations.patch(orgId, id, { status: 'archived' }), lt('pres_archive_failed', 'The presentation could not be archived.'));
@@ -104,6 +105,28 @@ export function presentationActions(host) {
       });
     }
   };
+}
+/** A link that plays the published presentation round and round, for a screen nobody can leave it on. */
+async function showroom(host, id) {
+  const { orgId, api } = host;
+  let links = [], url = '', busy = false;
+  const modal = host.modal('<div data-showroom></div>', { className: 'narrow' }), box = modal.el.querySelector('[data-showroom]');
+  const draw = () => {
+    box.innerHTML = `<h2><i class="fas fa-tv"></i> ${esc(lt('pres_showroom', 'Showroom screen'))}</h2>
+      ${url ? `<div class="fmdx-showroom-code" role="img" aria-label="${esc(lt('pres_showroom_code', 'Code to scan with the screen'))}">${globalThis.FMDocWidgets?.qr?.svg(url, { color: '#111827' }) || ''}</div><p class="fmdx-showroom-url">${esc(url)}</p>`
+        : `<p>${esc(lt('pres_showroom_about', 'It plays by itself, starts over when nobody touches it, and always shows what is published.'))}</p>`}
+      <div class="fmdx-modal-foot">${links.length ? `<button type="button" class="fmdx-btn" data-showroom-off ${busy ? 'disabled' : ''}>${esc(links.length === 1 ? lt('pres_showroom_off', 'Turn off the link') : lt('pres_showroom_off_all', 'Turn off all {n} links', { n: links.length }))}</button>` : ''}
+      <button type="button" class="fmdx-btn primary" ${url ? 'data-showroom-copy' : 'data-showroom-make'} ${busy ? 'disabled' : ''}>${esc(url ? lt('pres_showroom_copy', 'Copy link') : lt('pres_showroom_make', 'Get a link'))}</button></div>`;
+  };
+  const run = async (work, words) => { if (busy) return; busy = true; draw(); try { await work(); links = arr((await api.presentations.showroom.list(orgId, id)).links); } catch (error) { host.failed(error, words); } busy = false; draw(); };
+  modal.el.addEventListener('click', (event) => {
+    if (event.target.closest('[data-showroom-make]')) void run(async () => { url = text((await api.presentations.showroom.create(orgId, id)).url); }, lt('pres_showroom_failed', 'The link could not be made.'));
+    else if (event.target.closest('[data-showroom-off]')) void run(async () => { await api.presentations.showroom.off(orgId, id); url = ''; }, lt('pres_showroom_off_failed', 'The link could not be turned off.'));
+    else if (event.target.closest('[data-showroom-copy]')) Promise.resolve(navigator.clipboard?.writeText(url)).then(() => host.toast(lt('pres_showroom_copied', 'Copied.'), true), () => {});
+  });
+  draw();
+  links = arr((await api.presentations.showroom.list(orgId, id).catch(() => ({}))).links);
+  if (modal.el.isConnected && !busy) draw();
 }
 const optionCard = (option) => `<button type="button" class="fmdx-pick-card" data-make-option="${esc(option.id)}">${option.picture ? '<span class="fmdx-thumb" data-make-picture></span>' : `<span class="fmdx-pick-icon"><i class="fas ${esc(option.icon)}" aria-hidden="true"></i></span>`}<strong>${esc(option.label)}</strong>${option.note ? `<small>${esc(option.note)}</small>` : ''}</button>`;
 function paintOptions(root, options, { api, orgId }) {
