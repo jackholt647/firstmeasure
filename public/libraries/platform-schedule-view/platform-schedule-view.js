@@ -1187,7 +1187,7 @@
         .prs-day-head .prs-day-sky { --fmf-glyph: 13px; flex: none; width: 14px; margin-left: 3px; }
         .prs-day-sky > * { padding: 0; }
       }
-      @container prs-head (max-width: 120px) {
+      @container prs-head (max-width: 138px) {
         .prs-has-sky .prs-day-head-desktop { display: none; }
         .prs-has-sky .prs-day-head-mobile { display: inline-flex; gap: 4px; }
         .prs-has-sky .prs-day-head-mobile strong { font-weight: inherit; }
