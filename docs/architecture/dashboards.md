@@ -53,7 +53,7 @@ it only by adding to it):
   Production, Money, Charts, Content; keys `dash_group_<id>`) only arrange the cards. A host's explicit `library` list
   overrides the filter; hosts on the pool do not pass one.
 - **Host-bound kinds.** A kind that draws with something only certain hosts give it beyond scope (the day window's
-  timeline needs the schedule it has loaded) lists them: `hosts: ['schedule_day']` in pool.json. Only a dashboard
+  numbers need the schedule it has loaded) lists them: `hosts: ['schedule_day']` in pool.json. Only a dashboard
   mounted with one of those `host` ids offers it; elsewhere it is still legal and draws its own placeholder. Host ids
   today: `crm` (CRM overview), `stats` (Stats), `schedule_day` (the day window); the assistant's hosts use the same.
   A kind about the whole company (Payroll's next pay run, Financials' Owed to us) lists the hosts it belongs on; they
@@ -327,12 +327,11 @@ day list (`openDayListModal`) shows only if the window cannot load.
 The window's dashboard (host `schedule_day`) provides the scope `{ organization, period: { from: day, through: day } }`,
 so its picker offers every kind that takes a period (the Stats charts draw that day). Its own tiles are
 [platform widgets](platform-widgets.md) on the `platform_widget` kind; each entry's `scopeConfig` fills `date` from the
-one-day period, and `hosts: ["schedule_day"]` keeps the timeline and the numbers, which draw the schedule's loaded day,
-to this window:
+one-day period, and `hosts: ["schedule_day"]` keeps the numbers, which draw the schedule's loaded day, to this window:
 
 | Platform widget | Draws |
 |---|---|
-| `schedule.day_timeline` | everything on the day by time, all-day items above; an item opens its editor |
+| `schedule.view` | the schedule on that day ([widgets](schedule-views.md#widgets)), without its own title or Previous/Next; an item opens its editor. A window saved with the older `schedule.day_timeline` opens with this one |
 | `schedule.day_availability` | who is on, on for part of the day, or off ([assignee base](assignee-base.md#availability)); Block opens a popover (All day, or Start and End with the shared time picker, either left open) that saves one block of that day, and a person with one shows Blocked and edits or removes it there; someone off for another reason shows Unblock, which gives them the day; a name opens that person's availability, the ⋯ menu's Set availability (its catalog `menu`) opens the window for any target |
 | `schedule.day_stats` | the day's numbers: the ones Settings picks (its catalog `settings`, choices from the host's `statChoices`), else the schedule's own; the standard placeholder when the schedule has none |
 
@@ -344,8 +343,8 @@ plus the all-day list; the chips plus one row per person), never from the height
 the window: the frame has no padding of its own (the dashboard root carries it), so the widgets fit with no outer
 scroll. The layout is the
 person's (`dashboard_layouts["schedule_day"]`), default the timeline (7 columns) beside Who's on (5) and the numbers
-below. **Agent** docks the shared assistant on the left inside the window (`PlatformAssistant.workspace`) with
-`surface: 'schedule_day'` and the date as its context.
+below. The window has no assistant button of its own. It fades and rises in and goes the same way, and the next day
+comes from the side it lies on (`motion` in `schedule-views/core.js`).
 
 ## Loading
 

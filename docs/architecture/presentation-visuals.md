@@ -362,8 +362,9 @@ project's visits above its documents, and three dashboard widgets. They work not
 than 5 and no percentage or comparison from fewer than 10 (`report`). "When they sign" lists only what differs by
 more than chance (`differs`: a rank test on times, a two-proportion test on shares), so it may say nothing. Everybody sees the projects they may open; comparing
 people takes `manage_company_settings` or `sales.stats.view_team`. The same figures are the published data
-`presentation-activity` (`summary`, `presentation`, `visits`). One switch in Settings › Documents and Templates › Settings
-(`presentation-activity.settings.save`) stops it, on pages that are already open too.
+`presentation-activity` (`summary`, `presentation`, `visits`). One switch in Settings › Documents ›
+Presentations, also behind the gear in Templates (`presentation-activity.settings.save`), stops it, on pages that are
+already open too; the reports then say it is off.
 
 **Made-up sittings**, for looking at it on dev: `npx tsx scripts/presentation-activity-sample.ts --org <id>` in `public/v1`,
 and `--remove` takes them out again. They carry a mark and never touch a real one.

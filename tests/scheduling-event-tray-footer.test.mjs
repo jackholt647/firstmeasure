@@ -5,10 +5,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { schedulingSource as scheduling } from '../public/v1/tests/helpers/scheduling-source.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
-const scheduling = read('public/libraries/apps/scheduling/app.js');
 const scheduleView = read('public/libraries/platform-schedule-view/platform-schedule-view.js');
 
 test('the tray footer is not a sticky strip', () => {

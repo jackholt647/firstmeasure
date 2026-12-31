@@ -253,7 +253,7 @@ export const scopeTemplateDefinitionSchema = jsonObjectSchema.extend({
   // Template-level scheduling presentation: which schedule surface projects
   // from this scope should default to, and Gantt behavior hints.
   scheduling: jsonObjectSchema.extend({
-    default_view: z.enum(["routing", "gantt", "calendar", "day", "4day", "week", "month", "appointment_schedule"]).optional(),
+    default_view: z.enum(["routing", "gantt", "calendar", "day", "4day", "week", "month", "team", "jobs", "appointment_schedule"]).optional(),
     gantt_zoom: z.enum(["hour", "day", "week", "month"]).optional()
   }).passthrough().optional(),
   // Defaults for appointments created under this sales/production scope.

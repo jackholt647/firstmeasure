@@ -19,6 +19,8 @@
     rescheduleBusy: false,
     rescheduleError: '',
     rescheduleCancelBusyId: '',
+    visitCancelAskId: '',
+    visitCancelBusyId: '',
     activeProjectId: '',
     signatureName: '',
     activeDocumentToken: '',
@@ -2658,6 +2660,14 @@
       && Array.isArray(schedulingPolicy.actions) && schedulingPolicy.actions.includes('reschedule')
       && Number.isFinite(start.getTime()) && start.getTime() > Date.now()
       && !['cancelled','canceled','completed'].includes(cleanText(event.status).toLowerCase());
+    const canCancel = portalCanReschedule && schedulingPolicy.enabled === true
+      && Array.isArray(schedulingPolicy.actions) && schedulingPolicy.actions.includes('cancel')
+      && Number.isFinite(start.getTime()) && start.getTime() > Date.now()
+      && !['cancelled','canceled','completed'].includes(cleanText(event.status).toLowerCase());
+    const cancelAsked = state.visitCancelAskId === cleanText(event.id), cancelBusy = state.visitCancelBusyId === cleanText(event.id);
+    const cancelAction = canCancel
+      ? `<button type="button" class="cp-reschedule-open cancel${cancelAsked ? ' sure' : ''}" data-visit-cancel="${escapeHtml(event.id)}" ${cancelBusy ? 'disabled' : ''}><i class="fa-solid ${cancelBusy ? 'fa-circle-notch fa-spin' : 'fa-xmark'}" aria-hidden="true"></i><span>${cancelAsked || cancelBusy ? (globalThis.PlatformLanguage?.htmlText("customer-portal","visit_cancel_sure","Cancel this visit?") ?? "Cancel this visit?") : (globalThis.PlatformLanguage?.htmlText("customer-portal","visit_cancel","Cancel") ?? "Cancel")}</span></button>`
+      : '';
     const rescheduleRequest = event.reschedule_request && typeof event.reschedule_request === 'object' ? event.reschedule_request : {};
     const reschedulePending = cleanText(rescheduleRequest.status) === 'pending';
     const requestedDate = new Date(rescheduleRequest.requested_start_at || '');
@@ -2666,12 +2676,12 @@
       ? `<button type="button" class="cp-reschedule-open cancel" data-reschedule-cancel="${escapeHtml(event.id)}" ${state.rescheduleCancelBusyId === cleanText(event.id) ? 'disabled' : ''}><i class="fa-solid ${state.rescheduleCancelBusyId === cleanText(event.id) ? 'fa-circle-notch fa-spin' : 'fa-xmark'}" aria-hidden="true"></i><span>${state.rescheduleCancelBusyId === cleanText(event.id) ? 'Canceling' : 'Cancel request'}</span></button>`
       : canReschedule
         ? `<button type="button" class="cp-reschedule-open" data-reschedule-event="${escapeHtml(event.id)}"><i class="fa-solid fa-calendar-days" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_cfdfd98281fe33","Reschedule") ?? "Reschedule")}</span></button>`
-        : status.label !== 'Scheduled' ? `<span class="cp-schedule-status ${escapeHtml(status.className)}">${escapeHtml(status.label)}</span>` : '';
+        : !cancelAction && status.label !== 'Scheduled' ? `<span class="cp-schedule-status ${escapeHtml(status.className)}">${escapeHtml(status.label)}</span>` : '';
     const visibleContent = `
       <div class="cp-schedule-event-top">
         <span class="cp-schedule-event-icon">${scheduleIcon(meta.icon)}</span>
         <div><span class="cp-schedule-event-type">${escapeHtml(meta.label)}</span><h3>${escapeHtml(event.title || meta.label)}</h3></div>
-        ${headerAction}
+        ${headerAction && cancelAction ? `<span class="cp-schedule-actions">${headerAction}${cancelAction}</span>` : headerAction || cancelAction}
       </div>
       <div class="cp-schedule-time">${escapeHtml(scheduleEventTiming(event))}</div>
       ${showEstimate ? `<div class="cp-schedule-estimate"><span>${scheduleIcon('finish')}</span><div><small>${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_bbc23b96fbceb8","Estimated completion") ?? "Estimated completion")}</small><strong>${escapeHtml(estimateEnd.toLocaleDateString(undefined, { weekday:'long', month:'long', day:'numeric', year:'numeric' }))}</strong></div></div>` : ''}
@@ -2889,6 +2899,26 @@
       showPortalToast(friendlyError(error) || 'We could not cancel that request. Please try again.');
     } finally {
       state.rescheduleCancelBusyId = '';
+      render();
+    }
+  }
+  /** The first press asks in the button itself, the second cancels the visit. */
+  async function cancelVisit(eventId){
+    const id = cleanText(eventId);
+    if (state.visitCancelBusyId || !id) return;
+    if (state.visitCancelAskId !== id) { state.visitCancelAskId = id; render(); mount.querySelector(`[data-visit-cancel="${CSS.escape(id)}"]`)?.focus({ preventScroll:true }); return; }
+    if (isPreviewMode()) { state.visitCancelAskId = ''; render(); showPortalToast(globalThis.PlatformLanguage?.text("customer-portal","visit_cancel_preview","Visits cannot be canceled during preview mode.") ?? "Visits cannot be canceled during preview mode."); return; }
+    state.visitCancelBusyId = id;
+    render();
+    try {
+      await api.customerPortals.publicCancelAppointment(activePortalUuid(), id);
+      showPortalToast(globalThis.PlatformLanguage?.text("customer-portal","visit_canceled","Your visit was canceled.") ?? "Your visit was canceled.");
+      await refreshPortalPayload();
+      track('appointment_canceled', {});
+    } catch (error) {
+      showPortalToast(friendlyError(error) || (globalThis.PlatformLanguage?.text("customer-portal","visit_cancel_failed","We could not cancel that visit. Please try again.") ?? "We could not cancel that visit. Please try again."));
+    } finally {
+      state.visitCancelBusyId = state.visitCancelAskId = '';
       render();
     }
   }
@@ -3960,6 +3990,9 @@
     });
     mount.querySelectorAll('[data-reschedule-cancel]').forEach((btn) => {
       btn.addEventListener('click', (event) => { event.preventDefault(); event.stopPropagation(); cancelRescheduleRequest(btn.dataset.rescheduleCancel || ''); });
+    });
+    mount.querySelectorAll('[data-visit-cancel]').forEach((btn) => {
+      btn.addEventListener('click', (event) => { event.preventDefault(); event.stopPropagation(); cancelVisit(btn.dataset.visitCancel || ''); });
     });
     mount.querySelectorAll('[data-reschedule-close]').forEach((btn) => btn.addEventListener('click', () => { state.rescheduleModalOpen = false; render(); }));
     mount.querySelector('[data-reschedule-modal]')?.addEventListener('click', (event) => { if (event.target === event.currentTarget && !state.rescheduleBusy) { state.rescheduleModalOpen = false; render(); } });

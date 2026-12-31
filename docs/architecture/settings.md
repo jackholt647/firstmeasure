@@ -77,6 +77,32 @@ screen and is not saved.
 Notification choices changed on another page or by the assistant arrive as the `notifications.settings` realtime event, sent by
 the writers themselves; an open page updates only the rows that differ.
 
+## Scheduling
+
+`apps/scheduling/settings.js` (`FirstMateSchedulingSettings`, opened with `FirstMateScheduling.settings()`), over the published
+`scheduling-settings` data and `scheduling.*.save` actions of `v1/appointments/settings.ts`, which the assistant has too.
+
+| Page | What is on it | Saves with |
+| --- | --- | --- |
+| `types` | the appointment types; one opens as a page (`types`, entity the type's id or `new`) | `scheduling.types.save`, `.order`, `.archive` |
+| `rules` | hours, how visits fit, when customers book; `who:<event type>` who can be assigned, `own:<type>:<id>` one assignee's own | `scheduling.rules.save`, `scheduling.assignee-rules.save` |
+| `messages` | a line from booking to visit; `confirm`, `reminder` and `way` open one | `scheduling.messages.save` |
+| `rescheduling` | what customers can do with a visit; `words` what they read | `scheduling.rescheduling.save` |
+| `weather` | weather's own page (`platform-weather/settings.js`, [weather](weather.md)), added last when the company has the forecast; without the file or the switch there are four | `weather.work_limits.save` |
+
+- **A save names only what changes.** The branch's `scheduling` module holds what other parts of the platform keep there too:
+  never send or save it whole. The action puts the change on what is saved at that moment, under the catalog's lock, so two
+  people on two pages both keep theirs. `revision` is for a caller that wants to be refused (409) when anything changed.
+- **A setting turns on what it needs.** Travel, moving and canceling, answering by text and agents each depend on a feature of
+  the organization (`NEEDS`): turning the setting on turns it on, and with it off the setting reads as off.
+- **0 is a value** (no time between visits, no limit on how far): never `||` a default over it.
+- A type put away stays readable for what is booked with it (`catalog.archived`); it cannot be put away while a form books it.
+- Which types are asked to confirm is kept on each type (`customer_texts.confirm`); a type without it follows the company
+  (`default_required`), and `null` puts it back to that.
+- The visit reminder is planned when a visit is saved, again when the setting changes, and sent once
+  (`appointment_reminders`, `appointments/service.ts`). A visit booked after its reminder's time gets none.
+- Older addresses (`presets`, `availability`, `assignment`, `capacity`, `confirmations`) open the page that has it now.
+
 What a page saves is a published action the assistant has as well; settings never have an AI button or a conversation of their
 own. The price book's are `pricebook.settings.*`. Configuration's are `configuration.settings.*`, `configuration.words.*` and `configuration.field*.*`.
 [Settings search](settings-search.md) reads the source of the pages, so a new way of declaring them needs its reader in
@@ -88,5 +114,6 @@ reads something once into `ctx.data` and then changes it itself names it in `kep
 show the old value. A page with an editor of its own (`mount`, `.fmst-fill`) follows by itself.
 
 Run `tests/settings-layout-contract.test.mjs`, `tests/configuration-settings-browser.test.mjs`, `tests/app-settings-publication.test.ts`, `tests/comms-settings-browser.test.mjs`,
-`tests/finance-settings-browser.test.mjs`, `tests/crm-settings-browser.test.mjs`, `tests/personal-settings-browser.test.mjs`, `tests/scopes-settings-browser.test.mjs`, `tests/scopes-publication.test.ts` and `tests/settings-search-engine-browser.test.mjs` in `public/v1`, and
+`tests/finance-settings-browser.test.mjs`, `tests/crm-settings-browser.test.mjs`, `tests/personal-settings-browser.test.mjs`, `tests/scopes-settings-browser.test.mjs`, `tests/scopes-publication.test.ts`, `tests/scheduling-settings.test.ts`,
+`tests/scheduling-settings-effects.test.ts`, `tests/scheduling-settings-browser.test.mjs` and `tests/settings-search-engine-browser.test.mjs` in `public/v1`, and
 `tests/app-settings-window.test.mjs`, for changes here.

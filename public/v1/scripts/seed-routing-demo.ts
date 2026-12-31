@@ -228,8 +228,7 @@ async function main() {
   }
   console.log(`✔ ${STOPS.length} projects with unassigned 2h appointments on ${dateArg} (staggered starts 8:00–15:25)`);
   console.log("");
-  console.log("Next: POST /v1/platform/organizations/" + orgId + "/routing/optimize");
-  console.log(`  { "event_type_id": "sales_appointment", "date": "${dateArg}", "apply": true }`);
+  console.log("Next: POST /v1/platform/organizations/" + orgId + "/routing/preview  { \"date\": \"" + dateArg + "\" }");
 }
 
 main().then(() => process.exit(0)).catch((error) => {

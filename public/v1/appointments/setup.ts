@@ -9,7 +9,7 @@ import { readBranchModule, saveBranchModule, type JsonObject } from "../platform
 import { PlatformError, badRequest, forbidden } from "../platform/errors.js";
 import { readCompanyProfile, type CompanyProfile } from "../company-profile/profile.js";
 import { serviceOf } from "../company-profile/catalog.js";
-import { readConfirmationSettings } from "./storage.js";
+import { readConfirmationSettings, writeConfirmationSettings } from "./storage.js";
 import { appointmentConfigurationSchema, readAppointmentCatalog, saveAppointmentCatalog } from "./planning.js";
 
 /**
@@ -264,7 +264,7 @@ export async function readAppointmentSetup(orgId: string) {
     attendees: offeredAttendees(profile),
     sales_team: profile.sales_team, workforce: profile.workforce, no_sales: noSales(profile),
     // Nothing is texted until the business has written the words (messaging/own_words.ts); the setup says which are missing.
-    texts_written: { reminder: !!text(words.sms_text), on_my_way: !!text(words.on_my_way_text) },
+    texts_written: { reminder: !!text(words.reminder_sms_text), on_my_way: !!text(words.on_my_way_text) },
     applied_at: text(data.applied_at) || null,
     revision: Number(record?.revision || 0)
   };
@@ -346,10 +346,10 @@ async function writeTypes(auth: PlatformAuthContext, kinds: StoredKind[], answer
       : noSales(profile) ? base.department_ids.filter((id) => !SETUP_DEPARTMENTS.has(id))
       : departmentId && !base.department_ids.includes(departmentId) ? [...base.department_ids, departmentId] : base.department_ids;
     const configuration = answer
-      ? appointmentConfigurationSchema.parse({ ...withTiming(base, answer.timing), department_ids: departmentIds, requirements: requirementsFor(answer.attendees, auth.userId, departmentId), customer_texts: { reminder: answer.reminder, on_my_way: answer.on_my_way } })
+      ? appointmentConfigurationSchema.parse({ ...withTiming(base, answer.timing), department_ids: departmentIds, requirements: requirementsFor(answer.attendees, auth.userId, departmentId), customer_texts: { ...base.customer_texts, reminder: answer.reminder, on_my_way: answer.on_my_way } })
       : known?.texts ? appointmentConfigurationSchema.parse({ ...base, requirements: requirementsFor(known.goes ?? "anyone", auth.userId, departmentId), customer_texts: known.texts })
       : appointmentConfigurationSchema.parse({ ...base, requirements: requirementsFor("anyone", auth.userId, departmentId) });
-    const preset = { id: entry.id, label: at >= 0 ? presets[at]!.label : entry.label, configuration };
+    const preset = { ...(at >= 0 ? presets[at]! : { id: entry.id, label: entry.label }), configuration };
     if (at >= 0) presets[at] = preset; else presets.push(preset);
   }
   await saveAppointmentCatalog(auth, { catalog: { ...bundle.catalog, presets }, revision: bundle.revision });
@@ -496,6 +496,8 @@ export async function applyAppointmentSetup(auth: PlatformAuthContext, input: un
   const departments = await ensureDepartments(auth, kinds, [...answers.values()], profile);
   await joinDepartments(auth, kinds, [...answers.values()], departments);
   await writeTypes(auth, kinds, answers, profile, departments);
+  // A kind that texts the customer before it turns the reminder on; each type says whether it goes with it (GP-786).
+  if ([...answers.values()].some((entry) => entry.reminder)) await writeConfirmationSettings(auth.orgId, auth.branchId || "default", { reminder: { enabled: true }, source: "appointment_setup" });
   await writeRecord(auth.orgId, { types: [...answers.values()].map((entry) => ({ ...entry, ...(entry.attendees.length ? { attendee: entry.attendees[0]! } : {}) })) as unknown as JsonObject[], applied_at: new Date().toISOString() }, auth.userId);
   const { listResourceGroups } = await import("../workforce/storage.js");
   const crews = (await listResourceGroups(auth.orgId)).filter((group: JsonObject) => text(group.kind_id) === "crew" && text(group.status || "active") === "active").length;

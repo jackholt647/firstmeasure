@@ -236,8 +236,9 @@ export function normalizePortalSettings(orgDefaults: unknown, projectOverride: u
       consent_requested: layeredBool(projectSocial.consent_requested, orgSocial.consent_requested, false)
     },
     scheduling: {
-      enabled: layeredBool(projectScheduling.enabled, orgScheduling.enabled, false),
-      reschedule: layeredBool(projectScheduling.reschedule, orgScheduling.reschedule, false)
+      // Unset follows Scheduling's own settings (appointments/settings.ts, Rescheduling), which decide whether a visit can change.
+      enabled: layeredBool(projectScheduling.enabled, orgScheduling.enabled, true),
+      reschedule: layeredBool(projectScheduling.reschedule, orgScheduling.reschedule, true)
     }
   };
 }

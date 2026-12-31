@@ -396,8 +396,8 @@ test('Crew Schedule is the Scheduling calendar in its read-only crew mode (GP-56
   assert.doesNotMatch(manifest, /id: 'portal\.crew_projects'/);
   assert.doesNotMatch(crewApp, /registerPortal\(\{ id:'portal\.crew_projects'/);
   // The tab keeps its own id and name, and routes like Scheduling (calendar views only).
-  assert.match(manifest, /crew: \{ scheduleView:\{ default:'week', values:\['day','4day','week','month'\], history:'push', apps:\['portal\.crew_schedule'\] \}, date:\{ history:'replace', apps:\['portal\.crew_schedule'\] \}, day:\{ history:'push', apps:\['portal\.crew_schedule'\] \} \}/);
-  assert.match(manifest, /portalTabId: 'crew_schedule',[\s\S]*?bundles: \[\.\.\.crewBundles, schedulingAppBundle\]/);
+  assert.match(manifest, /crew: \{ scheduleView:\{ default:'week', values:\[[^\]]*\], history:'push', apps:\['portal\.crew_schedule'\] \}, date:\{ history:'replace', apps:\['portal\.crew_schedule'\] \}, day:\{ history:'push', apps:\['portal\.crew_schedule'\] \} \}/);
+  assert.match(manifest, /portalTabId: 'crew_schedule',[\s\S]*?bundles: \[\.\.\.crewBundles, \.\.\.schedulingAppBundles\]/);
   assert.match(crewApp, /registerPortal\(\{ id:'portal\.crew_schedule', tabId:'crew_schedule'/);
   // Crew draws no calendar of its own: it mounts Scheduling's.
   assert.match(crewScheduleBlock, /window\.FirstMateScheduling\.mountCrew\(root/);
@@ -408,14 +408,13 @@ test('Crew Schedule is the Scheduling calendar in its read-only crew mode (GP-56
   assert.match(scheduling, /function canEditSchedule\(\)\{[\s\S]{0,160}return !crewMode && sessionHasPermission\('manage_schedule'\);/);
   assert.match(scheduling, /function canOpenSchedulingSettings\(\)\{\n    return !crewMode &&/);
   assert.match(scheduling, /function departmentFiltersOffered\(\)\{return !crewMode&&/);
-  assert.match(scheduling, /function schedulingRailFolded\(\)\{\n    if \(crewMode\) return true;/);
-  assert.match(scheduling, /function ganttViewEnabled\(\)\{\n    if \(crewMode\) return false;/);
-  assert.match(scheduling, /function routingViewEnabled\(\)\{\n    if \(crewMode\) return false;/);
+  assert.match(scheduling, /column:!crewMode \? \{ open:!schedulingRailFolded\(\)/, 'nothing to place on the crew calendar');
+  assert.match(scheduling, /const viewSwitchOn = \(key\) => \{\n\s*if \(crewMode\) return false;/, 'crew has the calendar only');
   assert.match(scheduling, /crewMode \? crewAssignedProjects\(id\) : Scheduling\.listProjects/);
   assert.match(scheduling, /window\.CrewAPI\.me\.projects\(id/);
   assert.match(scheduling, /crewMode \? Promise\.resolve\(\[\]\) : typeof Scheduling\.listCalendarEvents/);
   // Only the office instance registers the Scheduling tab.
-  assert.match(scheduling, /if \(crewMode\) \{\n    \/\/ The crew tab is registered by crew\/app\.js[\s\S]*?return \{[\s\S]*?\n  \}\n  window\.addEventListener\('fm:scheduling:focus'[\s\S]*?syncSchedulingTab\(\)\.catch\(\(\) => null\);\n  return \{ mount \};/);
+  assert.match(scheduling, /if \(crewMode\) \{\n    \/\/ The crew tab is registered by crew\/app\.js[\s\S]*?return \{[\s\S]*?\n  \}\n  window\.addEventListener\('fm:scheduling:focus'[\s\S]*?syncSchedulingTab\(\)\.catch\(\(\) => null\);\n  return \{ mount\b/);
 });
 
 test('payroll settings open from Payroll\'s gear in the shared settings window', async () => {

@@ -1,7 +1,7 @@
 {
-  "files": 595,
+  "files": 608,
   "namespaces": 147,
-  "messages": 26091,
+  "messages": 26157,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -135,13 +135,6 @@
       "references": 0,
       "candidates": 31,
       "edits": 19
-    },
-    {
-      "file": "public/libraries/appointment-booking/settings.js",
-      "namespace": "appointment-booking",
-      "references": 0,
-      "candidates": 12,
-      "edits": 4
     },
     {
       "file": "public/libraries/appointment-booking/widgets.js",
@@ -1350,9 +1343,9 @@
     {
       "file": "public/libraries/apps/project-schedule/panel.js",
       "namespace": "project-schedule",
-      "references": 196,
-      "candidates": 82,
-      "edits": 77
+      "references": 195,
+      "candidates": 75,
+      "edits": 70
     },
     {
       "file": "public/libraries/apps/projects/map-view.js",
@@ -1413,14 +1406,42 @@
     {
       "file": "public/libraries/apps/scheduling/app.js",
       "namespace": "scheduling",
-      "references": 503,
-      "candidates": 2,
-      "edits": 2
+      "references": 117,
+      "candidates": 1,
+      "edits": 1
     },
     {
       "file": "public/libraries/apps/scheduling/event-blocks.js",
       "namespace": "scheduling",
       "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/scheduling/event-editor.js",
+      "namespace": "scheduling",
+      "references": 27,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/scheduling/placement.js",
+      "namespace": "scheduling",
+      "references": 17,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/scheduling/settings.js",
+      "namespace": "scheduling",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/scheduling/waiting-column.js",
+      "namespace": "scheduling",
+      "references": 4,
       "candidates": 0,
       "edits": 0
     },
@@ -1448,9 +1469,9 @@
     {
       "file": "public/libraries/apps/settings/company.js",
       "namespace": "settings",
-      "references": 451,
+      "references": 319,
       "candidates": 4,
-      "edits": 37
+      "edits": 4
     },
     {
       "file": "public/libraries/apps/settings/configuration.js",
@@ -1603,8 +1624,8 @@
       "file": "public/libraries/apps/settings/search-index.js",
       "namespace": "settings",
       "references": 0,
-      "candidates": 918,
-      "edits": 918
+      "candidates": 927,
+      "edits": 927
     },
     {
       "file": "public/libraries/apps/settings/search.js",
@@ -3553,6 +3574,13 @@
       "edits": 3
     },
     {
+      "file": "public/libraries/platform-widgets/schedule-widgets.js",
+      "namespace": "platform-widgets",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/platform-widgets/scope-data.js",
       "namespace": "platform-widgets",
       "references": 0,
@@ -3681,6 +3709,69 @@
     {
       "file": "public/libraries/sales-api/sales-api.js",
       "namespace": "sales-api",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/schedule-views/calendar.js",
+      "namespace": "schedule-views",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/schedule-views/core.js",
+      "namespace": "schedule-views",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/schedule-views/forecast.js",
+      "namespace": "schedule-views",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/schedule-views/jobs.js",
+      "namespace": "schedule-views",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/schedule-views/source.js",
+      "namespace": "schedule-views",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/schedule-views/team-map.js",
+      "namespace": "schedule-views",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/schedule-views/team.js",
+      "namespace": "schedule-views",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/schedule-views/view-kind.js",
+      "namespace": "schedule-views",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/schedule-views/widgets.js",
+      "namespace": "schedule-views",
       "references": 0,
       "candidates": 0,
       "edits": 0
@@ -4157,7 +4248,7 @@
     {
       "file": "public/customer_portal/customer_portal.js",
       "namespace": "customer-portal",
-      "references": 204,
+      "references": 209,
       "candidates": 17,
       "edits": 15
     },

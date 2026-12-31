@@ -1,0 +1,79 @@
+/* public/libraries/apps/scheduling/settings.css: what Scheduling's settings (settings.js) add to the settings kit. */
+
+/* ---- Appointment types ---- */
+.fmst .fmss-tile{--c:var(--fmst-brand);flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:color-mix(in srgb,var(--c) 15%,var(--fmst-surface));color:color-mix(in srgb,var(--c) 82%,var(--fmst-text));font-size:17px;transition:background .16s,color .16s,transform .16s var(--fmst-ease)}
+.fmst .fmss-tile.small{width:34px;height:34px;border-radius:10px;font-size:14px}
+.fmst button.fmss-tile:hover{background:color-mix(in srgb,var(--c) 24%,var(--fmst-surface))}
+.fmst button.fmss-tile:active{transform:scale(.95)}
+.fmss-type{position:relative;display:flex;align-items:center;border-radius:inherit;background:var(--fmst-surface)}
+.fmss-type>.fmst-row{flex:1;min-width:0;border-radius:inherit}
+.fmst-card>.fmss-type:not(:first-child){border-top-left-radius:0;border-top-right-radius:0}
+.fmst-card>.fmss-type:not(:last-child){border-bottom-left-radius:0;border-bottom-right-radius:0}
+.fmst .fmss-type>.fmst-row{flex-wrap:nowrap}
+.fmst .fmss-grip{flex:none;display:grid;place-items:center;width:40px;align-self:stretch;color:var(--fmst-faint);font-size:13px;cursor:grab;touch-action:none;transition:color .14s}
+.fmst .fmss-grip:hover{color:var(--fmst-text)}
+.is-sorting>.fmss-type:not(.is-held){transition:transform .18s var(--fmst-ease)}
+.is-sorting .fmst-row{pointer-events:none}
+.fmss-type.is-held{z-index:2;border-radius:10px!important;box-shadow:0 8px 26px rgba(16,24,40,.18);cursor:grabbing}
+.fmss-away .fmss-tile{filter:grayscale(1);opacity:.6}
+.fmss-name{display:flex;align-items:center;gap:12px}
+.fmss-name>.fmst-input{flex:1;min-height:42px}
+.fmst .fmss-name>.fmst-input>input:focus-visible{outline:0}
+.fmst .fmss-name>.fmst-input>input{font-size:15px;font-weight:600}
+.fmss-look{--c:var(--fmst-brand);display:grid;gap:14px;padding-top:14px}
+.fmss-colours,.fmss-icons{display:flex;flex-wrap:wrap;gap:8px}
+.fmss-icons{gap:4px}
+.fmst .fmss-colours>button,.fmss-own{position:relative;flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--c);transition:box-shadow .14s,transform .14s var(--fmst-ease)}
+.fmst .fmss-colours>button:hover{transform:scale(1.1)}
+.fmst .fmss-colours>button[aria-checked=true]{box-shadow:0 0 0 2px var(--fmst-surface),0 0 0 4px var(--c)}
+.fmst .fmss-own{background:var(--fmst-chip);color:var(--fmst-muted);font-size:11px;cursor:pointer}
+.fmst .fmss-own input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.fmst .fmss-icons>button{display:grid;place-items:center;width:36px;height:36px;border-radius:9px;color:var(--fmst-muted);font-size:14px;transition:background .14s,color .14s}
+.fmst .fmss-icons>button:hover{background:var(--fmst-hover);color:var(--fmst-text)}
+.fmst .fmss-icons>button[aria-checked=true]{background:color-mix(in srgb,var(--c) 16%,var(--fmst-surface));color:color-mix(in srgb,var(--c) 82%,var(--fmst-text))}
+.fmss-need{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px}
+.fmss-need+.fmst-btn,.fmst-note+.fmst-btn[data-add]{margin-left:-8px}
+.fmst .fmst-note+.fmst-btn[data-add]{margin-left:4px}
+/* Controls that need the width: under their words when there is no room beside them. */
+.fmst-row>.fmst-part{flex:none;max-width:100%}
+.fmst-row>.fmst-part[data-part=several]{flex:0 1 auto}
+.fmst-row>.fmst-part[data-part=several]>.fmst-inline{justify-content:flex-end}
+
+/* ---- Booking rules ---- */
+.fmst .fmst-span>input[data-path]{width:112px;height:34px}
+.fmst:not([data-size=small]) .fmss-day .fmst-span>input{width:112px}
+.fmss-day{display:grid;grid-template-columns:minmax(74px,120px) minmax(0,1fr);align-items:center;gap:10px;min-height:42px}
+.fmss-day b{font-weight:550}
+/* A card that begins with something folded away has no line above it. */
+.fmst .fmst-card>.fmst-fold:first-child>div>:first-child{border-top:0}
+.fmst:not([data-size=small]) .fmst-fold .fmst-fold>div>.fmst-row>.fmst-row-text:first-child{margin-left:32px}
+/* Groups that come and go together, and a card inside a card's fold. */
+.fmss-open>div>:first-child{margin-top:0}
+.fmst-card>.fmst-fold>div>[data-doc]{border-top:1px solid var(--fmst-line)}
+
+/* ---- Customer messages: from the booking to the visit, and after it ---- */
+.fmss-line{list-style:none;margin:0;padding:4px 0 0}
+.fmss-line>li{position:relative;display:flex;align-items:center;gap:14px;min-height:72px}
+.fmss-line>li::before{content:"";position:absolute;left:18px;top:0;bottom:0;width:2px;background:var(--fmst-line-2)}
+.fmss-line>li:first-child::before{top:50%}
+.fmss-line>li:last-child::before{bottom:50%}
+.fmss-dot{position:relative;z-index:1;flex:none;display:grid;place-items:center;width:38px;height:38px;border:2px solid var(--fmst-line-2);border-radius:50%;background:var(--fmst-surface);color:var(--fmst-faint);font-size:14px;transition:background .2s,border-color .2s,color .2s}
+.fmss-line>.on>.fmss-dot{border-color:var(--fmst-ink);background:var(--fmst-tint);color:var(--fmst-ink)}
+.fmss-line>:is([data-step=booked],[data-step=visit])>.fmss-dot{border-color:var(--fmst-line-2);background:var(--fmst-chip);color:var(--fmst-text-2)}
+.fmst .fmss-step{flex:1;display:flex;align-items:center;gap:12px;min-width:0;min-height:56px;padding:8px 14px;border-radius:12px}
+.fmst button.fmss-step{border:1px solid var(--fmst-line);background:var(--fmst-surface);transition:background .12s,border-color .12s}
+@media(hover:hover){.fmst button.fmss-step:hover{border-color:var(--fmst-line-2);background:color-mix(in srgb,var(--fmst-hover) 60%,transparent)}}
+.fmss-line>li>i{flex:none;width:38px}
+.fmss-message{min-width:0;width:100%}
+
+/* ---- Narrow ---- */
+.fmst[data-size=small] .fmss-line>li{gap:10px}
+.fmst[data-size=small] .fmss-line>li>i{display:none}
+.fmst[data-size=small] .fmss-step .fmst-go{display:none}
+.fmst[data-size=small] .fmss-step{padding:8px 12px}
+.fmst[data-size=small] .fmss-icons>button{width:40px;height:40px}
+.fmst[data-size=small] .fmss-colours>button,.fmst[data-size=small] .fmss-own{width:32px;height:32px}
+.fmst[data-size=small] .fmst-row>.fmst-part[data-part=several]>.fmst-inline{justify-content:flex-start}
+.fmst[data-size=small] .fmst-span>input[data-path]{width:92px}
+.fmst[data-size=small] .fmss-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;width:100%}
+.fmst[data-size=small] .fmss-days>.fmst-choice{min-height:36px;padding:0;text-align:center}

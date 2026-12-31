@@ -9,6 +9,7 @@ import {
 } from "./storage.js";
 import {
   appointmentAvailability,
+  changeInTime,
   commitAppointmentReschedule,
   effectiveCustomerSchedulingPolicy,
   holdAppointmentSlot,
@@ -60,7 +61,8 @@ function upcomingSchedulableEvent(project: JsonObject, scheduling: JsonObject) {
     .filter((event) => !["cancelled", "canceled", "completed", "unscheduled"].includes(cleanText(event.status).toLowerCase()))
     .filter((event) => {
       const typeId = cleanText(event.event_type_default_id || event.type_id);
-      return effectiveCustomerSchedulingPolicy(event, asObject(eventTypes[typeId]), scheduling).enabled;
+      const policy = effectiveCustomerSchedulingPolicy(event, asObject(eventTypes[typeId]), scheduling);
+      return policy.enabled && policy.actions.includes("reschedule") && changeInTime(event, policy);
     })
     .sort((left, right) => Date.parse(cleanText(left.start_at)) - Date.parse(cleanText(right.start_at)))[0] || null;
 }

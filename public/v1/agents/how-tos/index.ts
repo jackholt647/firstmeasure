@@ -40,6 +40,7 @@ import { formThatBranches } from "./entries/form_that_branches.js";
 import { changeSomeonesPay } from "./entries/change_someones_pay.js";
 import { workUnansweredMessages } from "./entries/work_unanswered_messages.js";
 import { workCallList } from "./entries/work_call_list.js";
+import { replanTheSchedule } from "./entries/replan_the_schedule.js";
 import { sendFirstmateARequest } from "./entries/send_firstmate_a_request.js";
 
 export type { HowToEntry, HowToRefs, HowToStep } from "./types.js";
@@ -81,6 +82,7 @@ export const HOW_TO_ENTRIES: HowToEntry[] = [
   formThatBranches,
   workUnansweredMessages,
   workCallList,
+  replanTheSchedule,
   sendFirstmateARequest
 ];
 

@@ -28,8 +28,8 @@
   // With no view chosen, a phone opens the schedule on three days and anything wider on Month (see scheduleDefaultView).
   const schedulePhoneLayout = () => window.matchMedia?.('(max-width:720px)').matches === true;
   let scheduleViewMode = schedulePhoneLayout() ? '4day' : 'month';
-  let projectGanttZoom = 0;
-  let projectGanttCollapsedGroups = [];
+  // The Timeline that is mounted: { mount, projectId, date, range, moved, handle } (GP-784), null when another view shows.
+  let projectTimeline = null;
   let projectGanttDefaultApplied = false;
   let projectMobileViewMenuOpen = false;
   let projectMobileMonthMenuOpen = false;
@@ -261,6 +261,7 @@
       .r-assignment-select.waiting{font-style:italic;color:#92400e;border-color:rgba(245,158,11,.30);background:#fff7ed}
       .r-work-confirm-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:2px}
       .r-schedule-calendar.work-calendar{flex:1;min-height:0}
+      .r-schedule-timeline{position:relative;width:100%;height:100%;min-height:260px}
       .r-project-mobile-toolbar{display:none}
       .r-schedule-left-status{border:1px solid rgba(var(--primary-rgb,217,48,37),.18);background:rgba(var(--primary-rgb,217,48,37),.06);border-radius:12px;padding:10px;color:#344054;font-size:12px;font-weight:850;line-height:1.4}
       .r-schedule-left-status.r-schedule-view-only{border-color:rgba(15,23,42,.1);background:#f8fafc;color:#475467}
@@ -2540,7 +2541,7 @@
       const panel = $('#rSchedulePanel');
       if (!panel) return null;
       const key = cssEscape(id);
-      const item = id ? panel.querySelector(`[data-psv-gantt-open="${key}"],[data-psv-gantt-bar="${key}"],.prs-work-chip[data-prs-event-id="${key}"],[data-prs-event-id="${key}"],[data-production-resource-event="${key}"]`) : null;
+      const item = id ? panel.querySelector(`[data-open="${key}"],[data-item="${key}"],.prs-work-chip[data-prs-event-id="${key}"],[data-prs-event-id="${key}"],[data-production-resource-event="${key}"]`) : null;
       return item || (fallback?.isConnected ? fallback : null) || panel.querySelector('[data-schedule-anchor-nav="0"],[data-project-mobile-today]');
     };
     const focus = () => {
@@ -2554,7 +2555,7 @@
   // The item that takes a deleted one's place in the Timeline (the next
   // row, else the one before it).
   function scheduleNeighborFocusId(eventId = ''){
-    const ids = [...($('#rSchedulePanel')?.querySelectorAll('[data-psv-gantt-open]') || [])].map((node) => String(node.dataset.psvGanttOpen || ''));
+    const ids = [...($('#rSchedulePanel')?.querySelectorAll('.tj-name[data-open]') || [])].map((node) => String(node.dataset.open || ''));
     const index = ids.indexOf(String(eventId || ''));
     if (index < 0) return '';
     return ids.slice(index + 1).find((id) => id && id !== String(eventId)) || ids.slice(0, index).reverse().find(Boolean) || '';
@@ -3583,7 +3584,7 @@
   }
 
   function projectMobileYearChoices(){
-    const year = scheduleAnchorDate.getFullYear();
+    const year = scheduleShownDate().getFullYear();
     return Array.from({ length:11 }, (_, index) => year - 5 + index);
   }
 
@@ -3591,7 +3592,7 @@
     const choices = projectMobileViewChoices();
     return window.PlatformScheduleView?.mobileCalendarToolbarHtml?.({
       view: scheduleViewMode,
-      date: scheduleAnchorDate,
+      date: scheduleShownDate(),
       viewChoices: choices,
       viewMenuOpen: projectMobileViewMenuOpen,
       monthMenuOpen: projectMobileMonthMenuOpen,
@@ -3625,8 +3626,8 @@
     rootEl.querySelector('[data-project-mobile-month-menu]')?.addEventListener('click', () => {
       projectMobileMonthMenuOpen = !projectMobileMonthMenuOpen;
       projectMobileViewMenuOpen = false;
-      projectMobilePickerMonth = scheduleAnchorDate.getMonth();
-      projectMobilePickerYear = scheduleAnchorDate.getFullYear();
+      projectMobilePickerMonth = scheduleShownDate().getMonth();
+      projectMobilePickerYear = scheduleShownDate().getFullYear();
       renderSchedulePanel();
     });
     rootEl.querySelectorAll('[data-project-mobile-view]').forEach((button) => button.addEventListener('click', () => {
@@ -3645,7 +3646,9 @@
     }));
     const setPickerDate = () => {
       projectMobileMonthMenuOpen = false;
-      setScheduleAnchorDate(new Date(projectMobilePickerYear, projectMobilePickerMonth, 1));
+      const month = new Date(projectMobilePickerYear, projectMobilePickerMonth, 1);
+      if (scheduleViewMode === 'gantt') showProjectTimelineDate(month);
+      else setScheduleAnchorDate(month);
     };
     rootEl.querySelectorAll('[data-project-mobile-month]').forEach((button) => button.addEventListener('click', () => {
       projectMobilePickerMonth = Number(button.dataset.projectMobileMonth);
@@ -3656,12 +3659,14 @@
       setPickerDate();
     }));
     rootEl.querySelector('[data-project-mobile-today]')?.addEventListener('click', () => {
+      if (scheduleViewMode === 'gantt') { stepProjectTimeline(0); return; }
       // Today brings today's week into view again.
       forgetScheduleMonthScroll();
       setScheduleAnchorDate(new Date());
     });
     rootEl.querySelectorAll('[data-project-mobile-nav]').forEach((button) => button.addEventListener('click', () => {
       const delta = Number(button.dataset.projectMobileNav || 0);
+      if (scheduleViewMode === 'gantt') { stepProjectTimeline(delta); return; }
       const next = scheduleViewMode === 'month'
         ? scheduleMonthShift(scheduleAnchorDate, delta)
         : scheduleAddDays(scheduleAnchorDate, delta * (scheduleViewMode === 'week' ? 7 : (scheduleViewMode === '4day' ? 3 : 1)));
@@ -3753,7 +3758,7 @@
    * "Show other projects" toggle, New event and the "to place" column's toggle. Every control keeps the data
    * attribute bindScheduleViewSwitch binds. The widget form (another app's tab) keeps its compact head. */
   function scheduleHeaderTitle(){
-    if (scheduleViewMode === 'gantt') return window.Portal?.terminology?.get?.('scheduling.gantt_view', 'Timeline') || 'Timeline';
+    if (scheduleViewMode === 'gantt') return projectTimeline?.handle?.title() || window.Portal?.terminology?.get?.('scheduling.gantt_view', 'Timeline') || 'Timeline';
     return scheduleRangeLabel({ long:true }).replace(' – ', ' - ');
   }
   function scheduleHeaderHtml({ sub = '' } = {}){
@@ -3774,7 +3779,7 @@
     const routingLabel = terminology('scheduling.routing_view', window.PlatformScheduling?.labelFor?.(scheduleCachedConfig, 'ui', 'routing_mode') || 'Routing');
     const surfaceActive = (id) => id === 'gantt' ? isGantt : (id === 'scheduling' ? isScheduling && !isGantt : !isScheduling && !isGantt);
     const shortDays = scheduleShortRangeDays();
-    const views = isGantt ? [] : (isScheduling
+    const views = isGantt ? timelineRanges() : (isScheduling
       ? [['scheduling-week', 'Daily'], ['scheduling-day', 'Hourly']]
       : [['day', terminology('scheduling.day_view', 'Day'), 'D'], ['4day', terminology('scheduling.four_day_view', `${shortDays} Day`), `${shortDays}D`], ['week', terminology('scheduling.week_view', 'Week'), 'W'], ['month', terminology('scheduling.month_view', 'Month'), 'M']]
     ).map(([id, label, short]) => ({ id, label, short, active:scheduleViewMode === id || (id === 'scheduling-week' && scheduleViewMode === 'scheduling'), attrs:`data-schedule-view="${id}"` }));
@@ -3811,6 +3816,7 @@
     const placeCount = schedulePlaceColumnShown() ? scheduleWaitingItems().filter((event) => !materialEventIsScheduled(event)).length : 0;
     return Header.phoneToolsHtml({
       toggles:scheduleIsSchedulingView() || scheduleViewMode === 'gantt' ? [] : [Header.otherProjectsToggle({ on:scheduleShowOtherProjects })],
+      extraHtml:scheduleViewMode === 'gantt' ? timelineRangesMenuHtml() : '',
       column:schedulePlaceColumnShown() ? { open:schedulePlaceSheetOpen, count:placeCount, attrs:'data-schedule-place-toggle' } : null,
       newEvent:canEditSchedule() ? { attrs:'data-project-new-appointment data-new-appointment' } : null
     });
@@ -3906,23 +3912,17 @@
     rootEl.querySelectorAll('[data-schedule-anchor-nav]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const delta = Number(btn.dataset.scheduleAnchorNav || 0);
-        const timeline = scheduleViewMode === 'gantt'
-          ? window.PlatformScheduleView?.ganttControls?.(($('#rSchedulePanel') || rootEl).querySelector('.psv-gantt-wrap')?.parentElement)
-          : null;
-        if (timeline) {
-          if (delta === 0) timeline.today();
-          else timeline.page(delta);
-          return;
-        }
+        if (scheduleViewMode === 'gantt') { stepProjectTimeline(delta); return; }
         if (delta === 0) forgetScheduleMonthScroll();
         const next = delta === 0
           ? new Date()
           : (scheduleViewMode === 'month'
             ? scheduleMonthShift(scheduleAnchorDate, delta)
-            : scheduleAddDays(scheduleAnchorDate, delta * (['week', 'scheduling-week', 'gantt'].includes(scheduleViewMode) ? 7 : (scheduleViewMode === '4day' ? scheduleShortRangeDays() : 1))));
+            : scheduleAddDays(scheduleAnchorDate, delta * (['week', 'scheduling-week'].includes(scheduleViewMode) ? 7 : (scheduleViewMode === '4day' ? scheduleShortRangeDays() : 1))));
         setScheduleAnchorDate(next);
       });
     });
+    rootEl.querySelectorAll('[data-timeline-range]').forEach((btn) => btn.addEventListener('click', () => showProjectTimeline({ range:btn.dataset.timelineRange })));
     rootEl.querySelectorAll('[data-schedule-target]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const next = btn.dataset.scheduleTarget || 'production';
@@ -5412,6 +5412,7 @@
       end_date:allDay ? scheduleLocalDate(scheduleAddDays(new Date(moved.end_at), -1)) : '',
       schedule_history:[...(Array.isArray(source.schedule_history) ? source.schedule_history : []), scheduleHistoryEntry(source, 'rescheduled')].filter(Boolean),
       status:'scheduled',
+      ...(new Date(moved.end_at) > new Date() ? { completed_at:'' } : {}),
       updated_at:new Date().toISOString()
     };
     const moved_ = scheduleRangeMoved(source, next);
@@ -5505,14 +5506,11 @@
       return;
     }
     const placing = !materialEventIsScheduled(source);
-    // A day on a waiting item's lane places it with its own planned length
-    // and nature (a timed job keeps its hours, a 2-day job gets 2 days); a
-    // drag across days keeps the days it covered.
+    // A day given to a waiting item places it with its own planned length
+    // and nature (a timed job keeps its hours, a 2-day job gets 2 days).
     if (placing && options.placing && !isMaterialDeliveryEvent(source)) {
       const natural = schedulePlacementNaturalRange(source, range);
-      const draggedDays = options.meta?.source === 'lane-drag' && range.all_day !== false
-        && Math.round((new Date(range.end) - new Date(range.start)) / 86400000) > 1;
-      if (!draggedDays || natural.all_day === false) range = { ...range, start:natural.start, end:natural.end, all_day:natural.all_day, schedule_granularity:natural.schedule_granularity };
+      range = { ...range, start:natural.start, end:natural.end, all_day:natural.all_day, schedule_granularity:natural.schedule_granularity };
     }
     if (options.placing && placing && !(await confirmPastPlacement(source, range.start))) {
       renderSchedulePanelPreservingScroll();
@@ -5523,22 +5521,9 @@
       renderSchedulePanelPreservingScroll();
       return;
     }
-    // What the linked items looked like before, so Undo can put them back.
-    const before = new Map(scheduleProjectEvents().map((item) => [String(item.id || ''), item]));
-    // One click on a waiting item's lane placed it: the toast that says so
-    // (shown as it is drawn) offers a one-click Undo at once.
-    const afterToast = placing && options.undo
-      ? (related) => appendScheduleToastAction('Undo', () => undoProjectPlacement(source, (related?.changes || []).map((change) => ({ change, original:before.get(String(change.id || '')) })).filter((entry) => entry.original)))
-      : undefined;
-    const version = () => scheduleEventSaveVersions.get(String(source.id || '')) || 0;
-    const saved = isMaterialDeliveryEvent(source)
-      ? await saveMaterialScheduleRange(source, { ...range, all_day:true, schedule_granularity:'date' }, { pastConfirmed:true, afterToast })
-      : await commitWorkScheduleRange(source, range, { pastConfirmed:true, afterToast });
+    if (isMaterialDeliveryEvent(source)) await saveMaterialScheduleRange(source, { ...range, all_day:true, schedule_granularity:'date' }, { pastConfirmed:true });
+    else await commitWorkScheduleRange(source, range, { pastConfirmed:true });
     renderSchedulePanelPreservingScroll();
-    // The Undo is on the toast still showing (re-add it if a later toast,
-    // e.g. about the linked items, replaced it), unless the item was
-    // changed again since.
-    if (saved && afterToast && saved.mutationVersion === version() && document.querySelector('#fmToast.show') && !document.querySelector('#fmToast.show .r-schedule-toast-action')) afterToast(saved.related);
   }
   /* Adds one action button (e.g. Undo) to the toast just shown; the next
    * toast replaces the text and the button with it. */
@@ -5559,57 +5544,6 @@
       onAction();
     }, { once:true });
     holder.appendChild(button);
-  }
-  // Back to exactly how it was before the lane click: no date again.
-  // Linked items that "Move it too" pushed later go back too (only those
-  // still where the placement put them).
-  async function undoProjectPlacement(previous = {}, linked = []){
-    const stored = scheduleProjectEvents().find((item) => String(item.id || '') === String(previous.id || ''));
-    if (!stored || !materialEventIsScheduled(stored)) return;
-    const restoreSchedule = (current, original) => ({
-      ...current,
-      all_day:original.all_day,
-      schedule_granularity:original.schedule_granularity || '',
-      start:original.start || '', end:original.end || '',
-      start_at:original.start_at || '', end_at:original.end_at || '',
-      start_date:original.start_date || '', end_date:original.end_date || '',
-      ...(original.duration_minutes !== undefined ? { duration_minutes:original.duration_minutes } : {}),
-      status:String(original.status || '').trim() || (materialEventIsScheduled(original) ? 'scheduled' : 'unscheduled'),
-      updated_at:new Date().toISOString()
-    });
-    const restored = restoreSchedule(stored, previous);
-    const startOf = (item) => window.PlatformScheduling?.eventStart?.(item)?.getTime?.() || 0;
-    const linkedRestores = (Array.isArray(linked) ? linked : []).map(({ change, original }) => {
-      const current = scheduleProjectEvents().find((item) => String(item.id || '') === String(change?.id || ''));
-      if (!current || !original || startOf(current) !== startOf(change)) return null;
-      return { current, next:restoreSchedule(current, original) };
-    }).filter(Boolean);
-    const mutationVersion = beginScheduleEventSave(restored.id);
-    upsertLocalProjectEvent(restored);
-    linkedRestores.forEach(({ next }) => upsertLocalProjectEvent(next));
-    renderSchedulePanelPreservingScroll();
-    const saved = await saveProjectEventQuiet(restored, {
-      successTitle:'',
-      failureTitle:'Undo failed',
-      broadcast:false,
-      preserveLocalEvents:true,
-      mutationVersion
-    });
-    if (!saved) {
-      upsertLocalProjectEvent(stored);
-      linkedRestores.forEach(({ current }) => upsertLocalProjectEvent(current));
-      renderSchedulePanelPreservingScroll();
-      return;
-    }
-    let movedBack = 0;
-    for (const { current, next } of linkedRestores) {
-      const version = beginScheduleEventSave(next.id);
-      const linkedSaved = await saveProjectEventQuiet(next, { successTitle:'', failureTitle:'Linked item not moved back', broadcast:false, preserveLocalEvents:true, mutationVersion:version });
-      if (linkedSaved) movedBack += 1;
-      else if (scheduleEventSaveVersions.get(String(next.id || '')) === version) upsertLocalProjectEvent(current);
-    }
-    renderSchedulePanelPreservingScroll();
-    showToast('Scheduling undone', `“${scheduleEventDisplayTitle(restored)}” is waiting to be scheduled again.${movedBack ? ` ${movedBack} linked item${movedBack === 1 ? ' was' : 's were'} moved back.` : ''}`, true);
   }
   function scheduleSectionChildren(group = {}){
     return scheduleEventChildren(group);
@@ -5799,23 +5733,12 @@
       renderSchedulePanelPreservingScroll();
     }
   }
-  async function removeProjectGanttDependency(event, dependency){
+  async function removeProjectGanttDependency(event, afterId){
     if (!requireScheduleEdit()) return null;
-    const Scheduling = window.PlatformScheduling;
-    const target = scheduleProjectEvents().find((item) => String(item.id || '') === String(event?.id || '')) || event;
-    if (!Scheduling || !target?.id) return;
-    const existing = Scheduling.eventDependencies ? Scheduling.eventDependencies(target) : [];
-    // Unlinking is explicit: a stray click on a connector must not drop it.
-    const predecessor = scheduleProjectEvents().find((item) => String(item.id || '') === String(dependency?.event_id || ''));
-    const message = `Remove the link so “${scheduleEventDisplayTitle(target) || 'this item'}” no longer follows “${predecessor ? scheduleEventDisplayTitle(predecessor) : 'its predecessor'}”?`;
-    const approved = window.PlatformUI?.confirm
-      ? await window.PlatformUI.confirm(message, { title:'Remove dependency', okLabel:'Unlink', cancelLabel:'Keep link', danger:true })
-      : (await window.Portal?.ui?.choose?.(message, [{ value:'cancel', label:'Keep link' }, { value:'unlink', label:'Unlink', primary:true }], { title:'Remove dependency' })) === 'unlink';
-    if (!approved) {
-      renderSchedulePanelPreservingScroll();
-      return;
-    }
-    await saveProjectGanttDependencies(target, existing.filter((dep) => dep.id !== dependency?.id), 'Items unlinked');
+    const target = scheduleProjectEvents().find((item) => String(item.id || '') === String(event?.id || ''));
+    if (!target) return null;
+    const existing = window.PlatformScheduling?.eventDependencies?.(target) || [];
+    await saveProjectGanttDependencies(target, existing.filter((dep) => String(dep.event_id) !== String(afterId)), 'Items unlinked');
   }
   /* Add section / Edit section (same words as the global Timeline): the
    * section's name and which of the project's work items are in it. A new
@@ -6009,6 +5932,263 @@
     return kept.length ? kept : crews;
   }
 
+  /* ---- The Timeline (GP-784) ----
+   * The Scheduling tab's own Timeline (libraries/schedule-views, docs/architecture/schedule-views.md) of this one project,
+   * its parts open. The view draws and handles gestures; it reads `timelineSource` below and saves through this panel's
+   * writers, so a move here asks, warns and says the same as one on the calendar. */
+  const timelineText = (key, fallback) => globalThis.PlatformLanguage?.text?.('project-schedule', key, fallback) ?? fallback;
+  const timelineListeners = new Set();
+  let timelineItems = new WeakMap(), timelineItemsFor = [];
+  let timelineLoading = null;
+  function loadTimeline(){
+    return timelineLoading ||= Promise.all([
+      window.FirstMateScheduleViews || timelineScript('/libraries/schedule-views/core.js?v=20261231-gp775c'),
+      window.PlatformUndo || timelineScript('/libraries/platform-undo/platform-undo.js?v=20261230-gp784')
+    ]).then(async () => { await window.FirstMateScheduleViews.load('jobs'); return window.FirstMateScheduleViews; })
+      .catch((error) => { timelineLoading = null; throw error; });
+  }
+  function timelineScript(src){
+    return new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = src;
+      script.onload = resolve;
+      script.onerror = () => { script.remove(); reject(new Error('Could not load the Timeline.')); };
+      document.head.append(script);
+    });
+  }
+  const timelineEvent = (id) => scheduleProjectEvents().find((event) => String(event.id || '') === String(id || '')) || null;
+  const timelineEvents = () => scheduleProjectEvents().filter((event) => event?.id && !equipmentEventHidden(event) && !['cancelled', 'canceled'].includes(String(event.status || '').toLowerCase()));
+  /* An event in the shape every schedule view reads. An unchanged event is the same item object, so a background read that
+   * brings nothing new changes nothing. */
+  function timelineItem(event){
+    const made = [scheduleCachedConfig, scheduleCachedUsers, scheduleCachedWorkResources, scheduleCachedEquipmentUnits];
+    if (made.some((entry, index) => entry !== timelineItemsFor[index])) { timelineItems = new WeakMap(); timelineItemsFor = made; }
+    if (timelineItems.has(event)) return timelineItems.get(event);
+    const Scheduling = window.PlatformScheduling;
+    const start = Scheduling.eventStart(event), end = Scheduling.eventEnd(event) || start;
+    const scheduled = materialEventIsScheduled(event) && !!start;
+    const span = scheduleEventIsSpan(event);
+    const kind = isMaterialDeliveryEvent(event) ? 'delivery'
+      : !span && (scheduleEventIsEquipmentHold(event) || productionResourceType(event) === 'equipment') ? 'equipment'
+        : span || isProjectWorkEvent(event) || isScopeResourceEvent(event) ? 'job' : 'visit';
+    const people = kind === 'delivery' || kind === 'equipment' ? [] : eventWorkAssignees(event);
+    const look = Scheduling.eventPresentation?.(event) || {};
+    const item = {
+      id:String(event.id), kind, span, title:scheduleEventDisplayTitle(event),
+      project_id:String(activeBaseProject?.id || ''), project_title:projectScheduleTitle(), address:String(activeBaseProject?.address || ''),
+      start:scheduled ? start : null, end:scheduled ? end : null,
+      all_day:Scheduling.eventIsAllDay?.(event) ?? event.all_day !== false,
+      minutes:Number(event.duration_minutes) || (start && end ? Math.round((end - start) / 60000) : 0),
+      parent_id:String(Scheduling.eventParentId?.(event) || ''),
+      depends_on:(Scheduling.eventDependencies?.(event) || []).map((link) => ({ id:String(link.event_id || ''), type:link.type || '' })),
+      assignees:people.map((ref) => ({ key:`${ref.kind}:${ref.id}`, kind:ref.kind, id:ref.id, name:ref.name })),
+      equipment:[], department_ids:[],
+      // A delivery keeps its own colour, else the Scheduling tab's.
+      color:kind === 'delivery' ? event.presentation?.color || event.category_color || event.material_delivery_color || event.color || '#0f766e' : look.color || '', icon:look.icon || '',
+      locked:materialEventIsLocked(event),
+      done:['completed', 'complete', 'done'].includes(String(event.status || '').toLowerCase()), finished:Scheduling.eventFinished?.(event) ?? null, cancelled:false,
+      warnings:span ? [] : Scheduling.eventRequirementWarnings?.(event, { equipmentUnits:scheduleCachedEquipmentUnits, includeEquipment:equipmentSchedulingEnabled() }) || [],
+      raw:event
+    };
+    timelineItems.set(event, item);
+    return item;
+  }
+  const timelineAll = () => timelineEvents().map(timelineItem);
+  // What this project's assignees do on other projects, for marking who is in two places at once.
+  let timelineOthers = { projects:null, project:'', items:[] };
+  function timelineOtherItems(){
+    const project = String(activeBaseProject?.id || '');
+    if (timelineOthers.projects === scheduleCachedProjects && timelineOthers.project === project) return timelineOthers.items;
+    const Scheduling = window.PlatformScheduling;
+    const others = scheduleCachedProjects.filter((entry) => String(entry?.id || '') !== project);
+    const items = (Scheduling?.eventsFromProjects?.(others, scheduleCachedConfig || null) || [])
+      .filter((event) => isProjectWorkEvent(event) && !scheduleEventIsSpan(event) && materialEventIsScheduled(event))
+      .filter((event) => !['cancelled', 'canceled', 'completed', 'complete', 'done'].includes(String(event.status || '').toLowerCase()))
+      .map((event) => ({ id:`other:${event.id}`, start:Scheduling.eventStart(event), end:Scheduling.eventEnd(event), all_day:event.all_day !== false, parent_id:'', assignees:eventWorkAssignees(event).map((ref) => ({ key:`${ref.kind}:${ref.id}` })) }))
+      .filter((item) => item.start && item.end);
+    timelineOthers = { projects:scheduleCachedProjects, project, items };
+    return items;
+  }
+  // Its production pipeline's stage, else the one the project shows: the Scheduling tab's rule (projectWorkStage).
+  function timelineStage(){
+    const project = activeBaseProject || {}, text = (value) => String(value ?? '').trim();
+    const work = (project.work_projection?.instances || []).find((entry) => entry?.sales !== true && text(entry?.stage_id) && !['completed', 'canceled'].includes(text(entry.status)));
+    const shown = project.mapped_stage || {}, id = text(work?.stage_id || shown.id), label = text(work ? work.stage_title : shown.label);
+    return id && label ? { id, label, color:text(work ? work.stage_color : shown.color) } : null;
+  }
+  const timelineSource = {
+    get single(){ return String(activeBaseProject?.id || ''); },
+    canEdit:() => canEditSchedule(),
+    items:() => timelineAll().filter((item) => item.start),
+    item:(id) => { const event = timelineEvent(id); return event ? timelineItem(event) : null; },
+    projectItems:timelineAll,
+    project:(id) => ({ id, title:projectScheduleTitle(), address:String(activeBaseProject?.address || ''), stage:timelineStage(), done:false }),
+    follows(id, range = {}){
+      const event = timelineEvent(id), Scheduling = window.PlatformScheduling;
+      if (!event) return { moves:[], blocked:[] };
+      const impact = projectRelatedRescheduleImpact(event, range);
+      return {
+        moves:[...impact.drafts, ...impact.children].map((draft) => ({ id:String(draft.id || ''), start:Scheduling.eventStart(draft), end:Scheduling.eventEnd(draft) })),
+        blocked:[...impact.blocked.map((entry) => String(entry.event?.id || '')), ...impact.stayed.map((event) => String(event.id || ''))]
+      };
+    },
+    lanes:() => timelineLanes(),
+    typesShown:() => ({ sales:true, production:true, other:true }),
+    placing(){
+      const event = canEditSchedule() && materialScheduleModeActive && !materialScheduleDraft?.start ? selectedMaterialEvent() : null;
+      if (!event) return null;
+      const range = schedulePlacementNaturalRange(event, { start:scheduleDayStart(new Date()), all_day:true, schedule_granularity:'date' });
+      return { label:schedulePlacementState()?.subject || scheduleEventDisplayTitle(event), days:range?.end ? Math.max(1, Math.round((new Date(range.end) - new Date(range.start)) / 86400000)) : 1 };
+    },
+    doubleBooked:(items) => window.FirstMateScheduleViews.doubleBooked([...items, ...timelineOtherItems()]),
+    subscribe(listener){ timelineListeners.add(listener); return () => timelineListeners.delete(listener); },
+    actions:{
+      move:(id, range) => withTimelineUndo(timelineText('m_timeline_undo_move', 'Move'), () => saveProjectGanttRange({ id }, timelineRange(range))),
+      schedule:(id, range) => withTimelineUndo(timelineText('m_timeline_undo_place', 'Placement'), () => saveProjectGanttRange({ id }, timelineRange(range), { placing:true })),
+      place:(range) => withTimelineUndo(timelineText('m_timeline_undo_place', 'Placement'), async () => {
+        setMaterialScheduleDraft({ ...timelineRange(range), __schedule_natural_range:true });
+        if (materialScheduleDraft?.start) await saveMaterialScheduleDraft(materialScheduleDraft);
+      }),
+      link:(id, afterId, on) => withTimelineUndo(timelineText('m_timeline_undo_link', 'Link'), () => (on ? createProjectGanttDependency({ id:afterId }, { id }) : removeProjectGanttDependency({ id }, afterId))),
+      finish:(ids, on = true) => withTimelineUndo(timelineText('m_timeline_finished', 'Finished'), async () => {
+        const list = ids.map(timelineEvent).filter(Boolean).map((event) => ({ shown:event, next:{ ...event, ...window.PlatformScheduling.eventFinishedFields(on), updated_at:new Date().toISOString() }, version:beginScheduleEventSave(event.id) }));
+        if (!list.length || !requireScheduleEdit()) return;
+        list.forEach(({ next }) => upsertLocalProjectEvent(next));
+        renderSchedulePanelPreservingScroll();
+        for (const { shown, next, version } of list) {
+          const saved = await saveProjectEventQuiet(next, { successTitle:on ? timelineText('m_timeline_finished', 'Finished') : timelineText('m_timeline_not_finished', 'Not finished'), successMessage:'', preserveLocalEvents:true, mutationVersion:version });
+          if (!saved && scheduleEventSaveVersions.get(String(next.id)) === version) upsertLocalProjectEvent(shown);
+        }
+        renderSchedulePanelPreservingScroll();
+      }),
+      open:(id, element) => { const event = timelineEvent(id); if (event) openScheduleEventPopover(event, element); }
+    }
+  };
+  const timelineRange = (range) => ({ start:range.start, end:range.end, all_day:range.all_day !== false, schedule_granularity:range.all_day === false ? 'time' : 'date' });
+  let timelineLaneRead = { users:null, resources:null, config:null, lanes:[] };
+  function timelineLanes(){
+    if (timelineLaneRead.users === scheduleCachedUsers && timelineLaneRead.resources === scheduleCachedWorkResources && timelineLaneRead.config === scheduleCachedConfig) return timelineLaneRead.lanes;
+    const text = (value) => String(value ?? '').trim();
+    const lanes = [
+      ...scheduleCachedUsers.filter((user) => text(user.status || 'active') !== 'disabled').map((user) => ({ key:`organization_user:${user.id}`, kind:'person', id:text(user.id), name:text(user.name || user.email), photo:text(user.photo_url || user.avatar_url || user.picture), color:text(user.color) })),
+      ...scheduleCachedWorkResources.filter((resource) => text(resource.resource_kind || resource.subject_type) !== 'organization_user').map((resource) => { const kind = text(resource.resource_kind || resource.subject_type) || 'resource_group'; return { key:`${kind}:${resource.id}`, kind:kind === 'organization_connection' ? 'company' : 'group', id:text(resource.id), name:text(resource.name), photo:text(resource.logo_url || resource.photo_url), color:text(resource.color) }; })
+    ].filter((lane) => lane.id && lane.name);
+    // Who takes work, by the same policies as the Scheduling tab: whoever does is given a colour first, so both show the same ones.
+    const Scheduling = window.PlatformScheduling, config = scheduleCachedConfig || {};
+    const people = scheduleCachedUsers.map((user) => Scheduling.normalizeAssignableSubject?.({ ...Scheduling.normalizeUser(user), subject_type:'organization_user', name:text(user.name || user.email || user.id), user }) || user);
+    const takes = (type) => {
+      const eventType = config.event_types?.[type] || {}, policy = Scheduling.assignmentPolicyForEventType?.(eventType, type) || eventType.assignment_policy || {};
+      return new Set((Scheduling.filterAssignableSubjects?.([...people, ...scheduleCachedWorkResources], policy) || []).map((subject) => text(subject.id)));
+    };
+    const sales = takes('sales_appointment'), production = takes('project_work');
+    lanes.forEach((lane) => { lane.works = { sales:sales.has(lane.id), production:production.has(lane.id) }; });
+    timelineLaneRead = { users:scheduleCachedUsers, resources:scheduleCachedWorkResources, config:scheduleCachedConfig, lanes:window.FirstMateScheduleViews?.colored?.(lanes) || lanes };
+    return timelineLaneRead.lanes;
+  }
+
+  /* Undo: what a change touched, linked work included, is compared with what it was, and written back as it was. */
+  const TIMELINE_FIELDS = ['start', 'start_at', 'end', 'end_at', 'start_date', 'end_date', 'all_day', 'schedule_granularity', 'duration_minutes', 'status', 'completed_at', 'depends_on'];
+  async function withTimelineUndo(label, task){
+    const Scheduling = window.PlatformScheduling;
+    const read = () => new Map(scheduleProjectEvents().map((event) => [String(event.id || ''), event]));
+    const held = (event) => JSON.stringify([materialEventIsScheduled(event) ? [Scheduling.eventStart(event)?.getTime(), Scheduling.eventEnd(event)?.getTime(), event.all_day !== false] : null, String(event.completed_at || ''), (Scheduling.eventDependencies?.(event) || []).map((link) => String(link.event_id)).sort()]);
+    const before = read();
+    const result = await task();
+    const after = read();
+    const changed = [...before.keys()].filter((id) => after.has(id) && held(before.get(id)) !== held(after.get(id)))
+      // What only followed its parent goes back with it.
+      .filter((id, _, all) => !all.includes(String(Scheduling.eventParentId?.(after.get(id)) || '')));
+    if (!changed.length || !window.PlatformUndo?.record || changed.some((id) => String(after.get(id).recurrence_series_id || '').trim())) return result;
+    const fields = (map) => changed.map((id) => ({ id, fields:Object.fromEntries(TIMELINE_FIELDS.map((key) => [key, map.get(id)[key] === undefined ? null : structuredClone(map.get(id)[key])])) }));
+    const past = fields(before), next = fields(after);
+    window.PlatformUndo.record({ label, scope:'project-schedule', undo:() => restoreTimeline(past), redo:() => restoreTimeline(next) });
+    if (document.querySelector('#fmToast.show')) appendScheduleToastAction(timelineText('m_timeline_undo', 'Undo'), () => window.PlatformUndo.undo());
+    return result;
+  }
+  async function restoreTimeline(list){
+    const rows = list.map(({ id, fields }) => ({ shown:timelineEvent(id), fields })).filter((row) => row.shown)
+      .map((row) => ({ ...row, next:{ ...row.shown, ...row.fields, updated_at:new Date().toISOString() }, version:beginScheduleEventSave(row.shown.id) }));
+    rows.forEach(({ next }) => upsertLocalProjectEvent(next));
+    renderSchedulePanelPreservingScroll();
+    let failed = false;
+    for (const { shown, next, version } of rows) {
+      const saved = await saveProjectEventQuiet(next, { successTitle:'', failureTitle:'Undo failed', broadcast:false, preserveLocalEvents:true, mutationVersion:version });
+      if (!saved) { failed = true; if (scheduleEventSaveVersions.get(String(next.id)) === version) upsertLocalProjectEvent(shown); }
+    }
+    renderSchedulePanelPreservingScroll();
+    // The items under a restored one are placed by the server.
+    await refreshProjectFromServer({ render:true });
+    if (failed) throw new Error('This item could not be put back.');
+  }
+
+  /* The days it opens on: this project's own work, or the week it is when there is none. */
+  function timelineOpening(){
+    const dated = timelineSource.items();
+    if (!dated.length) return { date:scheduleStartOfWeek(new Date()), range:'2week', empty:true };
+    const first = Math.min(...dated.map((item) => +item.start)), last = Math.max(...dated.map((item) => +item.end));
+    const days = (last - first) / 86400000 + 4;
+    const range = days <= 14 ? '2week' : days <= 42 ? '6week' : 'quarter';
+    // More than fits: today, when the work is under way.
+    const now = Date.now();
+    return { date:days > 91 && now > first && now < last ? scheduleStartOfWeek(new Date()) : scheduleAddDays(new Date(first), -2), range };
+  }
+  function closeProjectTimeline(){
+    projectTimeline?.handle?.destroy();
+    projectTimeline = null;
+  }
+  function renderProjectTimeline(target){
+    const projectId = String(activeBaseProject?.id || '');
+    if (projectTimeline?.mount === target && projectTimeline.projectId === projectId) {
+      // Work that arrives after an empty start is brought into view once.
+      if (projectTimeline.handle && projectTimeline.empty && timelineSource.items().length) {
+        const { date, range } = timelineOpening();
+        projectTimeline.empty = false;
+        projectTimeline.handle.set({ date, range });
+      }
+      timelineListeners.forEach((listener) => listener());
+      return;
+    }
+    closeProjectTimeline();
+    // The phone toolbar's styles come with a calendar's first drawing; a window opened on the Timeline has drawn none.
+    if (!document.getElementById('platform_schedule_view_css')) window.PlatformScheduleView.renderResourceTimeScheduler(document.createElement('div'), {});
+    const entry = projectTimeline = { mount:target, projectId, handle:null, empty:false };
+    target.innerHTML = '<div class="r-schedule-timeline"></div>';
+    loadTimeline().then((Views) => {
+      if (projectTimeline !== entry || !target.isConnected) return;
+      const { date, range, empty } = timelineOpening();
+      entry.empty = empty === true;
+      entry.handle = Views.mount('jobs', target.firstElementChild, {
+        source:timelineSource, date, range,
+        onChange:() => { entry.empty = false; if (projectTimeline === entry && state.active) renderProjectScheduleHome(); }
+      });
+      if (state.active) renderProjectScheduleHome();
+    }).catch((error) => {
+      if (projectTimeline !== entry) return;
+      projectTimeline = null;
+      target.innerHTML = `<div class="r-schedule-empty" role="alert">${escapeHtml(error.message)}</div>`;
+    });
+  }
+  function showProjectTimeline(patch){
+    if (!projectTimeline?.handle) return;
+    projectTimeline.empty = false;
+    projectTimeline.handle.set(patch);
+    renderProjectScheduleHome();
+  }
+  const showProjectTimelineDate = (date) => showProjectTimeline({ date });
+  function stepProjectTimeline(delta){
+    if (projectTimeline?.handle) showProjectTimeline({ date:delta === 0 ? scheduleStartOfWeek(new Date()) : projectTimeline.handle.step(delta) });
+  }
+  const scheduleShownDate = () => (scheduleViewMode === 'gantt' && projectTimeline?.handle ? new Date(projectTimeline.handle.date) : scheduleAnchorDate);
+  const timelineRanges = () => (projectTimeline?.handle?.ranges() || []).map((range) => ({ ...range, attrs:`data-timeline-range="${escapeHtml(range.id)}"` }));
+  function timelineRangesMenuHtml(){
+    const Header = window.PlatformScheduleHeader, ranges = timelineRanges();
+    if (!Header?.menuHtml || !ranges.length) return '';
+    return Header.menuHtml({
+      key:'project-timeline-range', phone:true, icon:'fa-sliders', label:timelineText('m_timeline_view_options', 'View options'),
+      body:Header.menuSectionHtml({ radio:true, items:ranges.map((range) => ({ label:range.label, on:range.active, attrs:range.attrs })) })
+    });
+  }
+
   function renderWorkScheduler(target){
     const Scheduling = window.PlatformScheduling;
     const mobileLayout = window.matchMedia?.('(max-width:720px)').matches === true;
@@ -6017,58 +6197,8 @@
       target.innerHTML = `<div class="r-schedule-empty"><i class="fas fa-calendar"></i>${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_8d14608b5ea70e","Work scheduling tools are unavailable.") ?? "Work scheduling tools are unavailable.")}</div>`;
       return;
     }
-    if (scheduleViewMode === 'gantt' && projectGanttViewEnabled() && window.PlatformScheduleView?.renderGanttScheduler) {
-      const placingJob = schedulePlacingSpan() ? selectedMaterialEvent() : null;
-      const placingRange = placingJob ? schedulePlacementNaturalRange(placingJob, { start:scheduleDayStart(new Date()), all_day:true, schedule_granularity:'date' }) : null;
-      window.PlatformScheduleView.renderGanttScheduler(target, {
-        readOnly: !canEditSchedule(),
-        placement: placingJob ? {
-          title: schedulePlacementState()?.subject || placingJob.title || 'Placing',
-          days: placingRange?.end && placingRange?.start ? Math.max(1, Math.round((new Date(placingRange.end) - new Date(placingRange.start)) / 86400000)) : 1,
-          onPlace(day){
-            setMaterialScheduleDraft({ start:day, end:scheduleAddDays(day, 1), all_day:true, schedule_granularity:'date', __schedule_natural_range:true });
-            if (materialScheduleDraft?.start) saveMaterialScheduleDraft(materialScheduleDraft);
-          }
-        } : null,
-        Scheduling,
-        config: scheduleCachedConfig || null,
-        project: activeBaseProject || null,
-        events: scheduleProjectEvents().filter((event) => !equipmentEventHidden(event)),
-        date: scheduleAnchorDate,
-        pxPerDay: projectGanttZoom || undefined,
-        zoom: 'fit',
-        collapsedGroupIds: projectGanttCollapsedGroups,
-        modeLabel: window.Portal?.terminology?.get?.('scheduling.gantt_view', 'Timeline') || 'Timeline',
-        stateKey: `project:${activeBaseProject?.id || ''}`,
-        showTodayButton: false,
-        resourceHeader: 'Work Item',
-        emptyLabel: 'No schedule items yet. Scheduled items from the scope, production work, and deliveries will appear here.',
-        onZoomChange(next){ projectGanttZoom = Number(next) || 0; },
-        onGroupToggle(groupId, isCollapsed){
-          projectGanttCollapsedGroups = isCollapsed
-            ? [...new Set([...projectGanttCollapsedGroups, String(groupId)])]
-            : projectGanttCollapsedGroups.filter((id) => id !== String(groupId));
-        },
-        onEventClick(event, meta = {}){
-          if (!event?.id) return;
-          openScheduleEventPopover(event, meta.element);
-        },
-        // An item waiting for its parent is placed with it, not from its own row.
-        canEditEvent: (event) => !scheduleEventWaitsForParent(event),
-        onReadOnlyDragAttempt: canEditSchedule() ? undefined : () => showToast((globalThis.PlatformLanguage?.text("scheduling","m_view_only","View only") ?? "View only"), scheduleReadOnlyMessage(), 'info'),
-        onEventRangeChange(event, range){ saveProjectGanttRange(event, range); },
-        onEventSchedule(event, range, meta = {}){ saveProjectGanttRange(event, range, { placing:true, meta }); },
-        // A click on a waiting item's lane: past days ask first, linked work
-        // is checked, and the toast offers Undo.
-        onUnscheduledLaneSchedule(event, range, meta = {}){ saveProjectGanttRange(event, range, { placing:true, undo:true, meta }); },
-        onDependencyCreate(fromEvent, toEvent){ createProjectGanttDependency(fromEvent, toEvent); },
-        onDependencyRemove(event, dependency){ removeProjectGanttDependency(event, dependency); }
-      });
-      // "Fit" is worked out once; later renders (after scheduling an item
-      // from its lane) keep that zoom instead of re-fitting to a new span.
-      if (!projectGanttZoom && Number(target.__psvGanttPxPerDay) > 0) projectGanttZoom = Number(target.__psvGanttPxPerDay);
-      return;
-    }
+    if (scheduleViewMode === 'gantt' && projectGanttViewEnabled()) { renderProjectTimeline(target); return; }
+    closeProjectTimeline();
     const forceCrewScheduler = scheduleIsSchedulingView();
     // Crew lanes wait for the crews: drawn without them, crew work would sit
     // in Unassigned and a drag from there would unassign it.
@@ -6606,7 +6736,7 @@
     // The same view drawn again (new data, a background re-read) keeps the
     // calendar's mount, so the calendar patches its chips instead of drawing
     // the whole calendar again (GP-411); another view gets a fresh mount.
-    const homeView = [scheduleViewMode, isScheduling, scheduleSchedulingTarget, scheduleSchedulingMode(), scheduleLocalDate(scheduleAnchorDate), widget, scheduleTouchLayout()].join('|');
+    const homeView = [scheduleViewMode, isScheduling, scheduleSchedulingTarget, scheduleSchedulingMode(), scheduleViewMode === 'gantt' ? String(activeBaseProject?.id || '') : scheduleLocalDate(scheduleAnchorDate), widget, scheduleTouchLayout()].join('|');
     const homeMount = panel.querySelector(':scope > .work-calendar');
     const keepMount = scheduleKeepCalendarMount || (!!homeMount && panel.__scheduleHomeMount === homeMount && panel.__scheduleHomeView === homeView);
     // GP-479: the shared header, then (on a desktop) the calendar with the "to place" column at its right; a phone
@@ -6885,7 +7015,7 @@
       }
       const duration = Number(eventType.duration_minutes || 60);
       const slotMinutes = Number(eventType.slot_minutes || config?.availability?.sales_appointment_slot_minutes || 30);
-      const bufferMinutes = Number(eventType.buffer_minutes || config?.availability?.sales_appointment_buffer_minutes || 30);
+      const bufferMinutes = Number(eventType.buffer_minutes ?? config?.availability?.sales_appointment_buffer_minutes ?? 30);
       const durationSpan = Math.max(1, Math.ceil(duration / Math.max(1, slotMinutes)));
       const appointmentEvents = projectSalesAppointmentEvents();
       const appointmentEventIds = new Set(appointmentEvents.map((event) => String(event.id || '')).filter(Boolean));
@@ -8523,9 +8653,7 @@
     scheduleCalendarGen = 0;
     scheduleAnchorDate = new Date();
     scheduleViewMode = schedulePhoneLayout() ? '4day' : 'month';
-    // Each project opens its timeline fitted to its own work.
-    projectGanttZoom = 0;
-    projectGanttCollapsedGroups = [];
+    closeProjectTimeline();
     projectMobileViewMenuOpen = false;
     projectMobileMonthMenuOpen = false;
     projectMobilePickerMonth = scheduleAnchorDate.getMonth();
