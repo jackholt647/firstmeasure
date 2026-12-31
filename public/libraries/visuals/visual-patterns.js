@@ -84,8 +84,12 @@
     }
   }
 
+  const middle = (blend) => { const all = blend.map(rgb); return [0, 1, 2].map((i) => all.reduce((sum, c) => sum + c[i], 0) / all.length); };
+  const mix = (hex, to, k) => `#${rgb(hex).map((v, i) => Math.round(v + (to[i] - v) * k).toString(16).padStart(2, '0')).join('')}`;
   /** What one piece is colored: its own gray, or one of the blend's colors. */
-  const pick = (blend, rnd, low = .86, high = 1.04) => (blend.length ? shade(blend[Math.floor(rnd() * blend.length)], .92 + rnd() * .14) : gray((low + rnd() * (high - low)) * .92));
+  const pick = (blend, rnd, low = .86, high = 1.04) => (blend.length ? shade(mix(blend[Math.floor(rnd() * blend.length)], middle(blend), .3 + rnd() * .3), .94 + rnd() * .12) : gray((low + rnd() * (high - low)) * .92));
+  /** How many rows of this real height (inches) a repeat holds, when the look does not say. */
+  const rowsIn = (feet, inches) => Math.max(1, Math.round(feet * 12 / inches));
   const over = (color, alpha) => `rgba(${color},${alpha})`;
 
   /** `about`: feet a repeat should cover, so the eye does not find it. `size(o, w, h)`: the repeat's own real size, when the look's is not it. */
@@ -95,7 +99,7 @@
     // ---------------------------------------------------------------- roofs
     /** Options: courses, style (laminate | three_tab | shake | slate), tab_in (width of one piece). */
     shingles: { tint: true, deep: .3, about: 10, draw(p, o, rnd, unit, blend) {
-      const row = unit.h / num(o.courses, 4), rows = Math.round(p.h / row), style = String(o.style || 'laminate');
+      const row = unit.h / num(o.courses, rowsIn(unit.h, 5.63)), rows = Math.round(p.h / row), style = String(o.style || 'laminate');
       if (style === 'shake' || style === 'slate') { PATTERNS[style].draw(p, { ...o, courses: rows / (p.h / unit.h) }, rnd, unit, blend); return; }
       for (let r = 0; r < rows; r += 1) {
         const y = r * row;
@@ -114,20 +118,20 @@
       for (let r = 0; r < rows; r += 1) p.fade(0, r * row - .09, p.w, .09, [[0, over('0,0,0', 0)], [.55, over('0,0,0', .28)], [1, over('0,0,0', .62)]]);
     } },
     shake: { tint: true, deep: .6, about: 8, draw(p, o, rnd, unit, blend) {
-      const row = unit.h / num(o.courses, 4), rows = Math.round(p.h / row);
+      const row = unit.h / num(o.courses, rowsIn(unit.h, 9)), rows = Math.round(p.h / row);
       for (let r = 0; r < rows; r += 1) { let x = rnd() * .5; const end = x + p.w; while (x < end - .02) { let w = .3 + rnd() * .6; if (end - x - w < .25) w = end - x; const drop = rnd() * row * .1, tall = .72 + rnd() * .25; p.box(x, r * row - drop, w - .025, row + drop, pick(blend, rnd, .74, 1.04)).fade(x, r * row - drop, w - .025, row + drop, null, [[0, tall], [1, tall * .4]]); for (let i = 0; i < w * 22; i += 1) { const at = x + rnd() * (w - .03); p.box(at, r * row - drop, .006 + rnd() * .014, row + drop, over(rnd() > .4 ? '30,18,8' : '255,250,240', rnd() * .2)); } p.box(x + w - .025, r * row, .025, row, over('0,0,0', .6), .05); x += w; } }
       for (let r = 0; r < rows; r += 1) p.fade(0, r * row - row * .1 - .06, p.w, .06 + row * .1, [[0, over('0,0,0', 0)], [.5, over('0,0,0', .3)], [1, over('0,0,0', .12)]]);
       p.speck(.07, .08);
     } },
     slate: { tint: true, deep: .35, about: 8, draw(p, o, rnd, unit, blend) {
-      const row = unit.h / num(o.courses, 4), rows = Math.max(2, Math.round(p.h / row / 2) * 2), step = p.h / rows, count = Math.max(1, Math.round(p.w / (num(o.tab_in, 10) / 12))), w = p.w / count;
+      const row = unit.h / num(o.courses, rowsIn(unit.h, 8.5)), rows = Math.max(2, Math.round(p.h / row / 2) * 2), step = p.h / rows, count = Math.max(1, Math.round(p.w / (num(o.tab_in, 10) / 12))), w = p.w / count;
       for (let r = 0; r < rows; r += 1) for (let k = 0; k < count; k += 1) { const x = (k + (r % 2) / 2) * w, tall = .75 + rnd() * .2; p.box(x, r * step, w - .02, step, pick(blend, rnd, .78, 1.04)).fade(x, r * step, w - .02, step, null, [[0, tall], [1, tall * .5]]).box(x + w - .02, r * step, .02, step, over('0,0,0', .6), .08); for (let i = 0; i < 3; i += 1) p.strand(x, (r + rnd()) * step, w, .01, .004, over('0,0,0', .12), .6); }
       for (let r = 0; r < rows; r += 1) p.fade(0, r * step - .05, p.w, .05, [[0, over('0,0,0', 0)], [1, over('0,0,0', .5)]]);
       p.speck(.06, .06);
     } },
     /** Curved tile. Options: courses, across (tiles in one repeat). */
     barrel_tile: { tint: true, deep: 2.4, about: 8, draw(p, o, rnd, unit, blend) {
-      const row = unit.h / num(o.courses, 2), rows = Math.round(p.h / row), w = unit.w / num(o.across, 2), count = Math.round(p.w / w);
+      const row = unit.h / num(o.courses, rowsIn(unit.h, 14)), rows = Math.round(p.h / row), w = unit.w / num(o.across, 2), count = Math.round(p.w / w);
       for (let r = 0; r < rows; r += 1) for (let k = 0; k < count; k += 1) { const x = k * w; p.box(x, r * row, w, row, pick(blend, rnd, .82, 1.03)); p.fade(x, r * row, w, row, [[0, over('0,0,0', .5)], [.16, over('0,0,0', .05)], [.4, over('255,255,255', .1)], [.62, over('0,0,0', .06)], [.8, over('0,0,0', .42)], [1, over('0,0,0', .5)]], [[0, .1], [.12, .45], [.38, .95], [.62, .5], [.8, .12], [1, .1]], true); }
       for (let r = 0; r < rows; r += 1) p.fade(0, r * row - .07, p.w, .07, [[0, over('0,0,0', 0)], [1, over('0,0,0', .55)]]);
       p.speck(.06, .02);

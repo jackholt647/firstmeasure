@@ -116,3 +116,20 @@ test("the files that draw know surfaces and materials, never a product", () => {
     assert.doesNotMatch(code, /\b(gaf|timberline|tiger|corning|malarkey|hardie|certainteed|kitchen|bathroom)\b/i, file);
   }
 });
+
+test("on every sample house the top layer covers what is under it, and nothing comes through", () => {
+  for (const name of ["house_gable", "house_hip", "house_two_story", "house_flat"]) {
+    const shape = JSON.parse(readFileSync(new URL(`./fixtures/visual-houses/${name}.json`, import.meta.url), "utf8")).shape, ready = H.prepare(houseSchema.parse(shape.house));
+    // Lift and thickness of each layer, in feet: thick boards under thin sheets are the hard case.
+    const stack = [{ on: { surface: "roof", cover: "all" }, lift: .02, thick: .25 }, { on: { surface: "roof", cover: "edges", edges: ["eave", "valley"], width_in: 36 }, lift: .27, thick: .045 }, { on: { surface: "roof", cover: "all" }, lift: .32, thick: .045 }];
+    for (const share of [.4, 1]) {
+      const cells = new Map<string, Array<{ v: P3[]; layer: number; face: number }>>();
+      stack.forEach(({ on, lift, thick }, layer) => { const pile = H.layer(ready, on, {}, {}); for (let i = 0; i < pile.count; i += 3) { if (pile.thick[i] !== 1 || pile.n[i * 3 + 2] < .05) continue; const v = [0, 1, 2].map((k) => [0, 1, 2].map((axis) => pile.at[(i + k) * 3 + axis] + pile.rise[(i + k) * 3 + axis] * (lift + pile.thick[i + k] * thick) * share) as P3), xs = v.map((p) => p[0]), ys = v.map((p) => p[1]); for (let x = Math.floor(Math.min(...xs)); x <= Math.max(...xs); x += 1) for (let y = Math.floor(Math.min(...ys)); y <= Math.max(...ys); y += 1) { const key = `${x},${y}`; cells.set(key, [...(cells.get(key) || []), { v, layer, face: pile.face[i] }]); } } });
+      for (const [key, list] of cells) {
+        const [x, y] = key.split(",").map(Number).map((value, axis) => value + [.43, .57][axis]!) as [number, number], seen = new Map<number, number[]>();
+        for (const { v: [a, b, c], layer, face } of list as Array<{ v: [P3, P3, P3]; layer: number; face: number }>) { const d = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); if (Math.abs(d) < 1e-9) continue; const s = ((x - a[0]) * (c[1] - a[1]) - (y - a[1]) * (c[0] - a[0])) / d, t = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / d; if (s < 0 || t < 0 || s + t > 1) continue; const heights = seen.get(face) || []; heights[layer] = a[2] + (b[2] - a[2]) * s + (c[2] - a[2]) * t; seen.set(face, heights); }
+        for (const [face, heights] of seen) { const top = heights[2], under = Math.max(...heights.slice(0, 2).filter(Number.isFinite)); if (top === undefined) { const edge = Math.min(...ready.roof[face].rings.flatMap((ring: P3[]) => ring.map((p, i) => { const q = ring[(i + 1) % ring.length]!, dx = q[0] - p[0], dy = q[1] - p[1], t = Math.min(1, Math.max(0, ((x - p[0]) * dx + (y - p[1]) * dy) / (dx * dx + dy * dy))); return Math.hypot(x - p[0] - dx * t, y - p[1] - dy * t); }))); assert.ok(edge < .25, `${name}: a hole ${edge.toFixed(2)} ft in from the edge of ${ready.roof[face].id}`); } else assert.ok(under < top + .001, `${name}: something comes through ${ready.roof[face].id} at ${x}, ${y}`); }
+      }
+    }
+  }
+});

@@ -36,6 +36,13 @@ is 4 ft wide on every roof, and its print turns with the slope. Never stretch a 
 (`ours`, `allowed`, `granted`, `ask`, `refused`). `refused` takes it out everywhere at once: the material falls back to its
 drawn look or color, the logo is not drawn. Never add a maker's picture without one.
 
+**Drawn materials.** What nobody photographed is a `pattern` (`visual-patterns.js`): `shingles` (laminate, three_tab, shake,
+slate), `shake`, `slate`, `barrel_tile`, `seams`, `corrugated`, `sheets` (osb, old), `joints`, `roll`, `membrane`, `boards`,
+`batts`, `lap_siding`, `upright`, `brick`, `laid_stone`, `stucco`, `concrete`, `tiles`, `planks`, `wood`, `stone`, `brushed`,
+`ripples`, `cloth`, `grass`, `mesh`, `panels`, `plain`. `w` and `h` are feet of one repeat. A color's `hex` is what the surface
+averages to; `blend` mixes several, as granules are. `ribs` stand up from a surface in rows (standing seams, battens). `fit` is
+one picture of a whole thing, such as a door. `turn` turns it on the surface.
+
 An organization's own entries are the same data in its `visual_library` collection, under ids that start with `org.`, read
 through `visuals/library.ts`. Nothing reads the two apart.
 
@@ -44,6 +51,36 @@ node tools/config-library/cli.mjs get visual_set roof_layers
 node tools/config-library/cli.mjs put visual_material gaf_timberline_hdz m.json --note "Real swatches"
 node tools/config-library/cli.mjs upload shingle.webp     # prints asset:<sha256>
 ```
+
+## How it is drawn
+
+| File (`public/libraries/visuals/`) | |
+| --- | --- |
+| `visual-geometry.js` | Surfaces and their edges: clipping, strips, sheet joints, lifting a layer so neighbours still meet. No page, no 3D |
+| `visual-house.js` | What each layer is on a house, as triangles, and the steps of a cutaway |
+| `visual-patterns.js` | The drawn materials |
+| `visual-engine.js` | Light, motion, taps, the camera. One drawing context serves every view of a page: a phone allows few |
+| `visual-canvas.js` | The same view without 3D: print, page pictures, an old device |
+| `visual-photo.js`, `visual-file.js` | A photo, a `.glb`, answering the same calls. Loaded only when a scene is one |
+
+- A layer is clipped to its slope exactly, turns with it, and never overlaps itself. What follows an edge (ice and water,
+  starter, drip edge) starts at that edge. `past_wall_in` measures an eave strip from the outside wall, in whole rolls.
+- `cover: "joints"` is a strip over every joint of 8 by 4 sheets (`sheet` for another size).
+- A home's report corner saved at an impossible height is put back on its slope (`planeHeights`); a report whose roof still
+  does not hold together gives no model, and the set falls back to its scene.
+- Openings and chimneys of a full exterior report are drawn from it. Without one, walls are plain: nothing is made up.
+- `parapet` edges get a low wall with a cap.
+
+**Photos.** A `photo` scene's part has `outlines` (0..1 across and down; an outline inside another is a hole) and a `quad`:
+the corners of a flat rectangle on the photo, from its upper left, clockwise, whose real size is `w` by `h` feet. A material
+is laid in that perspective. The light on the old surface is kept and the lines of what was there are taken out.
+
+**3D files.** A `.glb` up to 5 MB that holds everything it needs: no outside address, no compression (`visuals/files.ts`,
+checked on upload to the library and when an organization's scene is saved, and again on the page). `parts` name meshes, or
+anything the meshes stand in. A part a layer lies on takes the layer's material; the rest keeps the file's own.
+
+**Print.** `renderStatic` is one picture of the set as it starts (`start`), drawn when the page is made. The print page
+carries the code and the pictures it needs (`visuals/print.ts`), because it fetches nothing.
 
 ## The widget
 
@@ -54,11 +91,11 @@ loads (with three.js, from our own files) only when a visualization is about to 
 | --- | --- |
 | `set` | The set's id |
 | `show` | Which controls are on it: `{ choices, layers, views }` |
-| `start` | `{ show: finished, layers or before, view, choices }` |
+| `start` | `{ show: finished, layers, before or cutaway, view, choices }` |
 | `links` | A choice priced in the estimate: `{ shingle: { group, options: { <option id>: <material> } } }`. A pick in the picture sends the same input a card on the slide sends, and a pick on the slide changes the picture; without `options`, names are matched (`matches`) |
 | `taps` | `[{ layer, part or view, action }]`: what a tap on that thing does |
 
-Commands (`FMVisuals.COMMANDS`): `look`, `choose`, `layers`, `step`, `play`, `spread`, `reset`. A tap on a slide, a step and
+Commands (`FMVisuals.COMMANDS`): `look`, `choose`, `layers`, `step`, `play`, `spread`, `cutaway` (one slope or wall opened in steps, `face` names it), `reset`. A tap on a slide, a step and
 the assistant all use them. The server's answer (`visuals/widget.ts`) is one bundle: set, scene, the materials and brands it
 uses, and the home's model. A customer's link and a rep's screen get the same one.
 
@@ -97,5 +134,7 @@ typed, or a slide's text; a preview from the editor is not recorded.
 
 ## Checking a change
 
-`tests/visuals.test.ts` and `tests/doc-present-popups-browser.test.mjs` in `public/v1`. To look at one set by itself:
-`/libraries/visuals/dev-visual.html?set=roof_layers` (`&still` leaves out the motion).
+`tests/visuals.test.ts`, `tests/visual-geometry.test.ts`, `tests/visuals-browser.test.mjs` (with `CHROME_PATH`) and
+`tests/doc-present-popups-browser.test.mjs` in `public/v1`. To look at one set by itself:
+`/libraries/visuals/dev-visual.html?set=roof_layers` (`&still` leaves out the motion, `&scene=house_hip` lays it on another
+scene, `&house=<url>` on a report's house).

@@ -272,6 +272,19 @@
   /** Height of a surface over a point of the plan. */
   const heightAt = (surface, x, y) => surface.o[2] - (surface.n[0] * (x - surface.o[0]) + surface.n[1] * (y - surface.o[1])) / (surface.n[2] || 1);
 
+  /** The same on the slope as it is drawn: a report's corners are not always in one plane. */
+  function drawnAt(surface, x, y) {
+    const plane = heightAt(surface, x, y);
+    if (!surface.uv.some((ring) => ring.some((p) => Math.abs(p[2]) > .05))) return plane;
+    let best = null;
+    for (const piece of lifted(surface, 0).pieces) {
+      const [a, b, c] = piece.map((p) => place(surface, p)), t = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); if (Math.abs(t) < 1e-9) continue;
+      const k = ((x - a[0]) * (c[1] - a[1]) - (y - a[1]) * (c[0] - a[0])) / t, m = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / t, off = Math.max(0, -k, -m, k + m - 1), z = a[2] + (b[2] - a[2]) * k + (c[2] - a[2]) * m;
+      if (!best || off < best.off) best = { off, z };
+    }
+    return best && best.off < .05 ? best.z : plane;
+  }
+
   /** Plain walls under the eaves and rakes, an overhang in from them, when only the roof was measured. */
   function plainWalls(roof, ground, overhang = 1) {
     const out = [], stands = (edge) => ['eave', 'rake', 'parapet', 'other', 'transition', 'ridge'].includes(edge.type);
@@ -284,7 +297,7 @@
         const l = Math.hypot(entry.b[0] - entry.a[0], entry.b[1] - entry.a[1]), after = rim.closed || i + 1 < count ? line[(i + 1) % count] : null, before = rim.closed || i ? line[(i + count - 1) % count] : null;
         const end = after && meets(entry.a, entry.d, after.a, after.d), start = before && meets(entry.a, entry.d, before.a, before.d), t1 = end == null || Math.abs(end - l) > 6 ? l : end, t0 = start == null || Math.abs(start) > 6 ? 0 : start;
         if (t1 - t0 < .15 || !stands(entry.edge)) return;
-        const at = (t) => [entry.a[0] + entry.d[0] * t, entry.a[1] + entry.d[1] * t], p = at(t0), q = at(t1), under = (x) => Math.max(ground + .1, heightAt(entry.edge.surface, x[0], x[1]) - .12 / Math.max(.3, entry.edge.surface.n[2])), o = outOf(entry.edge);
+        const at = (t) => [entry.a[0] + entry.d[0] * t, entry.a[1] + entry.d[1] * t], p = at(t0), q = at(t1), under = (x) => Math.max(ground + .1, drawnAt(entry.edge.surface, x[0], x[1]) - .12 / Math.max(.3, entry.edge.surface.n[2])), o = outOf(entry.edge);
         out.push({ id: `side_${out.length}`, normal: [o[0], o[1], 0], ring: [[p[0], p[1], ground], [q[0], q[1], ground], [q[0], q[1], under(q)], [p[0], p[1], under(p)]] });
       });
     }
