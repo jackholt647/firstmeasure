@@ -1072,7 +1072,10 @@
           popup.laid = key;
           popup.handle.setScale(1);
           popup.handle.layoutSlides?.(at.column);
-          popup.tall = popup.box.querySelector('.fmdoc-page')?.getBoundingClientRect().height || 0;
+          // As laid out, not as seen: it is still growing out of what was tapped. Words that come in later make it taller.
+          const all = popup.box.querySelector('.fmdoc-root'), mine = popup;
+          popup.tall = all?.offsetHeight || 0;
+          if (all && !popup.grows && typeof ResizeObserver === 'function') { popup.grows = new ResizeObserver(() => { if (popup !== mine) { mine.grows.disconnect(); return; } if (column() && Math.abs(all.offsetHeight - mine.tall) > 1) { mine.tall = all.offsetHeight; placePopup(); } }); popup.grows.observe(all); }
           at = popupPlace();
         }
       } else if (popup.laid) { popup.laid = ''; popup.handle?.layoutSlides?.(null); }
@@ -1270,6 +1273,12 @@
         menu: () => withTools((ready) => ready.menu(button)), more: () => withTools((ready) => ready.more(button)), draw: () => withTools((ready) => ready.draw()) }[button.dataset.fmdp] || (() => {}))();
     }
     let typed = { text: '', at: 0 }; // a slide's number, then Enter
+    const jump = () => { goTo(clamp(Number(typed.text) - 1, 0, pages().length - 1), 0); typed = { text: '', at: 0 }; };
+    /** The number was typed after a card was pressed: Enter is the slide's then, not the card's again. */
+    function onEnter(event) { if (event.key === 'Enter' && !linked && !kiosk && !popup && typed.text && Date.now() - typed.at < 2500 && !event.target.closest?.('input,textarea,select,[contenteditable="true"]')) { event.preventDefault(); event.stopPropagation(); jump(); } }
+    /** What was pressed is gone with its menu: the keys go on working. */
+    let inside = opts.autofocus !== false;
+    function onLost(event) { if (event.relatedTarget || !inside || opts.autofocus === false) return; setTimeout(() => { if (!destroyed && document.hasFocus() && (!document.activeElement || document.activeElement === document.body)) el.focus({ preventScroll: true }); }, 0); }
     function onKey(event) {
       if (linked) return; // it has the keys
       if (event.defaultPrevented) return;
@@ -1286,7 +1295,7 @@
       }
       const host = column() ? slideOf(pageIndex)?.host : null;
       if (host && ['ArrowDown', 'ArrowUp'].includes(key)) { event.preventDefault(); host.scrollBy({ top: (key === 'ArrowDown' ? 1 : -1) * 120, behavior: reduced() ? 'auto' : 'smooth' }); return; }
-      if (key === 'Enter' && !kiosk && typed.text && Date.now() - typed.at < 2500) { event.preventDefault(); goTo(clamp(Number(typed.text) - 1, 0, pages().length - 1), 0); typed = { text: '', at: 0 }; return; }
+      if (key === 'Enter' && !kiosk && typed.text && Date.now() - typed.at < 2500) { event.preventDefault(); jump(); return; }
       if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(key)) { if (key !== 'Enter' || event.target === el) { event.preventDefault(); next(); } }
       else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(key)) { event.preventDefault(); back(); }
       else if (key === 'Home') { event.preventDefault(); goTo(0, 0); }
@@ -1300,7 +1309,8 @@
       else if (presenter && (key === 'n' || key === 'N')) { event.preventDefault(); withTools((ready) => ready.notes()); }
       else if (presenter && (key === 'l' || key === 'L')) { event.preventDefault(); withTools((ready) => ready.pointer()); }
       else if (key === 'Escape' && dismiss()) event.preventDefault();
-      else if (key === 'Escape' && !document.fullscreenElement) exit();
+      // Its use is over with leaving: a project window under the slides does not close with it.
+      else if (key === 'Escape' && !document.fullscreenElement) { event.preventDefault(); event.stopPropagation(); event.fmEscapeTaken = true; exit(); }
     }
     /** Whether something is over the slide, or it is zoomed: what Esc would put away. */
     const over = () => (linked ? !!linked.player?.over() : !!(tools?.over() || popup || view.k > 1 || slideOf(pageIndex)?.parts?.detailsOpen?.()));
@@ -1362,7 +1372,7 @@
         if (fingers.size === 2) { settle(false); swipe = null; pinch = Object.assign({ from: Object.assign({}, view) }, two()); suppressClick = true; return; }
       }
       const interactive = own || (event.pointerType === 'mouse' && !!event.target.closest?.('button,a,[role=button],[role=radio],[role=checkbox]'));
-      swipe = { id: event.pointerId, x: event.clientX, y: event.clientY, at: Date.now(), view: Object.assign({}, view), top: event.clientY - el.getBoundingClientRect().top < 48, touch: event.pointerType !== 'mouse', interactive };
+      swipe = { id: event.pointerId, own, x: event.clientX, y: event.clientY, at: Date.now(), view: Object.assign({}, view), top: event.clientY - el.getBoundingClientRect().top < 48, touch: event.pointerType !== 'mouse', interactive };
     }
     function onPointerMove(event) {
       if (event.pointerType === 'mouse' && !column()) el.toggleAttribute('data-near-bottom', event.clientY > el.getBoundingClientRect().bottom - 56);
@@ -1373,7 +1383,8 @@
         setView({ k, x: px - (px - pinch.from.x) * k / pinch.from.k + (now.x - pinch.x), y: py - (py - pinch.from.y) * k / pinch.from.k + (now.y - pinch.y) });
         return;
       }
-      if (!swipe || swipe.id !== event.pointerId || swipe.interactive) return;
+      // A slide that is zoomed in moves with the mouse wherever it is held, a card included.
+      if (!swipe || swipe.id !== event.pointerId || (swipe.interactive && (swipe.own || view.k <= 1))) return;
       const dx = event.clientX - swipe.x, dy = event.clientY - swipe.y;
       if (view.k > 1) { if (Math.hypot(dx, dy) > 4) { suppressClick = !swipe.touch; setView({ k: view.k, x: swipe.view.x + dx, y: swipe.view.y + dy }); } return; }
       if (!swipe.touch || reduced()) return;
@@ -1489,14 +1500,24 @@
     el.addEventListener('fmdp:action', (event) => { if (!linked) runAction(obj(event.detail), event.target.closest?.('[data-node-id]') || event.target); });
     el.addEventListener('fmdp:activity', (event) => { if (linked) return; const { type, ...data } = obj(event.detail); if (type) note(String(type), { node: event.target.closest?.('[data-node-id]')?.getAttribute('data-node-id') || '', ...data }); });
     // A choice made in a 3D view is the same choice a card on the slide makes.
+    let picked = 0;
     el.addEventListener('fmdp:input', async (event) => {
       if (linked || !opts.live || obj(opts.live).readonly === true) return;
       const input = obj(event.detail);
       note('choice', { what: String(input.group || input.addon || ''), value: String(input.option ?? input.selected ?? '') });
-      try { const result = await obj(opts.live).onInput?.(input, position()); if (result && typeof result === 'object') { liveState = result; share(null); } } catch (error) { try { obj(opts.live).onError?.(error); } catch (e) { /* host callback */ } }
+      // It shows on the cards and in the prices at once, as a tapped card does; the answer replaces it.
+      const before = liveState, ticket = ++picked;
+      if (root.FMDocParts?.applyInput) { liveState = root.FMDocParts.applyInput(JSON.parse(JSON.stringify(liveState)), input); share(null); }
+      let after = before;
+      try { const result = await obj(opts.live).onInput?.(input, position()); if (result && typeof result === 'object') after = result; } catch (error) { try { obj(opts.live).onError?.(error); } catch (e) { /* host callback */ } }
+      if (ticket === picked) { liveState = after; share(null); }
     });
+    const whereDown = (event) => { inside = el.contains(event.target); };
     el.addEventListener('click', onClick, true);
+    el.addEventListener('keydown', onEnter, true);
     el.addEventListener('keydown', onKey);
+    el.addEventListener('focusout', onLost);
+    document.addEventListener('pointerdown', whereDown, true);
     el.addEventListener('pointerdown', onPointerDown);
     el.addEventListener('pointermove', onPointerMove);
     el.addEventListener('pointerup', onPointerUp);
@@ -1598,6 +1619,7 @@
       /** Open or close a pop-up; run any action (firstmate-present-actions.js). */
       open: (pageId) => openPopup(String(pageId || ''), null), close: () => closePopup(), dismiss, over, run: (action) => runAction(action, null),
       /** One of the presenter's tools: 'menu', 'draw', 'pointer', 'black', 'notes', 'send'. */
+      say: (message) => { withTools((ready) => ready.toast(String(message))); },
       tool: (name) => new Promise((resolve) => withTools((ready) => { ready[name]?.(null); resolve(); })),
       zoom: (k) => { const box = el.getBoundingClientRect(); zoomAt(Number(k) || 1, box.left + box.width / 2, box.top + box.height / 2); },
       keptBack: () => Array.from(keptBack), keep,
@@ -1640,7 +1662,7 @@
         tools?.destroy();
         document.removeEventListener('visibilitychange', keepOn);
         try { lock?.release(); } catch (e) { /* already released */ }
-        resize?.disconnect();
+        resize?.disconnect(); document.removeEventListener('pointerdown', whereDown, true);
         slides.forEach(drop);
         el.remove();
       }

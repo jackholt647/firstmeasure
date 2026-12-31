@@ -93,7 +93,7 @@
       kept = answer;
       head.offer({ ...obj(answer.options), versions:answer.versions });
       const slides = data.get(SLIDES), empty = !num(answer.figures.sittings);
-      if (slides && !paintings) void ready().then(() => { if (dead || paintings) return; paintings = core.pictures(slides); host.style.setProperty('--fmpa-ratio', paintings.ratio); drawPictures(body); if (panel) drawPictures(panel.body); });
+      if (slides && !paintings) void ready().then(() => { if (dead || paintings) return; paintings = core.pictures(slides, ctx.orgId); host.style.setProperty('--fmpa-ratio', paintings.ratio); drawPictures(body); if (panel) drawPictures(panel.body); });
       const shape = `${empty ? 'empty' : 'page'}${answer.on}`;
       if (shape !== drawnAs) {
         drawnAs = shape;

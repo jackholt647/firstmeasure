@@ -55,7 +55,7 @@
 .fmsb-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 372px;gap:12px}
 .fmsb-stage{position:relative;min-width:0;min-height:0;border-radius:18px;overflow:hidden;background:linear-gradient(180deg,#eef2f7,#d9e0e8);color:#101828}
 .fmsb-live{position:absolute;inset:0}
-.fmsb-wait{position:absolute;right:14px;top:14px;z-index:4;color:#475467;opacity:0;transition:opacity .2s;pointer-events:none}.busy>.fmsb-wait{opacity:1}
+.fmsb-wait{position:absolute;right:12px;top:12px;z-index:4;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--fm-surface,#fff);box-shadow:0 1px 4px rgba(16,24,40,.18);color:var(--fm-text-muted,#475467);opacity:0;transition:opacity .2s;pointer-events:none}.busy>.fmsb-wait{opacity:1;transition-delay:.3s}
 .fmsb-say{position:absolute;left:50%;top:14px;z-index:5;translate:-50% 0;display:flex;align-items:center;gap:8px;max-width:calc(100% - 28px);min-height:38px;padding:0 8px 0 15px;border-radius:19px;background:rgba(16,24,40,.88);color:#fff;font-weight:700;white-space:nowrap;animation:fmsb-drop .22s cubic-bezier(.2,.8,.25,1) both}
 .fmsb-soon{height:15px;margin:17px 10px 22px;border-radius:8px;background:var(--fm-hover,#eceff4);animation:fmsb-soon 1s ease-in-out infinite alternate}@keyframes fmsb-soon{from{opacity:.45}}.fmsb-say.is-leaving{animation:fmsb-lift .16s ease both}.fmsb-say button{display:grid;place-items:center;min-width:28px;height:28px;padding:0 8px;border:0;border-radius:14px;background:rgba(255,255,255,.16);color:#fff;font-weight:700;font-size:12px;cursor:pointer}
 .fmsb-side{min-width:0;min-height:0;border-radius:18px;background:var(--fm-surface,#fff);box-shadow:0 1px 2px rgba(16,24,40,.06),0 6px 20px rgba(16,24,40,.07);display:flex;flex-direction:column;overflow:hidden}
@@ -207,7 +207,7 @@
     const begin = async (start, name) => { const entry = await library.start(start, { name, trades: await trades }); show((next, ctx) => builder(next, ctx, { id: entry.id, fresh: true })); };
     ways.append(
       way(lt('way_photo', 'A photo'), 'fa-image', 'photo', (node) => Maker().choosePhoto().then((file) => file && during(node, () => fromPhoto(file))())),
-      way(lt('way_home', 'This customer’s home'), 'fa-house', 'home', (node) => during(node, () => begin({ from: 'scene', property: true }))()),
+      way(lt('way_home', 'The customer’s home'), 'fa-house', 'home', (node) => during(node, () => begin({ from: 'scene', property: true }))()),
       way(lt('way_file', 'A 3D file'), 'fa-cube', 'file', (node) => chooseFile().then((file) => file && during(node, () => fromFile(node, file))()))
     );
     /** The photo is kept at a size that is quick to draw and still sharp on a wall. */
@@ -316,6 +316,7 @@
     }
     function place(next) {
       const start = { show: showing, view: set.start.view, choices: Object.fromEntries(set.choices.map((entry) => [entry.id, nowOf(entry)])) };
+      stage.classList.add('busy');
       live ||= root.FMVisualLibrary.picture(liveHost, { reduced: calm(), onEvent: heard });
       live.show(next, start).finally(() => { if (!gone) stage.classList.remove('busy'); });
     }
@@ -400,7 +401,7 @@
         two.append(photo, plain); pop.append(two); card.append(pop);
         return root.FMPicker.mount(card, { small: true, recentKey: 'material', placeholder: lt('material_search', 'Find a material'), groups: [], fitsName: lt('material_fits', 'Fits here'),
           slide: () => ({ text: `${layer(layerId)?.name || ''} ${sort || ''}`, estimate: [], here: [] }),
-          items: () => library.rows(['visual_material', 'visual_set']).then((answer) => ({ ...answer, items: answer.items.filter((row) => row.kind === 'visual_material').map((row) => ({ ...row, detail: row.brand || '', paint: (node) => { node.replaceChildren(); library.paintSwatch(node, row); } })) })),
+          items: () => library.rows(['visual_material', 'visual_set']).then((answer) => ({ ...answer, items: answer.items.filter((row) => row.kind === 'visual_material' && (row.sort !== 'air' || sort === 'air')).map((row) => ({ ...row, detail: row.brand || '', paint: (node) => { node.replaceChildren(); library.paintSwatch(node, row); } })) })),
           onPick: (row) => { shut(); onPick(full(row.id)); } });
       }, { label: lt('material_search', 'Find a material'), width: 380 });
     }
@@ -485,7 +486,7 @@
     function choiceItem(entry) {
       const node = el('div', 'fmsb-choice'), now = nowOf(entry), opts_ = optionsOf(entry), grid = el('div', 'fmsb-opts'), sort = looksLike(entry.options[0] || opts_[0]).sort;
       node.dataset.fmsbChoice = entry.id;
-      const see = (ref) => { chosen[entry.id] = full(ref); redraw(0); drawList(); };
+      const see = (ref) => { chosen[entry.id] = full(ref); redraw(0); drawList(); }; // looking at one is not starting with it: that is the star
       opts_.forEach((ref) => {
         const box = el('div', 'fmsb-optbox'), tile = el('button', 'fmsb-opt'), id = splitRef(ref).id, on = splitRef(now).id === id, shown = on ? now : full(ref);
         paint(tile, shown); tile.setAttribute('aria-pressed', String(on)); tile.setAttribute('aria-label', materialName(id)); tile.dataset.fmsbOption = id; tile.addEventListener('click', () => see(ref));
@@ -572,14 +573,15 @@
     const NAMES = () => [lt('part_roof', 'Roof'), lt('part_siding', 'Siding'), lt('part_wall', 'Wall'), lt('part_floor', 'Floor'), lt('part_counter', 'Counter'), lt('part_cabinets', 'Cabinets'), lt('part_door', 'Door'), lt('part_drive', 'Driveway')];
     /** A new area gets a name, and a layer to wear. */
     function named(points, quad, ratio) {
+      let add = null; // an outline somebody drew is never thrown away: closed without a name it is "Area"
       root.FMPicker.popover(areas?.hold(points) || stage, (card, shut) => {
         const pop = el('div', 'fmsb-pop'), input = el('input'), go = el('button', 'go', lt('add', 'Add')), taken = scene.parts.map((part) => part.name), picks = el('div', 'fmsb-chips');
         input.type = 'text'; input.maxLength = 60; input.placeholder = lt('area_name', 'What is this?'); input.setAttribute('aria-label', input.placeholder); input.dataset.fmsbAreaName = '';
-        const add = () => { const name = free(text(input.value) || lt('area', 'Area'), taken), id = Maker().keyOf(name, partIds()), w = 20; done = true; shut(); change(() => { scene.shape.parts.push({ id, outlines: [points], quad, w, h: Math.max(.5, Math.round(w / Math.max(.05, ratio) * 10) / 10) }); scene.parts.push({ id, name }); if (set) { const wears = root.FMFind.wears(name, sorted, set.trades, lexicon), base = copy(set.layers.at(-1)); set.layers.push({ id: Maker().keyOf(name, set.layers.map((entry) => entry.id)), name, about: '', on: { surface: 'parts', parts: [id] }, material: wears ? wears.id : base.choice ? refOf(base) : base.material }); } }); area = id; areaMode = 'outline'; areas?.set({ parts: scene.shape.parts, selected: id }); drawList(true); begin(); };
+        add = (closed) => { const name = free(text(input.value) || lt('area', 'Area'), taken), id = Maker().keyOf(name, partIds()), w = 20; done = true; if (closed !== true) shut(); change(() => { scene.shape.parts.push({ id, outlines: [points], quad, w, h: Math.max(.5, Math.round(w / Math.max(.05, ratio) * 10) / 10) }); scene.parts.push({ id, name }); if (set) { const wears = root.FMFind.wears(name, sorted, set.trades, lexicon), base = copy(set.layers.at(-1)); set.layers.push({ id: Maker().keyOf(name, set.layers.map((entry) => entry.id)), name, about: '', on: { surface: 'parts', parts: [id] }, material: wears ? wears.id : base.choice ? refOf(base) : base.material }); } }); area = id; areaMode = 'outline'; areas?.set({ parts: scene.shape.parts, selected: id }); drawList(true); begin(); };
         NAMES().filter((name) => !taken.includes(name)).forEach((name) => { const chip = el('button', 'fmsb-way2', name); chip.style.minHeight = '36px'; chip.addEventListener('click', () => { input.value = name; add(); }); picks.append(chip); });
-        go.addEventListener('click', add); input.addEventListener('keydown', (event) => { if (event.key === 'Enter') add(); });
+        go.addEventListener('click', () => add()); input.addEventListener('keydown', (event) => { if (event.key === 'Enter') add(); });
         pop.append(input, picks, go); card.append(pop); if (root.innerWidth > 900) setTimeout(() => input.focus(), 40);
-      }, { label: lt('area_name', 'What is this?'), width: 320, onClose() { areas?.hold(null); if (!done && !scene.shape.parts.length) areas?.start(); } });
+      }, { label: lt('area_name', 'What is this?'), width: 320, onClose() { areas?.hold(null); if (!done) add?.(true); } });
       let done = false;
     }
     /** The first area makes it something to show: the scene and the set on it are saved, and go on saving by themselves. */

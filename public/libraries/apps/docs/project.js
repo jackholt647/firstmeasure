@@ -2010,7 +2010,7 @@
   /** Over the documents, one line: what the customer looked at in the project's presentations, and whether they are looking now (apps/presentation-activity/visits.js). Not there without a visit. */
   function mountVisits(root){
     const orgId = firstText(window.__APP?.userOrgId, window.__APP?.orgId), project = projectId();
-    const wanted = orgId && project && window.FirstMateScreens?.feature?.('platform.documents') !== false && state.docs.some((doc) => doc.engine_document);
+    const wanted = orgId && project && window.FirstMateScreens?.feature?.('platform.documents') !== false && galleryEntries().some((doc) => doc.engine_document);
     if (state.visits && (!wanted || state.visits.project !== project || state.visits.root !== root)) { state.visits.handle?.destroy(); state.visits.el.remove(); state.visits = null; }
     if (!wanted) return;
     if (!state.visits) {
@@ -2020,7 +2020,8 @@
         visits.handle = library.mountView('visits', visits.el, { orgId }, { scope:{ project }, params:{ strip:true }, area:() => root });
       }).catch(() => {});
     }
-    root.querySelector('[data-doc-gallery]').before(state.visits.el);
+    const gallery = root.querySelector('[data-doc-gallery]');
+    if (state.visits.el.nextElementSibling !== gallery) gallery.before(state.visits.el);
   }
   function renderGrid(root){
     const required = state.docs.filter((doc) => doc.required && doc.interactive === false);
@@ -2111,6 +2112,7 @@
     const frame = galleryFrameKey();
     if (state.gallery && state.galleryEl?.isConnected && root.contains(state.galleryEl) && state.renderedFrame === frame) {
       closeFolderMenu();
+      mountVisits(root); // the proposals come in after the files
       patchGallery();
       state.renderedKey = galleryKey();
       return;

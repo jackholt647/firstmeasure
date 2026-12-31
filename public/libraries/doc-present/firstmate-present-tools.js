@@ -85,6 +85,7 @@
 .fmdp-ink{position:absolute;left:0;top:0;pointer-events:none;z-index:50;overflow:visible}
 .fmdp-ink path{fill:none;stroke-linecap:round;stroke-linejoin:round}
 .fmdp-ink path[data-marker]{mix-blend-mode:multiply;opacity:.45}
+.fmdp[data-drawing] .fmv{pointer-events:none}
 .fmdp[data-drawing] .fmdp-slide,.fmdp[data-drawing] .fmdp-stage{touch-action:none;cursor:crosshair;user-select:none;-webkit-user-select:none}
 .fmdp[data-pointing] .fmdp-stage,.fmdp[data-pointing] .fmdp-stage *{cursor:none!important;touch-action:none}
 .fmdp-dot{position:absolute;left:0;top:0;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:radial-gradient(circle,#ff3b30 0 34%,rgba(255,59,48,.35) 36% 100%);box-shadow:0 0 18px 5px rgba(255,59,48,.45);pointer-events:none;z-index:32;opacity:0;transition:opacity .16s}
@@ -99,7 +100,7 @@
 .fmdp-ink-color:focus-visible,.fmdp-keep:focus-visible{outline:2.5px solid #fff;outline-offset:-2px;border-radius:10px}
 @media(max-width:430px){.fmdp-draw .fmdp-btn{min-width:37px}.fmdp-ink-color{width:28px}.fmdp-draw .fmdp-sep{margin:0 1px}}
 .fmdp-black{position:absolute;inset:0;z-index:55;background:#000;cursor:none}
-.fmdp-toast{position:absolute;left:50%;top:18px;translate:-50% 0;z-index:58;padding:10px 15px;border-radius:12px;background:rgba(17,20,28,.95);color:#fff;font-size:13px;font-weight:600;box-shadow:0 8px 30px rgba(0,0,0,.35);max-width:86%}
+.fmdp-toast{position:absolute;left:50%;top:18px;translate:-50% 0;z-index:58;padding:10px 15px;border-radius:12px;background:rgba(17,20,28,.95);color:#fff;font-size:13px;font-weight:600;box-shadow:0 8px 30px rgba(0,0,0,.35);max-width:86%;outline:1px solid rgba(255,255,255,.14)}
 /* Send: a sheet of the page it is on, so it follows light and dark */
 .fmpsend{position:absolute;z-index:46;right:0;top:0;bottom:0;width:min(392px,100%);display:flex;flex-direction:column;background:var(--fm-surface,#fff);color:var(--fm-text,#111827);box-shadow:-20px 0 60px rgba(0,0,0,.32);font:400 14px/1.45 Montserrat,Inter,"Segoe UI",system-ui,sans-serif;outline:0}
 .fmpsend *{box-sizing:border-box}
@@ -243,6 +244,8 @@
     const { el, stage, presenter, play, time, note } = inner, t = inner.t;
     const opts = inner.options;
     let sheet = null; // what is open over the slides: { name, box, close, key }
+    /** What stands beside the player (the phone button of the editor) goes while it is covered. */
+    const cover = () => el.toggleAttribute('data-covered', !!(dark || sheet));
     let gone = false;
 
     // ----------------------------------------------------------- slide pictures
@@ -304,7 +307,7 @@
       const mine = { name, box, from };
       mine.close = () => {
         if (sheet !== mine) return;
-        sheet = null;
+        sheet = null; cover();
         from?.setAttribute('aria-expanded', 'false');
         leave(veil, [{ opacity: 0 }, { opacity: 1 }], () => veil.remove());
         leave(box, motion, () => box.remove());
@@ -313,7 +316,7 @@
         if (!el.contains(document.activeElement) || box.contains(document.activeElement)) el.focus({ preventScroll: true });
       };
       veil.addEventListener('click', mine.close);
-      sheet = mine;
+      sheet = mine; cover();
       from?.setAttribute('aria-expanded', 'true');
       el.append(veil, box);
       come(veil, [{ opacity: 0 }, { opacity: 1 }]);
@@ -605,12 +608,12 @@
     function black() {
       if (dark) {
         const layer = dark;
-        dark = null;
+        dark = null; cover();
         leave(layer, [{ opacity: 0 }, { opacity: 1 }], () => layer.remove(), 260);
         return;
       }
       dark = document.createElement('div');
-      dark.className = 'fmdp-black'; dark.dataset.fmdpTool = '';
+      dark.className = 'fmdp-black'; dark.dataset.fmdpTool = ''; cover();
       dark.setAttribute('role', 'button'); dark.setAttribute('aria-label', t('black_off', 'Show the slide again'));
       dark.addEventListener('click', black);
       el.append(dark);
@@ -749,6 +752,7 @@
       laid(slide) { drawInk(slide); },
       /** The screen was turned or resized, or the slide zoomed. */
       moved() { if (sheet && sheet.box.hasAttribute('data-column') !== inner.column()) closeSheet(); if (drawing && drawing.column !== undefined && drawing.column !== inner.column()) stopDrawing(); if (drawing) drawing.column = inner.column(); },
+      toast,
       over: () => !!(dark || sender || sheet || drawing || pointing),
       /** Put away the one thing that is on top. */
       dismiss() {

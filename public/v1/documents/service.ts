@@ -2331,6 +2331,25 @@ export async function documentSendPreview(orgId: string, documentId: string, ctx
  *  that the person may present documents (crew.signatures.present) and that this document is on a project they are
  *  assigned to (workforce/crew_api.ts). Set only by server code, never read from a request. */
 export type DocumentSendAuthority = { field_assignment?: true };
+/**
+ * Where a recipient reads, signs and pays: the project's customer portal, opened on the document. A signer's link carries
+ * their own signing credential in its fragment, which browsers never send to a server. A document with no project has no
+ * portal and keeps the direct link.
+ */
+async function customerPortalOf(orgId: string, document: JsonObject): Promise<JsonObject> {
+  if (!cleanText(document.project_id)) return {};
+  return (await import("../platform/api.js")).ensureCustomerPortalRecord(orgId, cleanText(document.project_id), {}, cleanText((await import("../src/config/env.js")).env.publicBaseUrl))
+    .then(result => asObject(result.portal)).catch(() => ({} as JsonObject));
+}
+function customerDocumentUrl(portal: JsonObject, documentId: string, invitationToken: string, documentToken = "") {
+  const home = cleanText(portal.live_url);
+  return home ? `${home}${home.includes("?") ? "&" : "?"}document=${encodeURIComponent(documentId)}${invitationToken ? `#sign=${encodeURIComponent(invitationToken)}` : ""}` : publicDocumentPortalUrl(invitationToken || documentToken);
+}
+/** Where somebody goes on signing with this credential. */
+export async function customerSigningUrl(orgId: string, documentId: string, invitationToken: string) {
+  return customerDocumentUrl(await customerPortalOf(orgId, await readDocumentInstance(orgId, documentId)), documentId, invitationToken);
+}
+
 export async function sendDocument(orgId: string, documentId: string, input: JsonObject, ctx: PlatformAuthContext, authority: DocumentSendAuthority = {}) {
   // A send resolves, renders, stores and emails. It holds the document by a lease (documents/signing/store.ts);
   // what makes the document sent (the signing package, the sent status, the invoice's receivable and the sent event)
@@ -2374,22 +2393,13 @@ async function sendDocumentLocked(orgId: string, documentId: string, input: Json
   if (ctx) requireDocumentDepartmentAccess(ctx, document);
   const now = nowIso();
   const delivery = deliveryState(document.delivery);
-  // Where a recipient reads, signs and pays: the project's customer portal,
-  // opened on this document. A signer's link carries their own signing
-  // credential in its fragment, which browsers never send to a server. A
-  // document with no project has no portal and keeps the direct link.
-  const portalRecord = cleanText(document.project_id)
-    ? await (await import("../platform/api.js")).ensureCustomerPortalRecord(orgId, cleanText(document.project_id), {}, cleanText((await import("../src/config/env.js")).env.publicBaseUrl))
-      .then(result => asObject(result.portal)).catch(() => ({} as JsonObject))
-    : {};
-  const portalHome = cleanText(portalRecord.live_url);
+  // Where a recipient reads, signs and pays (customerPortalOf).
+  const portalRecord = await customerPortalOf(orgId, document);
   // What staff open to see the customer's view: the portal's preview, which
   // signs, accepts and pays nothing (enforced on the server).
   const previewHome = cleanText(portalRecord.preview_url);
   const previewUrl = previewHome ? `${previewHome}${previewHome.includes("?") ? "&" : "?"}document=${encodeURIComponent(documentId)}` : "";
-  const customerLink = (invitationToken = "") => portalHome
-    ? `${portalHome}${portalHome.includes("?") ? "&" : "?"}document=${encodeURIComponent(documentId)}${invitationToken ? `#sign=${encodeURIComponent(invitationToken)}` : ""}`
-    : publicDocumentPortalUrl(invitationToken || cleanText(snapshot.public_token));
+  const customerLink = (invitationToken = "") => customerDocumentUrl(portalRecord, documentId, invitationToken, cleanText(snapshot.public_token));
   const { signing, updated } = await withSigningLock(orgId, documentId, async () => {
   const signing = await issueSigningPackage(orgId, document, snapshot, recipients, input);
   const updated = await saveDocumentInstance(orgId, documentId, {

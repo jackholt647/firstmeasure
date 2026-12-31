@@ -230,22 +230,24 @@
 
   function tplButton(label, frame, options = {}){
     const presentation = buttonPresentation(options);
+    // On paper and slides nothing flows: the label is as large as the button and centered in it.
+    const fixed = options.fixed === true, size = { w: presentation.widthPt, h: presentation.heightPt, ...frame };
     const inner = M().createNode('text', {
       name: 'Label',
-      frame: { x: 0, y: 0, w: 'auto', h: 'auto', layout: 'flow' },
+      frame: fixed ? { x: 0, y: 0, w: size.w, h: size.h, layout: 'absolute' } : { x: 0, y: 0, w: 'auto', h: 'auto', layout: 'flow' },
       style: { font: { family: presentation.fontFamily, size_pt: presentation.fontSizePt, weight: presentation.fontWeight, color: presentation.color } },
       props: { valign: 'center', line_height: 1.2, blocks: [{ id: M().generateId('blk'), type: 'paragraph', align: 'center', runs: [{ text: label }] }] }
     });
     return M().createNode('frame', {
       name: options.name || 'Button',
-      frame: { x: 0, y: 0, w: presentation.widthPt, h: presentation.heightPt, z: 2, layout: 'flow', ...frame },
+      frame: { x: 0, y: 0, w: presentation.widthPt, h: presentation.heightPt, z: 2, layout: fixed ? 'absolute' : 'flow', ...frame },
       style: {
         fill: { type: 'solid', color: presentation.fill },
         radius: presentation.cornerRadius,
         ...(presentation.stroke ? { stroke: presentation.stroke } : {})
       },
       props: {
-        flow: { direction: 'column', gap: 0, padding: presentation.padding, align: 'center', justify: 'center', wrap: false },
+        ...(fixed ? {} : { flow: { direction: 'column', gap: 0, padding: presentation.padding, align: 'center', justify: 'center', wrap: false } }),
         ...(options.link ? { link: options.link } : {})
       },
       children: [inner]
@@ -2941,9 +2943,9 @@
         {
           id: 'buttons', name: 'Buttons', icon: 'fa-hand-pointer', layout: 'rows',
           items: [
-            { id: 'el_btn_primary', name: 'Primary button', icon: 'fa-hand-pointer', span: 2, preview: elBtnSample('Get in touch', 'primary'), build: () => tplButton('Get in touch', { w: 170, h: 44 }, { name: 'Primary button', variant: 'primary', link: { page: 'contact' } }) },
-            { id: 'el_btn_outline', name: 'Outline button', icon: 'fa-hand-pointer', span: 2, preview: elBtnSample('Learn more', 'outline'), build: () => tplButton('Learn more', { w: 160, h: 44 }, { name: 'Outline button', variant: 'outline' }) },
-            { id: 'el_btn_dark', name: 'Dark pill', icon: 'fa-hand-pointer', span: 2, preview: elBtnSample('Call now', 'dark'), build: () => tplButton('Call now', { w: 150, h: 42 }, { name: 'Dark pill', variant: 'dark' }) }
+            { id: 'el_btn_primary', name: 'Primary button', icon: 'fa-hand-pointer', span: 2, preview: elBtnSample('Get in touch', 'primary'), build: () => tplButton('Get in touch', { w: 170, h: 44 }, { name: 'Primary button', variant: 'primary', ...(contentKind === 'document' ? { fixed: true } : { link: { page: 'contact' } }) }) },
+            { id: 'el_btn_outline', name: 'Outline button', icon: 'fa-hand-pointer', span: 2, preview: elBtnSample('Learn more', 'outline'), build: () => tplButton('Learn more', { w: 160, h: 44 }, { name: 'Outline button', variant: 'outline', fixed: contentKind === 'document' }) },
+            { id: 'el_btn_dark', name: 'Dark pill', icon: 'fa-hand-pointer', span: 2, preview: elBtnSample('Call now', 'dark'), build: () => tplButton('Call now', { w: 150, h: 42 }, { name: 'Dark pill', variant: 'dark', fixed: contentKind === 'document' }) }
           ]
         },
         {
@@ -3389,6 +3391,8 @@
       else if (item.section) appendSections([item.build()]);
       else placedNode = insertNodeAtCenter(item.build(), point);
       if (placedNode === false) return;
+      // What was typed to find it is done with: the next Ctrl+Z is about the page.
+      if (root.contains(document.activeElement)) document.activeElement.blur();
       state.picker?.used(item.id);
     }
     function renderWidgetsPanel(body){

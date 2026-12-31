@@ -7,6 +7,7 @@ import { openStudio, organization } from "./helpers/document-editor-page.js";
 // the cards and their menu, New, the editor in the tab's own place, its address and the ways back.
 
 type Json = Record<string, any>;
+const DECK = "Roof: good, better, best";
 const TAB = { studioSection: "presentations" };
 const cards = (page: Page) => page.locator('[data-card="presentation"]');
 const card = (page: Page, name: string) => cards(page).filter({ has: page.locator("strong", { hasText: new RegExp(`^${name}$`) }) });
@@ -25,15 +26,15 @@ test("the tab stands after Documents and lists the presentations; the menu renam
     await cards(page).first().waitFor();
     assert.deepEqual((await page.locator("[data-app-header] [data-tab]").evaluateAll((tabs) => tabs.map((tab) => (tab as HTMLElement).dataset.tab))).slice(0, 2), ["templates", "presentations"]);
     assert.equal(await page.locator('[data-tab="presentations"]').getAttribute("aria-current"), "page");
-    const deck = card(page, "Good / Better / Best presentation");
-    assert.match(await deck.locator("small").innerText(), /^8 slides · \d+ proposals?$/);
+    const deck = card(page, DECK);
+    assert.match(await deck.locator("small").innerText(), /^10 slides · \d+ proposals?$/);
     assert.ok(await deck.locator("small span").getAttribute("title"), "the proposals are named on hover");
     assert.equal(await deck.locator("[data-card-picture].slide").count(), 1);
     await shot("tab-list");
 
-    await choose(page, "Good / Better / Best presentation", "Duplicate");
-    await card(page, "Good / Better / Best presentation \\(copy\\)").waitFor();
-    await choose(page, "Good / Better / Best presentation \\(copy\\)", "Rename");
+    await choose(page, DECK, "Duplicate");
+    await card(page, `${DECK} \\(copy\\)`).waitFor();
+    await choose(page, `${DECK} \\(copy\\)`, "Rename");
     await page.locator("[data-name-input]").fill("Storm damage");
     await page.locator("[data-name-save]").click();
     await card(page, "Storm damage").waitFor();
@@ -134,7 +135,7 @@ test("a slide's menu hides it, locks it, starts a section and says when it is sh
   let url = "";
   await openStudio(TAB, async ({ page, shot }) => {
     await cards(page).first().waitFor();
-    await choose(page, "Good / Better / Best presentation", "Showroom screen");
+    await choose(page, DECK, "Showroom screen");
     await page.locator("[data-showroom-make]").click();
     await page.locator(".fmdx-showroom-code svg").waitFor();
     await shot("showroom");
@@ -142,7 +143,7 @@ test("a slide's menu hides it, locks it, starts a section and says when it is sh
     await page.locator(".fmdx-modal-close").click();
     await page.locator(".fmdx-modal").waitFor({ state: "detached" });
 
-    await card(page, "Good / Better / Best presentation").locator("[data-card-picture]").click();
+    await card(page, DECK).locator("[data-card-picture]").click();
     await editor(page).waitFor();
     const slide = page.locator(".fmwe-ch-pagecard").nth(1), pick = async (label: string) => { await slide.hover(); await slide.locator(".fmwe-ch-page-more").click(); await page.locator(".fmwe-page-menu").waitFor(); if (label === "Hide slide") await shot("slide-menu"); await page.locator(".fmwe-page-menu button", { hasText: label }).click(); };
     await pick("Hide slide");
@@ -165,7 +166,7 @@ test("a slide's menu hides it, locks it, starts a section and says when it is sh
     await page.keyboard.press("Escape");
     assert.match(String(await slide.locator(".fmpe-marks span").nth(2).getAttribute("title")), /gutters/i);
     await shot("slide-marks");
-    const { modules } = await call("GET", "presentation-modules"), id = modules.find((row: Json) => row.name === "Good / Better / Best presentation").id;
+    const { modules } = await call("GET", "presentation-modules"), id = modules.find((row: Json) => row.name === DECK).id;
     let saved: Json = {};
     for (let tries = 0; tries < 60 && !saved.locked; tries++) { saved = (await call("GET", `presentation-modules/${id}/editing`)).presentation.layout.pages[1]; if (!saved.locked) await page.waitForTimeout(100); }
     assert.deepEqual([saved.hidden, saved.locked, saved.section, saved.when.rules[0].value], [true, true, "Why us", "Gutters"]);
@@ -178,7 +179,7 @@ test("a slide's menu hides it, locks it, starts a section and says when it is sh
     await shot("present-phone");
     await page.keyboard.press("Escape");
     await page.locator(".fmpe-present").waitFor({ state: "detached" });
-  });
+  }, { agent: false });
   const token = decodeURIComponent(url.split("/l/")[1] || url.split("#")[1] || "");
   const answer = await (await organization()).app.inject({ method: "GET", url: `/v1/document-modules/public/presentations/${encodeURIComponent(token)}` }), screen = (answer.json() as Json).presentation;
   assert.ok(screen.kiosk.idle_s > 0);

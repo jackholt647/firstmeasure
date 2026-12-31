@@ -2257,19 +2257,22 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
   const clampPx = (value, low, high) => Math.max(low, Math.min(high, Number(value) || 0));
 
   /** Style an element over its authored inline styles; restoreViewStyles puts those back. */
+  // Setting one of these also sets these: they are put back after it, or putting `inset: ""` back would lose where a card stood.
+  const PARTS_OF = { inset: ["top", "right", "bottom", "left"], margin: ["marginTop", "marginRight", "marginBottom", "marginLeft"], overflow: ["overflowX", "overflowY"], background: ["backgroundColor", "backgroundImage", "backgroundPosition", "backgroundSize", "backgroundRepeat"], gridRow: ["gridRowStart", "gridRowEnd"] };
   function overlayStyle(state, elm, styles) {
     if (!elm.__fmViewBase) { elm.__fmViewBase = {}; state.viewStyled.push(elm); }
     for (const key of Object.keys(styles)) {
-      if (!(key in elm.__fmViewBase)) elm.__fmViewBase[key] = elm.style[key];
+      for (const own of [key].concat(PARTS_OF[key] || [])) if (!(own in elm.__fmViewBase)) elm.__fmViewBase[own] = elm.style[own];
       elm.style[key] = styles[key];
     }
   }
 
   function restoreViewStyles(state) {
     for (const elm of state.viewStyled || []) {
-      for (const key of Object.keys(elm.__fmViewBase || {})) elm.style[key] = elm.__fmViewBase[key];
+      const keys = Object.keys(elm.__fmViewBase || {});
+      for (const key of keys.filter((name) => PARTS_OF[name]).concat(keys.filter((name) => !PARTS_OF[name]))) elm.style[key] = elm.__fmViewBase[key];
       elm.__fmViewBase = null;
-      elm.removeAttribute("data-view-stacked");
+      elm.removeAttribute("data-view-stacked"); elm.removeAttribute("data-detail-stacked");
     }
     state.viewStyled = [];
     for (const entry of state.viewShapes || []) syncShapeSvg(entry.svg, entry.node);
@@ -2664,9 +2667,15 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
         continue;
       }
       const over = child.type === "frame" && (child.children || []).some((inner) => inner && inner.props && inner.props.part && inner.props.part.role === "detail");
-      if (over) { // what opens over the slide, opens over what can be seen of it
-        const zoom = Math.min(1.1, (widthPx - 24) / (item.w * PT_TO_PX));
-        overlayStyle(state, elm, Object.assign({}, placed, { position: "sticky", bottom: 12 / zoom + "px", zoom: String(zoom), gridRow: "1 / -1", alignSelf: "end", justifySelf: "center", margin: "0", zIndex: "40", width: item.w * PT_TO_PX + "px", height: item.h * PT_TO_PX + "px" }));
+      if (over) { // what opens over the slide, opens over what can be seen of it: a card at the bottom, its words the size of the others
+        overlayStyle(state, elm, Object.assign({}, placed, { position: "sticky", bottom: "12px", gridRow: "1 / -1", alignSelf: "end", justifySelf: "center", margin: "0", zIndex: "40", width: Math.min(560, widthPx - 24) + "px", height: "auto" }));
+        const inner = childElements(elm);
+        for (const card of child.children) {
+          const cardEl = card && inner.get(String(card.id));
+          if (!cardEl) continue;
+          overlayStyle(state, cardEl, { position: "relative", left: "auto", top: "auto", width: "100%", height: "auto" });
+          stackDetail(state, cardEl, card, Math.min(560, widthPx - 24));
+        }
         continue;
       }
       while (holders.length && !(holders[holders.length - 1].row <= item.row && holders[holders.length - 1].end >= item.end)) holders.pop();
@@ -2686,14 +2695,17 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
       if (item.role === "backdrop") holders.push({ row: item.row, end: item.end, above, below, card: !wide && item.w < authoredWidth * 0.97 });
       const heightPx = item.h * PT_TO_PX, natural = item.w * PT_TO_PX, across = Math.min(room, natural), ratio = item.h / Math.max(1, item.w);
       const own = item.align === "center" ? "center" : "start";
-      const full = page && item.role === "backdrop" && item.end > plan.rows;
+      // The slide's own background is under all of it, whatever hangs over its edge.
+      const whole = page && item.role === "backdrop" && item.w >= authoredWidth * 0.97 && item.h >= (Number(node.frame && node.frame.h) || 540) * 0.97;
+      const full = page && item.role === "backdrop" && (whole || item.end > plan.rows);
       if (item.role === "backdrop" && stay) ground = backdropColor(elm) || ground;
-      const style = Object.assign({}, placed, { gridRow: item.row + " / " + (full ? item.end + 1 : item.end), alignSelf: item.grow ? "end" : "start", justifySelf: "stretch", margin: above + "px " + side + "px " + below + "px", width: "auto", height: "auto", minHeight: "0" });
+      const style = Object.assign({}, placed, { gridRow: (whole ? 1 : item.row) + " / " + (whole ? plan.rows + 2 : full ? item.end + 1 : item.end), alignSelf: item.grow ? "end" : "start", justifySelf: "stretch", margin: above + "px " + side + "px " + below + "px", width: "auto", height: "auto", minHeight: "0" });
       const type = String((child.props && child.props.widget) || "").split("@")[0];
       if (item.role === "backdrop") { style.alignSelf = "stretch"; if (child.type === "image" && !full) style.minHeight = Math.min(320, room * ratio) + "px"; }
       else if (item.role === "drawing" || item.role === "card") {
         const box = item.box || item, zoom = Math.min(item.role === "card" ? 1.3 : 1.15, room / (box.w * PT_TO_PX));
-        const lead = Math.max(0, (room - box.w * PT_TO_PX * zoom) / 2);
+        // A small drawing starts where the words under it start (a step's number and its line).
+        const lead = item.role === "drawing" && own !== "center" ? 0 : Math.max(0, (room - box.w * PT_TO_PX * zoom) / 2);
         Object.assign(style, { zoom: String(zoom), justifySelf: "start", width: natural + "px", height: heightPx + "px",
           margin: (above / zoom + (item.dy || 0) * PT_TO_PX) + "px 0 " + (below / zoom + Math.max(0, box.h - (item.dy || 0) - item.h) * PT_TO_PX) + "px " + ((side + lead) / zoom + (item.dx || 0) * PT_TO_PX) + "px" });
         if (item.role === "card" && box.w * PT_TO_PX * zoom < room - 2) { // a small card is as wide as the others, not as large
@@ -2735,6 +2747,18 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
     for (const entry of shapes) fitShape(state, entry[0], entry[1]);
   }
 
+  /** The details of an option in a column: its picture small at the top, its words under it, its ✕ large enough for a finger. */
+  function stackDetail(state, cardEl, card, widthPx) {
+    const elements = childElements(cardEl), of = (role) => (card.children || []).find((node) => node && node.props && node.props.part && node.props.part.role === role);
+    const picture = of("detail.image"), close = of("detail.close"), pictureEl = picture && elements.get(String(picture.id)), closeEl = close && elements.get(String(close.id));
+    stackSlideFrame(state, cardEl, Object.assign({}, card, { children: (card.children || []).filter((node) => node !== picture && node !== close) }), widthPx, null);
+    cardEl.setAttribute("data-detail-stacked", "");
+    if (pictureEl) { overlayStyle(state, cardEl, { gridTemplateRows: "none", gridAutoRows: "max-content" }); overlayStyle(state, pictureEl, { position: "relative", left: "auto", top: "auto", width: "100%", height: "132px", gridColumn: "1", order: "-1", gridRow: "auto" }); }
+    // Its rows follow the picture, whether or not the option has one.
+    for (const node of card.children || []) { const elm = node !== picture && node !== close && elements.get(String(node.id)); if (elm) overlayStyle(state, elm, { gridRow: "auto" }); }
+    if (closeEl) overlayStyle(state, closeEl, { position: "absolute", left: "auto", top: "10px", right: "10px", zoom: "1.35", zIndex: "2" });
+  }
+
   /** Lays the pages out as one column `width` px wide, at least `minHeight` tall, drawn `zoom` times as large; or as authored (null). */
   function layoutSlides(state, how) {
     if (!state.root || !state.scaleWrap || docOf(state).kind === "view") return;
@@ -2750,7 +2774,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
       overlayStyle(state, pageEl, { width: how.width + "px", height: "auto", minHeight: how.minHeight + "px" });
       const content = pageEl.querySelector(":scope > .fmdoc-page-content");
       if (content) stackSlideFrame(state, content, { id: page.id, frame: { x: 0, y: 0, w: paper.w_pt, h: paper.h_pt }, children: page.children || [] }, how.width, { minHeight: how.minHeight, stay: how.stay });
-      if (how.stay && how.stay.length) overlayStyle(state, pageEl, { overflow: "clip" });
+      overlayStyle(state, pageEl, { overflow: "clip" }); // a page that hides what hangs over it would hold what sticks to the screen
     }
     if (how) {
       overlayStyle(state, state.scaleWrap, { transform: "none", width: how.width + "px", zoom: String(how.zoom || 1) });

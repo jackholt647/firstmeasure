@@ -225,10 +225,11 @@ function choicesOf(rows: Sum[], wanted: (row: Sum) => boolean, customer: Sum[]) 
     if (row.kind !== "choice" && row.kind !== "pick") continue;
     // An extra that was offered is chosen when it is on; what was left off is the rest.
     const extra = row.value === "true" || row.value === "false", [group, ...rest] = text(row.label).split(" · "), id = extra ? "extras" : text(row.what), value = extra ? text(row.what) : text(row.value);
-    const own = groups.get(id) || { id, name: extra ? "" : group || "", options: new Map() }, option = own.options.get(value) || { value, name: extra ? text(row.label) : rest.join(" · ") || group || "", tried: 0, chosen: 0, signed: 0, signed_cents: 0, order: order++ };
+    // Each estimate has ids of its own: the same extra, or the same option, on two of them is one line by its name.
+    const byName = text(extra ? row.label : rest.join(" · ")).toLowerCase(), place = extra ? id : text(group).toLowerCase() || id, own = groups.get(place) || { id, name: extra ? "" : group || "", options: new Map() }, key = byName || value, option = own.options.get(key) || { value, name: extra ? text(row.label) : rest.join(" · ") || group || "", tried: 0, chosen: 0, signed: 0, signed_cents: 0, order: order++ };
     if (row.kind === "choice" && wanted(row) && row.value !== "false") option.tried += row.n;
     if (row.kind === "pick" && wanted(row) && row.value !== "false") { option.chosen += row.n; if (row.outcome === "signed") { option.signed += row.n; option.signed_cents += row.cents; } }
-    own.options.set(value, option); groups.set(id, own);
+    own.options.set(key, option); groups.set(place, own);
   }
   const customers = count(customer);
   return [...groups.values()].map((group) => {
