@@ -1078,7 +1078,9 @@
       .prs-work-chip.timed.has-confirm .prs-confirm { top: 3px; right: -13px; bottom: auto; width: 20px; height: 20px; border: 2px solid var(--fm-surface,#fff); border-radius: 999px; font-size: 11px; box-sizing: border-box; box-shadow: var(--fm-shadow-sm,0 1px 2px rgba(15,23,42,.08)); transform: none; z-index: 2; }
       .prs-work-chip.timed.compact-confirm:not(.prs-short) { padding-top: 3px; padding-bottom: 1px; }
       .prs-work-chip.timed.compact-confirm:not(.prs-short) .prs-chip-bottom { margin-top: 1px; }
-      .prs-work-chip.timed.compact-confirm:not(.prs-short) .prs-assignee { margin-top: 1px; padding-top: 0; padding-bottom: 0; line-height: 14px; }
+      /* An hour at the usual height holds its three lines whole. */
+      .prs-work-chip.timed.compact-confirm:not(.prs-short) .prs-chip-head { line-height: 13px; }
+      .prs-work-chip.timed.compact-confirm:not(.prs-short) .prs-assignee { margin-top: 0; padding-top: 0; padding-bottom: 0; line-height: 13px; }
       .prs-work-chip.timed.prs-short { display: flex; align-items: center; gap: 5px; padding: 0 5px; line-height: 1.1; border-radius: 6px; }
       .prs-work-chip.timed.prs-short .prs-chip-top { flex: 0 1 auto; min-width: 0; }
       .prs-work-chip.timed.prs-short .prs-chip-bottom { display: block; flex: 0 10 auto; min-width: 0; margin: 0; }
