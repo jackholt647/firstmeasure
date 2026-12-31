@@ -61,6 +61,7 @@ S.define({ id, title, icon, allowed(ctx), load(ctx), draw(ctx, sub) });
 | `rules` | hours, how visits fit, when customers book; `who:<event type>` who can be assigned, `own:<type>:<id>` one assignee's own | `scheduling.rules.save`, `scheduling.assignee-rules.save` |
 | `messages` | a line from booking to visit; `confirm`, `reminder` and `way` open one | `scheduling.messages.save` |
 | `rescheduling` | what customers can do with a visit; `words` what they read | `scheduling.rescheduling.save` |
+| `weather` | weather's own page (`platform-weather/settings.js`, [weather](weather.md)), added last when the company has the forecast; without the file or the switch there are four | `weather.work_limits.save` |
 
 - **A save names only what changes.** The branch's `scheduling` module holds what other parts of the platform keep there too:
   never send or save it whole. The action puts the change on what is saved at that moment, under the catalog's lock, so two
@@ -69,6 +70,8 @@ S.define({ id, title, icon, allowed(ctx), load(ctx), draw(ctx, sub) });
   the organization (`NEEDS`): turning the setting on turns it on, and with it off the setting reads as off.
 - **0 is a value** (no time between visits, no limit on how far): never `||` a default over it.
 - A type put away stays readable for what is booked with it (`catalog.archived`); it cannot be put away while a form books it.
+- Which types are asked to confirm is kept on each type (`customer_texts.confirm`); a type without it follows the company
+  (`default_required`), and `null` puts it back to that.
 - The visit reminder is planned when a visit is saved, again when the setting changes, and sent once
   (`appointment_reminders`, `appointments/service.ts`). A visit booked after its reminder's time gets none.
 - Older addresses (`presets`, `availability`, `assignment`, `capacity`, `confirmations`) open the page that has it now.

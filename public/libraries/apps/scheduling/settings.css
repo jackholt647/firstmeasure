@@ -76,4 +76,4 @@
 .fmst[data-size=small] .fmst-row>.fmst-part[data-part=several]>.fmst-inline{justify-content:flex-start}
 .fmst[data-size=small] .fmst-span>input[data-path]{width:92px}
 .fmst[data-size=small] .fmss-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;width:100%}
-.fmst[data-size=small] .fmss-days>.fmst-choice{min-height:36px;padding:0}
+.fmst[data-size=small] .fmss-days>.fmst-choice{min-height:36px;padding:0;text-align:center}
