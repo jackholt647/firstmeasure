@@ -520,10 +520,19 @@
         column = Math.max(0, columns().findIndex((entry, index, all) => share < entry.left + entry.width || index === all.length - 1));
       }
       let spot = null;
-      const track = (point) => { spot = spotAt(point, item, { grab, column, from }); showLanding(spot, item); };
+      let last = null;
+      const track = (point) => { last = point; spot = spotAt(point, item, { grab, column, from }); showLanding(spot, item); };
+      // Held at an end of the faces, the ones out of sight come in.
+      const glide = () => {
+        const strip = held && last && grid.querySelector('.fst-faces');
+        if (!strip) return;
+        const area = strip.getBoundingClientRect(), pull = last.y < area.top || last.y > area.bottom ? 0 : last.x < area.left + 44 ? last.x - area.left - 44 : last.x > area.right - 44 ? last.x - area.right + 44 : 0;
+        if (pull) { const at = strip.scrollLeft; strip.scrollLeft += pull / 5; if (strip.scrollLeft !== at) track(last); }
+        requestAnimationFrame(glide);
+      };
       drag(event, {
         ghost(){ const chip = document.createElement('div'); chip.textContent = called(item); return chip; },
-        start(point){ hold(true); swiping = false; node.classList.add('lifted'); window.PlatformUI?.hideTooltip?.(); track(point); },
+        start(point){ hold(true); swiping = false; node.classList.add('lifted'); window.PlatformUI?.hideTooltip?.(); track(point); if (narrow()) requestAnimationFrame(glide); },
         move:track,
         drop(){ node.classList.remove('lifted'); clearLanding(); const to = spot; hold(false); if (to) settle(item, to, from); },
         cancel(){ node.classList.remove('lifted'); clearLanding(); hold(false); },

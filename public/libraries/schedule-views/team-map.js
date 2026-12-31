@@ -151,7 +151,8 @@
       if (missing.length) locate(missing, () => { draw(); if (!moved) fit(); });
     }
     function heat(){
-      const any = !!(hot.id || hot.lane);
+      // Somebody with nothing on the map dims nobody else.
+      const any = [...pins.values()].some(({ node }) => (hot.id && node.dataset.pin === hot.id) || (hot.lane && node.dataset.pinLane === hot.lane));
       pins.forEach(({ node }) => {
         const lane = node.dataset.pinLane, on = hot.id ? node.dataset.pin === hot.id && (!hot.lane || lane === hot.lane) : lane === hot.lane;
         node.classList.toggle('hot', any && on);

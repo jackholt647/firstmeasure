@@ -207,6 +207,7 @@ html[data-fm-theme="dark"] .fst-plan{background:var(--fm-surface-3,#252c3a);box-
 .fst-pday.today .fst-pday-name b{background:var(--fsv-brand);color:var(--fsv-on-brand)}
 .fst-pday-list{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;padding:3px 0}
 .fst-pday .fst-li{min-height:46px;margin:0 6px 0 0;padding:4px}
+.fst-pday .fst-li+.fst-li{margin-top:3px}
 .fst-pday .fst-free{padding:0 4px;text-align:left}
 
 /* The tray */
