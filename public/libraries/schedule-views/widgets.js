@@ -51,7 +51,8 @@
     let asked = JSON.stringify(config), source = null, handle = null, alive = true, turn = 0, markup = '', narrow = box.clientWidth < FOLD, off = null;
     // A host that has its own day (the day window) moves it itself.
     const hosted = () => !!context.day;
-    const rangeOf = (name) => kept[name].range || (hosted() ? 'day' : clean(config.range)) || undefined;
+    // A week of days needs room to be read: a narrow calendar opens on three of them.
+    const rangeOf = (name) => kept[name].range || (hosted() ? 'day' : clean(config.range)) || (name === 'calendar' && root.clientWidth > 0 && root.clientWidth < 480 ? '3day' : undefined);
 
     function drawHead(){
       if (!handle || !Header()) return;
