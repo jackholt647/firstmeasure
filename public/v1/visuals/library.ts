@@ -14,7 +14,7 @@ import { splitRef, VISUAL_SCHEMAS, visualProblems, type VisualBrand, type Visual
  * (`visual_library`), read and searched the same way (docs/architecture/presentation-visuals.md).
  */
 export const VISUAL_COLLECTION = "visual_library";
-export type Found = { id: string; kind: string; name: string; about?: string; trades?: string[]; tags?: string[]; terms?: string[]; brand?: string; own?: boolean; recent?: boolean; /** What it lets the customer choose, by name, and their ids in the same order. */ choices?: string[]; choice_ids?: string[];
+export type Found = { id: string; kind: string; name: string; about?: string; trades?: string[]; tags?: string[]; terms?: string[]; brand?: string; own?: boolean; recent?: boolean; /** The products it is made of, by name. */ materials?: string[]; /** What it lets the customer choose, by name, and their ids in the same order. */ choices?: string[]; choice_ids?: string[];
   /** Changes when anything drawn in it does: a kept picture of it is good until then. */ stamp?: string; revision?: number; scene?: string; source?: string; shape?: string; sort?: string; /** A material as a swatch: its first color, picture and how wide one repeat is. */ hex?: string; image?: string; w?: number; h?: number; /** How a drawn one is drawn. */ look?: VisualMaterial["look"]; colors?: Array<{ id: string; name: string; hex: string; blend?: string[]; image?: string }> };
 /** What it is wanted for: the slide's words, what the estimate lets the customer choose, what is on the slide already. */
 export type Slide = { text?: string; estimate?: string[]; here?: string[] };
@@ -54,6 +54,8 @@ export async function companyTrades(orgId: string): Promise<string[]> {
 export const tradeWords = (visuals: Visuals) => Object.fromEntries(visuals.all("visual_trade").sort((a, b) => a.data.order - b.data.order).map((row) => [row.id, [row.data.name, ...row.data.terms]]));
 export const tradeNames = (visuals: Visuals) => Object.fromEntries(visuals.all("visual_trade").map((row) => [row.id, row.data.name]));
 
+/** The products a set names itself: what somebody looks it up by ("Tiger Paw"). */
+const named = (set: VisualSet) => [...new Set([...set.layers.flatMap((layer) => layer.material ? [layer.material] : []), ...set.choices.flatMap((choice) => choice.options)].map((ref) => splitRef(ref).id))];
 /** Sets, materials and scenes as search rows, with what a list needs to draw them. */
 export function visualRows(visuals: Visuals, kinds: VisualKind[] = ["visual_set", "visual_material", "visual_scene"], pictures: Pictures = {}): Found[] {
   const revisions = new Map<string, number>((["visual_set", "visual_scene", "visual_material"] as const).flatMap((kind) => visuals.all(kind).map((row) => [`${kind}:${row.id}`, row.revision] as const)));
@@ -65,7 +67,7 @@ export function visualRows(visuals: Visuals, kinds: VisualKind[] = ["visual_set"
     if (kind === "visual_set") {
       const set = row.data as VisualSet, used = [...set.layers.flatMap((layer) => layer.material ? [layer.material] : []), ...set.choices.flatMap((choice) => [...choice.options, ...choice.sorts.flatMap((sort) => sorts.get(sort) || [])])].map((ref) => splitRef(ref).id);
       const stamp = ([`visual_set:${row.id}`, `visual_scene:${set.scene}`, ...new Set(used.map((id) => `visual_material:${id}`))] as const).map((id) => `${id}@${revisions.get(id) || 0}`).join(" ");
-      return { ...base, scene: set.scene, source: set.source, shape: visuals.get("visual_scene", set.scene)?.shape.type, choices: set.choices.map((choice) => choice.name), choice_ids: set.choices.map((choice) => choice.id), stamp: createHash("sha1").update(stamp).digest("hex").slice(0, 12) };
+      return { ...base, scene: set.scene, source: set.source, shape: visuals.get("visual_scene", set.scene)?.shape.type, materials: named(set).flatMap((id) => visuals.get("visual_material", id)?.name || []), choices: set.choices.map((choice) => choice.name), choice_ids: set.choices.map((choice) => choice.id), stamp: createHash("sha1").update(stamp).digest("hex").slice(0, 12) };
     }
     if (kind === "visual_scene") return { ...base, shape: (row.data as VisualScene).shape.type, stamp: String(row.revision) };
     if (kind === "visual_material") {
