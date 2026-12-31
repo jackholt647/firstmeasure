@@ -61,7 +61,7 @@ export const scheduleKind: ViewKind = {
     return { fields: FIELDS.map(field => own[field.key] ? { ...field, options: own[field.key] } : field), labels: {} };
   },
   page: async (from, input) => {
-    const { MAX_SCHEDULE_RANGE_DAYS, doubleBookedItems, needsSomeone, readSchedule } = await import("../../scheduling/schedule.js");
+    const [{ doubleBookedItems, needsSomeone, readSchedule }, { MAX_SCHEDULE_RANGE_DAYS }] = await Promise.all([import("../../scheduling/schedule.js"), import("../../scheduling/event-store.js")]);
     const ctx = viewerOf(from), rules = kindRules(input), scope = from.scope || {}, now = Date.now(), between = rules.between("start_at"), upcoming = rules.flag("upcoming");
     // The days a layout shows; a list reads the days its filter names, else what is next (or, of what is past, the last 90).
     const near = upcoming === false ? { from: now - AHEAD * DAY, until: now } : { from: now, until: now + AHEAD * DAY };

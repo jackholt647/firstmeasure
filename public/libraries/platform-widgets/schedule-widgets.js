@@ -30,6 +30,8 @@
       file('platform-scheduling/company-time.js', () => global.FirstMateCompanyTime), file('platform-schedule-view/schedule-header.js', () => global.PlatformScheduleHeader),
       file('availability/firstmate-availability.js', () => global.FirstMateAvailability).catch(() => {})
     ]);
+    // "Today" is the company's.
+    await global.FirstMateCompanyTime?.ready?.();
     await file('schedule-views/widgets.js', () => global.FirstMateScheduleWidgets);
     return global.FirstMateScheduleWidgets;
   }

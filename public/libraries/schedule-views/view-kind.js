@@ -16,7 +16,7 @@
     const css = `/libraries/schedule-views/widgets.css?v=${V}`;
     if (!document.querySelector('link[href*="/schedule-views/widgets.css"]')) { const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = css; document.head.append(link); }
     const one = (name, ready) => (ready() ? Promise.resolve() : new Promise((resolve, reject) => { const node = document.createElement('script'); node.src = `/libraries/schedule-views/${name}?v=${V}`; node.onload = resolve; node.onerror = () => { node.remove(); reject(new Error('The schedule could not be loaded')); }; document.head.append(node); }));
-    loading ||= one('core.js', () => window.FirstMateScheduleViews).then(() => one('source.js', () => window.FirstMateScheduleViews.source)).then(() => one('widgets.js', () => window.FirstMateScheduleWidgets))
+    loading ||= one('core.js', () => window.FirstMateScheduleViews).then(() => one('source.js', () => window.FirstMateScheduleViews.source)).then(() => window.FirstMateCompanyTime?.ready?.()).then(() => one('widgets.js', () => window.FirstMateScheduleWidgets))
       .then(() => window.FirstMateScheduleWidgets, (error) => { loading = null; throw error; });
     return loading;
   }
@@ -24,7 +24,7 @@
   function whoIn(filter){
     if (text(filter?.match) === 'any') return [];
     return list(filter?.rules).filter((rule) => !rule.negate && ['in', 'equals', 'contains'].includes(rule.operator) && ['assigned_user_ids', 'crew_ids'].includes(rule.field))
-      .flatMap((rule) => list([].concat(rule.value)).map(text).filter(Boolean).map((id) => (rule.field === 'crew_ids' ? id : id.replace(/^\{\{.*\}\}$/, 'me').replace(/^(?!me$)/, 'organization_user:'))));
+      .flatMap((rule) => list([].concat(rule.value)).map(text).filter(Boolean).map((id) => (rule.field === 'crew_ids' ? id : id === '$me' ? 'me' : `organization_user:${id}`)));
   }
   function mount(node, host){
     let piece = null, alive = true, source = null, asked = '', layout = '';

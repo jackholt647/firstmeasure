@@ -28,4 +28,6 @@ export function ensureGuidedSources() {
   registerGuidedSource("operations.workforce", async (ctx) => laborSetupOptionsFor(ctx));
   // Which Communications channels are on and set up, for the assistant's suggested questions (GP-748).
   registerGuidedFacts("comms", async (ctx) => (await import("../comms/setup.js")).commsChannelFacts(ctx.orgId));
+  // What is on the schedule now, so a question about a double booking is there while there is one (GP-787).
+  registerGuidedFacts("schedule", async (ctx) => (await import("../scheduling/schedule-facts.js")).scheduleFacts(ctx));
 }

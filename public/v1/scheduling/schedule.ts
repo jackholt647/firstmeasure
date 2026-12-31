@@ -258,7 +258,7 @@ export async function readSchedule(auth: PlatformAuthContext, input: unknown) {
   const perPerson = new Map<string, { key: string; name: string; items: number }>();
   for (const item of found) for (const entry of item.assignees) { const row = perPerson.get(entry.key) || { key: entry.key, name: entry.name, items: 0 }; row.items += 1; perPerson.set(entry.key, row); }
   return {
-    timezone: ctx.timezone, from: iso(range.from), until: iso(range.until), items,
+    timezone: ctx.timezone, from: iso(range.from), until: iso(range.until), can_edit: canUseScopedPermission(auth, SCHEDULE_MANAGE), items,
     totals: {
       items: found.length, shown: items.length, by_kind: count(found.map((item) => item.kind)),
       by_day: count(found.filter((item) => item.start).map((item) => localDate(Date.parse(item.start), ctx.timezone))),
