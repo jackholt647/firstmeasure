@@ -65,6 +65,8 @@ test("the Present card: present, choose, leave a slide out, and come back to the
     assert.equal((await org.modules("GET", `/presentations/${started!.id}`)).presentation.hidden_slides.length, 1, "this customer is not shown it");
     await page.keyboard.press("Escape");
     await page.locator(".fmdp-sheet").waitFor({ state: "detached" });
+    // The browser's own Escape leaves full screen first; a test's key press does not.
+    await page.evaluate(async () => { if (document.fullscreenElement) await document.exitFullscreen(); });
     await page.keyboard.press("Escape");
     await page.locator(".fmdx-present-overlay").waitFor({ state: "detached" });
     assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement)?.matches("[data-pb-launch]")), true, "back where it was pressed");
@@ -93,7 +95,7 @@ test("the card on a phone, and sending from it: a link the customer opens", asyn
 /** The customer's page at a link, with nobody signed in. */
 async function customer(how: Json, options: PageOptions, run: (at: { page: any; org: Json; id: string; shot(name: string): Promise<unknown> }) => Promise<void>) {
   const org = await world(), draft = await org.draft(), { presentation } = await org.modules("POST", "/presentations", { documentId: draft.id });
-  const { token } = await org.modules("POST", `/presentations/${presentation.id}/shares`, { expectedRevision: presentation.revision, access: "choose", ...how });
+  const { token } = await org.modules("POST", `/presentations/${presentation.id}/shares`, { expectedRevision: presentation.revision, access: "choose", contract: { signer: "customer" }, ...how });
   const { page, errors } = await newPage({ ...org, headers: {} }, [], "", { ...options, path: `/customer_portal/presentation.html#${encodeURIComponent(token)}${how.slide ? `?slide=${how.slide}` : ""}` });
   const shot = (name: string) => SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png` }) : Promise.resolve();
   try {

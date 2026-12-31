@@ -126,7 +126,7 @@ export function registerPresentationRoutes(app: FastifyInstance) {
   });
   app.post("/organizations/:orgId/presentations/:presentationId/shares", async (request, reply) => {
     const body = z.object({ expectedRevision: revision, access: z.enum(["view", "choose"]).optional(), recipients: z.array(recipient).max(10).optional(), expiresAt: z.string().datetime().optional(), slide: z.string().max(200).optional(), deliver: z.boolean().optional(), message: z.string().max(4000).optional(),
-      contract: z.object({ mode: z.enum(["review", "direct"]).optional(), consentContact: z.string().max(320).optional(), includePdf: z.boolean().optional() }).strict().optional() }).strict().parse(request.body);
+      contract: z.object({ mode: z.enum(["review", "direct"]).optional(), signer: z.literal("customer").optional(), consentContact: z.string().max(320).optional(), includePdf: z.boolean().optional() }).strict().optional() }).strict().parse(request.body);
     privateResponse(reply);
     return reply.code(201).send(await presentations.sharePresentation(await context(request), params(request).presentationId!, body));
   });

@@ -252,7 +252,7 @@
       const fingerprint = clean(review.content_hash), company = opts.total ? opts.company : clean(opts.company).replace(/\.$/, ''); // "Summit Roofing Co." ends the sentence itself
       side.innerHTML = `
         <h2>${esc(t('sign_title', 'Review and sign'))}</h2>
-        <p class="fmps-sub">${esc(opts.company ? t('sign_intro_company_read', `Your agreement with ${company}${opts.total ? `, ${opts.total}` : ''}. Read all of it, then sign.`, { company, total: opts.total || '' }) : t('sign_intro_read', 'Read all of it, then sign.'))}</p>
+        <p class="fmps-sub">${esc(opts.company ? opts.total ? t('sign_intro_company_total', `Your agreement with ${company}, ${opts.total}. Read all of it, then sign.`, { company, total: opts.total }) : t('sign_intro_company_read', `Your agreement with ${company}. Read all of it, then sign.`, { company }) : t('sign_intro_read', 'Read all of it, then sign.'))}</p>
         <div class="fmps-who"><span class="fmps-avatar">${esc((signer.name || signer.email || '?').trim().charAt(0).toUpperCase())}</span><span><strong>${esc(signer.name || signer.email)}</strong><small>${esc(t('sign_copy_to', `Signing as the customer · a sealed copy goes to ${signer.email}`, { email: signer.email }))}</small></span></div>
         <label class="fmps-consent" data-consent-row><input type="checkbox" data-consent><span>${esc(t('sign_consent', 'I agree to sign and receive records electronically.'))} <button type="button" class="fmps-link" data-disclosure-open>${esc(t('sign_disclosure', 'Disclosure'))}</button></span></label>
         <label class="fmps-label" for="fmps-name">${esc(t('sign_full_name', 'Full name'))}</label>

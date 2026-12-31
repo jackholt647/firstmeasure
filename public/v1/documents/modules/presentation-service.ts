@@ -635,7 +635,7 @@ export async function sendPresentationContract(ctx: PublicationContext, instance
 // view or choose on this one presentation and nothing else.
 // ---------------------------------------------------------------------------
 
-type ShareInput = { access?: "view" | "choose"; recipients?: JsonObject[]; expiresAt?: string; deliver?: boolean; slide?: string; message?: string; contract?: { mode?: "review" | "direct"; consentContact?: string; includePdf?: boolean } };
+type ShareInput = { access?: "view" | "choose"; recipients?: JsonObject[]; expiresAt?: string; deliver?: boolean; slide?: string; message?: string; contract?: { mode?: "review" | "direct"; signer?: "customer"; consentContact?: string; includePdf?: boolean } };
 async function share_(ctx: PublicationContext, instance: ModuleInstance, definition: Definition, input: ShareInput) {
   const auth = userAuth(ctx), info = meta(instance), access = input.access || "view";
   if (access === "choose" && instance.frozen) throw conflict("presentation_frozen", "A sent presentation can only be shared for viewing.");
@@ -647,9 +647,9 @@ async function share_(ctx: PublicationContext, instance: ModuleInstance, definit
     // The sender authorizes the later issue now, against the draft it will issue.
     const document = await sourceDocument(ctx.organizationId, info.source);
     if (!document) throw badRequest("presentation_direct_source", "Direct contracts need a source draft and its signer.");
-    // A link to hand over, or a text, names no email: the customer the draft is for signs. With no email on file either,
-    // what they choose comes back to us first.
-    if (!signers.length) {
+    // A link that signs names who signs. A link to hand over, or a text, has no email in it: whoever sends it can say the
+    // draft's own customer signs. With no email on file for them, what they choose comes back to us first.
+    if (!signers.length && input.contract?.signer === "customer") {
       const { customer } = await (await documents()).documentScopeEntities(ctx.organizationId, document, object(document.params)), email = text(object(customer).email).toLowerCase();
       if (email) signers = [{ name: text(object(customer).name) || recipients[0]?.name || "", email, phone: "" }]; else mode = "review";
     }

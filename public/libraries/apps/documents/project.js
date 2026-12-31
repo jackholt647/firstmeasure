@@ -6091,6 +6091,7 @@
           const recipients = way === 'link' ? [] : [{ ...(name ? { name } : {}), ...(way === 'text' ? { phone: to } : { email: to }) }];
           const result = objectValue(await share({
             access, expiresAt: new Date(Date.now() + days * 86400000).toISOString(), ...(slide ? { slide } : {}), ...(message ? { message } : {}),
+            ...(access === 'choose' && way !== 'email' ? { contract: { signer: 'customer' } } : {}), // no email in it to say who signs
             ...(recipients.length ? { deliver: true, recipients } : {})
           }));
           const missed = undeliveredEmails(result), unsent = arrayValue(result.texted).map(objectValue).find((entry) => entry.ok === false || entry.success === false);

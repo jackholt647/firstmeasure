@@ -302,7 +302,9 @@
         from?.setAttribute('aria-expanded', 'false');
         leave(veil, [{ opacity: 0 }, { opacity: 1 }], () => veil.remove());
         leave(box, motion, () => box.remove());
-        (back?.isConnected && back !== document.body && back.offsetParent !== null ? back : el).focus({ preventScroll: true });
+        if (back?.isConnected && back !== document.body && back.offsetParent !== null) back.focus({ preventScroll: true });
+        // A button in a bar that has gone away takes no focus: the player has the keys then.
+        if (!el.contains(document.activeElement) || box.contains(document.activeElement)) el.focus({ preventScroll: true });
       };
       veil.addEventListener('click', mine.close);
       sheet = mine;

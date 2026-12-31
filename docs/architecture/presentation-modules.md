@@ -151,7 +151,9 @@ the set that was presented with its prices and what was chosen. The actor is
 derived by the server, never taken from the request.
 
 A share may name the slide it opens at (`slide`), its end (`expiresAt`) and recipients by email or phone; a text needs the
-company's own `message`. A **showroom link** has no instance behind it: it is a public link to the published version, filled in
+company's own `message`. A link that ends in
+signing names its signer: a recipient with an email, or `contract.signer: "customer"` when there is none (a link to hand
+over, a text), which means the customer the draft is for; with no email on file for them, the choice comes back for review. A **showroom link** has no instance behind it: it is a public link to the published version, filled in
 with the company alone (`presentation-presenting.ts`). What a customer's page is sent has gone through
 [slides kept back](presentation-visuals.md#slides-kept-back) first.
 

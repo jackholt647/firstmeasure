@@ -859,7 +859,14 @@
       } else if (pageIndex > 0) goTo(neighbor(pageIndex, -1), 'end');
     }
     /** A slide whose only purpose is a selection with nothing to offer is passed over. */
-    const skipped = (index) => !!root.FMDocParts?.pageIsEmpty?.(doc(), obj(pages()[index]).id, liveState);
+    let empties = { of: null, state: null, known: new Map() }; // worked out once per state: a turn asks many times
+    const skipped = (index) => {
+      const page = pages()[index], of = doc();
+      if (!page || !root.FMDocParts?.pageIsEmpty) return false;
+      if (empties.of !== of || empties.state !== liveState) empties = { of, state: liveState, known: new Map() };
+      if (!empties.known.has(page)) empties.known.set(page, !!root.FMDocParts.pageIsEmpty(of, page.id, liveState));
+      return empties.known.get(page);
+    };
     function neighbor(from, direction) {
       let index = from + direction;
       while (index > 0 && index < pages().length - 1 && skipped(index)) index += direction;

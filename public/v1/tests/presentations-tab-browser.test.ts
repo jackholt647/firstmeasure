@@ -170,7 +170,7 @@ test("a slide's menu hides it, locks it, starts a section and says when it is sh
     for (let tries = 0; tries < 60 && !saved.locked; tries++) { saved = (await call("GET", `presentation-modules/${id}/editing`)).presentation.layout.pages[1]; if (!saved.locked) await page.waitForTimeout(100); }
     assert.deepEqual([saved.hidden, saved.locked, saved.section, saved.when.rules[0].value], [true, true, "Why us", "Gutters"]);
 
-    await page.locator(".fmpeh").getByRole("button", { name: "Present" }).first().click();
+    await page.locator(".fmpeh").getByRole("button", { name: "Present", exact: true }).first().click();
     await page.locator(".fmpe-present .fmdoc-page").first().waitFor();
     await page.locator(".fmpe-present-phone").click();
     await page.locator(".fmpe-present[data-phone] .fmdp[data-column]").waitFor();

@@ -281,7 +281,8 @@ test("a link to hand over needs no email: the draft's customer signs, and with n
   const direct = String((await presentations.publishPresentation(ctx, presentations.scopePresentationDefinition({ name: "Straight to the contract", customerContract: "direct", layout: slides() }))).id);
   const contractOf = async (document: any) => {
     const state = any(await presentations.createPresentation(ctx, { documentId: document.id, moduleId: direct }));
-    const share = any(await presentations.sharePresentation(ctx, state.id, { expectedRevision: state.revision, access: "choose" }));
+    await assert.rejects(presentations.sharePresentation(ctx, state.id, { expectedRevision: state.revision, access: "choose" }), code("signature_recipient_required"));
+    const share = any(await presentations.sharePresentation(ctx, state.id, { expectedRevision: state.revision, access: "choose", contract: { signer: "customer" } }));
     const { getRecord, INSTANCES } = await import("../documents/modules/storage.js");
     return { share, contract: any(await getRecord(orgId, INSTANCES, state.id)).presentation.shares[0].contract };
   };
