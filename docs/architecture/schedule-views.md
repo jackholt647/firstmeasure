@@ -67,7 +67,7 @@ its own with the same shape.
 | `availability(key, day)` | whether a lane works that day, and when |
 | `waiting()`, `placing()` | work with no date, and the piece picked to place |
 | `warnings(item)`, `doubleBooked(items)` | what to flag |
-| `forecast(place, day)` | that day's weather where a job is, or `null`; `null` always while the `weather.forecast` flag is off |
+| `sky` | the forecast, below; every answer is `null` or `''` while the company's `weather.forecast` switch is off |
 | `subscribe(listener)` | called with a reason when any of this changes |
 
 An item is `{ id, kind, span, title, project_id, address, place, start, end, all_day, minutes, parent_id, depends_on,
@@ -110,6 +110,21 @@ drive between any two visits it proposes nothing.
 The view draws the answer as ghosts in place (`routes.preview`), and drops it when one of its visits changes meanwhile.
 `routes.apply` refuses a plan that no longer matches the schedule, saves the rest through the ordinary writers, each person
 free before they are given something at that time, and is one undo. `GET /routing/travel` gives the drives between a day's visits.
+
+## The forecast
+
+`source.sky` comes from `Views.sky({ orgId, changed })` (`forecast.js`, loaded only for a company with `weather.forecast` on).
+Weather reads and draws ([weather](weather.md)); this asks once for every place a view shows, asks again for places that were
+still being read, and keeps an answer for half an hour. Work limits changed in Settings are read again at once.
+
+| Ask | Gives |
+| --- | --- |
+| `sky.at(item, 'YYYY-MM-DD')` | that day where the item is, or `null` (past, more than 14 days ahead, not read yet) |
+| `sky.day(items, day)` | one day for a column: where most of its work is, and by name the work elsewhere that the weather stops |
+| `sky.html(day, 'icon' \| 'chip' \| 'row')` | weather's own piece as markup |
+| `sky.warning(item)` | the amber mark on an item with a day that reaches a work limit: which day, and why |
+
+It stands on day headers and on the work itself. It never moves, blocks or hides anything.
 
 ## Undo
 

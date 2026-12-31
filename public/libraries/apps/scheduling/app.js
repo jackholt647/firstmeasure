@@ -3147,6 +3147,7 @@
     const bundleDrafts = placementKind === 'production' && productionScheduleBundleDrafts.length
       ? productionScheduleBundleDrafts
       : (activeDraft ? [activeDraft] : []);
+    let skyItems = null; // read once a drawing, and only for the forecast
     window.PlatformScheduleView.renderProjectRangeScheduler(mount, {
       Scheduling: window.PlatformScheduling,
       config: schedulingConfig,
@@ -3215,6 +3216,7 @@
       },
       expandedMonthDates,
       onMonthExpansionChange(nextDates){ expandedMonthDates = Array.isArray(nextDates) ? nextDates : []; },
+      daySky:(day, density) => { const sky = scheduleSky(); return sky.on() ? sky.html(sky.day(skyItems ||= scheduleSource.items(), day), density) : ''; },
       onDayOpen(date, { element } = {}){ openDayModal(`${date}T12:00:00`, { opener:element }); },
       onDraftChange(next){
         if (placementWaitingItem()) return;
@@ -3753,14 +3755,22 @@
     }
     return rounds;
   }
+  /* The forecast, for every view of the tab. Nothing is loaded without the company's switch. */
+  const NO_SKY = { on:() => false, at:() => null, day:() => null, html:() => '', warning:() => '' };
+  let skyOf = null;
+  function scheduleSky(){
+    const has = window.Portal?.appFlags?.has || window.PlatformAPI?.appFlags?.has;
+    if (typeof has !== 'function' || has('weather', 'forecast') !== true) return NO_SKY;
+    if (!window.FirstMateScheduleViews) { loadScheduleViews().then(renderWhenAvailabilityLands).catch(() => {}); return NO_SKY; }
+    return skyOf ||= window.FirstMateScheduleViews.sky({ orgId, changed:renderWhenAvailabilityLands });
+  }
   const heldByKeys = (event) => sourceItem(event).assignees.map((who) => who.key);
   const scheduleSource = {
     orgId, canEdit:canEditSchedule,
     escape:escapeHtml,
     subscribe(listener){ sourceListeners.add(listener); return () => sourceListeners.delete(listener); },
-    /** One day's weather where a job is, or null: off (`weather.forecast`), too far ahead, or not read yet (`weather` says when it is).
-     *  { condition, high_f, low_f, rain_chance, rain_in, gust_mph, night, alerts, limits } */
-    forecast(place, day){ return null; }, // filled when the forecast read (GP-777) is live
+    /** The weather where the work is (schedule-views/forecast.js): null and '' for a company without the forecast. */
+    get sky(){ return scheduleSky(); },
     /** Scheduled items that touch [from, until), under the header's filters. */
     items({ from, until } = {}){
       return shownScheduleItems().filter(eventIsScheduled).map(sourceItem)

@@ -270,6 +270,25 @@
     return lanes.map((lane) => (found.has(lane.key) ? { ...lane, color:found.get(lane.key) } : lane));
   }
 
+  /* ---- The forecast (forecast.js): nothing is loaded or asked for a company without the switch `weather.forecast`. ---- */
+  function sky({ orgId, changed }){
+    let reader = null, loading = null;
+    const on = () => { const has = window.Portal?.appFlags?.has || window.PlatformAPI?.appFlags?.has; return typeof has === 'function' && has('weather', 'forecast') === true; };
+    const get = () => {
+      if (!on()) return null;
+      if (!reader) loading ||= file('forecast.js').then(() => { reader = window.FirstMateScheduleViews.skyReader({ orgId, changed }); changed?.(); }).catch(() => {});
+      return reader;
+    };
+    return {
+      on,
+      at:(item, day) => get()?.at(item, day) || null,
+      day:(items, day) => get()?.day(items, day) || null,
+      html:(value, density, options) => (value && reader ? reader.html(value, density, options) : ''),
+      warning:(value) => (value && reader ? reader.warning(value) : ''),
+      destroy(){ reader?.destroy(); reader = null; }
+    };
+  }
+
   /* ---- Mounting ---- */
   /* options: { source, date, range, state, onChange(patch), onHeader() }. The host keeps date, range and state (the
    * view's own settings, plain data a saved view can hold) and draws the header from the handle's `header()`. */
@@ -347,7 +366,7 @@
 
   window.FirstMateScheduleViews = {
     define, get, load, mount, file, has:(id) => !!FILES[id], ids:() => Object.keys(FILES),
-    T, esc, clean, motion, drag, doubleBooked, colored, RANGES, period, periodTitle, step,
+    T, esc, clean, motion, drag, doubleBooked, colored, sky, RANGES, period, periodTitle, step,
     days:{ date, startOfDay, addDays, weekStart, dayKey, fromKey, between:daysBetween, same:sameDay, format, time }
   };
 })();

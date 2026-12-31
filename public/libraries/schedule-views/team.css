@@ -60,6 +60,10 @@
 .fst-n{flex:none;display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--c);color:#fff;font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums}
 .fst-mark{flex:none;font-size:9.5px;color:var(--fsv-text-3)}
 .fst-mark.bad{color:var(--bad)}
+.fst-mark.fsv-sky-stop{color:var(--fm-warning,#b54708)}
+.fst-head .fmf-day{pointer-events:auto}
+.fst-day .fmf-day{margin-left:5px;vertical-align:-3px}
+.fst-corner{display:flex;align-items:center;padding:0 10px}
 .fst-size{position:absolute;right:0;top:0;bottom:0;width:8px;cursor:ew-resize}
 .fst-size::after{content:'';position:absolute;right:3px;top:30%;bottom:30%;width:2px;border-radius:2px;background:currentColor;opacity:0;transition:opacity .15s var(--fsv-ease)}
 :is(.fst-stop,.fst-bar):hover .fst-size::after{opacity:.35}
@@ -82,6 +86,7 @@
   .fst-stop:not(.whole) .fst-n+.fst-text small{padding-left:19px}
   .fst-stop:not(.whole) small span{display:none}
   .fst-stop:not(.whole) .fst-mark{position:absolute;right:5px;bottom:7px}
+  .fst-stop:not(.whole) .fst-mark + .fst-mark{bottom:auto;top:7px}
   .fst-stop:not(.whole):is(.locked,.clash) .fst-text b{padding-right:12px}
 }
 @container stop (max-width:34px){.fst-stop .fst-text{display:none}}
