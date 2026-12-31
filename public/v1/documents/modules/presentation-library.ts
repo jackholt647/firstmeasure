@@ -60,6 +60,8 @@ export async function presentationCards(ctx: PlatformAuthContext, options: { arc
   // A fluid page is not a deck: the editor does not open it (`presentation_not_slides`).
   const decks = records.filter((module) => slides.get(cleanText(module.id))).sort((a, b) => cleanText(a.name).localeCompare(cleanText(b.name), undefined, { numeric: true }));
   const [pictured, using] = await Promise.all([withThumbnails(ctx.orgId, "presentation", decks, { drafts: edits }), edits ? proposalsUsing(ctx.orgId) : null]);
+  // New is one press away: what it can start from is drawn in the company's colors while the list is looked at.
+  if (edits) void presentationDecks(ctx).catch(() => null);
   return pictured.map((module) => ({
     ...moduleRow(module), ...(edits && cleanText(asObject(module.draft).name) ? { name: cleanText(asObject(module.draft).name) } : {}),
     status: module.status === "archived" ? "archived" : "active", slides: slides.get(cleanText(module.id)) || 0, ...(using ? { used_by: using.get(cleanText(module.id)) || [] } : {})

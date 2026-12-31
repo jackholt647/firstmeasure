@@ -244,7 +244,7 @@ test("the Good / Better / Best proposal: document, customer choice and presentat
   const completion: Line = await presentations.documentPresentationOptions(pctx, documentId);
   assert.equal(completion.presentation.moduleId, "preset_presentation_roofing_options");
   let shown: Line = await presentations.createPresentation(pctx, { documentId });
-  assert.deepEqual(shown.layout.pages.map((page: Line) => page.id), ["cover", "about", "good_roof", "anatomy", "compare", "addons", "estimate", "sign"]);
+  assert.deepEqual(shown.layout.pages.map((page: Line) => page.id), ["cover", "about", "found", "built", "compare", "colors", "addons", "estimate", "next", "sign", "pop_wood", "pop_chimney", "pop_attic"]);
   const comparison = Object.values(shown.layout.assemblies as Record<string, Line>).find((entry) => entry.type === "option_compare")!;
   assert.equal(comparison.config.source.id, "roof_package");
   let live = parts.stateFromPresentation(shown);

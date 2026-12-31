@@ -432,11 +432,17 @@
     });
     const deposit = arr(obj(p.pricing).schedule).filter((entry) => obj(entry).due_rule === 'on_signature').reduce((sum, entry) => sum + (Number(obj(entry).amount_cents) || 0), 0);
     const total = Number(totals.total_cents) || 0;
+    const groups = arr(offered.groups).map((group) => ({ id: text(obj(group).id), title: text(obj(group).label), options: arr(obj(group).options).filter((entry) => obj(entry).offered !== false).map(option) }));
+    const addons = arr(offered.optional).map(option);
+    // What every package comes with (tear-off, flashing, cleanup) belongs to no option, so it is in the price of each one of
+    // the first choice: a package then costs the same on every slide, and the choices add up to the total.
+    const picked = [...groups.flatMap((group) => group.options), ...addons].filter((entry) => entry.selected), main = groups.find((group) => group.options.some((entry) => entry.selected));
+    const rest = (Number(totals.subtotal_cents) || total) - picked.reduce((sum, entry) => sum + entry.price_cents, 0);
+    if (main && rest > 0) main.options.forEach((entry) => { entry.price_cents += rest; });
     return {
       revision: Number(p.revision) || 0,
       readonly: p.frozen === true || p.access === 'view',
-      groups: arr(offered.groups).map((group) => ({ id: text(obj(group).id), title: text(obj(group).label), options: arr(obj(group).options).filter((entry) => obj(entry).offered !== false).map(option) })),
-      addons: arr(offered.optional).map(option),
+      groups, addons,
       variants: arr(offered.variants),
       totals: { subtotal_cents: Number(totals.subtotal_cents) || 0, tax_cents: Number(totals.tax_cents) || 0, total_cents: total, deposit_cents: deposit, balance_cents: total - deposit },
       values: {},

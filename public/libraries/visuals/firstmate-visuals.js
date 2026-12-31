@@ -184,6 +184,12 @@
     const made = plan(visual, config), { layers, start, full, finished, before, from, views } = made;
     const show = Object.assign({ choices: true, layers: true, views: true }, obj(config.show));
     const state = { choices: made.choices, layers: made.initial(), active: '', view: start.view || '', cut: false, spread: false, playing: false };
+    /** Another product in the color that was on, when it comes in it. */
+    const sameColor = (ref, choice) => {
+      const { id, color } = splitRef(ref), was = splitRef(state.choices[choice]); if (color || !was.color || was.id === id) return full(ref);
+      const name = arr(obj(obj(visual.materials)[was.id]).colors).find((entry) => entry.id === was.color)?.name, like = arr(obj(obj(visual.materials)[id]).colors).find((entry) => entry.id === was.color || (name && plain(entry.name) === plain(name)));
+      return full(like ? `${id}#${like.id}` : ref);
+    };
     let view = null, gone = false, timer = null, waiting = null, current = arr(set.choices)[0]?.id || '';
 
     const emit = (event) => { try { opts.onEvent?.(event); } catch (e) { /* host callback */ } };
@@ -195,7 +201,7 @@
       const ask = obj(input);
       if (ask.do !== 'play') stop();
       if (ask.do === 'look') { state.view = ask.view || ''; view?.look(ask.view ? views.find((entry) => entry.id === ask.view) : ask); }
-      else if (ask.do === 'choose') choose(ask.choice, full(ask.option), by);
+      else if (ask.do === 'choose') choose(ask.choice, sameColor(ask.option, ask.choice), by);
       else if (ask.do === 'layers') { const wanted = ask.show; layersTo(Array.isArray(wanted) ? wanted : wanted === 'none' ? [] : from[wanted] && wanted !== 'layers' ? from[wanted]() : upTo(wanted), typeof wanted === 'string' && !from[wanted] ? wanted : wanted === 'before' ? 'before' : ''); }
       else if (ask.do === 'step') { const all = finished(), at = all.filter((id) => state.layers.includes(id)).length + (Number(ask.by) || 1), next = Math.max(1, Math.min(all.length, at)); layersTo(all.slice(0, next), all[next - 1]); }
       else if (ask.do === 'play') play();
@@ -236,7 +242,7 @@
         const link = obj(obj(config.links)[choice.id]), picked = link.group && optionsOf(link).find((option) => option.selected);
         if (!picked || optionFor(choice, link, state.choices[choice.id]) === picked.id) return;
         const found = lookOf(picked, choice, visual.materials, link);
-        if (found) choose(choice.id, full(found), 'estimate');
+        if (found) choose(choice.id, sameColor(found, choice.id), 'estimate');
       });
       draw();
     }
