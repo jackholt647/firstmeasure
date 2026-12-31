@@ -9,7 +9,7 @@
 .fmr-said{flex:1!important;display:grid;min-height:0}
 
 /* Name on the left, search in the middle, two icons on the right. */
-.fmr-head{display:grid;grid-template-columns:1fr minmax(0,420px) 1fr;align-items:center;gap:16px;padding:16px var(--fms-pad) 8px}
+.fmr-head{display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,420px) minmax(max-content,1fr);align-items:center;gap:16px;padding:16px var(--fms-pad) 8px}
 .fmr-name{display:flex;align-items:center;gap:12px;min-width:0}
 .fmr-name>i{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:10px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:18px}
 .fmr-name>h1{overflow:hidden;margin:0;color:var(--fm-text,#101828);font-size:24px;font-weight:650;line-height:1.2;text-overflow:ellipsis;white-space:nowrap}
