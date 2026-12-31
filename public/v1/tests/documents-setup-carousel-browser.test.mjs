@@ -17,7 +17,7 @@ test('the style carousel turns with a mouse drag, slides the wrapping card in an
     const page = await browser.newPage({ viewport: { width: 1400, height: 900 } }), errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.setContent('<div class="gxs"><div class="gxs-step" style="height:760px;display:flex;flex-direction:column;padding:24px"><div class="gxs-body" style="flex:1 1 auto;min-height:0;display:flex;flex-direction:column"></div></div></div>');
-    for (const name of ['doc-model/firstmate-doc-model.js', 'doc-widgets/firstmate-doc-widgets.js', 'doc-renderer/firstmate-doc-renderer.js']) await page.addScriptTag({ content: await lib(name) });
+    for (const name of ['doc-model/firstmate-doc-model.js', 'doc-widgets/firstmate-doc-widgets.js', 'doc-widgets/slide-widgets.js', 'doc-renderer/firstmate-doc-renderer.js']) await page.addScriptTag({ content: await lib(name) });
     await page.addScriptTag({ type: 'module', content: (await lib('guided-experiences/documents-setup.js')) + '\nwindow.__mount = mount;' });
     await page.waitForFunction(() => typeof window.__mount === 'function');
     await page.evaluate(() => {
@@ -79,7 +79,7 @@ test('the wording step edits the template copy beside its document', async () =>
     const page = await browser.newPage({ viewport: { width: 1400, height: 900 } }), errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.setContent('<div class="gxs"><div class="gxs-step" style="height:760px;display:flex;flex-direction:column;padding:24px"><div class="gxs-title-actions"></div><div class="gxs-body" style="flex:1 1 auto;min-height:0;display:flex;flex-direction:column"></div></div></div>');
-    for (const name of ['doc-model/firstmate-doc-model.js', 'doc-widgets/firstmate-doc-widgets.js', 'doc-renderer/firstmate-doc-renderer.js']) await page.addScriptTag({ content: await lib(name) });
+    for (const name of ['doc-model/firstmate-doc-model.js', 'doc-widgets/firstmate-doc-widgets.js', 'doc-widgets/slide-widgets.js', 'doc-renderer/firstmate-doc-renderer.js']) await page.addScriptTag({ content: await lib(name) });
     await page.addScriptTag({ type: 'module', content: (await lib('guided-experiences/documents-setup.js')) + '\nwindow.__mount = mount;' });
     await page.waitForFunction(() => typeof window.__mount === 'function');
     await page.evaluate(() => {
@@ -181,7 +181,7 @@ test('the wording step lists its parts, which can be added and deleted', async (
     const page = await browser.newPage({ viewport: { width: 1400, height: 900 } }), errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.setContent('<div class="gxs"><div class="gxs-step" style="height:760px;display:flex;flex-direction:column;padding:24px"><div class="gxs-title-actions"></div><div class="gxs-body" style="flex:1 1 auto;min-height:0;display:flex;flex-direction:column"></div></div></div>');
-    for (const name of ['doc-model/firstmate-doc-model.js', 'doc-widgets/firstmate-doc-widgets.js', 'doc-renderer/firstmate-doc-renderer.js']) await page.addScriptTag({ content: await lib(name) });
+    for (const name of ['doc-model/firstmate-doc-model.js', 'doc-widgets/firstmate-doc-widgets.js', 'doc-widgets/slide-widgets.js', 'doc-renderer/firstmate-doc-renderer.js']) await page.addScriptTag({ content: await lib(name) });
     await page.addScriptTag({ type: 'module', content: (await lib('guided-experiences/documents-setup.js')) + '\nwindow.__mount = mount;' });
     await page.waitForFunction(() => typeof window.__mount === 'function');
     await page.evaluate(() => {
@@ -267,7 +267,7 @@ test('on a phone the wording scrolls above the document and says how much is lef
     const page = await browser.newPage({ viewport: { width: 390, height: 760 }, hasTouch: true }), errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.setContent('<div class="gxs"><div class="gxs-step" style="height:620px;display:flex;flex-direction:column;padding:6px 16px 20px;box-sizing:border-box"><div class="gxs-title-actions"></div><div class="gxs-body" style="flex:1 1 auto;min-height:0;display:flex;flex-direction:column"></div></div></div>');
-    for (const name of ['doc-model/firstmate-doc-model.js', 'doc-widgets/firstmate-doc-widgets.js', 'doc-renderer/firstmate-doc-renderer.js']) await page.addScriptTag({ content: await lib(name) });
+    for (const name of ['doc-model/firstmate-doc-model.js', 'doc-widgets/firstmate-doc-widgets.js', 'doc-widgets/slide-widgets.js', 'doc-renderer/firstmate-doc-renderer.js']) await page.addScriptTag({ content: await lib(name) });
     await page.addScriptTag({ type: 'module', content: (await lib('guided-experiences/documents-setup.js')) + '\nwindow.__mount = mount;' });
     await page.waitForFunction(() => typeof window.__mount === 'function');
     await page.evaluate(() => {

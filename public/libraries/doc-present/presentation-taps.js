@@ -19,7 +19,8 @@
   const PLAYS = /^doc\.(video|audio|video_swipe)@/, MODES = [['toggle', 'Show or hide'], ['show', 'Show'], ['hide', 'Hide'], ['only', 'Show only this']];
 
   const CSS_TEXT = `
-.fmpe-pops{display:flex;justify-content:center;gap:3px;height:22px;padding:0 2px}
+.fmpe .fmwe-ch-pstrip.fmpe-tall:not(.hidden){max-height:156px}.fmpe .fmwe-ch-pagecard .label{flex:none}
+.fmpe-pops{flex:none;display:flex;justify-content:center;gap:3px;height:22px;padding:0 2px}
 .fmpe .fmpe-pop{display:flex;align-items:center;gap:5px;min-width:22px;height:20px;padding:0 6px;border:0;border-radius:7px;background:var(--fm-surface-3,#eef0f3);color:var(--fm-text-3,#667085);font:inherit;font-size:9.5px;font-weight:700;line-height:1;cursor:pointer;overflow:hidden;transition:background .14s ease,color .14s ease}
 .fmpe-pop i{flex:none;font-size:9px}.fmpe-pop span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fmpe .fmpe-pop:hover{color:var(--fm-text,#101828)}.fmpe .fmpe-pop.on{background:var(--fmwe-primary);color:#fff}
@@ -152,7 +153,15 @@
       for (const key of Object.keys(next)) if (next[key] === undefined || next[key] === null) delete next[key];
       const size = Actions().popupSize({ popup: next }, M.paperDimensions(doc)), commands = [{ type: 'page.set', page_id: id, prop: 'popup', value: next }];
       // What reaches the edges goes on reaching them.
-      arr(page.children).forEach((node) => { const f = obj(node.frame), change = {}; if (Math.abs(f.w - before.w) < 1.5 && !f.x) change.w = size.w; if (Math.abs(f.h - before.h) < 1.5 && !f.y) change.h = size.h; if (Object.keys(change).length) commands.push({ type: 'node.set', node_id: node.id, prop: 'frame', value: { ...f, ...change } }); });
+      // The rest keeps its place in it: a pop-up turned from a side into a window is not left half empty or cut off.
+      const wide = size.w / before.w, tall = size.h / before.h, near = (value) => Math.round(value * 100) / 100;
+      const fit = (node) => { const f = obj(node.frame), high = typeof f.h === 'number', still = node.type === 'text'; return { ...f, x: near(f.x * wide), y: near(f.y * tall), w: near(f.w * wide), ...(high ? { h: near(still ? Math.max(f.h, f.h * tall) : f.h * tall) } : {}) }; };
+      const inner = (list) => arr(list).map((child) => ({ ...child, frame: fit(child), ...(arr(child.children).length ? { children: inner(child.children) } : {}) }));
+      if (Math.abs(wide - 1) > .002 || Math.abs(tall - 1) > .002) arr(page.children).forEach((node) => {
+        const f = obj(node.frame), whole = Math.abs(f.w - before.w) < 1.5 && !f.x;
+        commands.push({ type: 'node.set', node_id: node.id, prop: 'frame', value: { ...fit(node), ...(whole ? { x: 0, w: size.w } : {}), ...(Math.abs(f.h - before.h) < 1.5 && !f.y ? { y: 0, h: size.h } : {}) } });
+        if (arr(node.children).length && node.type === 'frame') commands.push({ type: 'node.set', node_id: node.id, prop: 'children', value: inner(node.children) });
+      });
       apply(commands, 'popup-look');
       visual().zoom('fit-width');
     }
@@ -161,6 +170,7 @@
     function strip(card, entry) {
       const doc = getDocCached(), list = Actions().popupsOf(doc, entry.id), now = current();
       if (list.some((page) => page.id === now)) { card.classList.add('fmpe-holds'); requestAnimationFrame(() => { if (card.isConnected) card.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }); }
+      card.parentElement?.classList.toggle('fmpe-tall', Actions().popups(doc).length > 0);
       if (!list.length) return;
       const row = el('div', 'fmpe-pops'), shown = list.slice(0, 5);
       shown.forEach((page) => {

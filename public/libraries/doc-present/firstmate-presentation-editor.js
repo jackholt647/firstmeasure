@@ -73,7 +73,7 @@
 .fmpe .fmwe-ch-pagecard .label b{flex:none;font-weight:900;color:var(--fm-text-4,#98a2b3);font-variant-numeric:tabular-nums}
 .fmpe .fmwe-ch-pagecard.active .label b{color:inherit}
 .fmpe .fmwe-ch-pagecard .label span{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.fmpe-chips{display:flex;align-items:center;justify-content:center;gap:3px;height:18px}
+.fmpe-chips{flex:none;display:flex;align-items:center;justify-content:center;gap:3px;height:18px}
 .fmpe .fmpe-chip{flex:none;min-width:18px;height:16px;padding:0 4px;border:1px solid var(--fm-border,#d5dae2);border-radius:8px;background:var(--fm-surface,#fff);color:var(--fm-text-3,#667085);font:inherit;font-size:9px;font-weight:800;line-height:1;display:inline-grid;place-items:center;cursor:pointer;font-variant-numeric:tabular-nums}
 .fmpe .fmpe-chip:hover{border-color:var(--fmwe-primary);color:var(--primary-readable,var(--fmwe-primary))}
 .fmpe .fmpe-chip.on{border-color:var(--fmwe-primary);background:var(--fmwe-primary);color:#fff}
@@ -539,11 +539,16 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
         setTimeout(() => overlay.remove(), 180);
         player = null;
         // Back in the editor on the slide that was showing.
-        const page = slidesOf(getDoc())[at.page];
-        if (page && page.id !== currentId()) visual.showPage(page.id);
+        const page = slidesOf(getDoc())[at.page], here = inPopup && inPopup === currentId() ? global.FMPresentActions.owners(getDoc()).get(inPopup) : currentId();
+        if (page && page.id !== here) visual.showPage(page.id);
         visual.root.querySelector('.fmde-root')?.focus({ preventScroll: true });
       };
-      const onFull = () => { if (document.fullscreenElement === overlay) wentFull = true; else if (wentFull) close(); };
+      // Esc leaves the full screen: with a pop-up open it only puts that away. A video's own full screen is not ours to close.
+      const onFull = () => {
+        if (document.fullscreenElement === overlay) { wentFull = true; return; }
+        if (!wentFull || document.fullscreenElement) return;
+        if (overlay.querySelector('.fmdp-pop')) { wentFull = false; instance.close(); } else close();
+      };
       const instance = Present.mount(overlay, {
         document: resolved(doc), theme: opts.theme, themeContext: opts.themeContext, mediaUrl: obj(opts.media).url,
         start: { page: pageIndex(doc), step: 0 },
@@ -1045,6 +1050,8 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
       if (!starter || !page) return null;
       const node = starter.build(M, centered(doc, starter.size.w, starter.size.h));
       node.frame = Object.assign({}, node.frame, { z: topZ(page) + 1 });
+      // What it holds is written in light words on a dark slide, as the widgets do for themselves.
+      if (pageEl() && global.FMSlideWidgets.onDark(pageEl())) (function light(entry) { if (text(obj(obj(entry.style).fill).color)) return; arr(obj(entry.props).blocks).forEach((block) => arr(block.runs).forEach((run) => { run.color = '#ffffff'; })); arr(entry.children).forEach(light); })(node);
       const result = apply([{ type: 'node.insert', node, page_id: page.id }]);
       if (result && result.ok === false) { toast('Could not add that here.', false); return null; }
       visual.select([node.id]);

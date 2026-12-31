@@ -288,6 +288,32 @@
   const ACTION = { key: 'action', label: T('sw_action', 'When tapped'), kind: 'action' };
   const PHOTO = (key, label) => ({ key, label, kind: 'media', accept: 'image/*', mediaKind: 'image' });
   const defs = [];
+  /** How light what is painted there is (0 to 1), or null when it cannot be told (nothing there, a photo by itself). */
+  const lightOf = (el) => {
+    const look = root.getComputedStyle(el), painted = look.backgroundImage !== 'none' ? look.backgroundImage : look.backgroundColor;
+    const tones = (words) => { const found = [...words.matchAll(/rgba?\(([^)]+)\)/g)].map((hit) => hit[1].split(/[\s,/]+/).map(Number)).filter((part) => (part[3] ?? 1) > .35); return found.length ? found.reduce((sum, [r, g, b]) => sum + (.299 * r + .587 * g + .114 * b) / 255, 0) / found.length : null; };
+    const own = tones(painted);
+    if (own !== null) return own;
+    // A shape is drawn, not filled in: its paint, or the shade laid over its picture.
+    const shape = [...(el.querySelector(':scope>svg')?.children || [])].find((node) => node.tagName !== 'defs'), shade = el.querySelector(':scope>svg [data-fmdoc-fill-overlay]');
+    for (const node of [shape, shade]) if (node) { const ink = root.getComputedStyle(node); if (Number(ink.fillOpacity) > .35) { const light = tones(ink.fill); if (light !== null) return light; } }
+    return null;
+  };
+  /** Whether something stands on a dark ground: the nearest fill behind it, an element's or the slide's. */
+  function onDark(el) {
+    if (!el?.isConnected || !root?.getComputedStyle) return false;
+    const page = el.closest('.fmdoc-page'), box = (el.closest('[data-node-id]') || el).getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2, order = (node) => Number(root.getComputedStyle(node).zIndex) || 0;
+    const covers = (node) => { const r = node.getBoundingClientRect(); return r.width >= box.width * .8 && r.left <= x && r.right >= x && r.top <= y && r.bottom >= y; };
+    /** The fills of these elements under `z`, the nearest first. */
+    const among = (list, z) => { for (const node of [...list].filter((other) => other.hasAttribute('data-node-id') && order(other) <= z && covers(other)).sort((a, b) => order(a) - order(b)).reverse()) { const light = lightOf(node); if (light !== null) return light; } return null; };
+    let light = el === page ? among(page.children, 0) : null;
+    for (let at = el === page ? page : el.closest('[data-node-id]'), first = true; light === null && at; at = at.parentElement, first = false) {
+      if (!first || at === page) light = lightOf(at);
+      if (light !== null || at === page) break;
+      const before = [...(at.parentElement?.children || [])]; light = at.hasAttribute('data-node-id') ? among(before.filter((other) => other !== at && (order(other) < order(at) || before.indexOf(other) < before.indexOf(at))), order(at)) : null;
+    }
+    return light !== null && light < .45;
+  }
   /** draw(box, config, on): `on` is { ctx, still, live, edit, tidy(fn), words(el, setting, value), picture(el, setting) }. */
   function define(spec) {
     const { draw: _draw, name, about, ...rest } = spec;
@@ -298,7 +324,8 @@
       const look = arr(arr(spec.configPanel).find((field) => field.key === 'look')?.options).map((option) => option.value);
       if (look.length) box.dataset.look = look.includes(config.look) ? config.look : look[0];
       if (text(config.accent)) box.style.setProperty('--sw-accent', config.accent);
-      if (text(config.ink)) box.style.setProperty('--sw-ink', config.ink);
+      // Words are light on a dark slide unless a colour was chosen. The page is put together first.
+      if (text(config.ink)) box.style.setProperty('--sw-ink', config.ink); else { const ground = () => { if (onDark(box)) box.style.setProperty('--sw-ink', '#fff'); }; queueMicrotask(() => (box.isConnected ? ground() : root?.requestAnimationFrame?.(ground))); }
       if (num(config.size, 0)) box.style.setProperty('--sw-size', `${num(config.size, 12)}pt`);
       if (config.round !== undefined && config.round !== null && config.round !== '') box.style.setProperty('--sw-round', `${num(config.round, 10)}pt`);
       el.appendChild(box);
@@ -674,10 +701,10 @@
     if (!now?.head || !items.length) return node;
     const next = JSON.parse(JSON.stringify(node)), head = next.children.find((child) => child.id === now.head.id), holder = { w: Number(node.frame.w), h: Number(node.frame.h) }, group = text(obj(next.children.find((child) => text(obj(child.props).group))?.props).group) || M.generateId('grp'), config = head.props.config;
     if (look) config.look = look;
-    const keep = [];
+    const keep = [], color = next.children.flatMap((child) => arr(child.children)).map((child) => arr(obj(arr(obj(child.props).blocks)[0]).runs)[0]?.color).find(Boolean);
     const list = items.map((item, index) => {
       const at = scaled(HEADS[now.kind](config.look, index, items.length, holder), holder), old = next.children.find((child) => child.id === item.pane), label = text(item.label) || `${index + 1}`;
-      const pane = old || frameNode(M, label, at, { group, fmde_group: false }, [words(M, T('sw_write_here', 'Write here'), { x: 0, y: 0, w: at.w, h: 40 })]);
+      const pane = old || frameNode(M, label, at, { group, fmde_group: false }, [words(M, T('sw_write_here', 'Write here'), { x: 0, y: 0, w: at.w, h: 40 }, { color })]);
       if (old) { const wide = at.w / Number(old.frame.w), tall = at.h / Number(old.frame.h); if (Math.abs(wide - 1) > .01 || Math.abs(tall - 1) > .01) pane.children = arr(pane.children).map((child) => ({ ...child, frame: { ...child.frame, x: round(child.frame.x * wide), w: round(child.frame.w * wide), y: round(child.frame.y * tall), h: round(child.frame.h * tall) } })); }
       pane.name = label; pane.frame = { ...pane.frame, ...at, z: 2 };
       pane.props = { ...pane.props, group, hidden: index > 0 };
@@ -1444,5 +1471,5 @@
     { id: 'file', name: T('sw_pdf', 'PDF pages'), icon: 'fa-file-pdf', style: 'full', build: (M, size) => [widgetNode(M, 'doc.pdf_pages', { x: 0, y: 0, w: size.w, h: size.h }, { round: 0 })] },
     { id: 'monthly', name: T('sw_calculator', 'Calculator'), icon: 'fa-calculator', style: 'window', build: (M, size) => [title(M, T('sw_monthly', 'What it is a month'), size), widgetNode(M, 'doc.calculator', under(size))] }
   ];
-  return { ICONS, CHOICES, definitions: defs, starters, popups, panes, setPanes, evaluate, videoSource, seconds, openViewer, whenSeen, pictureBox };
+  return { ICONS, CHOICES, definitions: defs, starters, popups, panes, setPanes, evaluate, videoSource, seconds, openViewer, whenSeen, pictureBox, onDark };
 });

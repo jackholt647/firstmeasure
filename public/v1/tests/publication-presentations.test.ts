@@ -472,3 +472,32 @@ test("a presentation send that names no usable signer changes nothing, and in pe
   assert.match(String(sent.previewUrl), /\/customer_portal\/preview\.php\?.*document=/);
   assert.equal(sent.presentation.frozen, true);
 });
+
+test("a customer's link gives out the pictures and videos its presentation shows, and nothing else", async () => {
+  if (!app) { app = await (await import("../src/app.js")).buildApp(); await app.ready(); }
+  const film = Buffer.from(Array.from({ length: 4000 }, (_, at) => at % 251)), png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+  const store = async (fileName: string, contentType: string, bytes: Buffer, metadata: object = {}) => String(any(await storage.storeMediaUpload(orgId, { ownerType: "organization", ownerId: orgId, fileName, contentType, bytes, metadata } as any)).id);
+  const shownVideo = await store("walk-around.mp4", "video/mp4", film), shownPhoto = await store("front.png", "image/png", png), drawing = await store("mark.svg", "image/svg+xml", Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'><script>1</script></svg>")), notShown = await store("someone-else.png", "image/png", png), receipt = await store("receipt.png", "image/png", png, { document_type: "receipt" });
+  const layout = slides(), at = (media: string) => `/v1/platform/organizations/${orgId}/media/${media}/file`;
+  const node = (id: string, widget: string, config: object) => model.createNode("widget", { id, frame: { x: 40, y: 300, w: 200, h: 120 }, props: { widget: `${widget}@1`, config } });
+  layout.pages[0].children.push(node("w_video", "doc.video", { media: { media_id: shownVideo }, poster: { url: at(shownPhoto) } }), node("w_mark", "doc.photo", { media: { media_id: drawing } }), node("w_receipt", "doc.photo", { media: { media_id: receipt } }));
+  const module = any(await presentations.publishPresentation(ctx, presentations.scopePresentationDefinition({ name: "With a film", customerContract: "review", layout }))), document = await draft();
+  const made = any(await presentations.createPresentation(ctx, { documentId: document.id, moduleId: module.moduleId || module.id })), share = any(await presentations.sharePresentation(ctx, made.id, { expectedRevision: made.revision, access: "view", recipients: [{ name: "Pat", email: "pat@example.test" }] }));
+  const base = `/v1/document-modules/public/presentations/${encodeURIComponent(share.token)}`, get = (id: string, headers: Record<string, string> = {}, token = base) => app.inject({ method: "GET", url: `${token}/media/${id}`, headers });
+  const customer = any(await presentations.publicPresentation(share.token));
+  assert.equal(JSON.stringify(customer).includes("neighbours' roofs"), false, "speaker notes stay with the company");
+  assert.equal(customer.layout.pages[0].children.find((entry: any) => entry.id === "w_video").props.config.poster.url, `${base}/media/${shownPhoto}`);
+  assert.equal(JSON.stringify(customer).includes("/v1/platform/organizations/"), false, "nothing points at an address the customer cannot read");
+
+  const whole = await get(shownVideo);
+  assert.equal(whole.statusCode, 200); assert.equal(whole.headers["content-type"], "video/mp4"); assert.deepEqual(whole.rawPayload, film);
+  const some = await get(shownVideo, { range: "bytes=100-199" });
+  assert.equal(some.statusCode, 206); assert.equal(some.headers["content-range"], "bytes 100-199/4000"); assert.deepEqual(some.rawPayload, film.subarray(100, 200));
+  assert.equal((await get(shownPhoto)).headers["content-type"], "image/png");
+  const drawn = await get(drawing);
+  assert.match(String(drawn.headers["content-disposition"]), /^attachment/, "what could run in a page is only downloaded"); assert.equal(drawn.headers["content-type"], "application/octet-stream");
+  for (const [id, why] of [[notShown, "not in this presentation"], [receipt, "a receipt, though a slide names it"], ["media_nothing", "nothing there"]] as const) assert.equal((await get(id)).statusCode, 404, why);
+  assert.equal((await get(shownVideo, {}, `${base}x`)).statusCode, 404);
+  await presentations.revokePresentationShare(ctx, made.id, share.share.id);
+  assert.notEqual((await get(shownVideo)).statusCode, 200, "a link taken back gives out nothing");
+});

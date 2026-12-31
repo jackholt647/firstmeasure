@@ -1435,3 +1435,15 @@ the sales tax report and reminders by issue and due date.
 
 **Why it can wait.** An organization has hundreds of these, not hundreds of thousands, and reminders are off until
 switched on. Linked from docs/architecture/payments.md.
+
+## The click widgets load with the portal, and a video without a signed address is read whole for each range
+
+**What happens.** `libraries/doc-widgets/slide-widgets.js` (about 53 KB gzipped) is on the page from the start, because
+anything that draws a document may meet one of its widgets. Where storage gives no signed address,
+`platform/media_send.ts` reads the whole file to answer each range a video asks for.
+
+**Where the change goes.** Give the renderer a way to load a widget's file when it first meets an unknown one, and read
+ranges from storage.
+
+**Why it can wait.** The file is parsed once and does nothing until a widget is drawn, and on dev and production videos are
+played from storage by a signed address. Linked from docs/architecture/presentation-visuals.md.

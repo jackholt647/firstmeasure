@@ -196,7 +196,7 @@ test("cards for two people, with what is missing said beside each name", async (
 
 /** A piece open in its editor (openPiece), alone: with Setup in the editor's tray. */
 async function openPiece(page: Page, id: string) {
-  for (const src of ["doc-widgets/firstmate-doc-widgets", "color-picker/firstmate-color-picker", "doc-parts/firstmate-doc-parts", "doc-editor/firstmate-doc-editor", "doc-widgets/widget-previews", "doc-editor/sample-previews", "doc-editor/widget-tray", "visual-editor/firstmate-visual-editor", "editor-frame/editor-frame"]) await page.addScriptTag({ url: `/libraries/${src}.js` });
+  for (const src of ["doc-widgets/firstmate-doc-widgets", "doc-widgets/slide-widgets", "color-picker/firstmate-color-picker", "doc-parts/firstmate-doc-parts", "doc-editor/firstmate-doc-editor", "doc-widgets/widget-previews", "doc-editor/sample-previews", "doc-editor/widget-tray", "visual-editor/firstmate-visual-editor", "editor-frame/editor-frame"]) await page.addScriptTag({ url: `/libraries/${src}.js` });
   await page.evaluate((id) => { const w = window as any, host = document.querySelector<HTMLElement>("#host")!; host.className = ""; host.style.cssText = "height:100vh;padding:0"; w.view = w.library.openPiece(host, { orgId: "org", itemId: id, agent: false, back: () => { w.left = true; } }); }, id);
   await page.locator(".fmde-stage .fmdoc-page").first().waitFor();
   await page.locator(".fmde-open-panel-btn:visible").first().click();

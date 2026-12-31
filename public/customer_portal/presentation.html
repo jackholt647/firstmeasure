@@ -133,6 +133,8 @@ html,body{margin:0;height:100%;background:#0b0d12;font-family:Inter,"Segoe UI",s
         })),
         onError: (error) => toast(error && error.message ? error.message : 'That choice could not be saved.')
       },
+      // What this presentation shows is read with its own link; the server gives nothing else.
+      mediaUrl: (media, variant) => !media ? '' : typeof media === 'string' ? media : media.url || (media.media_id ? base + '/media/' + encodeURIComponent(media.media_id) + (variant ? '?variant=' + encodeURIComponent(variant) : '') : ''),
       onAction: (name) => { if (name === 'sign' || name === 'send') finish(name); },
       onExit: () => {}
     });

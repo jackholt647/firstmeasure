@@ -177,15 +177,6 @@
 .fmdoc-li-inline-video svg { width: 12pt; height: 12pt; }
 .fmdoc-li-inline-caption { font-size: 6.5pt; font-weight: 600; color: #667085; width: 100%; }
 /* ── doc.media_popup ──────────────────────────────────────────────────────── */
-.fmdoc-media-popup { display: flex; flex-direction: column; gap: 3pt; align-items: flex-start; margin: 0; }
-.fmdoc-media-popup-thumb { position: relative; border-radius: 4pt; overflow: hidden; border: 0.6pt solid rgba(15,23,42,.16); background: #eef1f6; }
-.fmdoc-media-popup-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.fmdoc-media-popup-thumb .fmdoc-media-chip-glyph { position: absolute; right: 3pt; bottom: 3pt; width: 10pt; height: 10pt; }
-.fmdoc-media-popup--interactive .fmdoc-media-popup-thumb { cursor: zoom-in; }
-.fmdoc-media-popup-video { display: flex; align-items: center; justify-content: center; background: #111827; }
-.fmdoc-media-popup-video svg { width: 40%; height: 40%; }
-.fmdoc-media-popup-caption { font-size: 7.5pt; font-weight: 700; color: #475467; }
-.fmdoc-media-popup-url { font-size: 6.8pt; color: #667085; word-break: break-all; max-width: 160pt; }
 /* ── shared lightbox overlay (app space — px, fixed) ─────────────────────── */
 .fmdoc-lightbox { position: fixed; inset: 0; z-index: 2147483560; display: flex; align-items: center; justify-content: center; padding: 28px; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
 .fmdoc-lightbox-backdrop { position: absolute; inset: 0; background: rgba(10,14,24,.82); }

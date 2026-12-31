@@ -52,7 +52,8 @@
   // ---- each widget ---------------------------------------------------------------------------------------------
   // samples: situations to look at. data is what the server would resolve; config and output apply to the preview only.
   // settings: what the tray offers, in plain words; advanced ones are under More settings. The keys are the widget's own
-  // config keys (tests/document-widgets.test.ts checks them).
+  // config keys (tests/document-widgets.test.ts checks them). Without any, the tray shows the widget's own settings
+  // (slide-widgets.js), which are in plain words already.
 
   const WIDGETS = {
     'doc.line_items': {
@@ -129,28 +130,23 @@
     'doc.photo_grid': {
       explain: ['Photos you choose here, or the project’s when the document is made.'],
       samples: [{ id: 'six', title: 'Six photos', data: { media: PHOTOS } }, { id: 'two', title: 'Two photos', data: { media: PHOTOS.slice(0, 2) } }],
-      preview: [{ key: 'count', kind: 'range', label: 'Number of photos', input: 'media', min: 1, max: 12 }],
-      settings: [{ key: 'columns', label: 'Photos across', kind: 'range', min: 1, max: 6 }, { key: 'captions', label: 'Captions', kind: 'toggle' }, { key: 'media', label: 'Always show these photos', kind: 'list', advanced: true }]
+      preview: [{ key: 'count', kind: 'range', label: 'Number of photos', input: 'media', min: 1, max: 12 }]
     },
     'doc.photo_carousel': {
       explain: ['One photo at a time on a screen; printed, it shows the first.'],
-      samples: [{ id: 'five', title: 'Five photos', data: { media: PHOTOS.slice(0, 5) } }, { id: 'two', title: 'Two photos', data: { media: PHOTOS.slice(1, 3) } }],
-      settings: [{ key: 'captions', label: 'Captions', kind: 'toggle' }, { key: 'autoplay', label: 'Move on by itself', kind: 'toggle' }, { key: 'fit', label: 'Fit', kind: 'select', options: FIT }, { key: 'interval_ms', label: 'Time on each photo, in milliseconds', kind: 'number', min: 1000, advanced: true }, { key: 'media', label: 'Photos', kind: 'list', advanced: true }]
+      samples: [{ id: 'five', title: 'Five photos', data: { media: PHOTOS.slice(0, 5) } }, { id: 'two', title: 'Two photos', data: { media: PHOTOS.slice(1, 3) } }]
     },
     'doc.video': {
       explain: ['Plays on a screen. Printed, it shows its picture.'],
-      samples: [{ id: 'walkthrough', title: 'A walk-around', data: { url: 'https://www.youtube.com/watch?v=sample', poster: { url: `${PHOTO_BASE}walkaround-poster.jpg` } } }, { id: 'project', title: 'A project video', data: { url: 'https://www.youtube.com/watch?v=sample', poster: PHOTOS[2] } }],
-      settings: [{ key: 'media', label: 'Video', kind: 'media' }, { key: 'url', label: 'Or a web address', kind: 'text' }, { key: 'caption', label: 'Caption', kind: 'text' }, { key: 'poster', label: 'Picture before it plays', kind: 'media', advanced: true }]
+      samples: [{ id: 'walkthrough', title: 'A walk-around', data: { url: 'https://www.youtube.com/watch?v=sample', poster: { url: `${PHOTO_BASE}walkaround-poster.jpg` } } }, { id: 'project', title: 'A project video', data: { url: 'https://www.youtube.com/watch?v=sample', poster: PHOTOS[2] } }]
     },
     'doc.media_popup': {
       explain: ['A small picture that opens larger when it is clicked.'],
-      samples: [{ id: 'photo', title: 'A photo', data: { media: PHOTOS[3] } }, { id: 'wide', title: 'The whole house', data: { media: PHOTOS[0] } }],
-      settings: [{ key: 'media', label: 'Photo', kind: 'media' }, { key: 'video_url', label: 'Or a video’s address', kind: 'text' }, { key: 'caption', label: 'Caption', kind: 'text' }, { key: 'thumb_size_pt', label: 'Size', kind: 'range', min: 32, max: 160 }]
+      samples: [{ id: 'photo', title: 'A photo', data: { media: PHOTOS[3] } }, { id: 'wide', title: 'The whole house', data: { media: PHOTOS[0] } }]
     },
     'doc.audio': {
       explain: ['A recording played from the page.'],
-      samples: [{ id: 'note', title: 'A voice note', data: { media: { url: AUDIO } } }, { id: 'titled', title: 'With a title', config: { title: 'A note from your estimator' }, data: { media: { url: AUDIO } } }],
-      settings: [{ key: 'title', label: 'Title', kind: 'text' }, { key: 'media', label: 'Recording', kind: 'media' }, { key: 'url', label: 'Or a web address', kind: 'text', advanced: true }]
+      samples: [{ id: 'note', title: 'A voice note', data: { media: { url: AUDIO } } }, { id: 'titled', title: 'With a title', config: { title: 'A note from your estimator' }, data: { media: { url: AUDIO } } }]
     },
     'doc.qr': {
       explain: ['Opens the document’s own page unless you give an address.'],
