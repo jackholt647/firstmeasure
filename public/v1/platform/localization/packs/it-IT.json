@@ -14029,7 +14029,11 @@
     "notification_declaration_required": "Il codice personalizzato dell’ambito deve inviare un notification_id dichiarato.",
     "notification_not_declared": "Questa notifica non è dichiarata in questa versione dell’ambito.",
     "custom_field_organization_branch": "Le definizioni dell’organizzazione appartengono alla filiale predefinita.",
-    "invalid_notification_defaults": "I valori predefiniti delle notifiche devono essere booleani per in_app e push."
+    "invalid_notification_defaults": "I valori predefiniti delle notifiche devono essere booleani per in_app e push.",
+    "visual_photo_empty": "Non c'è alcun tetto, parete, mobile o altra superficie visibile in quella foto.",
+    "visual_photo_unread": "La foto non può essere letta in questo momento. Delimita a mano cosa può cambiare, o riprova.",
+    "visual_photo_not_found": "La foto non è più presente.",
+    "visual_photo_type": "Quel file non è una foto."
   },
   "notifications": {
     "document_greeting": {
@@ -15879,7 +15883,20 @@
     "picker_next": "Pulsante Avanti",
     "picker_back": "Pulsante Indietro",
     "m_e08d9959addb6f": "\nif(uLaid",
-    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)",
+    "area_finding": "Trovare cosa può cambiare",
+    "area_by_hand": "Delimitalo io",
+    "part_brick": "Mattone",
+    "part_stone": "Pietra",
+    "part_window": "Finestra",
+    "part_front_door": "Porta d'ingresso",
+    "part_garage": "Porta garage",
+    "part_trim": "Finitura",
+    "part_gutter": "Grondaia",
+    "part_deck": "Deck",
+    "part_backsplash": "Paraschizzi",
+    "part_tub": "Vasca",
+    "part_shower": "Parete doccia"
   },
   "presentation-activity": {
     "part_of": {
@@ -16239,7 +16256,8 @@
     "sign_fine": "Adotta e firma applica questa firma all'accordo mostrato, esattamente come è ora. Impronta dell'accordo:",
     "sign_need_consent": "Spunta la casella per accettare di firmare elettronicamente.",
     "sign_need_name": "Digita il tuo nome completo.",
-    "sign_need_drawing": "Disegna la tua firma, o passa a Digita."
+    "sign_need_drawing": "Disegna la tua firma, o passa a Digita.",
+    "m_eb9e082a444c49": "Solo quando il preventivo ha, o è"
   },
   "schedule-views": {
     "layout_calendar": "Calendario",

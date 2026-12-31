@@ -294,7 +294,12 @@ routes below with the entry's `revision`; when somebody else changed it first, t
 - **Layers** are dragged into order; each is put where the person taps the model (`placeOf` turns the engine's tap into `on`).
 - **Choices** hold materials; `material-maker.js` (`FMMaterialMaker`) makes one from a photo of a sample: crop, evened light and
   a seamless edge (`photo-tools.js`), how wide the sample really is, colors. The width is asked because nothing in a photo says it.
-- **Photo** areas are outlined by tapping corners; four corners of something square give the plane, and its real width the scale. A new
+- **A photo is looked at first** (`visuals/photo-areas.ts`, purpose `visual_photo_areas`): a vision model marks roof slopes, walls,
+  windows and doors, or cabinets, counters and tile, with their real size, and `areasOf` makes them areas: openings cut out of
+  the wall they are in, nothing twice, no line that crosses itself, of a window its frame. It is asked in pixels of the picture
+  as sent; shares of it came back shifted. Nothing is saved by looking. What the company does starts dressed, each sort a choice
+  (`startOwnSet`); the rest stays as photographed. "Outline it myself" stops it, and every corner can still be moved.
+- **Photo** areas are also outlined by tapping corners; four corners of something square give the plane, and its real width the scale. A new
   area starts with what its name says it wears (`FMFind.wears`: a counter a countertop, a roof shingles).
 - **Views** are where the camera is when "Keep this view" is pressed.
 
@@ -303,6 +308,7 @@ routes below with the entry's `revision`; when somebody else changed it first, t
 | `GET /organizations/:orgId/library?q=&kinds=&about=&estimate=` | The library in the company's order. Rows carry `stamp`, and for a material its colors and picture |
 | `GET .../sets/:id`, `.../entries/:kind/:id` | One set ready to draw; one entry as it is stored, with its `revision` |
 | `POST .../start` | A whole set from the first moment: `{ from: set, scene, photo or file }` (`startOwnSet`) |
+| `POST .../photo-areas` | `{ media_id }` -> `{ areas, parts, kinds }`: what was found on a photo. Up to 55 seconds (`OPENAI_PHOTO_AREAS_MODEL`) |
 | `POST .../entries/:kind`, `PUT .../entries/:kind/:id`, `DELETE .../entries/:id` | `saveOwnVisual`, `deleteOwnVisual`; a stale `expected_revision` is 409, and so is deleting what a set still uses |
 
 Reading needs `view_projects`; changing needs `manage_company_settings`. The company's own are listed with its presentations in

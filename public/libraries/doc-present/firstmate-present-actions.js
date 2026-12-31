@@ -119,5 +119,25 @@
     }
     return '';
   }
-  return { ACTIONS, POPUPS, get, problem, slides, popups, popupOf, popupSize, popupsOf, owners, opens, actionsOf, rewrite, safeLink };
+  /**
+   * When a slide is shown, as somebody writes it: words the estimate must have ("gutters"), or its total ("over $10,000",
+   * "under 5k"). The page keeps the condition; `ruleWords` says it back, or null for a rule written another way.
+   */
+  const TOTAL = /^(over|above|more than|at least|under|below|less than)\s*\$?\s*([\d.,]*\d)\s*(k?)$/i;
+  function ruleOf(words) {
+    const said = text(words).trim().slice(0, 80), total = TOTAL.exec(said);
+    if (!said) return undefined;
+    if (!total) return { match: 'all', rules: [{ field: 'estimate.text', operator: 'contains', value: said }] };
+    const cents = Math.round(Number(total[2].replace(/,/g, '')) * (total[3] ? 1000 : 1) * 100);
+    return { match: 'all', rules: [{ field: 'estimate.total_cents', operator: /^(under|below|less)/i.test(total[1]) ? 'less_than' : 'greater_than', value: /^at/i.test(total[1]) ? cents - 1 : cents }] };
+  }
+  function ruleWords(when) {
+    const rules = Array.isArray(obj(when).rules) ? when.rules : [], rule = obj(rules[0]);
+    if (rules.length !== 1) return null;
+    if (rule.field === 'estimate.text' && rule.operator === 'contains') return text(rule.value);
+    if (rule.field !== 'estimate.total_cents' || !['greater_than', 'less_than'].includes(rule.operator)) return null;
+    const cents = Number(rule.value), least = rule.operator === 'greater_than' && cents % 100 === 99;
+    return `${rule.operator === 'less_than' ? 'under' : least ? 'at least' : 'over'} $${((least ? cents + 1 : cents) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+  }
+  return { ACTIONS, POPUPS, ruleOf, ruleWords, get, problem, slides, popups, popupOf, popupSize, popupsOf, owners, opens, actionsOf, rewrite, safeLink };
 });

@@ -14349,7 +14349,11 @@
     "notification_declaration_required": "Ο προσαρμοσμένος κώδικας αντικειμένου εργασιών πρέπει να στέλνει ένα δηλωμένο notification_id.",
     "notification_not_declared": "Αυτή η ειδοποίηση δεν έχει δηλωθεί σε αυτήν την έκδοση αντικειμένου εργασιών.",
     "custom_field_organization_branch": "Οι ορισμοί οργανισμού ανήκουν στο προεπιλεγμένο υποκατάστημα.",
-    "invalid_notification_defaults": "Οι προεπιλεγμένες ρυθμίσεις ειδοποιήσεων πρέπει να είναι δυαδικές τιμές in_app και push."
+    "invalid_notification_defaults": "Οι προεπιλεγμένες ρυθμίσεις ειδοποιήσεων πρέπει να είναι δυαδικές τιμές in_app και push.",
+    "visual_photo_empty": "Δεν υπάρχει στέγη, τοίχος, ντουλάπι ή άλλη επιφάνεια σε αυτή τη φωτογραφία.",
+    "visual_photo_unread": "Η φωτογραφία δεν διαβάστηκε τώρα. Σχεδιάστε αλλαγές με το χέρι ή δοκιμάστε ξανά.",
+    "visual_photo_not_found": "Η φωτογραφία δεν υπάρχει πια.",
+    "visual_photo_type": "Αυτό το αρχείο δεν είναι φωτογραφία."
   },
   "notifications": {
     "document_greeting": {
@@ -16199,7 +16203,20 @@
     "picker_next": "Κουμπί Επόμενο",
     "picker_back": "Κουμπί Πίσω",
     "m_e08d9959addb6f": "\nif(uLaid",
-    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)",
+    "area_finding": "Τι μπορεί να αλλάξει",
+    "area_by_hand": "Περίγραμμα χειροκίνητα",
+    "part_brick": "Τούβλο",
+    "part_stone": "Πέτρα",
+    "part_window": "Παράθυρο",
+    "part_front_door": "Εξώπορτα",
+    "part_garage": "Πόρτα γκαράζ",
+    "part_trim": "Φάσες",
+    "part_gutter": "Υδρορρόη",
+    "part_deck": "Ντεκ",
+    "part_backsplash": "Πλάτη",
+    "part_tub": "Μπανιέρα",
+    "part_shower": "Τοίχος ντους"
   },
   "presentation-activity": {
     "part_of": {
@@ -16559,7 +16576,8 @@
     "sign_step_mailed": {
       "message": "Αντίγραφο στάλθηκε στο {email}",
       "format": "icu"
-    }
+    },
+    "m_eb9e082a444c49": "Μόνο όταν η εκτίμηση έχει ή είναι"
   },
   "schedule-views": {
     "layout_calendar": "Ημερολόγιο",

@@ -216,7 +216,7 @@
       canvas.width = Math.round(picture.width * scale); canvas.height = Math.round(picture.height * scale); canvas.getContext('2d').drawImage(picture, 0, 0, canvas.width, canvas.height);
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', .9)), kept = await Maker().upload(library.orgId, blob, 'photo.webp'), name = text(file.name).replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ');
       const mine = await trades;
-      show((next, ctx) => builder(next, ctx, { draft: { name: /^(img|dsc|photo|image|pxl|screenshot)?[\s\d]*$/i.test(name) || !name ? lt('photo_name', 'Your photo') : name.slice(0, 70), trades: mine, url: kept.url, scene: { name: lt('photo_name', 'Your photo'), trades: [], tags: [], terms: [], about: '', shape: { type: 'photo', image: `media:${kept.id}`, credit: Maker().credit(), parts: [] }, parts: [], views: [] } } }));
+      show((next, ctx) => builder(next, ctx, { draft: { name: /^(img|dsc|photo|image|pxl|screenshot)?[\s\d]*$/i.test(name) || !name ? lt('photo_name', 'Your photo') : name.slice(0, 70), trades: mine, url: kept.url, media: kept.id, scene: { name: lt('photo_name', 'Your photo'), trades: [], tags: [], terms: [], about: '', shape: { type: 'photo', image: `media:${kept.id}`, credit: Maker().credit(), parts: [] }, parts: [], views: [] } } }));
     }
     async function fromFile(anchor, file) {
       const model = await readModel(file), name = text(file.name).replace(/\.glb$/i, '').replace(/[_-]+/g, ' ').slice(0, 70) || lt('way_file', 'A 3D file');
@@ -302,6 +302,8 @@
     let drawnKey = '';
     function redraw(wait_ = 90) {
       clearTimeout(timer); if (!canDraw() || areas) return;
+      // The photo itself until the layers on it are drawn, so nothing goes blank in between.
+      if (isPhoto() && sceneUrl) stage.style.background = `url("${sceneUrl.replace(/["\\]/g, '\\$&')}") center/cover`;
       timer = setTimeout(async () => {
         const refs = [...set.layers.map(refOf), ...set.choices.map(nowOf)];
         if (refs.some((ref) => ref && !materials[splitRef(ref).id])) stage.classList.add('busy');
@@ -411,7 +413,7 @@
 
     // ---------------------------------------------------------------------- layers
     const whereOf = (on) => {
-      if (on.surface === 'parts') return on.parts.map(partName).join(', ');
+      if (on.surface === 'parts') return [...new Set(on.parts.map((id) => (isPhoto() ? partName(id).replace(/ \d+$/, '') : partName(id))))].join(', ');
       const place_ = PLACES().find((entry) => entry.id === on.surface), how = place_?.how.list.find(([id]) => id === (on[place_.how.key] || 'all'))?.[1];
       if (on.surface === 'roof') return on.cover === 'edges' || on.cover === 'line' ? EDGES().filter(([id]) => arr(on.edges).includes(id)).map(([, name]) => name).join(', ') : on.cover === 'joints' ? how : place_.name;
       if (on.surface === 'openings') { const types = arr(on.types).length ? TYPES().filter(([id]) => on.types.includes(id)).map(([, name]) => name).join(', ') : place_.name; return on.piece && on.piece !== 'all' ? `${types} · ${how}` : types; }
@@ -545,9 +547,27 @@
       areas = root.FMPhotoTools.areas(areaHost, { url: sceneUrl, parts: scene.shape.parts, selected: area, mode: areaMode,
         onChange(parts) { change(() => { scene.shape.parts = parts; }); }, onSelect(id) { area = id; areaMode = 'outline'; drawList(); },
         onDrawing(count, started) { const was = drawingNow; drawingNow = !!areas?.drawing || !!started; if (drawingNow !== was || count) saying(count); if (drawingNow !== was) drawList(); },
-        onDrawn(points, quad, ratio) { named(points, quad, ratio); }, onReady() { if (!scene.shape.parts.length) areas.start(); } });
+        onDrawn(points, quad, ratio) { named(points, quad, ratio); }, onReady() { if (scene.shape.parts.length) return; if (draftNow() && draft.media && !draft.looked) findAreas(); else areas.start(); } });
     }
-    let areaHost = null;
+    let areaHost = null, finding = null;
+    const FOUND = { roof: () => lt('part_roof', 'Roof'), siding: () => lt('part_siding', 'Siding'), brick: () => lt('part_brick', 'Brick'), stone: () => lt('part_stone', 'Stone'), wall: () => lt('part_wall', 'Wall'), window: () => lt('part_window', 'Window'), door: () => lt('part_front_door', 'Front door'), garage: () => lt('part_garage', 'Garage door'), trim: () => lt('part_trim', 'Trim'), gutter: () => lt('part_gutter', 'Gutter'), deck: () => lt('part_deck', 'Deck'), driveway: () => lt('part_drive', 'Driveway'), cabinet: () => lt('part_cabinets', 'Cabinets'), counter: () => lt('part_counter', 'Counter'), backsplash: () => lt('part_backsplash', 'Backsplash'), floor: () => lt('part_floor', 'Floor'), tub: () => lt('part_tub', 'Tub'), shower: () => lt('part_shower', 'Shower wall') };
+    /** A new photo is looked at first: its roof, walls and windows are outlined, and what the company does is dressed. */
+    async function findAreas() {
+      const mine = finding = new AbortController(), by = () => { stop(); areas?.start(); }, stop = () => { mine.abort(); if (finding === mine) finding = null; areas?.look(false); };
+      draft.looked = true; stopFinding = stop; areas.look(true); drawList();
+      say(lt('area_finding', 'Finding what can change'), button('', lt('area_by_hand', 'Outline it myself'), '', by));
+      try {
+        const found = await library.photoAreas(draft.media); if (mine.signal.aborted || gone) return;
+        finding = null; areas?.look(false); say('');
+        if (!found.areas.length) { areas?.start(); return; }
+        change(() => { scene.shape.parts = found.areas; scene.parts = found.parts.map((part) => { const word = FOUND[found.kinds[part.id]]?.(), nth = part.name.match(/ \d+$/)?.[0] || ''; return { ...part, name: word ? word + nth : part.name }; }); });
+        areas?.found(scene.shape.parts); drawList(true);
+        const shown = new Promise((resolve) => setTimeout(resolve, opts.reduced ? 0 : 1900));
+        await begin(); await shown;
+        if (!gone && set && mode === 'parts' && !area && !drawingNow) setMode('layers');
+      } catch (error) { if (mine.signal.aborted || gone) return; finding = null; areas?.look(false); root.FirstMateEditorFrame.toast(text(error?.message) || lt('failed', 'That did not work.'), false); areas?.start(); }
+    }
+    let stopFinding = () => {};
     const saying = (count) => { if (!drawingNow) { say(''); return; } say(count > 2 ? lt('area_close', 'Tap the first corner to finish') : lt('area_tap', 'Tap its corners, one after the other'), ...(count ? [button('', lt('undo', 'Undo'), 'fa-rotate-left', () => areas.undo())] : []), ...(count > 2 ? [button('', lt('done', 'Done'), '', () => areas.finish())] : scene.shape.parts.length ? [button('', lt('cancel', 'Cancel'), 'fa-xmark', () => areas.stop())] : [])); };
     const NAMES = () => [lt('part_roof', 'Roof'), lt('part_siding', 'Siding'), lt('part_wall', 'Wall'), lt('part_floor', 'Floor'), lt('part_counter', 'Counter'), lt('part_cabinets', 'Cabinets'), lt('part_door', 'Door'), lt('part_drive', 'Driveway')];
     /** A new area gets a name, and a layer to wear. */
@@ -582,7 +602,7 @@
       const at = list.scrollTop;
       foot.replaceChildren(); let nodes = [];
       const adder = (name, press, id) => { const node = el('button', 'fmsb-add'); node.append(icon('fa-plus'), el('span', '', name)); node.dataset.fmsbAdd = id; node.addEventListener('click', () => press(node)); foot.append(node); return node; };
-      if (mode === 'parts') { nodes = partIds().map(partItem); if (isPhoto()) { if (!drawingNow) adder(lt('add_area', 'Another area'), () => areas?.start(), 'area'); if (!nodes.length) nodes = [el('div', 'fmsb-none', lt('area_first', 'Outline what can change: a roof, a wall, a floor.'))]; } }
+      if (mode === 'parts') { nodes = partIds().map(partItem); if (isPhoto() && !finding) { if (!drawingNow) adder(lt('add_area', 'Another area'), () => areas?.start(), 'area'); if (!nodes.length) nodes = [el('div', 'fmsb-none', lt('area_first', 'Outline what can change: a roof, a wall, a floor.'))]; } }
       else if (!set) nodes = [];
       else if (mode === 'layers') { nodes = set.layers.slice().reverse().map(layerItem); adder(lt('add_layer', 'Layer'), addLayer, 'layer'); }
       else if (mode === 'choices') { nodes = set.choices.map(choiceItem); if (!nodes.length) nodes = [el('div', 'fmsb-none', lt('no_choices', 'Nothing for the customer to choose yet'))]; if (set.layers.some((entry) => !entry.choice)) adder(lt('add_choice', 'Choice'), addChoice, 'choice'); }
@@ -636,7 +656,7 @@
       escape() { if (areas?.drawing) { if (scene.shape.parts.length) areas.stop(); else return false; return true; } if (aiming) { aim(false); return true; } return false; },
       key(event) { const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName || '') && event.target.type !== 'checkbox'; if ((event.ctrlKey || event.metaKey) && !typing && /^[zy]$/i.test(event.key)) { event.preventDefault(); if (/y/i.test(event.key) || event.shiftKey) back(ahead, past); else back(past, ahead); } },
       async done() { if (starting) await starting.catch(() => {}); if (!changedAny || !set) return null; await saver.flush(); return setId && !deleted ? { id: setId, name: set.name } : null; },
-      destroy() { gone = true; clearTimeout(timer); saver.destroy(); head?.destroy(); areas?.destroy(); live?.destroy(); }
+      destroy() { gone = true; stopFinding(); clearTimeout(timer); saver.destroy(); head?.destroy(); areas?.destroy(); live?.destroy(); }
     };
   }
 

@@ -26662,7 +26662,11 @@
     "schedule_plan_outdated": "The schedule changed since this was shown, so nothing was saved. Preview it again.",
     "schedule_person_required": "The schedule is read and changed as a person.",
     "route_planner_unavailable": "Planning a route is not available yet.",
-    "schedule_range_too_long": "Ask for at most 93 days of free time at once."
+    "schedule_range_too_long": "Ask for at most 93 days of free time at once.",
+    "visual_photo_empty": "There is no roof, wall, cabinet or other surface to see on that photo.",
+    "visual_photo_unread": "The photo could not be read just now. Outline what can change by hand, or try again.",
+    "visual_photo_not_found": "The photo is no longer there.",
+    "visual_photo_type": "That file is not a photo."
   },
   "notifications": {
     "document_greeting": {
@@ -27876,7 +27880,8 @@
     "m_91bafee6c2cda3": "That address cannot be opened.",
     "m_5ae3066eb753c1": "Ice and water barrier",
     "m_0b3666d6758ecd": "Gutters",
-    "m_84ac23f07fcb66": "Guards"
+    "m_84ac23f07fcb66": "Guards",
+    "m_eb9e082a444c49": "Only when the estimate has, or is"
   },
   "image-viewer": {
     "m_2d8510904d5879": "Fit",
@@ -32734,7 +32739,20 @@
     "picker_back": "Back button",
     "m_b221d8c2848661": "3D and layers",
     "m_e08d9959addb6f": "\nif(uLaid",
-    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)",
+    "area_finding": "Finding what can change",
+    "area_by_hand": "Outline it myself",
+    "part_brick": "Brick",
+    "part_stone": "Stone",
+    "part_window": "Window",
+    "part_front_door": "Front door",
+    "part_garage": "Garage door",
+    "part_trim": "Trim",
+    "part_gutter": "Gutter",
+    "part_deck": "Deck",
+    "part_backsplash": "Backsplash",
+    "part_tub": "Tub",
+    "part_shower": "Shower wall"
   },
   "presentation-activity": {
     "part_of": {
