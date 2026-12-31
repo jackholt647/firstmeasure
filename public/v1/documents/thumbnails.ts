@@ -159,7 +159,7 @@ const KINDS: Record<ThumbnailKind, Kind> = {
         const { module, published } = await (await import("./modules/presentation-editing.js")).loadPresentation(orgId, id);
         row = module; layout = asObject(draft ? asObject(module.draft).layout : published.renderer);
       }
-      const stamp = KINDS.presentation.rowStamp(row, draft), pages = asArray(layout.pages);
+      const stamp = KINDS.presentation.rowStamp(row, draft), pages = (await import("./modules/presentation-pages.js")).slidesOf(layout);
       const slide = pages[Math.max(1, Math.round(Number(choice.page) || 1)) - 1] || pages[0];
       return stamp && slide ? { stamp, content: async () => {
         const drawn = await (await import("./modules/presentation-picture.js")).presentationPagesInput(orgId, { ...layout, pages: [slide] });

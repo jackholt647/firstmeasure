@@ -12,7 +12,7 @@ const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Applic
 const SHOTS = process.env.WEBSITE_WORKSPACE_SHOTS || '';
 const ORIGIN = 'http://fm.test';
 const PUBLIC = new URL('../public/', import.meta.url);
-const SCRIPTS = ['doc-model/firstmate-doc-model.js', 'doc-widgets/firstmate-doc-widgets.js', 'doc-renderer/firstmate-doc-renderer.js', 'web-widgets/firstmate-web-widgets.js',
+const SCRIPTS = ['doc-model/firstmate-doc-model.js', 'doc-widgets/firstmate-doc-widgets.js', 'doc-widgets/slide-widgets.js', 'doc-renderer/firstmate-doc-renderer.js', 'web-widgets/firstmate-web-widgets.js',
   'portal-widgets/firstmate-portal-widgets.js', 'editor-frame/editor-frame.js', 'doc-editor/firstmate-doc-editor.js', 'visuals/find.js', 'visuals/library.js', 'visuals/picker.js', 'visual-editor/firstmate-visual-editor.js', 'apps/web-editor/app.js'];
 
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

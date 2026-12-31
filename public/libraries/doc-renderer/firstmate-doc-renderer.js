@@ -527,41 +527,12 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
 .fmdoc-photo-frame { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; border-radius: 4pt; container-type: size; }
 .fmdoc-photo-image { display: block; width: 100%; height: 100%; }
 .fmdoc-photo-caption { font-size: 8pt; color: var(--fmdoc-muted); }
-.fmdoc-photo-grid { display: grid; gap: 6pt; }
-.fmdoc-photo-grid-cell { margin: 0; display: flex; flex-direction: column; gap: 2pt; }
-.fmdoc-photo-grid-cell img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 4pt; }
-.fmdoc-photo-carousel { position: relative; width: 100%; height: 100%; min-height: 72pt; overflow: hidden; border-radius: 4pt; background: #eef1f6; }
-.fmdoc-photo-carousel-stage { position: absolute; inset: 0; }
-.fmdoc-photo-carousel-image { display: block; width: 100%; height: 100%; }
-.fmdoc-photo-carousel-caption { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; padding: 16pt 8pt 6pt; color: #fff; font-size: 8pt; background: linear-gradient(transparent, rgba(15,23,42,.78)); }
-.fmdoc-photo-carousel-controls { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; padding: 6pt; pointer-events: none; }
-.fmdoc-photo-carousel-button { display: grid; place-items: center; width: 22pt; height: 22pt; padding: 0; border: 0; border-radius: 999pt; color: #fff; background: rgba(15,23,42,.62); font: 700 14pt/1 sans-serif; cursor: pointer; pointer-events: auto; }
-.fmdoc-photo-carousel-dots { position: absolute; left: 50%; bottom: 6pt; z-index: 4; display: flex; gap: 3pt; transform: translateX(-50%); }
-.fmdoc-photo-carousel-dot { width: 5pt; height: 5pt; padding: 0; border: 0; border-radius: 50%; background: rgba(255,255,255,.55); cursor: pointer; }
-.fmdoc-photo-carousel-dot[aria-current="true"] { background: #fff; transform: scale(1.2); }
-.fmdoc-photo-carousel-count { position: absolute; right: 6pt; top: 6pt; z-index: 2; padding: 2pt 5pt; border-radius: 999pt; color: #fff; background: rgba(15,23,42,.62); font-size: 7pt; }
 
 .fmdoc-page-number { font-size: 8pt; color: var(--fmdoc-muted); }
 .fmdoc-auto-page-number { position:absolute; left:36pt; right:36pt; z-index:40; pointer-events:none; font-size:8pt; color:var(--fmdoc-muted); }
 .fmdoc-auto-page-number[data-position="header"] { top:22pt; }
 .fmdoc-auto-page-number[data-position="footer"] { bottom:22pt; }
 
-.fmdoc-video { display: flex; flex-direction: column; gap: 3pt; height: 100%; }
-.fmdoc-video-frame {
-  position: relative;
-  flex: 1 1 auto;
-  min-height: 0;
-  border-radius: 4pt;
-  overflow: hidden;
-  background: #111827;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.fmdoc-video-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.fmdoc-video-glyph { position: relative; z-index: 1; display: flex; }
-.fmdoc-video-player { display: block; width: 100%; height: 100%; background: #111827; border-radius: 4pt; }
-.fmdoc-video-url { font-size: 7.5pt; color: var(--fmdoc-muted); word-break: break-all; }
 
 /* ------------------------------------------------------------------ modal (interactive signature) */
 
@@ -2142,6 +2113,8 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
 
   function renderNode(node, rctx, inFlow) {
     if (!node || node.visible === false) return null;
+    // On a slide, what waits for a tap (the other tabs, a card's back) is not in the picture.
+    if (rctx.mode === "static" && node.props && node.props.hidden === true) return null;
     // Linked nodes render as <a> — the node element itself is the anchor so
     // the DOM contract (data-node-id/data-node-type on the node element,
     // children positioned inside it) is untouched for overlays/hit-testing.

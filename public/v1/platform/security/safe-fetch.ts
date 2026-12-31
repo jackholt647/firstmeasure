@@ -11,6 +11,7 @@
 import { lookup as dnsLookup } from "node:dns";
 import http from "node:http";
 import https from "node:https";
+import type { IncomingHttpHeaders } from "node:http";
 import { BlockList, isIP, type LookupFunction } from "node:net";
 
 // One list per family: a BlockList holding the IPv6 rule ::ffff:0:0/96 also
@@ -59,9 +60,11 @@ export type SafeFetchOptions = {
    * Proxy-Authorization are always in this list: a redirect to another origin never carries a credential.
    */
   sameOriginHeaders?: string[];
+  /** Only the answer's status and headers are wanted: the body is not read, whatever its size. */
+  headersOnly?: boolean;
 };
 
-export type SafeFetchResult = { url: string; status: number; contentType: string; body: Buffer };
+export type SafeFetchResult = { url: string; status: number; contentType: string; body: Buffer; headers: IncomingHttpHeaders };
 
 const checkedLookup: LookupFunction = (hostname, options, callback) => {
   dnsLookup(hostname, { ...options, all: true }, (error, addresses) => {
@@ -90,7 +93,7 @@ function checkUrl(raw: string, allowPorts: number[]) {
 }
 
 function requestOnce(url: URL, options: Required<Pick<SafeFetchOptions, "maxBytes" | "timeoutMs">> & SafeFetchOptions) {
-  return new Promise<{ status: number; location: string; contentType: string; body: Buffer }>((resolve, reject) => {
+  return new Promise<{ status: number; location: string; contentType: string; body: Buffer; headers: IncomingHttpHeaders }>((resolve, reject) => {
     const client = url.protocol === "https:" ? https : http;
     const request = client.request(url, {
       method: "GET",
@@ -103,7 +106,12 @@ function requestOnce(url: URL, options: Required<Pick<SafeFetchOptions, "maxByte
       const contentType = String(response.headers["content-type"] ?? "").toLowerCase();
       if (status >= 300 && status < 400 && location) {
         response.resume();
-        return resolve({ status, location, contentType, body: Buffer.alloc(0) });
+        return resolve({ status, location, contentType, body: Buffer.alloc(0), headers: response.headers });
+      }
+      if (options.headersOnly) {
+        resolve({ status, location: "", contentType, body: Buffer.alloc(0), headers: response.headers });
+        response.destroy();
+        return;
       }
       const declared = Number(response.headers["content-length"] ?? 0);
       if (declared > options.maxBytes) {
@@ -121,7 +129,7 @@ function requestOnce(url: URL, options: Required<Pick<SafeFetchOptions, "maxByte
         }
         chunks.push(chunk);
       });
-      response.on("end", () => resolve({ status, location: "", contentType, body: Buffer.concat(chunks) }));
+      response.on("end", () => resolve({ status, location: "", contentType, body: Buffer.concat(chunks), headers: response.headers }));
       response.on("error", reject);
     });
     request.on("timeout", () => request.destroy(new SafeFetchError("timeout", "The address took too long to answer.")));
@@ -147,6 +155,6 @@ export async function safeFetch(raw: string, options: SafeFetchOptions = {}): Pr
     if (settings.accept?.length && !settings.accept.some((prefix) => response.contentType.startsWith(prefix))) {
       throw new SafeFetchError("content_type_not_allowed", "The address did not return an accepted file type.");
     }
-    return { url: url.href, status: response.status, contentType: response.contentType, body: response.body };
+    return { url: url.href, status: response.status, contentType: response.contentType, body: response.body, headers: response.headers };
   }
 }

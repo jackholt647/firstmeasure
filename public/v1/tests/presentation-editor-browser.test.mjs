@@ -280,6 +280,44 @@ async function openHost(browser,viewport={width:1600,height:900}){
 const stateIs=(page,id)=>page.waitForFunction(id=>document.querySelector('[data-editor-state]').dataset.state===id,id);
 const calls=page=>page.evaluate(()=>requests.map(entry=>entry.method+' '+entry.path.split('/').pop()));
 
+test('a pop-up is made from When clicked, hangs under its slide, goes with a copy, and lets its taps go when deleted',async()=>{
+ const browser=await launch();try{
+  const {page,errors}=await open(browser);page.acceptDialogs=true;
+  const pages=()=>page.evaluate(()=>editor.getDocument().pages.map(entry=>({id:entry.id,name:entry.name,popup:entry.popup||null,size:entry.children.length}))),settle=()=>page.waitForTimeout(500);
+  const opens=()=>page.evaluate(()=>{const out=[];FMDocModel.walkNodes(editor.getDocument(),node=>{if(node.props?.action?.type==='open')out.push(node.props.action.page);});return out;});
+  const button=await page.evaluate(()=>{editor.insertButton('next');return editor.selected().id;});await settle();
+  await page.locator('[data-fmpe-action]').first().selectOption('new');await settle();
+  let all=await pages();const made=all[1];assert.equal(all.length,11);assert.ok(made.popup,'it comes right after the slide it belongs to');assert.deepEqual(await opens(),[made.id]);
+  assert.deepEqual(await shown(page),[made.id],'the canvas goes there');
+  assert.equal(await page.locator('.fmwe-ch-pagecard[data-ch-page-card]').count(),10,'a pop-up is not a slide');assert.match(await page.locator('[data-ch-pages-label]').textContent(),/\/10$/);
+  const middle=async()=>{const canvas=await page.locator('.fmde-canvas').boundingBox(),box=await page.locator('.fmde-stage .fmdoc-page[data-fmde-current]').boundingBox();return Math.abs(box.x+box.width/2-canvas.x-canvas.width/2);};
+  assert.ok(await middle()<3,'at its own size, in the middle');
+  // Starting from a template, then another shape: what is in it still fits.
+  await page.locator('[data-fmpe-popup-start="questions"]').click();await settle();
+  await page.locator('[data-fmpe-popup-style="side"]').click();await settle();
+  const outside=()=>page.evaluate(()=>{const now=editor.getDocument().pages.find(entry=>entry.id===editor.currentSlide()),size=FMDocModel.pageSize?FMDocModel.pageSize(editor.getDocument(),now):{w_pt:now.popup.w_pt,h_pt:now.popup.h_pt};return now.children.filter(node=>node.frame.x+node.frame.w>size.w_pt+1||node.frame.y+node.frame.h>size.h_pt+1).map(node=>node.id);});
+  assert.deepEqual(await outside(),[]);assert.equal((await pages())[1].popup.style,'side');
+  await page.locator('[data-fmpe-popup-style="window"]').click();await settle();assert.deepEqual(await outside(),[]);assert.ok(await middle()<3);
+  // Back to the slide, and in again from its pill in the strip.
+  await page.locator('.fmpe-up').click();await settle();assert.deepEqual(await shown(page),['cover']);
+  await page.locator('[data-ch-page-card="cover"] .fmpe-pop').first().click();await settle();assert.deepEqual(await shown(page),[made.id]);await page.locator('.fmpe-up').click();await settle();
+  // A copy of the slide has its own copy of the pop-up.
+  await page.locator('[data-ch-page-card="cover"] [data-ch-page-more]').click();await page.getByText(/^Duplicate/).first().click();await settle();all=await pages();
+  assert.equal(all.filter(entry=>entry.popup).length,2);const taps=await opens();assert.equal(taps.length,2);assert.equal(new Set(taps).size,2,'the copy opens its own');
+  await page.evaluate(()=>editor.undo());await settle();assert.equal((await pages()).length,11,'one undo takes both away');
+  // Present: Escape puts the pop-up away and the presentation stays.
+  await page.evaluate(()=>editor.present());await page.waitForSelector('.fmdp');await page.waitForTimeout(700);
+  await page.evaluate(id=>document.querySelector(`.fmdp [data-node-id="${id}"]`).click(),button);await page.waitForSelector('.fmdp-box');await page.waitForTimeout(400);
+  await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('.fmdp-box'));await settle();assert.equal(await page.locator('.fmdp').count(),1,'still presenting');
+  await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('.fmdp'));
+  // Deleted, nothing points at it; undo brings both back.
+  await page.locator('[data-ch-page-card="cover"] .fmpe-pop').first().click();await settle();
+  await page.locator('.fmpe-ibtn.danger[title="Delete"],.fmpe-ibtn.danger[aria-label="Delete"]').first().click();await settle();assert.equal((await pages()).length,10);assert.deepEqual(await opens(),[]);
+  await page.evaluate(()=>editor.undo());await settle();assert.equal((await pages()).length,11);assert.deepEqual(await opens(),[made.id]);
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});
+
 test('the Docs host keeps every change as a draft, publishes when asked, and closes without asking',async()=>{
  const browser=await launch();try{
   const {page,errors}=await openHost(browser);

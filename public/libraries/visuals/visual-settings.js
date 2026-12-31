@@ -161,8 +161,8 @@
         const list = rows.map((tap) => {
           const node = el('div', 'fmvs-tap'), kind = thingOf(tap), row = el('div', 'fmvs-row');
           row.dataset.fmvsTap = tap[kind];
-          const put = (action) => change({ taps: [...taps.filter((entry) => entry[kind] !== tap[kind]), ...(action ? [{ [kind]: tap[kind], action }] : [])] });
-          const control = field(tap.action || null, put, { compact: true });
+          const put = (whole, action) => { whole.taps = [...arr(whole.taps).filter((entry) => entry[kind] !== tap[kind]), ...(action ? [{ [kind]: tap[kind], action }] : [])]; return whole; };
+          const control = field(tap.action || null, (action) => change(put({ ...config }, action)), { read: (whole) => arr(whole.taps).find((entry) => entry[kind] === tap[kind])?.action || null, write: put });
           if (control.matches('select')) { row.append(el('span', '', nameOf(tap)), control); node.append(row); } else { row.append(el('strong', '', nameOf(tap))); node.append(row, control); }
           return node;
         });

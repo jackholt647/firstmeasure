@@ -34,6 +34,7 @@ const require = createRequire(import.meta.url);
 const FMDocModel = require(path.join(publicRoot, 'libraries/doc-model/firstmate-doc-model.js'));
 const FMDocEditor = require(path.join(publicRoot, 'libraries/doc-editor/firstmate-doc-editor.js'));
 const FMDocWidgets = require(path.join(publicRoot, 'libraries/doc-widgets/firstmate-doc-widgets.js'));
+require(path.join(publicRoot, 'libraries/doc-widgets/slide-widgets.js'));
 
 test('Template Studio uses the shared app header with its sections as the shared tab strip', () => {
   assert.match(documentStudio, /function renderLists\(\)[\s\S]*?chrome\.header\(\{ title, icon:'fa-pen-ruler', strip:chrome\.tabStrip\(\{ label:sectionsLabel, attribute:'data-tab', selected:stripTab\(state\.tab\), items:sections \}\), actions:tools \}\)/);
@@ -1065,9 +1066,8 @@ test('single photos and videos stay in Media while composite photo widgets stay 
   assert.ok(FMDocWidgets.get('doc.photo', 1), 'legacy photo widgets must remain renderable');
   assert.ok(FMDocWidgets.get('doc.video', 1), 'legacy video widgets must remain renderable');
   const carousel = FMDocWidgets.get('doc.photo_carousel', 1);
-  assert.equal(carousel?.title, 'Photo carousel');
-  assert.match(documentWidgets, /id: "doc\.photo_carousel"[\s\S]*?renderInteractive\(el, ctx\)/);
-  assert.match(documentRenderer, /\.fmdoc-photo-carousel[\s\S]*?\.fmdoc-photo-carousel-dots/);
+  assert.equal(carousel?.title, 'Gallery');
+  assert.equal(typeof carousel.renderInteractive, 'function');
 });
 
 test('keyboard shortcut help is grouped, searchable, and uses keycaps', () => {

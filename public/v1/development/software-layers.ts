@@ -55,6 +55,7 @@ export async function softwareLayers(auth: PlatformAuthContext, query: unknown) 
   for(const type of SCOPE_ARTIFACT_TYPES)add('artifacts',type,'Scope artifact categories','global',['project'],{category:type});
   const widgets=new Map(DOCUMENT_WIDGET_CATALOG.map(w=>[String(w.id),w]));
   const clientWidgets=createRequire(import.meta.url)(path.resolve(process.cwd(),'../libraries/doc-widgets/firstmate-doc-widgets.js'));
+  createRequire(import.meta.url)(path.resolve(process.cwd(),'../libraries/doc-widgets/slide-widgets.js'));
   for(const widget of clientWidgets.list())widgets.set(widget.id,JSON.parse(JSON.stringify(widget)));
   for(const resolver of listDocumentWidgetResolvers())widgets.set(resolver.id,{...widgets.get(resolver.id),...resolver});
   for(const [id,widget]of widgets)add('widgets',id,'Document / website / portal widgets','global',documentScopes,widget,String(widget.version||'1'));

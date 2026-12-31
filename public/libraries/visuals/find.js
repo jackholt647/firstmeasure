@@ -109,6 +109,8 @@
   const offered = (widget) => !!widget && String(widget.id || '').startsWith('doc.') && !APART.has(widget.id) && widget.offer !== false;
   const drop = (row) => Object.fromEntries(Object.entries(row).filter(([, value]) => value !== undefined && value !== null && value !== ''));
   const widgetThing = (widget) => drop({ id: widget.id, kind: 'widget', name: widget.title || widget.id, about: widget.about || widget.description, icon: widget.icon, trades: widget.trades, tags: widget.tags, terms: [...arr(widget.terms), ...arr(WIDGET_TERMS[widget.id])], widget: widget.id });
+  /** A widget that comes with something in it (tabs with their pages): it stands in for the bare one it `covers`. */
+  const starterThing = (starter) => drop({ ...widgetThing({ ...starter, id: `starter:${starter.id}`, title: starter.name }), widget: undefined, starter: starter.id, covers: starter.widget || `doc.${starter.id}` });
   function partThings(part) {
     return arr(part.presets).map((preset) => {
       const title = String(part.title || ''), label = String(preset.label || preset.title || preset.id);
@@ -135,11 +137,11 @@
    * kinds: visual_set (visual_material, visual_scene as given) | choice { part, preset } | slide { deck, page } | button { button } | widget { widget }
    */
   function things(sources) {
-    const { visuals, parts, decks, widgets, buttons } = sources || {}, names = Object.assign({ next: 'Next button', back: 'Back button' }, buttons);
+    const { visuals, parts, decks, widgets, starters, buttons } = sources || {}, ready = arr(starters).map(starterThing), covered = new Set(ready.map((item) => item.covers)), names = Object.assign({ next: 'Next button', back: 'Back button' }, buttons);
     return [
       ...arr(visuals), ...arr(parts).flatMap(partThings), ...slideThings(decks),
       ...(buttons === false ? [] : ['next', 'back'].map((button) => ({ id: `button:${button}`, kind: 'button', name: names[button], icon: 'fa-arrow-pointer', terms: ['click', 'link'], button }))),
-      ...arr(widgets).filter(offered).map(widgetThing)
+      ...ready, ...arr(widgets).filter((widget) => offered(widget) && !covered.has(widget.id)).map(widgetThing)
     ];
   }
   /**

@@ -327,28 +327,9 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
 .fmdoc-photo-frame { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; border-radius: 4pt; container-type: size; }
 .fmdoc-photo-image { display: block; width: 100%; height: 100%; }
 .fmdoc-photo-caption { font-size: 8pt; color: var(--fmdoc-muted); }
-.fmdoc-photo-grid { display: grid; gap: 6pt; }
-.fmdoc-photo-grid-cell { margin: 0; display: flex; flex-direction: column; gap: 2pt; }
-.fmdoc-photo-grid-cell img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 4pt; }
 
 .fmdoc-page-number { font-size: 8pt; color: var(--fmdoc-muted); }
 
-.fmdoc-video { display: flex; flex-direction: column; gap: 3pt; height: 100%; }
-.fmdoc-video-frame {
-  position: relative;
-  flex: 1 1 auto;
-  min-height: 0;
-  border-radius: 4pt;
-  overflow: hidden;
-  background: #111827;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.fmdoc-video-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.fmdoc-video-glyph { position: relative; z-index: 1; display: flex; }
-.fmdoc-video-player { display: block; width: 100%; height: 100%; background: #111827; border-radius: 4pt; }
-.fmdoc-video-url { font-size: 7.5pt; color: var(--fmdoc-muted); word-break: break-all; }
 
 /* ------------------------------------------------------------------ modal (interactive signature) */
 

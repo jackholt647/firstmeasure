@@ -2764,7 +2764,7 @@
       if (currentDoc && currentDoc.kind !== 'view') {
         const targetPage = pageInsertionTarget(at?.x, at?.y);
         if (!targetPage) { toast((globalThis.PlatformLanguage?.text("visual-editor","m_81b4bb3c5fb323","The page canvas is still loading.") ?? "The page canvas is still loading."), false); return null; }
-        const paper = M().paperDimensions(currentDoc);
+        const paper = M().pagePaper(currentDoc, currentPaperPage(currentDoc));
         const rect = targetPage.rect;
         const pxPerPt = rect.width > 2 && paper.w_pt ? rect.width / paper.w_pt : PT_TO_PX;
         const frame = { ...objectValue(node.frame) };
@@ -3364,7 +3364,8 @@
         build: () => boundTplWidget('doc.visual', {}, { name: row.name, config: { set: row.id, ...objectValue(chromePicker.visual?.(row)) } }),
         async paint(stage){ const url = await library.still(row); if (!url || !stage.isConnected) return; const img = doc.createElement('img'); img.alt = ''; img.draggable = false; img.src = url; stage.replaceChildren(img); }
       }));
-      return [...shown, ...arrayValue(chromePicker.items?.({ ...adapterHelpers, paint: paintPicked })), ...own];
+      const added = arrayValue(chromePicker.items?.({ ...adapterHelpers, paint: paintPicked })), covered = new Set(added.map((item) => item.covers).filter(Boolean));
+      return [...shown, ...added, ...own.filter((item) => !covered.has(item.widget))];
     }
     /** A tile's picture: the element itself, with sample data, as it would be placed. */
     function paintPicked(stage, item){
@@ -4194,6 +4195,11 @@
       return arrayValue(objectValue(d.root).children).find((n) => n && n.type === 'markup_overlay') || null;
     }
 
+    /** The page on the canvas when it shows one at a time (slides): a pop-up has its own size. */
+    function currentPaperPage(d){
+      return opts.singlePage === true ? arrayValue(d?.pages).find((page) => page.id === currentPageId()) || null : null;
+    }
+
     function pagePxPerPt(){
       // Derive from a rendered section — correct at
       // any zoom and for fluid ("fill") pages.
@@ -4201,7 +4207,7 @@
         const d = editorHandle.getDocument();
         if (d && d.kind !== 'view') {
           const target = pageInsertionTarget();
-          const paper = M().paperDimensions(d);
+          const paper = M().pagePaper(d, currentPaperPage(d));
           if (target && target.rect.width > 2 && paper.w_pt) return target.rect.width / paper.w_pt;
         }
         for (const section of arrayValue(objectValue(d.root).children)) {
@@ -5071,7 +5077,8 @@
         const heightPt = Math.max(1, arrayValue(root.children).reduce((total, section) => total + Math.max(0, numberValue(objectValue(section).frame?.h)), 0) || widthPt);
         return { widthPt, heightPt, ratio: '1 / 1' };
       }
-      const paper = M().paperDimensions(definition);
+      const only = arrayValue(definition.pages);
+      const paper = only.length === 1 ? M().pagePaper(definition, only[0]) : M().paperDimensions(definition);
       const widthPt = Math.max(1, numberValue(paper.w_pt) || designWidthPt());
       let heightPt = numberValue(paper.h_pt);
       if (!heightPt) {

@@ -1,0 +1,75 @@
+<!doctype html>
+<!-- Every slide widget with sample pictures (never shown to a customer). Open through the local stack:
+     /libraries/doc-present/dev-slide-widgets.html            the player, one widget per slide (?only=doc.video,tabs)
+     ?sheet=1  every look on one page (&mode=static draws what print shows, &mode=canvas what the editor's canvas shows)
+     ?w=390    the sheet's cells that wide (px) -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Slide widgets</title>
+<style>html,body{margin:0;height:100%;background:#eef1f5;font-family:Inter,"Segoe UI",system-ui,sans-serif}#host{width:100vw;height:100vh}#sheet{display:flex;flex-wrap:wrap;gap:22px;padding:22px;align-items:flex-start}#sheet>figure{margin:0;background:#fff;border-radius:10px;padding:12px}#sheet figcaption{font:600 12px Inter,sans-serif;color:#667085;padding-bottom:8px}</style>
+</head>
+<body>
+<div id="host"></div>
+<script src="../doc-model/firstmate-doc-model.js"></script>
+<script src="../doc-markdown/firstmate-markdown.js?v=20261010"></script>
+<script src="../doc-renderer/firstmate-doc-renderer.js"></script>
+<script src="../doc-widgets/firstmate-doc-widgets.js"></script>
+<script src="../doc-widgets/slide-widgets.js"></script>
+<script src="../doc-parts/firstmate-doc-parts.js"></script>
+<script src="../visuals/firstmate-visuals.js"></script>
+<script src="firstmate-present-actions.js"></script>
+<script src="firstmate-doc-present.js"></script>
+<script>
+(function () {
+  const M = FMDocModel, query = new URLSearchParams(location.search), at = '/portal/samples/full-exterior/', pic = (name, caption) => ({ url: `${at}${name}.jpg`, ...(caption ? { caption } : {}) });
+  const photos = ['front', 'front-left', 'left', 'back-left', 'back', 'right'].map((name) => pic(name, name.replace('-', ' ').replace(/^./, (c) => c.toUpperCase())));
+  const long = 'A second layer under the shingles at the eaves and in the valleys, where water backs up first.';
+  const SAMPLES = {
+    'doc.hotspots': { media: pic('front'), points: [{ x: .3, y: .3, title: 'Ridge vent', text: long, icon: 'wind' }, { x: .55, y: .5, title: 'Gutters', text: 'Seamless, to measure.', media: pic('left') }, { x: .82, y: .66, title: 'Siding' }] },
+    'doc.before_after': { before: pic('left'), after: pic('right') },
+    'doc.photo_carousel': { media: photos }, 'doc.photo_grid': { media: photos }, 'doc.media_popup': { media: pic('back'), caption: 'The back' },
+    'doc.steps': { items: [{ title: 'Inspection', text: 'We look at the roof with you.', icon: 'info' }, { title: 'Agreement', text: 'You choose, we write it down.', icon: 'check' }, { title: 'Installation', text: 'One or two days for most homes.', icon: 'tool', media: pic('front') }, { title: 'Walk around', text: 'We check it together.', icon: 'home' }] },
+    'doc.video': { url: `${at}walkaround.mp4`, poster: pic('walkaround-poster'), chapters: [{ at: '0:01', title: 'Front' }, { at: '0:03', title: 'Side' }, { at: '0:05', title: 'Back' }], caption: 'A walk around the house' },
+    'doc.video_swipe': { url: `${at}walkaround.mp4` }, 'doc.audio': { url: `${at}walkaround.mp4`, title: 'A word from the crew' },
+    'doc.photo_360': { media: pic('back'), points: [{ title: 'Kitchen', yaw: 20, pitch: 0, action: { type: 'next' } }] },
+    'doc.compare_table': { columns: [{ title: 'Architectural', note: '30 years' }, { title: 'Designer', best: true, note: 'Lifetime' }, { title: 'Metal', note: '50 years' }], rows: [{ label: 'Wind rating', a: '110 mph', b: '130 mph', c: '140 mph' }, { label: 'Impact rated', a: 'no', b: 'yes', c: 'yes' }, { label: 'Algae resistant', a: 'yes', b: 'yes', c: '\u2013' }, { label: 'Colours', a: '12', b: '18', c: '9' }] },
+    'doc.calculator': {}, 'doc.quiz': { questions: [{ title: 'What matters most to you?', answers: [{ text: 'How long it lasts', icon: 'shield', points_to: 'A' }, { text: 'What it costs', icon: 'money', points_to: 'B' }, { text: 'How it looks', icon: 'home', points_to: 'A' }] }, { title: 'What have you noticed?', several: true, answers: [{ text: 'A leak', icon: 'drop' }, { text: 'Missing shingles', icon: 'wind' }, { text: 'Granules in the gutter' }, { text: 'Nothing yet' }] }], results: [{ id: 'A', title: 'Designer shingles', text: 'The thickest we install.', button: 'See them', action: { type: 'next' } }, { id: 'B', title: 'Architectural shingles', text: 'Most roof for the money.' }] },
+    'doc.reviews': { $data: { average_rating: 4.8, rating_count: 37, reviews: [{ author: 'Sample A.', rating: 5, comment: 'Sample review: on time, tidy, and they explained every step.' }, { author: 'Sample B.', rating: 5, comment: 'Sample review: the crew was done in a day.' }, { author: 'Sample C.', rating: 4, comment: 'Sample review: good work and a fair price for the size of the roof we have.' }] } },
+    'doc.nearby_jobs': { $data: { center: { lat: 41.6, lng: -93.7 }, jobs: [[.02, .03, 'Roof replacement', 'front'], [-.03, .05, 'Gutters', 'left'], [.05, -.04, 'Siding', 'right'], [-.04, -.06, 'Roof repair', null]].map(([lat, lng, label, name], i) => ({ id: `j${i}`, lat: 41.6 + lat, lng: -93.7 + lng, label, neighborhood: 'Sample street', distance_miles: 2 + i, thumbnail_url: name ? `${at}${name}.jpg` : null })) } },
+    'doc.number': { value: '87', after: '%', label: 'of our work comes from neighbors (sample)' }, 'doc.countdown': { to: new Date(Date.now() + 9.3e8).toISOString(), done: 'It is over' },
+    'doc.pdf_pages': { url: '/portal/samples/gutter_sample.pdf' }, 'doc.web_page': { url: 'https://example.com', title: 'Example' }
+  };
+  const W = 960, H = 540, wanted = (query.get('only') || '').split(',').filter(Boolean), pages = [], data = {};
+  const looks = (def) => (def.configPanel.find((field) => field.key === 'look')?.options || [{ value: '' }]).map((option) => option.value);
+  const items = [];
+  FMSlideWidgets.starters.filter((entry) => !wanted.length || wanted.includes(entry.id) || wanted.includes(entry.widget)).forEach((entry) => {
+    const sample = { ...(SAMPLES[entry.widget] || {}) }, given = sample.$data; delete sample.$data;
+    const def = entry.widget && FMDocWidgets.get(entry.widget), kinds = def ? looks(def) : entry.id === 'tabs' ? ['underline', 'pills', 'side'] : entry.id === 'accordion' ? ['lines', 'cards'] : [''];
+    kinds.forEach((look) => {
+      const node = entry.build(M, { x: 0, y: 0, ...entry.size });
+      if (node.type === 'widget') { node.props.config = { ...node.props.config, ...sample, ...(look ? { look } : {}) }; if (given) data[node.id] = given; items.push({ node, name: `${entry.name} · ${look}`, size: entry.size }); }
+      else { const next = look ? FMSlideWidgets.setPanes(M, node, FMSlideWidgets.panes(node).items, look) : node; items.push({ node: next, name: `${entry.name} · ${look}`, size: entry.size }); }
+    });
+  });
+  const page = (children, more) => M.createPage('custom', { children, ...more });
+  const doc = (list) => { const value = M.createDocument({ title: 'Slide widgets', kind: 'paged' }); value.settings = { ...value.settings, paper: { size: { w_pt: W, h_pt: H }, margins: { top: 0, right: 0, bottom: 0, left: 0 } } }; value.pages = list; return value; };
+  window.items = items; window.sent = [];
+  ['fmdp:action', 'fmdp:activity'].forEach((name) => document.addEventListener(name, (event) => window.sent.push({ name, ...event.detail })));
+  const host = document.getElementById('host');
+  if (query.get('sheet')) {
+    host.id = 'sheet'; const px = Number(query.get('w')) || 0, mode = query.get('mode') || 'interactive';
+    items.forEach((item) => {
+      const figure = host.appendChild(document.createElement('figure')), box = document.createElement('div'); figure.innerHTML = '<figcaption></figcaption>'; figure.firstChild.textContent = item.name; figure.appendChild(box); figure.dataset.name = item.name;
+      const own = doc([page([item.node])]); own.settings.paper.size = { w_pt: item.size.w, h_pt: item.size.h };
+      FMDocRenderer.render(box, { document: own, mode: mode === 'static' ? 'static' : 'interactive', scale: px ? px / (item.size.w * 4 / 3) : .72, themeContext: { overrides: { '--fm-primary': query.get('primary') || '#1f6feb' } }, widgetData: data, applyThemeMargins: false, widgetContext: { authoring: mode === 'canvas' } });
+    });
+  } else {
+    items.forEach((item) => { const fit = Math.min((W - 120) / item.size.w, (H - 110) / item.size.h, 1.5), node = M.insertClone ? M.insertClone(item.node) : item.node; node.frame = { ...node.frame, x: (W - item.size.w) / 2, y: (H - item.size.h) / 2 }; pages.push(page([node], { name: item.name })); });
+    window.player = FMDocPresent.mount(host, { document: doc(pages), themeContext: { overrides: { '--fm-primary': query.get('primary') || '#1f6feb' } }, widgetData: data, start: { page: Number(query.get('page')) || 0, step: 0 }, live: { state: {}, onInput: async () => ({}) } });
+  }
+})();
+</script>
+</body>
+</html>

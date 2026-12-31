@@ -5,6 +5,7 @@ import { notFound } from "../platform/errors.js";
 import { DOCUMENT_CAPABILITIES } from "../documents/capability_policy.js";
 import { companyTrades, deleteOwnVisual, findVisuals, readVisuals, saveOwnVisual, tradeNames, tradeWords, visualBundle, visualEntry, visualRows } from "./library.js";
 import { startOwnSet } from "./own.js";
+import { embedAnswer } from "./embed.js";
 import { organizationMediaUrl } from "./pictures.js";
 import { VISUAL_KINDS, visualId } from "./schemas.js";
 
@@ -14,7 +15,7 @@ const params = (request: FastifyRequest) => request.params as Record<string, str
 /** `/v1/visuals`: the visualization library as a signed-in person of the organization uses it. */
 export async function registerVisualRoutes(app: FastifyInstance) {
   const reader = (request: FastifyRequest) => requirePlatformAuth(request, { orgId: params(request).orgId!, permission: "view_projects", allowScopedPermission: true, csrf: false, capability: DOCUMENT_CAPABILITIES.app });
-  const editor = (request: FastifyRequest) => requirePlatformAuth(request, { orgId: params(request).orgId!, permission: "manage_company_settings", csrf: true, capability: DOCUMENT_CAPABILITIES.studio });
+  const editor = (request: FastifyRequest) => requirePlatformAuth(request, { orgId: params(request).orgId!, permission: "manage_company_settings", csrf: request.method !== "GET", capability: DOCUMENT_CAPABILITIES.studio });
 
   const pictures = (orgId: string) => ({ media: (id: string) => organizationMediaUrl(orgId, id) });
   /** What can be shown, the company's trades first. `others` is for "Other trades". `about` and `estimate`: the slide it is for. */
@@ -48,6 +49,11 @@ export async function registerVisualRoutes(app: FastifyInstance) {
       ]), name: z.string().trim().max(80).optional(), trades: z.array(z.string().max(60)).max(20).optional()
     }).strict().parse(request.body);
     return reply.code(201).send({ ok: true, entry: await startOwnSet(auth, body.start as Parameters<typeof startOwnSet>[1], { name: body.name, trades: body.trades }) });
+  });
+  /** Whether a web page lets itself be shown inside a slide. */
+  app.get("/organizations/:orgId/embed", async (request) => {
+    await editor(request);
+    return { ok: true, ...await embedAnswer(z.object({ url: z.string().trim().min(1).max(2000) }).parse(request.query).url) };
   });
   app.post("/organizations/:orgId/entries/:kind", async (request, reply) => {
     const auth = await editor(request), body = z.object({ data: z.unknown() }).strict().parse(request.body);
