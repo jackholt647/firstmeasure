@@ -96,7 +96,7 @@
         const width = el.clientWidth || 800;
         over = width < 560;
         el.classList.toggle('over', over);
-        name = over ? 0 : width < 860 ? 156 : Math.min(280, Math.round(width * .2));
+        name = over ? 0 : width < 860 ? 156 : Math.max(196, Math.min(280, Math.round(width * .22)));
         shownDays = ctx.period().days;
         const fit = (width - name) / shownDays;
         // Whole pixels, so the lines between days are even; a day narrower than that shares whole weeks.
@@ -339,7 +339,7 @@
         const late = !ghost && line.kind === 'job' && kind === 'bar' && item === lastBar(line.job) ? lateBy(line.job) : 0;
         const weather = ghost ? [] : [item, ...extra].flatMap((one) => source.sky?.stops(one) || []);
         const isOver = finished(item, line.job) || part === 1, look = `--c:${esc(colourOf(item, line.job))}`;
-        const says = [item.title, item.start ? rangeText(span.a, span.b) + (item.all_day ? '' : `, ${clock(item)}`) : '', item.assignees.map((who) => who.name).join(', '), item.kind === 'job' ? projectOf(line.job)?.stage?.label : '', late ? lateText(late) : '', ...alerts.says, ...weather.map((stop) => stop.says)].filter(Boolean).join('\n');
+        const says = [item.title, item.start ? rangeText(span.a, span.b) + (item.all_day ? '' : `, ${clock(item)}`) : '', item.locked ? T('locked', 'Locked') : '', item.assignees.map((who) => who.name).join(', '), item.kind === 'job' ? projectOf(line.job)?.stage?.label : '', late ? lateText(late) : '', ...alerts.says, ...weather.map((stop) => stop.says)].filter(Boolean).join('\n');
         const classes = [`tj-${kind}`, ghost ? 'ghost' : '', alerts.level, isOver ? 'done' : '', movable ? 'movable' : '', draft?.id === item.id && !ghost ? 'held' : '', !ghost && draft?.moves.has(item.id) ? 'follows' : '', flash === item.id ? 'flash' : ''].filter(Boolean).join(' ');
         const badge = wide > 24 && alerts.level ? '<i class="fas fa-triangle-exclamation" aria-hidden="true"></i>' : wide > 24 && item.locked ? '<i class="fas fa-lock" aria-hidden="true"></i>' : wide > 24 && isOver ? '<i class="fas fa-check" aria-hidden="true"></i>' : '';
         const inner = kind === 'mark' ? `<i class="fas ${esc(icon(item))}" aria-hidden="true"></i>${extra.length ? `<b>${extra.length + 1}</b>` : ''}`
@@ -791,12 +791,20 @@
             svg.classList.toggle('on', !!target);
           },
           cancel(){ clear(); done(); },
-          drop(){ const to = target?.id; clear(); done(); if (to) void source.actions.link(to, item.id, true); }
+          drop(point){
+            const to = target?.id, other = !to && source.item(document.elementFromPoint(point.x, point.y)?.closest('[data-item]')?.dataset.item || '');
+            clear(); done();
+            if (to) void source.actions.link(to, item.id, true);
+            else if (other && other.id !== item.id && other.project_id !== item.project_id) source.actions.refused?.(item.id, 'link');
+          }
         });
       }
       /* What a press is on. A browser hands a finger to a button nearby, which for a small bar is the name above it; the
        * press still says where the finger is. */
+      const barAt = (point) => document.elementsFromPoint(point.clientX, point.clientY).find((node) => node.closest?.('.tj-lane [data-item]') && scroller.contains(node)) || null;
       function pressed(event){
+        // A link that crosses a bar gives way to it.
+        if (event.target.closest?.('[data-link]')) return barAt(event) || event.target;
         if (event.pointerType !== 'touch') return event.target;
         const under = document.elementFromPoint(event.clientX, event.clientY);
         return under && scroller.contains(under) && under.closest('[data-item]') ? under : event.target;
@@ -808,7 +816,7 @@
         const item = byItem.get(node.dataset.item) || source.item(node.dataset.item);
         if (!item) return;
         if (under.closest('[data-grip]')) { dragLink(event, item); return; }
-        if (!node.classList.contains('movable')) return;
+        if (!node.classList.contains('movable')) { if (item.locked && source.actions.refused) Views.drag(event, { start:() => source.actions.refused(item.id) }); return; }
         if (!item.start) { dragWaiting(event, item, node); return; }
         dragItem(event, item, under.closest('[data-edge]')?.dataset.edge || 'move');
       }
@@ -867,7 +875,7 @@
         if (item.dataset.many !== undefined) { toggle(item.closest('.tj-line').dataset.line, true); return; }
         source.actions.open(item.dataset.item, item);
       }
-      const onHover = (event) => { if (event.pointerType === 'touch' || gesture || event.buttons) return; const placing = source.placing?.(); if (placing && canEdit()) showLanding(event.target.closest?.('.tj-head') ? null : dayAt({ x:event.clientX, y:event.clientY }), placing); else if (landedDay !== null) showLanding(null); };
+      const onHover = (event) => { if (event.pointerType === 'touch' || gesture || event.buttons) return; if (el.classList.contains('on-bar') || event.target.closest?.('[data-link]')) el.classList.toggle('on-bar', !!barAt(event)); const placing = source.placing?.(); if (placing && canEdit()) showLanding(event.target.closest?.('.tj-head') ? null : dayAt({ x:event.clientX, y:event.clientY }), placing); else if (landedDay !== null) showLanding(null); };
       const onLeave = () => { if (landedDay !== null && !gesture) showLanding(null); };
       const onKey = (event) => { if ((event.key === 'Enter' || event.key === ' ') && event.target.closest?.('[data-link]')) { event.preventDefault(); onClick(event); } };
       const touch = (event) => { fingers = event.touches.length; };
@@ -927,7 +935,9 @@
         destroy(){ alive = false; clearTimeout(settleTimer); clearTimeout(glideTimer); cancelAnimationFrame(frame); tick?.stop(); }
       };
       function rangeTitle(){
-        const until = settled + Math.max(1, Math.floor((el.clientWidth - name) / d + .2)) - 1, year = (day) => new Date(day * DAY).getUTCFullYear();
+        // Days are whole pixels wide, so one or two more than the range asks for may fit: the title says the range.
+        const fits = Math.max(1, Math.floor((el.clientWidth - name) / d + .2)), asked = ctx.period().days;
+        const until = settled + (fits > asked && fits - asked <= Math.max(1, asked * .08) ? asked : fits) - 1, year = (day) => new Date(day * DAY).getUTCFullYear();
         return `${say(settled, year(settled) === year(until) ? 'short' : 'year')} - ${say(until, 'year')}`;
       }
       /* Another range or another width: the first day stays where it is and the bars glide to their new size. */

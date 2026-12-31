@@ -41,18 +41,28 @@
   // banner's Cancel.
   function showToast(title, message, ok = true){
     const options = ok && typeof ok === 'object' ? ok : { tone:ok === false ? 'error' : (ok === true || ok === undefined ? 'success' : ok) };
-    return portalShowToast(title, message, { ...options, compact:true });
+    const said = portalShowToast(title, message, { ...options, compact:true });
+    beside(document.getElementById('fmToast'), document.querySelector('.dash-event-popover'));
+    return said;
+  }
+  /** A message that would lie over the open event's buttons stands beside it, while there is room. */
+  function beside(toast, editor){
+    if (!toast) return;
+    toast.style.right = '';
+    const box = editor?.getBoundingClientRect(), own = editor && toast.getBoundingClientRect();
+    if (!box?.width || own.left > box.right || own.right < box.left || own.top > box.bottom || box.left < own.width + 24) return;
+    toast.style.right = `${Math.round(window.innerWidth - box.left + 12)}px`;
   }
   /** Words of this app: English here, translated by key, `{name}` filled from `values`. */
   function T(key, fallback, values = {}){
     return globalThis.PlatformLanguage?.text?.('scheduling', key, fallback, values) ?? fallback.replace(/\{(\w+)\}/g, (all, name) => values[name] ?? all);
   }
-  /** When something is, as a message says it: "Wed 10 AM", "Thu, Jan 14" once it is not this coming week. */
+  /** When something is, as a message says it: "Wed 10 AM", "Thu, Jan 14" once it is not this week. */
   function shortWhen(event = {}){
     const start = eventStart(event);
     if (!start) return '';
     const days = Math.round(((startOfDay(start)?.getTime() || 0) - (startOfDay(new Date())?.getTime() || 0)) / 86400000);
-    const near = days > -2 && days < 7;
+    const near = days > -2 && days + new Date().getDay() < 7;   // this week; next Wednesday is said with its date
     const day = start.toLocaleDateString([], near ? { weekday:'short' } : { weekday:'short', month:'short', day:'numeric' });
     if (event.all_day === true || clean(event.schedule_granularity).toLowerCase() === 'date') return day;
     return `${day} ${start.toLocaleTimeString([], { hour:'numeric', ...(start.getMinutes() ? { minute:'2-digit' } : {}) })}`;
@@ -177,7 +187,7 @@
   /* The parts of this app that live in files of their own, loaded ahead of it: each is handed the functions and the
    * state it works with (state as get/set, so there is one copy, here) and gives back what the rest of the app calls. */
   const {
-    STALE_TOAST, appointmentTypeEventTypeId, assigneeSetPatch, changedElsewhereToast, checkStoredScheduleEvent, closeEventDraftPopover,
+    STALE_TOAST, appointmentTypeEventTypeId, askBeforeLeaving, assigneeSetPatch, changedElsewhereToast, checkStoredScheduleEvent, closeEventDraftPopover,
     confirmRouteLeavesEditor, deletedElsewhereToast, discardEventEditorDraft, editorAnchorFor,
     editorAssignmentUserList, eventEditorFlow, floatingEventIsDisposableDraft, formatEventDraftTime, groupMemberIds,
     isStaleSaveError, linkCreatedProject, normalizeScheduleRoute, openQueuedScheduleEvents, openScheduleEventEditor,
@@ -194,7 +204,7 @@
     isEquipmentWindowEvent, isMaterialEvent, isMobileScheduleLayout, isProductionEvent, isProjectSection,
     isSalesEvent, isSalesFollowUpEvent, isVehicleBooking, loadData, materialEventIsOrdered, mergeEventChanges,
     mergeSavedCalendarEvent, norm, openDayModal, openPlacedCalendarEvent, openProjectFromEvent, orgId, outOfOrderNote,
-    parseRouteDate, persistFloatingEvent, projectAddress, projectScheduleItems, projectTitle,
+    parseRouteDate, persistFloatingEvent, projectAddress, projectAddressValue, projectScheduleItems, projectTitle, projectJobName,
     refreshActiveScheduleSurface, render, requirementWarningsForEvent, resolveRelatedReschedule, routeDate, sameDay,
     saveRelatedRescheduleChanges, scheduleReadOnlyMessage, scheduleSky, scheduleSaveErrorLines, scheduleSaveErrorMessage,
     scheduleTypeRouteValue, scheduleTypesFromRoute, shouldAutoTitle, showToast, standaloneScheduleSurface, startOfDay,
@@ -1574,6 +1584,11 @@
       .find((value) => value && norm(value) !== norm(address) && norm(value) !== norm(customer));
     return saved || (globalThis.PlatformLanguage?.text("scheduling","m_222066ef57ae0e","Work") ?? "Work");
   }
+  /* What a job is called where a chip or a list has room for one name: its own name, else as a project is titled. */
+  function projectJobName(project, event = {}){
+    const own = projectWorkTitle(project || {});
+    return own === (globalThis.PlatformLanguage?.text("scheduling","m_222066ef57ae0e","Work") ?? "Work") ? projectTitle(project || {}, event) : own;
+  }
   function projectAddress(project, event){
     return projectAddressValue(project, event) || 'No address yet';
   }
@@ -1642,7 +1657,7 @@
       && !['cancelled', 'canceled', 'completed', 'complete', 'done'].includes(clean(other.status).toLowerCase())
       && eventCrewRefs(other).some((ref) => clean(ref.id) === crewId)
       && eventStart(other) < end && start < eventEnd(other));
-    return clash ? ` ${workCrewName(event) || 'This crew'} is double-booked with ${clean(clash.title) || 'another job'} (${projectTitle(eventProject(clash), clash)}).` : '';
+    return clash ? ` ${workCrewName(event) || 'This crew'} is double-booked with ${[...new Set([clean(clash.title) || 'another job', projectTitle(eventProject(clash), clash)])].join(', ')}.` : '';
   }
   /* The overlaps a save reported (docs/architecture/schedule-events.md,
    * "Overlap") as one sentence per assignee: who is double-booked, on which
@@ -1664,7 +1679,7 @@
       const allDay = !!start && !!end && [start, end].every((date) => date.getHours() === 0 && date.getMinutes() === 0);
       const when = start ? formatEventDraftTime({ start_at:other.start_at, end_at:other.end_at, all_day:allDay }) : '';
       const title = clean(other.title) ? `“${clean(other.title)}”` : 'another item';
-      const project = clean(other.project_title);
+      const project = norm(other.project_title) === norm(other.title) ? '' : clean(other.project_title);
       const more = others.length - 1;
       sentences.push(`${name}${entry.reason === 'unit' ? ' (same unit)' : ''} is already booked on ${title}${project ? ` (${project})` : ''}${when ? `, ${when}` : ''}${more > 0 ? `, and on ${more} more` : ''}.`);
     });
@@ -1770,7 +1785,7 @@
     };
   }
   // The calendar draws an item in the colour the other views read from the source.
-  const withLook = (event) => ({ ...event, __color:window.PlatformScheduling?.eventPresentation?.(event, schedulingConfig?.appointment_catalog)?.color || '' });
+  const withLook = (event) => ({ ...event, ...(event.project_id && isMaterialEvent(event) ? { __chip_title:window.PlatformScheduling?.deliveryChipTitle?.(event.title, projectJobName(eventProject(event), event)) || '' } : {}), __color:window.PlatformScheduling?.eventPresentation?.(event, schedulingConfig?.appointment_catalog)?.color || '' });
   function eventCalendarItems(){
     return [
       // Sections (schedule groups) decorate as work: no assignee pill.
@@ -2035,7 +2050,7 @@
     };
   }
   function outOfOrderNote(count = 0){
-    return count ? ` ${count} linked item${count === 1 ? ' is' : 's are'} now out of dependency order.` : '';
+    return count ? ` ${T('sch_out_of_order', '{count, plural, one {# item now starts too early} other {# items now start too early}}', { count })}` : '';
   }
   /* An editor open on a moved item shows its new time. */
   function refreshOpenEditorFor(eventId = ''){
@@ -2552,11 +2567,13 @@
     if (!resourceId || !event?.id) return false;
     const start = eventStart(event);
     const end = eventEnd(event);
+    // Its own job, its parts and what is called off or over are no clash.
+    const family = window.PlatformScheduling?.eventFamilyIds?.(projectScheduleItems(event.project_id), event) || new Set();
     return allEvents.some((other) => {
-      if (String(other.id || '') === String(event.id || '')) return false;
+      if (String(other.id || '') === String(event.id || '') || family.has(String(other.id || ''))) return false;
+      if (['cancelled', 'canceled', 'completed', 'complete', 'done'].includes(clean(other.status).toLowerCase())) return false;
       if (isProductionEvent(event) !== isProductionEvent(other)) return false;
-      const otherResourceId = currentAssignmentId(other);
-      if (String(otherResourceId || '') !== String(resourceId || '')) return false;
+      if (String(currentAssignmentId(other) || '') !== String(resourceId) && !eventCrewRefs(other).some((ref) => clean(ref.id) === String(resourceId)) && !eventAssigneeIds(other).map(String).includes(String(resourceId))) return false;
       return start < eventEnd(other) && eventStart(other) < end;
     });
   }
@@ -2957,7 +2974,7 @@
     return merged;
   }
   function openPlacedCalendarEvent(event, meta = {}){
-    if (!event?.id) return;
+    if (!event?.id || askBeforeLeaving(event.id)) return;
     // Crew mode: an item opens its project in the crew's project window (crew/app.js passes how).
     if (crewMode) {
       const project = eventProject(event);
@@ -3102,6 +3119,7 @@
       workEndMinute: 24 * 60,
       initialScrollMinute: 8 * 60,
       defaultDraftPayload: eventCalendarDefaultDraftPayload,
+      holdCreate:() => pressCloses,
       canEditEvent: (event) => !eventIsLocked(event),
       eventIsEditable: (event) => !eventIsLocked(event),
       onEventLockToggle: (event, nextLocked) => toggleScheduleEventLock(event, nextLocked),
@@ -3364,12 +3382,14 @@
       document.getElementById('fmToast')?.classList.remove('show');
       onAction();
     }, { once:true });
+    // What it follows ends before it, however the message was written.
+    if (holder.textContent.trim()) holder.append(' ');
     holder.appendChild(button);
   }
   /* ---- Team and Timeline (GP-775) ----
    * docs/architecture/schedule-views.md. The views live in libraries/schedule-views and know nothing of this app: they
    * are given `scheduleSource` below and hand back what the shared header shows. */
-  const VIEW_FILES = '/libraries/schedule-views/core.js?v=20261231-gp775d';
+  const VIEW_FILES = '/libraries/schedule-views/core.js?v=20261231-gp775e';
   let libraryLoading = null;
   function loadScheduleViews(){
     if (window.FirstMateScheduleViews) return Promise.resolve(window.FirstMateScheduleViews);
@@ -3409,6 +3429,7 @@
     loadScheduleViews().then(async (Views) => {
       await Views.load(entry.id);
       if (libraryView !== entry || !mount.isConnected) return;
+      arrive(mount);
       entry.handle = Views.mount(entry.id, mount, {
         source:scheduleSource,
         date:anchorDate,
@@ -3825,6 +3846,12 @@
           void loadData({ force:true, background:true }).catch(() => null);
         });
       },
+      /** Someone tried to drag a locked item: says why it stays. */
+      refused(id, why = ''){
+        const event = scheduleEventById(id);
+        if (why === 'link') showToast(T('sch_link_one_job', 'Only parts of one job can be linked'), '', { tone:'info' });
+        else if (event) scheduleLockedDragAttempt(event);
+      },
       reload:() => loadData({ force:true, background:true })
     }
   };
@@ -3875,13 +3902,16 @@
     let settled;
     change.saving = new Promise((resolve) => { settled = resolve; });
     try { result = await task(); } finally { undoing.delete(change); setTimeout(settled); }
+    // Whoever else is on what changed may be double-booked now, or no longer.
+    window.PlatformScheduleView?.roster?.refresh?.();
     if (change.taken) return result;
     const after = new Map(inScope().map((event) => [String(event.id), event]));
-    const changed = [...new Set([...before.keys(), ...after.keys()])].filter((id) => heldKey(before.get(id)) !== heldKey(after.get(id)))
-      // What only followed its parent goes back with it.
-      .filter((id, _, all) => !all.includes(clean(window.PlatformScheduling?.eventParentId?.(after.get(id) || before.get(id) || {}))));
+    const moved = [...new Set([...before.keys(), ...after.keys()])].filter((id) => heldKey(before.get(id)) !== heldKey(after.get(id)));
+    // What only followed its parent goes back with it: shown at once, placed by the parent's save.
+    const follows = (id) => moved.includes(clean(window.PlatformScheduling?.eventParentId?.(after.get(id) || before.get(id) || {})));
+    const changed = [...moved.filter((id) => !follows(id)), ...moved.filter((id) => follows(id) && before.get(id) && after.get(id))];
     if (!changed.length) return result;
-    const side = (map) => changed.map((id) => { const event = map.get(id), any = event || before.get(id) || after.get(id); return { id, project_id:clean(any.project_id), floating:any.floating_event === true, fields:event ? heldFields(event) : null, event:any }; });
+    const side = (map) => changed.map((id) => { const event = map.get(id), any = event || before.get(id) || after.get(id); return { id, follows:follows(id), project_id:clean(any.project_id), floating:any.floating_event === true, fields:event ? heldFields(event) : null, event:any }; });
     const past = side(before), next = side(after);
     recordScheduleUndo(label, () => restoreScheduleItems(past), () => restoreScheduleItems(next));
     return result;
@@ -3895,7 +3925,8 @@
       if (entry.floating) floatingEvents = swap(floatingEvents); else allEvents = swap(allEvents);
     };
     // Taking a lock off again says it is meant (an ordered delivery asks for that).
-    const target = (entry) => (entry.fields ? { ...(shown.get(entry.id) || entry.event), ...entry.fields, ...(eventIsLocked(shown.get(entry.id) || {}) && !entry.fields.locked ? { unlock_confirmed:true } : {}) } : null);
+    // One that is gone comes back as a new one: the version it had means nothing any more.
+    const target = (entry) => (entry.fields ? { ...(shown.get(entry.id) || { ...entry.event, event_revision:0 }), ...entry.fields, ...(eventIsLocked(shown.get(entry.id) || {}) && !entry.fields.locked ? { unlock_confirmed:true } : {}) } : null);
     // Shown at once; a refused save puts the schedule back as it is stored.
     list.forEach((entry) => put(entry, target(entry)));
     events = visibleEvents();
@@ -3912,7 +3943,7 @@
       };
       // A project is one record, so its items are saved one after the other; different projects go side by side.
       const byProject = new Map();
-      list.forEach((entry) => { const key = entry.floating ? `floating:${entry.id}` : entry.project_id; byProject.set(key, [...(byProject.get(key) || []), entry]); });
+      list.filter((entry) => !entry.follows).forEach((entry) => { const key = entry.floating ? `floating:${entry.id}` : entry.project_id; byProject.set(key, [...(byProject.get(key) || []), entry]); });
       const failed = (await Promise.allSettled([...byProject.values()].map(async (entries) => { for (const entry of entries) await save(entry); }))).find((entry) => entry.status === 'rejected');
       if (failed) throw failed.reason;
     } finally {
@@ -4559,8 +4590,17 @@
   const shellMode = () => `${viewMode}|${isMobileScheduleLayout()}|${dataLoaded}|${scheduleLoadError}`;
   /* Draws the app. While the same view stays on screen its markup is patched, so open menus, scroll, focus and anything
    * still moving stay as they are; another view is drawn new. */
+  let renderAfterSwipe = false;
   function render(){
     if (!rootEl) return;
+    // A page being swiped stays under the finger; what is new is drawn once it settles.
+    const swiped = swipingCalendar();
+    if (swiped) {
+      if (!renderAfterSwipe) swiped.addEventListener('prs-swipe-end', () => { if (renderAfterSwipe) { renderAfterSwipe = false; render(); } }, { once:true });
+      renderAfterSwipe = true;
+      return;
+    }
+    renderAfterSwipe = false;
     syncAppWidth();
     events = visibleEvents();
     // Keyboard users keep their place: the control that had focus is found
@@ -4575,10 +4615,11 @@
     let added = [];
     if (patched) { if (html !== appliedSchedule.html) added = window.PlatformUI.patchChildren(rootEl, html, SHELL_PATCH).added; }
     else { closeLibraryView(); rootEl.innerHTML = html; }
-    appliedSchedule = { html, data:loadedScheduleKey, view:scheduleViewKey(), mode, root:rootEl };
+    if (appliedSchedule.root === rootEl && appliedSchedule.shown && appliedSchedule.shown !== viewMode && !isLibraryView()) arrive(rootEl.querySelector('#dashEventCalendarView'));
+    appliedSchedule = { html, shown:viewMode, data:loadedScheduleKey, view:scheduleViewKey(), mode, root:rootEl };
     syncDocumentClasses();
     watchAppWidth();
-    if (dataLoaded) refreshActiveScheduleSurface();
+    if (dataLoaded) { followOthers(); refreshActiveScheduleSurface(); }
     if (patched) bindOutermost([...added, ...mounts().filter((mount) => !mountsBefore.has(mount))]);
     else bind();
     if (focusSelector) {
@@ -4752,6 +4793,8 @@
     }
   }
   // What the calendars show besides the data; a load can move it (a focus request).
+  /* The calendar, Team, the Timeline and a calendar's ranges come in the same way, whichever was there before. */
+  const arrive = (mount) => { if (mount?.animate && !window.matchMedia('(prefers-reduced-motion:reduce)').matches) mount.animate([{ opacity:0 }, { opacity:1 }], { duration:180, easing:'cubic-bezier(.4,0,.2,1)' }); };
   function scheduleViewKey(){
     return [viewMode, routeDate(anchorDate), scheduleTypeRouteValue(), breakdownMode, breakdownValue, scheduleMode,
       focusedScheduleEventId, isMobileScheduleLayout()].join('|');
@@ -4763,8 +4806,16 @@
     return ids.length ? ids.join('|') : null;
   }
   // A menu, a placement in progress or a save: the patch waits for it.
+  const swipingCalendar = () => { const at = rootEl?.querySelector('.prs-wrap.prs-swiping')?.parentElement; return at?.__prsSwiping ? at : null; };
+  /* A press on the grid that closes a menu, a picker or an editor with unsaved edits only does that: it makes nothing.
+   * Asked at the press, before the menu's own handler closes it. */
+  let pressCloses = false;
+  document.defaultView?.addEventListener('pointerdown', () => {
+    pressCloses = !!rootEl?.isConnected && (!!document.querySelector('.psh-menu[open],.psh-pop.open') || mobileViewMenuOpen || mobileMonthMenuOpen || openTransientLayer()
+      || (!!document.querySelector('.dash-event-popover') && Object.keys(eventEditorDraft?.patch || {}).length > 0));
+  }, true);
   function schedulingInUse(){
-    return !!rootEl?.querySelector('.psh-menu[open]') || mobileViewMenuOpen || mobileMonthMenuOpen
+    return !!swipingCalendar() || !!rootEl?.querySelector('.psh-menu[open]') || mobileViewMenuOpen || mobileMonthMenuOpen
       || mobileTrayClosing || railMoving || placementSaveInFlight || !!placementWaitingItem();
   }
   /* A background load changes only what changed. Nothing differs: no DOM
@@ -5112,7 +5163,7 @@
         }
         openDayModal(`${date}T12:00:00`);
       };
-      rootEl.addEventListener('pointerdown', (event) => { if (dayNumberFrom(event.target)) event.stopPropagation(); }, true);
+      rootEl.addEventListener('pointerdown', (event) => { if (event.pointerType !== 'touch' && dayNumberFrom(event.target)) event.stopPropagation(); }, true); // a finger may be starting a swipe
       rootEl.addEventListener('click', openFromDayNumber, true);
       rootEl.addEventListener('keydown', (event) => {
         // An open day list owns the keyboard; Enter behind it never stacks a second one.
@@ -5295,6 +5346,15 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshScheduleIfStale(); });
   // Paused while nobody sees this document (GP-441); shown again, it catches up once.
   if (window.PlatformAttention) window.PlatformAttention.every(30000, () => refreshScheduleIfStale(110000)); else setInterval(() => refreshScheduleIfStale(110000), 30000);
+  // Saved by someone else, or on another page: read again, at most every few seconds.
+  let heardTimer = 0, heardStop = null, heardOrg = '';
+  function followOthers(){
+    if (!window.PlatformRealtime?.subscribe || !orgId() || heardOrg === orgId()) return;
+    heardStop?.();
+    heardOrg = orgId();
+    const heard = () => { heardTimer ||= setTimeout(() => { heardTimer = 0; if (Date.now() - lastDataRefreshAt > 2500) backgroundScheduleLoad({ whenIdle:true }); }, 3000); };
+    heardStop = window.PlatformRealtime.subscribe(orgId(), 'projects.changed', heard, { onResync:heard });
+  }
   window.addEventListener('fm:calendar:refresh', () => backgroundScheduleLoad());
   // The assistant or a schedule widget changed it, or that was undone (platform-undo.js).
   window.addEventListener('fm:published:changed', (event) => { if (event.detail?.domain === 'scheduling') backgroundScheduleLoad(); });

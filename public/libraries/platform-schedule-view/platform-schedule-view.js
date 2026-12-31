@@ -40,7 +40,7 @@
   // painted, then fades out over this long (GP-41).
   const SWIPE_HANDOFF_FADE_MS = 120;
   const DRAG_AUTO_SCROLL_EDGE_PX = 44;
-  const DRAG_AUTO_SCROLL_MAX_STEP_PX = 22;
+  const DRAG_AUTO_SCROLL_MAX_STEP_PX = 14;
   // Timed items lasting a day or more read as spans (all-day band / month
   // bars), not as full-height columns that squeeze real appointments.
   const TIMED_SPAN_BAND_MS = 24 * 60 * 60 * 1000;
@@ -331,11 +331,13 @@
       const now = Date.now();
       if (!dx && !dy) zoneEnteredAt = 0;
       else if (!zoneEnteredAt) zoneEnteredAt = now;
-      const ready = zoneEnteredAt && now - zoneEnteredAt >= 220;
+      // It starts slowly and gathers speed, so an edge reached by a small pull moves the hours a little, not to the day's end.
+      const waited = zoneEnteredAt ? now - zoneEnteredAt - 260 : -1, ready = waited >= 0, pace = Math.min(1, .12 + waited / 1600);
+      const gently = (step) => Math.sign(step) * Math.max(1, Math.round(Math.abs(step) * pace));
       const beforeTop = scroller.scrollTop;
       const beforeLeft = scroller.scrollLeft;
-      if (ready && dy) scroller.scrollTop = beforeTop + dy;
-      if (ready && dx) scroller.scrollLeft = beforeLeft + dx;
+      if (ready && dy) scroller.scrollTop = beforeTop + gently(dy);
+      if (ready && dx) scroller.scrollLeft = beforeLeft + gently(dx);
       if (scroller.scrollTop !== beforeTop || scroller.scrollLeft !== beforeLeft) {
         try { onScroll(pointer); } catch (error) { console.warn('Schedule drag auto-scroll failed.', error); }
       }
@@ -1056,7 +1058,11 @@
       .prs-month-overflow:hover, .prs-month-overflow:focus-visible { background: var(--fm-hover,#f2f4f7); color: var(--fm-text,#101828); outline: none }
       .prs-month-overflow-less, .prs-more-count { display: none; }
       .prs-month-overflow, .prs-week-all-day-overflow { container: prs-more / inline-size; }
-      @container prs-more (max-width: 64px) { .prs-more-text { display: none; } .prs-more-count { display: inline; } }
+      @container prs-more (max-width: 64px) { .prs-more-text { display: none; } .prs-more-count { display: inline; }
+        /* No room for "Show less": an arrow up. */
+        .prs-month-overflow-less { font-size: 0; }
+        .prs-month-overflow-less:before { content: ""; display: inline-block; width: 6px; height: 6px; margin-top: 4px; border: solid currentColor; border-width: 2px 0 0 2px; rotate: 45deg; }
+      }
       .prs-month-week.expanded .prs-month-overflow:not(.is-controller), .prs-month-week.collapsing .prs-month-overflow:not(.is-controller) { opacity: 0; pointer-events: none; }
       .prs-month-week.expanded .prs-month-overflow.is-controller .prs-month-overflow-more { display: none; }
       .prs-month-week.expanded .prs-month-overflow.is-controller .prs-month-overflow-less { display: inline; }
@@ -1141,7 +1147,10 @@
       }
       /* No room for words (a phone's week): who it is. */
       @container prs-chip (max-width: 44px) {
-        .prs-work-chip.timed.timed .prs-chip-top, .prs-work-chip.timed.timed .prs-chip-bottom, .prs-assignee-first { display: none; }
+        .prs-work-chip.timed.timed .prs-chip-bottom, .prs-assignee-first, .prs-work-chip.timed.timed .prs-title > :not(.prs-requirement-warning.block,.prs-roster) { display: none; }
+        .prs-work-chip.timed.timed .prs-chip-top { position: absolute; z-index: 1; top: 1px; right: 1px; width: auto; -webkit-mask-image: none; mask-image: none; }
+        .prs-work-chip.timed.timed .prs-title :is(.prs-requirement-warning,.prs-roster) { margin: 0; }
+        .prs-work-chip.timed.timed .prs-title .prs-roster-warning:not(.block), .prs-work-chip.timed.timed .prs-roster-warning-count { display: none; }
         .prs-assignee span.prs-assignee-tiny { display: block; overflow: visible; }
         .prs-work-chip.timed.timed .prs-assignee { display: block; width: calc(100% + 4px); max-width: none; margin: 0 -2px; padding: 0; font-size: 10px; letter-spacing: -.02em; text-align: center; -webkit-mask-image: none; mask-image: none; }
       }
@@ -1338,14 +1347,17 @@
         .prs-mobile-control.month { width: 112px; max-width: 112px; overflow: hidden; text-overflow: ellipsis; }
         .prs-mobile-control.month span { overflow: hidden; text-overflow: ellipsis; }
         .prs-mobile-control.today { width: 32px; padding: 0; margin-left: auto; color: var(--fm-text-2,#344054); }
-        .prs-mobile-control.nav { width: 25px; padding: 0; font-size: 11px; }
+        .prs-mobile-control.nav { position: relative; width: 28px; padding: 0; font-size: 11px; }
+        .prs-mobile-control.nav:after { content: ""; position: absolute; inset: -5px 0; }
         .prs-mobile-today-date { width: 19px; height: 20px; border: 1.5px solid currentColor; border-radius: 3px; display: grid; place-items: center; padding-top: 5px; box-sizing: border-box; font-size: 11px; line-height: 1; font-weight: 600; position: relative; }
         .prs-mobile-today-date:before { content: ""; position: absolute; left: -1.5px; right: -1.5px; top: 4px; border-top: 1.5px solid currentColor; }
         .prs-mobile-popover { position: absolute; top: calc(100% + 6px); left: 0; width: 190px; max-height: min(420px,calc(100vh - 70px)); overflow: auto; padding: 6px; border: 1px solid var(--fm-border,#e4e7ec); border-radius: 12px; background: var(--fm-surface,#fff); box-shadow: var(--fm-shadow-lg,0 18px 44px rgba(15,23,42,.16)); box-sizing: border-box;; transition: opacity .16s cubic-bezier(.4,0,.2,1),translate .16s cubic-bezier(.4,0,.2,1),visibility 0s; }
         .prs-mobile-popover[inert] { opacity: 0; translate: 0 -6px; visibility: hidden; pointer-events: none; transition: opacity .16s cubic-bezier(.4,0,.2,1),translate .16s cubic-bezier(.4,0,.2,1),visibility 0s .16s; }
         @media (prefers-reduced-motion:reduce) { .prs-mobile-popover, .prs-mobile-popover[inert] { transition: none; } }
         .prs-mobile-popover.months { width: min(334px,calc(100vw - 16px)); padding: 10px; }
-        .prs-mobile-month-picker { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-height: 280px; }
+        .prs-mobile-month-picker { display: grid; grid-template-columns: 2.4fr 1fr; gap: 10px; max-height: 280px; }
+        .prs-mobile-month-picker section:first-child { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 2px; border: 0; padding: 0; }
+        .prs-mobile-month-picker section:first-child button { height: auto; min-height: 44px; justify-content: center; text-align: center; padding: 0; }
         .prs-mobile-month-picker section { min-width: 0; overflow: auto; border: 1px solid var(--fm-border,#e4e7ec); border-radius: 9px; padding: 3px; }
         .prs-mobile-month-picker button { height: 31px; font-size: 11px; }
         .prs-mobile-popover button { width: 100%; height: 36px; border: 0; border-radius: 8px; background: transparent; color: var(--fm-text-2,#344054); display: flex; align-items: center; gap: 10px; padding: 0 9px; font: inherit; font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; }
@@ -1559,6 +1571,8 @@
       .prs-roster-face.party { border-radius: 4px; background: var(--fm-text-3,#667085); }
       .prs-roster-count { margin-left: 3px; color: currentColor; opacity: .78; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
       .prs-roster-warning { display: inline-flex; align-items: center; gap: 2px; flex: none; padding: 0 3px; height: 14px; border-radius: 7px; background: var(--fm-warning-soft,#fffaeb); color: var(--fm-warning,#b54708); font-size: 11px; font-weight: 600; cursor: help; }
+      /* A month chip has room for its name; only a double booking is said beside it. */
+      .prs-work-chip.title-only :is(.prs-roster-warning:not(.block),.prs-roster-warning-count) { display: none; }
       .prs-roster-warning.block { background: var(--fm-danger-soft,#fef3f2); color: var(--fm-danger,#b42318); }
       .prs-roster-warning i { font-size: 10px; }
       .psv-gantt-bar-inner .prs-roster, .psv-gantt-bar-outside .prs-roster { margin-left: 4px; vertical-align: middle; }
@@ -2734,6 +2748,14 @@
     configure(options = {}){ if (options.orgId !== undefined) rosterConfig.orgId = clean(options.orgId); },
     /* Forget every answer, e.g. after the schedule was reloaded or saved. Chips on screen are read again on the next render. */
     invalidate(){ rosterCache.forEach((entry) => { entry.at = 0; }); },
+    /* Something was saved: who else is on what is now worth asking again, for every chip on screen, without a redraw. */
+    refresh(){
+      rosterCache.forEach((entry, key) => {
+        entry.at = 0;
+        const [kind, project_id, event_id] = key.split('|');
+        if (kind === 'event' && !rosterPending.has(key) && document.querySelector(`[data-prs-roster-key="${window.CSS?.escape ? CSS.escape(key) : key}"]`)) rosterRequest(key, { project_id, event_id, sig:entry.sig });
+      });
+    },
     get(item = {}, { draft = false } = {}){ return rosterCache.get(rosterKey(item, draft))?.value || null; },
     slotHtml:rosterSlotHtml,
     previewSlotHtml:rosterPreviewSlotHtml,
@@ -2813,7 +2835,8 @@
     const rawType = clean(item.event_type_default_id || item.type_id || item.event_type_id || item.type).toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/_/g, '-');
     const typeClass = rawType ? `type-${rawType}` : 'untyped';
     const unsavedClass = draft || item.status === 'draft' ? 'unsaved' : '';
-    const title = esc(titleWithoutProject(item) || (materialDelivery ? materialDeliveryTitle(item) : 'New Event'));
+    // `__chip_title`: what a host shows in the little room a chip has; the item keeps its own title.
+    const title = esc(clean(item.__chip_title) || titleWithoutProject(item) || (materialDelivery ? materialDeliveryTitle(item) : 'New Event'));
     // How many days it runs, as a pill beside the title ("2 days"): a menu
     // to change it where this calendar may resize the item.
     const dayCount = !titleOnly && !materialDelivery && !timed && showDetails && !(preview && !draft) ? itemDayCount(item, range) : 0;
@@ -2856,8 +2879,10 @@
       : (root.PlatformScheduling?.eventRequirementWarnings?.(item, { includeEquipment:false }) || []);
     const requirementLabel = requirementWarnings.map((warning) => clean(warning?.label || warning)).filter(Boolean).join('; ');
     // Inline in the title row so it never covers the first letters.
-    const requirementMarker = requirementLabel && !titleOnly && !preview && showDetails && (!continuation || !timed)
-      ? `<span class="prs-requirement-warning${requirementWarnings.some((warning) => warning?.mode === 'block') ? ' block' : ''}" title="${esc(requirementLabel)}" aria-label="${esc(requirementLabel)}"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i></span>`
+    // A double booking is said even by a chip with room for its title alone.
+    const blocked = requirementWarnings.some((warning) => warning?.mode === 'block');
+    const requirementMarker = requirementLabel && (!titleOnly || blocked) && !preview && showDetails && (!continuation || !timed)
+      ? `<span class="prs-requirement-warning${blocked ? ' block' : ''}" title="${esc(requirementLabel)}" aria-label="${esc(requirementLabel)}"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i></span>`
       : '';
     const showLockControl = !titleOnly && !draft && !preview && materialDelivery && item.lock_toggle_visible !== false;
     const lockBadge = locked && !titleOnly && !showLockControl && !preview && showDetails
@@ -2871,7 +2896,7 @@
     // on a project's calendar) is faded and has no roster read of its own.
     const background = item.__background === true;
     const showRoster = !titleOnly && !preview && showDetails && (!continuation || !timed) && !materialDelivery && !background;
-    const rosterBadge = showRoster ? rosterSlotHtml(item, { draft, range, part:'badge' }) : '';
+    const rosterBadge = showRoster || (titleOnly && !preview && showDetails && !continuation && !materialDelivery && !background) ? rosterSlotHtml(item, { draft, range, part:'badge' }) : '';
     const rosterFaces = showRoster ? rosterSlotHtml(item, { draft, range, part:'faces' }) : '';
     const tooltip = preview ? '' : chipTooltipText(item, range, allDay, { locked, continuation, assignees:assignees.length > 1 ? assignees : [] });
     const lockLabel = locked ? 'Unlock schedule' : 'Lock schedule';
@@ -3290,6 +3315,7 @@
           .sort((a, b) => Number(b.item.__draft === true) - Number(a.item.__draft === true)
             || Number(a.carriedIn) - Number(b.carriedIn)
             || a.startCol - b.startCol
+            || Number(isMaterialDeliveryEvent(a.item)) - Number(isMaterialDeliveryEvent(b.item))
             || (b.endCol - b.startCol) - (a.endCol - a.startCol)
             || a.displayRange.start - b.displayRange.start
             || a.displayRange.end - b.displayRange.end)
@@ -3423,6 +3449,8 @@
           || Number(ganttIsDowntime(b.item)) - Number(ganttIsDowntime(a.item))
           || Number(allDayItemIsGroup(a.item)) - Number(allDayItemIsGroup(b.item))
           || a.range.start - b.range.start
+          // Work before the deliveries of its day.
+          || Number(isMaterialDeliveryEvent(a.item)) - Number(isMaterialDeliveryEvent(b.item))
           || (b.range.end - b.range.start) - (a.range.end - a.range.start))
         .map(({ item, range, timedRange }) => {
           const segmentStart = range.start > viewStart ? range.start : viewStart;
@@ -4224,6 +4252,8 @@
       const gutter = mode === 'month' ? 0 : Number(surface.querySelector('.prs-time-head')?.offsetWidth || 0);
       const top = mode === 'month' ? Number(surface.querySelector('.prs-month-head-row')?.offsetHeight || 0) : 0;
       wrap.classList.add('prs-swiping');
+      // A host with something new to draw waits for the finger: 'prs-swipe-end' says when.
+      container.__prsSwiping = true;
       return { wrap, surface, width:surface.clientWidth, gutter, top, pages:surface.clientWidth - gutter, x:0, peeks:new Map(), containerPosition:null };
     };
     const disposeSwipePeek = (peek) => {
@@ -4290,6 +4320,7 @@
     const endSwipeTrack = (track) => {
       if (!track) return;
       if (swipeTrack === track) swipeTrack = null;
+      if (container.__prsSwiping) { container.__prsSwiping = false; queueMicrotask(() => container.dispatchEvent(new CustomEvent('prs-swipe-end'))); }
       track.wrap.classList.remove('prs-swiping');
       track.wrap.style.removeProperty('--prs-swipe-x');
       track.peeks.forEach(disposeSwipePeek);
@@ -4337,6 +4368,7 @@
           return;
         }
         const handoff = offerSwipePeek(track, delta);
+        container.__prsSwiping = false;
         options.onNavigate?.(swipeTargetDate(delta), delta, { source:'swipe', tracked:true });
         // Hosts re-render on navigate; one that did not keeps this page.
         window.requestAnimationFrame(() => {
@@ -4522,13 +4554,13 @@
      * (the whole day in Month or the all-day band); with a tray open the tap
      * only closes it. A tap on an item is the item's click (it selects it). */
     const placeTouchTap = (event, tap) => {
-      if (tap.target?.closest?.('.prs-work-chip,.prs-toolbar,.prs-view-switch,[data-prs-month-overflow],[data-prs-week-all-day-overflow],.prs-month-day-peek,.prs-placement-hint,button,a,input,select,textarea')) return false;
+      if (tap.target?.closest?.('[role="button"],.prs-work-chip,.prs-toolbar,.prs-view-switch,[data-prs-month-overflow],[data-prs-week-all-day-overflow],.prs-month-day-peek,.prs-placement-hint,button,a,input,select,textarea')) return false;
       if (container.__prsTray) {
         dismissEventTray(container);
         suppressFollowUpClick(500);
         return true;
       }
-      if (!allowCreate || clickPlacement) return false;
+      if (!allowCreate || clickPlacement || options.holdCreate?.() === true) return false;
       const range = rangeFromPointer(event) || pointRange(event.target, event);
       if (!range) return false;
       const allDay = mode === 'month' || range.allDay === true;
@@ -4588,6 +4620,8 @@
         const y = Number(pointerEvent.clientY);
         return Number.isFinite(x) && Number.isFinite(y) && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
       }) : null;
+      // The all-day row stands over hours scrolled away beneath it: a press on it is on the day.
+      if (target.closest?.('.prs-all-day-cell,.prs-all-day-grid')) return pointRange(target, null);
       const cell = target.closest?.('.prs-slot[data-prs-date][data-prs-time]') || pointerSlot;
       const base = cell ? pointRange(cell, null) : pointRange(target, null);
       if (!base || base.allDay) return base;
@@ -5554,6 +5588,8 @@
      * leaves the pressed day or slot: a plain click keeps showing the item
      * where it lands, and a drag never draws a second item beside it (GP-490). */
     const beginCreateDrag = (range, event, captureNode) => {
+      // The host says this press only closes something (a menu, an editor with unsaved edits).
+      if (options.holdCreate?.() === true) return;
       const placing = options.placementDragPreview === true;
       let item = null;
       if (placing) {
@@ -8842,7 +8878,7 @@
     const pickerMonth = Number.isInteger(options.pickerMonth) ? options.pickerMonth : date.getMonth();
     const pickerYear = Number.isFinite(Number(options.pickerYear)) ? Number(options.pickerYear) : date.getFullYear();
     const years = Array.isArray(options.years) && options.years.length ? options.years : Array.from({ length:11 }, (_, index) => date.getFullYear() - 5 + index);
-    const months = Array.from({ length:12 }, (_, month) => new Date(2000, month, 1).toLocaleDateString([], { month:'long' }));
+    const months = Array.from({ length:12 }, (_, month) => new Date(2000, month, 1).toLocaleDateString([], { month:'short' }));
     const attrs = {
       viewMenu:'data-prs-mobile-view-menu',
       view:'data-prs-mobile-view',

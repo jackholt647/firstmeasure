@@ -6329,7 +6329,12 @@
     "set_agent_write": "Agenci AI przesuwają wizyty",
     "set_offered_every": "Oferuj terminy co",
     "set_hold": "Zablokuj wybrany termin na",
-    "set_todo": "Utwórz zadanie"
+    "set_todo": "Utwórz zadanie",
+    "sch_out_of_order": {
+      "message": "{count, plural, one {# element zaczyna się za wcześnie} few {# elementy zaczynają się za wcześnie} many {# elementów zaczyna się za wcześnie} other {# elementów zaczyna się za wcześnie}}",
+      "format": "icu"
+    },
+    "sch_link_one_job": "Można powiązać części tylko jednego zlecenia"
   },
   "settings": {
     "m_a54bc20fe42cea": " Ładowanie tablicy…",

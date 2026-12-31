@@ -6497,7 +6497,12 @@
     "set_agent_write": "AI-agenter flytter besøg",
     "set_offered_every": "Tilbyd tider hver",
     "set_hold": "Hold en valgt tid i",
-    "set_todo": "Opret en opgave"
+    "set_todo": "Opret en opgave",
+    "sch_out_of_order": {
+      "message": "{count, plural, one {# element starter nu for tidligt} other {# elementer starter nu for tidligt}}",
+      "format": "icu"
+    },
+    "sch_link_one_job": "Kun dele af ét job kan linkes"
   },
   "settings": {
     "m_a54bc20fe42cea": " Indlæser din tavle…",

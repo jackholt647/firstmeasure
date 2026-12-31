@@ -38,7 +38,7 @@
     const flat = (list) => Object.fromEntries(list.map((limit) => [limit.id, { on: limit.on, value: shown(limit, limit.value) }]));
     const outside = (limit, value) => !Number.isFinite(value) || UNITS[limit.metric].store(value) < limit.min - 0.01 || UNITS[limit.metric].store(value) > limit.max + 0.01;
     async function save(ctx, input){
-      const answer = await root.PlatformAPI.publication.invoke(ctx.org, ACTION, target(ctx), input);
+      const answer = await root.PlatformAPI.publication.invoke(ctx.org, ACTION, target(ctx), input, { idempotencyKey:`${ACTION}:${root.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`}` });
       const next = object(answer?.value ?? answer?.result ?? answer);
       if (array(next.limits).length) ctx.data.weather = next;
       // A day already read was held against the limits as they were.

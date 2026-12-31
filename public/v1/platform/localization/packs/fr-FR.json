@@ -6381,7 +6381,12 @@
     "set_agent_write": "Agents IA déplacent les visites",
     "set_offered_every": "Proposer des créneaux toutes les",
     "set_hold": "Réserver un créneau choisi pendant",
-    "set_todo": "Créer une tâche"
+    "set_todo": "Créer une tâche",
+    "sch_out_of_order": {
+      "message": "{count, plural, one {# élément commence maintenant trop tôt} other {# éléments commencent maintenant trop tôt}}",
+      "format": "icu"
+    },
+    "sch_link_one_job": "Seules les parties d'un seul chantier peuvent être liées"
   },
   "settings": {
     "m_a54bc20fe42cea": " Chargement de votre tableau…",

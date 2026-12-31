@@ -6497,7 +6497,12 @@
     "set_agent_write": "AI-agentit siirtävät vierailuja",
     "set_offered_every": "Tarjoa aikoja joka",
     "set_hold": "Pidä valittu aika",
-    "set_todo": "Tee tehtävä"
+    "set_todo": "Tee tehtävä",
+    "sch_out_of_order": {
+      "message": "{count, plural, one {# kohde alkaa liian aikaisin} other {# kohdetta alkaa liian aikaisin}}",
+      "format": "icu"
+    },
+    "sch_link_one_job": "Vain yhden työn osia voi linkittää"
   },
   "settings": {
     "m_a54bc20fe42cea": " Ladataan työtauluasi…",

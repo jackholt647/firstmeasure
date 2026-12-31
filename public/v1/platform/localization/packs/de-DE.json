@@ -6497,7 +6497,12 @@
     "set_agent_write": "KI-Agenten verschieben Termine",
     "set_offered_every": "Zeiten alle anbieten",
     "set_hold": "Gewählte Zeit reservieren für",
-    "set_todo": "To-do anlegen"
+    "set_todo": "To-do anlegen",
+    "sch_out_of_order": {
+      "message": "{count, plural, one {# Eintrag beginnt jetzt zu früh} other {# Einträge beginnen jetzt zu früh}}",
+      "format": "icu"
+    },
+    "sch_link_one_job": "Nur Teile eines Auftrags können verknüpft werden"
   },
   "settings": {
     "m_a54bc20fe42cea": " Arbeitsplantafel wird geladen …",

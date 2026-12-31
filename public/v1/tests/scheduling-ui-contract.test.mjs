@@ -1105,7 +1105,7 @@ test('delivery entries use compact titles and no redundant colored bar', () => {
 
 test('calendar chips render event title, with a caller-supplied secondary line taking precedence', () => {
   assert.match(scheduleViewSource, /const projectTitle = clean\(item\.project_title \|\| item\.project_name/);
-  assert.match(scheduleViewSource, /const title = esc\(titleWithoutProject\(item\)/);
+  assert.match(scheduleViewSource, /const title = esc\(clean\(item\.__chip_title\) \|\| titleWithoutProject\(item\)/);
   // secondary_label lets templated-title events (customer name as the title)
   // show the address underneath; without it the project title remains.
   assert.match(scheduleViewSource, /const bottomLabel = showSecondary \? \(clean\(item\.secondary_label\) \|\| projectTitle \|\|/);
@@ -1166,7 +1166,7 @@ test('short mobile week events keep their title space unless they show a confirm
   assert.doesNotMatch(scheduleViewSource, /\.prs-work-chip\.timed\.compact-confirm\{padding-right:/);
   assert.match(scheduleViewSource, /\.prs-wrap\.mobile-layout \.prs-slot \.prs-work-chip\[data-prs-mode="week"\]\{left:1px;right:1px;border-left-width:2px;border-radius:5px;font-size:11px/);
   // No room for words (a phone's week, two at once): who it is.
-  assert.match(scheduleViewCode, /@container prs-chip \(max-width: 44px\) \{[\s\S]{0,500}prs-assignee-tiny \{ display: block;/);
+  assert.match(scheduleViewCode, /@container prs-chip \(max-width: 44px\) \{[\s\S]{0,1200}prs-assignee-tiny \{ display: block;/);
   assert.match(scheduleViewSource, /\.prs-work-chip\[data-prs-mode="week"\]:not\(\.has-confirm\)\{padding:3px 2px\}/);
   assert.match(scheduleViewSource, /\.prs-work-chip\[data-prs-mode="week"\] \.prs-title-text\{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;/);
 });

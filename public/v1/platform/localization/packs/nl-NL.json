@@ -6505,7 +6505,12 @@
     "set_agent_write": "AI-agenten verplaatsen bezoeken",
     "set_offered_every": "Bied tijden aan elke",
     "set_hold": "Houd gekozen tijd vast voor",
-    "set_todo": "Maak een taak"
+    "set_todo": "Maak een taak",
+    "sch_out_of_order": {
+      "message": "{count, plural, one {# item begint nu te vroeg} other {# items beginnen nu te vroeg}}",
+      "format": "icu"
+    },
+    "sch_link_one_job": "Alleen onderdelen van één klus kunnen worden gekoppeld"
   },
   "settings": {
     "m_a54bc20fe42cea": " Uw bord laden…",

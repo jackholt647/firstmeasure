@@ -1375,7 +1375,7 @@
           const edge = (pick, side) => pick(...items.map(([, c]) => c[side]));
           return { r: { left: Math.max(r.left, edge(Math.min, 'left')), top: Math.max(r.top, edge(Math.min, 'top')), right: Math.min(r.right, edge(Math.max, 'right')), bottom: Math.min(r.bottom, edge(Math.max, 'bottom')) }, shape: items[0][0] };
         };
-        const rr = (h) => { const r = Math.min(h.r, h.w / 2, h.h / 2); return `M${h.x + r},${h.y}h${h.w - 2 * r}a${r},${r} 0 0 1 ${r},${r}v${h.h - 2 * r}a${r},${r} 0 0 1 -${r},${r}h-${h.w - 2 * r}a${r},${r} 0 0 1 -${r},-${r}v-${h.h - 2 * r}a${r},${r} 0 0 1 ${r},-${r}z`; };
+        const rr = (h) => { const r = Math.max(0, Math.min(h.r, h.w / 2, h.h / 2)); return `M${h.x + r},${h.y}h${h.w - 2 * r}a${r},${r} 0 0 1 ${r},${r}v${h.h - 2 * r}a${r},${r} 0 0 1 -${r},${r}h-${h.w - 2 * r}a${r},${r} 0 0 1 -${r},-${r}v-${h.h - 2 * r}a${r},${r} 0 0 1 ${r},-${r}z`; };
         // One hole per target, except a target inside another found target: the dim is drawn even-odd, so a hole
         // inside a hole would be dimmed again (the inner target dark, the rest of the outer one lit).
         const holesOf = (list) => list.filter((el) => !list.some((other) => other !== el && other.contains(el))).map(rectOf);
@@ -1389,7 +1389,7 @@
           if (reducedMotion() || !next.length) { holes = next; draw(holes); return; }
           const start = performance.now(), duration = 420;
           const tick = (now) => {
-            const t = Math.min(1, (now - start) / duration), e = 1 - Math.pow(1 - t, 3);
+            const t = Math.max(0, Math.min(1, (now - start) / duration)), e = 1 - Math.pow(1 - t, 3); // the first frame can be stamped before `start`
             const mid = next.map((h, i) => { const f = from[Math.min(i, from.length - 1)] || h; return { x: f.x + (h.x - f.x) * e, y: f.y + (h.y - f.y) * e, w: f.w + (h.w - f.w) * e, h: f.h + (h.h - f.h) * e, r: h.r }; });
             draw(mid);
             if (t < 1) animation = requestAnimationFrame(tick); else holes = next;

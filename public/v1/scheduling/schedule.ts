@@ -56,9 +56,10 @@ export const scheduleQuerySchema = z.object({
 export type ScheduleQuery = z.infer<typeof scheduleQuerySchema>;
 
 export type ScheduleAssignee = { key: string; kind: string; id: string; name: string; unit_id: string };
+export type ScheduleStage = { id: string; label: string; color: string };
 export type ScheduleItem = {
   id: string; kind: ItemKind; span: boolean; type_id: string; type: string; title: string;
-  project_id: string; project_title: string; address: string; place: { lat: number; lng: number } | null;
+  project_id: string; project_title: string; address: string; place: { lat: number; lng: number } | null; /** Where its project's work stands. */ stage: ScheduleStage | null;
   department_ids: string[]; branch_id: string; start: string; end: string; all_day: boolean; minutes: number;
   parent_id: string; depends_on: Array<{ id: string; type: LinkType; lag_minutes: number }>;
   assignees: ScheduleAssignee[]; equipment: Array<{ key: string; id: string; name: string }>;
@@ -97,7 +98,7 @@ const itemTitle = (event: JsonObject, kind: ItemKind, projectTitle: string) => {
 };
 
 // ---- Everything a read needs to know once ----
-export type ScheduleProject = { id: string; title: string; address: string; place: { lat: number; lng: number } | null; data: JsonObject };
+export type ScheduleProject = { id: string; title: string; address: string; place: { lat: number; lng: number } | null; stage: ScheduleStage | null; data: JsonObject };
 export type ScheduleContext = {
   auth: PlatformAuthContext; branchId: string; timezone: string; eventTypes: JsonObject;
   /** Assignees this person may see, by key. */
@@ -125,7 +126,7 @@ export async function scheduleContext(auth: PlatformAuthContext): Promise<Schedu
     const branch = text(data.branch_id) || "default";
     if (!modes.has(branch)) modes.set(branch, portalProjectTitleMode(orgId, data));
     const mode = await modes.get(branch)!, named = text(portalProjectTitle(data, mode)), address = text(data.address);
-    const found = { id, title: (mode !== "address" && named === address ? text(data.customer_name) : "") || named || text(data.customer_name) || "Project", address: text(data.address || data.project_address), place: projectSatellitePoint(data), data };
+    const found = { id, title: (mode !== "address" && named === address ? text(data.customer_name) : "") || named || text(data.customer_name) || "Project", address: text(data.address || data.project_address), place: projectSatellitePoint(data), stage: workStage(data), data };
     projects.set(id, found);
     return found;
   };
@@ -146,7 +147,7 @@ export async function scheduleContext(auth: PlatformAuthContext): Promise<Schedu
     return {
       id: text(event.id), kind, span: eventIsSpan(event), type_id: typeId, type: text(type.label || type.name) || TYPE_NAMES[typeId] || typeId.replace(/[_-]+/g, " ").replace(/^./, (letter) => letter.toUpperCase()),
       title: itemTitle(event, kind, owner?.title || text(event.project_title)), project_id: owner?.id || text(event.project_id), project_title: owner?.title || "",
-      address: text(owner?.address || obj(event.location).address || (typeof event.location === "string" ? event.location : "") || event.project_address), place: owner?.place || null,
+      address: text(owner?.address || obj(event.location).address || (typeof event.location === "string" ? event.location : "") || event.project_address), place: owner?.place || null, stage: owner?.stage || null,
       department_ids: resourceDepartmentIds(event), branch_id: text(event.branch_id || owner?.data.branch_id) || "default",
       start: window ? iso(window.start) : "", end: window ? iso(window.end) : "", all_day: eventIsAllDay(event, timezone), minutes: Number(event.duration_minutes) || (window ? Math.round((window.end - window.start) / 60_000) : 60),
       parent_id: eventParentId(event), depends_on: eventLinks(event).map((link) => ({ id: link.event_id, type: link.type, lag_minutes: link.lag_minutes })),
@@ -157,6 +158,12 @@ export async function scheduleContext(auth: PlatformAuthContext): Promise<Schedu
     };
   };
   return { auth, branchId, timezone, eventTypes, people, visible, project, item };
+}
+
+/** The stage of the project's running work, as Scheduling's own Timeline reads it (apps/scheduling projectWorkStage). */
+function workStage(project: JsonObject): ScheduleStage | null {
+  const work = list(obj(project.work_projection).instances).map(obj).find((one) => one.sales !== true && text(one.stage_id) && !["completed", "canceled"].includes(text(one.status)));
+  return work && text(work.stage_title) ? { id: text(work.stage_id), label: text(work.stage_title), color: text(work.stage_color) } : null;
 }
 
 /** Whether a person said the work is finished: true, false, or null when nobody did. The platform itself takes work for

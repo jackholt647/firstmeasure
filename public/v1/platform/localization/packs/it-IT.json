@@ -6309,7 +6309,12 @@
     "set_agent_write": "Agenti AI spostano visite",
     "set_offered_every": "Offri orari ogni",
     "set_hold": "Tieni un orario scelto per",
-    "set_todo": "Crea promemoria"
+    "set_todo": "Crea promemoria",
+    "sch_out_of_order": {
+      "message": "{count, plural, one {# elemento inizia ora troppo presto} other {# elementi iniziano ora troppo presto}}",
+      "format": "icu"
+    },
+    "sch_link_one_job": "È possibile collegare solo parti di un lavoro"
   },
   "settings": {
     "m_a54bc20fe42cea": " Caricamento della bacheca…",

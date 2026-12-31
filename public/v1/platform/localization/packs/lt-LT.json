@@ -6497,7 +6497,12 @@
     "set_agent_write": "DI agentai perkelia vizitus",
     "set_offered_every": "Siūlyti laikus kas",
     "set_hold": "Užlaikyti pasirinktą laiką",
-    "set_todo": "Sukurti užduotį"
+    "set_todo": "Sukurti užduotį",
+    "sch_out_of_order": {
+      "message": "{count, plural, one {# įrašas dabar prasideda per anksti} few {# įrašai dabar prasideda per anksti} many {# įrašų dabar prasideda per anksti} other {# įrašų dabar prasideda per anksti}}",
+      "format": "icu"
+    },
+    "sch_link_one_job": "Galima susieti tik vienos darbo dalis"
   },
   "settings": {
     "m_a54bc20fe42cea": " Įkeliama jūsų darbų lenta…",

@@ -66,7 +66,7 @@
 @media (hover:hover){.fsv-jobs .tj-tick:not(.on):hover{color:var(--c)}}
 .fsv-jobs .tj-line.part .tj-name.ticks{padding-left:8px}
 .tj-kind{flex:none;width:16px;text-align:center;font-size:11px;color:color-mix(in srgb,var(--c) 78%,var(--fsv-text))}
-.fsv-jobs .tj-go{flex:none;width:30px;color:var(--fsv-text-3);font-size:11px;text-align:center;opacity:0;transition:opacity .14s,color .14s}
+.fsv-jobs .tj-go{position:absolute;inset:0 0 0 auto;width:30px;background:linear-gradient(90deg,transparent,var(--fsv-hover) 35%);color:var(--fsv-text-3);font-size:11px;text-align:center;opacity:0;transition:opacity .14s,color .14s}
 .tj-go:hover{color:var(--fsv-text)}
 .tj-go:focus-visible{opacity:1}
 @media (hover:hover){.tj-line:hover>.tj-cell .tj-go{opacity:1}.tj-line:not(.group):hover>.tj-cell{background:var(--fsv-hover)}.tj-line:not(.group):hover>.tj-lane{background:color-mix(in srgb,var(--fsv-text) 2.5%,transparent)}}
@@ -156,8 +156,10 @@
 .tj-link .cut{opacity:0;transition:opacity .14s}
 .tj-link .cut circle{fill:var(--fm-danger,#b42318)}
 .tj-link .cut path{stroke:#fff}
-@media (hover:hover){.tj-link[data-link]:hover path:not(.hit){stroke:var(--fm-danger,#b42318)}.tj-link[data-link]:hover .cut{opacity:1}}
-.tj-link:focus-visible path:not(.hit){stroke:var(--fm-danger,#b42318)}
+/* Over a bar the bar is meant, not the link that crosses it. */
+.fsv-jobs.on-bar .tj-link .hit{pointer-events:none}
+@media (hover:hover){.tj-link[data-link]:hover>path:not(.hit){stroke:var(--fm-danger,#b42318)}.tj-link[data-link]:hover .cut{opacity:1}}
+.tj-link:focus-visible>path:not(.hit){stroke:var(--fm-danger,#b42318)}
 .tj-link:focus-visible .cut{opacity:1}
 
 /* Work from the column, over the days: the row it would become */

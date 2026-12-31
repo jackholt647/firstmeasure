@@ -6493,7 +6493,12 @@
     "set_agent_write": "Agentes IA mueven visitas",
     "set_offered_every": "Ofrecer horarios cada",
     "set_hold": "Reservar un horario durante",
-    "set_todo": "Crear una tarea"
+    "set_todo": "Crear una tarea",
+    "sch_out_of_order": {
+      "message": "{count, plural, one {# elemento ahora empieza demasiado pronto} other {# elementos ahora empiezan demasiado pronto}}",
+      "format": "icu"
+    },
+    "sch_link_one_job": "Solo se pueden vincular partes de un trabajo"
   },
   "settings": {
     "m_a54bc20fe42cea": " Cargando tu tablero…",

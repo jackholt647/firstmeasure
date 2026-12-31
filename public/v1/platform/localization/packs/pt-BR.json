@@ -6509,7 +6509,12 @@
     "set_agent_write": "Agentes de IA movem visitas",
     "set_offered_every": "Oferecer horários a cada",
     "set_hold": "Reservar horário escolhido por",
-    "set_todo": "Criar um to-do"
+    "set_todo": "Criar um to-do",
+    "sch_out_of_order": {
+      "message": "{count, plural, one {# item agora começa muito cedo} other {# itens agora começam muito cedo}}",
+      "format": "icu"
+    },
+    "sch_link_one_job": "Apenas partes de um único serviço podem ser vinculadas"
   },
   "settings": {
     "m_a54bc20fe42cea": " Carregando seu quadro…",

@@ -6305,7 +6305,12 @@
     "set_agent_write": "AI-agenter flyttar besök",
     "set_offered_every": "Erbjud tider varje",
     "set_hold": "Håll en vald tid i",
-    "set_todo": "Skapa en uppgift"
+    "set_todo": "Skapa en uppgift",
+    "sch_out_of_order": {
+      "message": "{count, plural, one {# objekt börjar nu för tidigt} other {# objekt börjar nu för tidigt}}",
+      "format": "icu"
+    },
+    "sch_link_one_job": "Endast delar av ett jobb kan länkas"
   },
   "settings": {
     "m_a54bc20fe42cea": " Läser in arbetsplanen…",

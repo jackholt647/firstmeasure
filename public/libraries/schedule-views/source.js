@@ -238,7 +238,7 @@
       },
       project(id){
         const item = [...rows.values()].map((row) => row.item).find((one) => one.project_id === id) || waiting?.find((row) => row.project_id === id);
-        return item ? { id, title:item.project_title, address:item.address, place:item.place || null, stage:null, done:false } : null;
+        return item ? { id, title:item.project_title, address:item.address, place:item.place || null, stage:item.stage || null, done:false } : null;
       },
       lanes:({ equipment = false } = {}) => (equipment ? lanes : lanes.filter((lane) => lane.kind !== 'equipment')),
       departments:() => departments,

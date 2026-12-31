@@ -154,7 +154,10 @@
     const icons = labels.length * (32 + gap), full = labels.reduce((sum, width) => sum + width + gap, 0);
     const fresh = options.newEvent ? textWidth(options.newEvent.label || words.newEvent()) + 42 + gap : 0, plus = options.newEvent ? 32 + gap : 0;
     // The title keeps its words to the third step, then its first ones.
-    const title = textWidth(options.title, 18) * 1.02 + 52 + (options.statusHtml ? 90 : 0);
+    // A longer or shorter date must not move the buttons under the pointer (Next, Next): room is kept for the longest of
+    // its kind. A status without words (a spinner) takes none.
+    const said = String(options.title ?? ''), kept = /\s[-–]\s/.test(said) ? 'Dec 27, 2026 - Feb 6, 2027' : said ? 'Wed, Sep 30' : '';
+    const title = Math.max(textWidth(said, 18), textWidth(kept, 18)) * 1.02 + 52 + (String(options.statusHtml || '').replace(/<[^>]*>/g, '').trim() ? 90 : 0);
     const at = [title + plain + range((view) => view.label) + surface + full + fresh, title + plain + range((view) => view.short || view.label) + surface + full + fresh, Math.min(title, 190) + plain + range((view) => view.short || view.label) + surface + icons + fresh, Math.min(title, 150) + plain + range((view) => view.short || view.label) + surface + icons + plus]
       .map((width) => Math.ceil(width / 10) * 10);
     const name = `psh-f-${at.join('-')}`;
@@ -164,7 +167,7 @@
       const step = (width, rules) => rules.forEach(([selector, body]) => sheet.insertRule(`@container psh (max-width:${width}px){${selector.split(',').map((one) => `.${name} ${one}`).join(',')}{${body}}}`, sheet.cssRules.length));
       step(at[0], [['.psh-view-long', 'display:none'], ['.psh-view-short', 'display:inline']]);
       step(at[1], [['.psh-label,.psh-menu>summary .fa-chevron-down', 'display:none'], ['.psh-btn.labelled,.psh-menu>summary.labelled', 'width:32px;padding:0']]);
-      step(at[2], [['.psh-new-label', 'display:none'], ['.psh-new', 'width:32px;padding:0']]);
+      step(at[2], [['.psh-new-label', 'display:none'], ['.psh-new', 'width:32px;padding:0'], ['.psh-setup', 'top:-4px;right:-4px;width:10px;min-width:0;height:10px;padding:0;font-size:0']]);
       step(at[3], [['.psh-views,.psh-surfaces,.psh-icon', 'display:none'], ['.psh-viewmenu', 'display:block'], ['.psh-title', 'font-size:15px'], ['.psh-tools', 'gap:6px']]);
     }
     return name;

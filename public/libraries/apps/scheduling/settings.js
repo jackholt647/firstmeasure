@@ -41,7 +41,7 @@
     if (result?.status && result.status !== 'ready') throw new Error(clean(result.message) || t('set_not_loaded', 'These settings could not be loaded.'));
     return object(result?.value ?? result);
   }
-  const act = (ctx, action, value) => root.PlatformAPI.publication.invoke(ctx.org, action, target(ctx), value).then((result) => object(result?.value ?? result?.result ?? result));
+  const act = (ctx, action, value) => root.PlatformAPI.publication.invoke(ctx.org, action, target(ctx), value, { idempotencyKey:`${action}:${root.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`}` }).then((result) => object(result?.value ?? result?.result ?? result));
   const now = (ctx) => ctx.data.scheduling;
   const read = (ctx) => ctx.read('scheduling', async () => { ctx.data.scheduling = await published(ctx, 'current'); return true; });
   const readMessages = (ctx) => ctx.read('messages', async () => { ctx.data.messages = await published(ctx, 'messages'); return true; });
