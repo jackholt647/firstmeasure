@@ -14351,7 +14351,11 @@
     "notification_declaration_required": "O código do escopo personalizado deve enviar um notification_id declarado.",
     "notification_not_declared": "Esta notificação não está declarada nesta versão do escopo.",
     "custom_field_organization_branch": "As definições da organização pertencem à ramificação padrão.",
-    "invalid_notification_defaults": "Os padrões de notificação devem ser valores booleanos para in_app e push."
+    "invalid_notification_defaults": "Os padrões de notificação devem ser valores booleanos para in_app e push.",
+    "visual_photo_empty": "Não há telhado, parede, armário ou outra superfície nessa foto.",
+    "visual_photo_unread": "Não foi possível ler a foto agora. Desenhe à mão o que pode mudar ou tente de novo.",
+    "visual_photo_not_found": "A foto não está mais lá.",
+    "visual_photo_type": "Esse arquivo não é uma foto."
   },
   "notifications": {
     "document_greeting": {
@@ -16201,7 +16205,20 @@
     "picker_next": "Botão Avançar",
     "picker_back": "Botão Voltar",
     "m_e08d9959addb6f": "\nif(uLaid",
-    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)",
+    "area_finding": "Identificando mudanças",
+    "area_by_hand": "Delimitar manualmente",
+    "part_brick": "Tijolo",
+    "part_stone": "Pedra",
+    "part_window": "Janela",
+    "part_front_door": "Porta da frente",
+    "part_garage": "Porta da garagem",
+    "part_trim": "Moldura",
+    "part_gutter": "Calha",
+    "part_deck": "Deck",
+    "part_backsplash": "Backsplash",
+    "part_tub": "Banheira",
+    "part_shower": "Parede do box"
   },
   "presentation-activity": {
     "part_of": {
@@ -16561,7 +16578,8 @@
     "sign_fine": "Adotar e assinar aplica esta assinatura ao contrato exibido, exatamente como está agora. Impressão digital do contrato:",
     "sign_need_consent": "Marque a caixa para concordar em assinar eletronicamente.",
     "sign_need_name": "Digite seu nome completo.",
-    "sign_need_drawing": "Desenhe sua assinatura ou mude para Digitar."
+    "sign_need_drawing": "Desenhe sua assinatura ou mude para Digitar.",
+    "m_eb9e082a444c49": "Apenas quando o orçamento tiver ou for"
   },
   "schedule-views": {
     "layout_calendar": "Calendário",

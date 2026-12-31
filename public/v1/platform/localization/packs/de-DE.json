@@ -14327,7 +14327,11 @@
     "notification_declaration_required": "Benutzerdefinierter Code für den Leistungsumfang muss eine deklarierte notification_id senden.",
     "notification_not_declared": "Diese Benachrichtigung ist in dieser Version des Leistungsumfangs nicht deklariert.",
     "custom_field_organization_branch": "Organisationsdefinitionen gehören zur Standardniederlassung.",
-    "invalid_notification_defaults": "Die Standardwerte für Benachrichtigungen müssen boolesche Werte für in_app und push sein."
+    "invalid_notification_defaults": "Die Standardwerte für Benachrichtigungen müssen boolesche Werte für in_app und push sein.",
+    "visual_photo_empty": "Auf diesem Foto ist kein Dach, keine Wand, kein Schrank oder eine andere Fläche zu sehen.",
+    "visual_photo_unread": "Das Foto konnte gerade nicht gelesen werden. Zeichnen Sie Änderungen per Hand ein oder versuchen Sie es erneut.",
+    "visual_photo_not_found": "Das Foto ist nicht mehr vorhanden.",
+    "visual_photo_type": "Diese Datei ist kein Foto."
   },
   "notifications": {
     "document_greeting": {
@@ -16177,7 +16181,20 @@
     "picker_next": "Weiter-Button",
     "picker_back": "Zurück-Button",
     "m_e08d9959addb6f": "\nif(uLaid",
-    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)",
+    "area_finding": "Was sich ändern lässt finden",
+    "area_by_hand": "Selbst umreißen",
+    "part_brick": "Ziegel",
+    "part_stone": "Stein",
+    "part_window": "Fenster",
+    "part_front_door": "Haustür",
+    "part_garage": "Garagentor",
+    "part_trim": "Leiste",
+    "part_gutter": "Dachrinne",
+    "part_deck": "Terrasse",
+    "part_backsplash": "Spritzschutz",
+    "part_tub": "Wanne",
+    "part_shower": "Duschwand"
   },
   "presentation-activity": {
     "part_of": {
@@ -16537,7 +16554,8 @@
     "sign_fine": "Übernehmen & unterschreiben wendet diese Signatur auf den gezeigten Vertrag an, genau wie jetzt. Vertrag-Fingerabdruck:",
     "sign_need_consent": "Bitte Kästchen markieren, um elektronisch zu unterschreiben.",
     "sign_need_name": "Bitte vollständigen Namen eingeben.",
-    "sign_need_drawing": "Bitte Unterschrift zeichnen oder zu Tippen wechseln."
+    "sign_need_drawing": "Bitte Unterschrift zeichnen oder zu Tippen wechseln.",
+    "m_eb9e082a444c49": "Nur wenn der Kostenvoranschlag hat oder ist"
   },
   "schedule-views": {
     "layout_calendar": "Kalender",

@@ -26,7 +26,7 @@ export const WORN: Record<string, string[]> = {
   cabinet: ["cabinet", "cabinet_paint"], counter: ["countertop"], backsplash: ["backsplash"], floor: ["floor", "floor_tile"], wall: ["wall_paint", "wall_tile", "siding", "house_paint"], shower: ["wall_tile"], deck: [], driveway: [], tub: []
 };
 /** What sits in another surface and is cut out of it. */
-const OPENINGS = new Set(["window", "door", "garage"]);
+const OPENINGS = new Set(["window", "door", "garage"]), WALLS = new Set(["siding", "brick", "stone", "wall"]);
 const LONGEST = 1024, SMALLEST = .0004, MOST = 40;
 
 const area = (ring: Point[]) => { let sum = 0; for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) sum += ring[j]![0] * ring[i]![1] - ring[i]![0] * ring[j]![1]; return sum / 2; };
@@ -68,16 +68,19 @@ export function areasOf(seen: Seen[], width: number, height: number): PhotoAreas
     const all = entry.outline.map(share).filter((p, at, list) => { const next = list[(at + 1) % list.length]!; return Math.hypot(p[0] - next[0], p[1] - next[1]) > .0015; });
     const ring = tangled(all) ? hull(all) : all;
     return NAMES[entry.what] && ring.length > 2 && Math.abs(area(ring)) >= SMALLEST ? [{ ...entry, ring, size: Math.abs(area(ring)) }] : [];
-  }).slice(0, MOST);
+  }).sort((a, b) => Number(OPENINGS.has(a.what)) - Number(OPENINGS.has(b.what)) || b.size - a.size).slice(0, MOST);
   // The same opening said twice (a door, and the glass in it) is one: the larger.
-  const openings = good.filter((entry) => OPENINGS.has(entry.what)).sort((a, b) => b.size - a.size)
+  const openings = good.filter((entry) => OPENINGS.has(entry.what))
     .filter((entry, at, list) => !list.slice(0, at).some((other) => Math.abs(area(within(entry.ring, hull(other.ring)))) > entry.size * .4));
   const counts: Record<string, number> = {}, round = (point: Point): Point => [Math.round(point[0] * 10000) / 10000, Math.round(point[1] * 10000) / 10000];
   const out: PhotoAreas = { areas: [], parts: [], kinds: {} };
   for (const entry of good) {
     if (OPENINGS.has(entry.what) && !openings.includes(entry)) continue;
     const at = counts[entry.what] = (counts[entry.what] || 0) + 1, id = at > 1 ? `${entry.what}_${at}` : entry.what, flat = entry.flat.map(share);
-    const holes = OPENINGS.has(entry.what) ? [] : openings.map((opening) => within(entry.ring, hull(opening.ring))).filter((ring) => ring.length > 2 && Math.abs(area(ring)) > SMALLEST / 4);
+    // A dormer's wall stands in front of the roof it is on. What is cut out with it is not cut out again: twice is not at all.
+    const standing = entry.what === "roof" ? good.filter((other) => WALLS.has(other.what) && other.size < entry.size && Math.abs(area(within(entry.ring, hull(other.ring)))) > other.size * .5) : [];
+    const cut = [...standing, ...openings.filter((opening) => !standing.some((wall) => Math.abs(area(within(opening.ring, hull(wall.ring)))) > opening.size * .3))];
+    const holes = OPENINGS.has(entry.what) ? [] : cut.map((opening) => within(entry.ring, hull(opening.ring))).filter((ring) => ring.length > 2 && Math.abs(area(ring)) > SMALLEST / 4);
     const quad = flat.length === 4 && hull(flat).length === 4 && Math.abs(area(flat)) > SMALLEST, sized = entry.wide_ft >= .5 && entry.tall_ft >= .5 && entry.wide_ft <= 300 && entry.tall_ft <= 300;
     // Of a window it is the frame that gets another color: its glass stays the photo's.
     if (entry.what === "window") { const mid = [0, 1].map((axis) => entry.ring.reduce((sum, p) => sum + p[axis]!, 0) / entry.ring.length); holes.push(entry.ring.map((p): Point => [mid[0]! + (p[0] - mid[0]!) * .84, mid[1]! + (p[1] - mid[1]!) * .84])); }

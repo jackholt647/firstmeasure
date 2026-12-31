@@ -14347,7 +14347,11 @@
     "notification_declaration_required": "Aangepaste scopecode moet een gedeclareerde notification_id verzenden.",
     "notification_not_declared": "Deze melding is niet gedeclareerd in deze scopeversie.",
     "custom_field_organization_branch": "Organisatiedefinities horen bij de standaardbranch.",
-    "invalid_notification_defaults": "De standaardinstellingen voor meldingen moeten booleaanse waarden voor in_app en push zijn."
+    "invalid_notification_defaults": "De standaardinstellingen voor meldingen moeten booleaanse waarden voor in_app en push zijn.",
+    "visual_photo_empty": "Er staat geen dak, muur, kast of ander oppervlak op die foto.",
+    "visual_photo_unread": "De foto kon nu niet worden gelezen. Teken met de hand wat kan veranderen, of probeer opnieuw.",
+    "visual_photo_not_found": "De foto is er niet meer.",
+    "visual_photo_type": "Dat bestand is geen foto."
   },
   "notifications": {
     "document_greeting": {
@@ -16197,7 +16201,20 @@
     "picker_next": "Volgende-knop",
     "picker_back": "Terug-knop",
     "m_e08d9959addb6f": "\nif(uLaid",
-    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)",
+    "area_finding": "Wat kan veranderen",
+    "area_by_hand": "Zelf omlijnen",
+    "part_brick": "Baksteen",
+    "part_stone": "Steen",
+    "part_window": "Raam",
+    "part_front_door": "Voordeur",
+    "part_garage": "Garagedeur",
+    "part_trim": "Lijst",
+    "part_gutter": "Dakgoot",
+    "part_deck": "Terras",
+    "part_backsplash": "Spatwand",
+    "part_tub": "Bad",
+    "part_shower": "Douchewand"
   },
   "presentation-activity": {
     "part_of": {
@@ -16557,7 +16574,8 @@
     "sign_fine": "Overnemen & ondertekenen past deze handtekening toe op de getoonde overeenkomst, precies zoals nu. Vingerafdruk overeenkomst:",
     "sign_need_consent": "Vink het vakje aan om akkoord te gaan met elektronisch ondertekenen.",
     "sign_need_name": "Typ je volledige naam.",
-    "sign_need_drawing": "Teken je handtekening, of schakel over naar Typen."
+    "sign_need_drawing": "Teken je handtekening, of schakel over naar Typen.",
+    "m_eb9e082a444c49": "Alleen als de offerte heeft of is"
   },
   "schedule-views": {
     "layout_calendar": "Kalender",

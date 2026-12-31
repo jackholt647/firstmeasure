@@ -14203,7 +14203,11 @@
     "notification_declaration_required": "Le code de périmètre personnalisé doit envoyer un notification_id déclaré.",
     "notification_not_declared": "Cette notification n’est pas déclarée dans cette version du périmètre.",
     "custom_field_organization_branch": "Les définitions de l’organisation appartiennent à la branche par défaut.",
-    "invalid_notification_defaults": "Les valeurs par défaut des notifications doivent être des booléens in_app et push."
+    "invalid_notification_defaults": "Les valeurs par défaut des notifications doivent être des booléens in_app et push.",
+    "visual_photo_empty": "Aucune toiture, mur, placard ni surface visible sur cette photo.",
+    "visual_photo_unread": "Photo illisible pour l'instant. Dessinez les changements à la main ou réessayez.",
+    "visual_photo_not_found": "La photo n'existe plus.",
+    "visual_photo_type": "Ce fichier n'est pas une photo."
   },
   "notifications": {
     "document_greeting": {
@@ -16053,7 +16057,20 @@
     "picker_next": "Bouton Suivant",
     "picker_back": "Bouton Retour",
     "m_e08d9959addb6f": "\nif(uLaid",
-    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)",
+    "area_finding": "Recherche des modifications",
+    "area_by_hand": "Tracer manuellement",
+    "part_brick": "Brique",
+    "part_stone": "Pierre",
+    "part_window": "Fenêtre",
+    "part_front_door": "Porte d'entrée",
+    "part_garage": "Porte de garage",
+    "part_trim": "Moulure",
+    "part_gutter": "Gouttière",
+    "part_deck": "Terrasse",
+    "part_backsplash": "Crédence",
+    "part_tub": "Baignoire",
+    "part_shower": "Paroi de douche"
   },
   "presentation-activity": {
     "part_of": {
@@ -16413,7 +16430,8 @@
     "sign_fine": "Adopter et signer applique cette signature à l'accord affiché, exactement telle qu'elle est maintenant. Empreinte de l'accord :",
     "sign_need_consent": "Veuillez cocher la case pour accepter de signer électroniquement.",
     "sign_need_name": "Veuillez saisir votre nom complet.",
-    "sign_need_drawing": "Veuillez dessiner votre signature, ou passez en mode Saisir."
+    "sign_need_drawing": "Veuillez dessiner votre signature, ou passez en mode Saisir.",
+    "m_eb9e082a444c49": "Seulement si le devis contient, ou est"
   },
   "schedule-views": {
     "layout_calendar": "Calendrier",

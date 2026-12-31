@@ -411,7 +411,7 @@
 
     // ---------------------------------------------------------------------- layers
     const whereOf = (on) => {
-      if (on.surface === 'parts') return on.parts.map(partName).join(', ');
+      if (on.surface === 'parts') return [...new Set(on.parts.map((id) => (isPhoto() ? partName(id).replace(/ \d+$/, '') : partName(id))))].join(', ');
       const place_ = PLACES().find((entry) => entry.id === on.surface), how = place_?.how.list.find(([id]) => id === (on[place_.how.key] || 'all'))?.[1];
       if (on.surface === 'roof') return on.cover === 'edges' || on.cover === 'line' ? EDGES().filter(([id]) => arr(on.edges).includes(id)).map(([, name]) => name).join(', ') : on.cover === 'joints' ? how : place_.name;
       if (on.surface === 'openings') { const types = arr(on.types).length ? TYPES().filter(([id]) => on.types.includes(id)).map(([, name]) => name).join(', ') : place_.name; return on.piece && on.piece !== 'all' ? `${types} · ${how}` : types; }

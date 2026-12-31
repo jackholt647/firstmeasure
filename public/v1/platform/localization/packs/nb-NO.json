@@ -14343,7 +14343,11 @@
     "notification_declaration_required": "Kode for egendefinert omfang må sende en deklarert notification_id.",
     "notification_not_declared": "Denne varslingen er ikke deklarert i denne versjonen av omfanget.",
     "custom_field_organization_branch": "Organisasjonsdefinisjoner hører til standardgrenen.",
-    "invalid_notification_defaults": "Standardverdiene for varsler må være boolske verdier for in_app og push."
+    "invalid_notification_defaults": "Standardverdiene for varsler må være boolske verdier for in_app og push.",
+    "visual_photo_empty": "Det er ingen tak, vegg, skap eller annen overflate på bildet.",
+    "visual_photo_unread": "Bildet kunne ikke leses akkurat nå. Skisser hva som kan endres manuelt, eller prøv igjen.",
+    "visual_photo_not_found": "Bildet er ikke lenger der.",
+    "visual_photo_type": "Den filen er ikke et bilde."
   },
   "notifications": {
     "document_greeting": {
@@ -16193,7 +16197,20 @@
     "picker_next": "Neste-knapp",
     "picker_back": "Tilbake-knapp",
     "m_e08d9959addb6f": "\nif(uLaid",
-    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)",
+    "area_finding": "Finne hva som kan endres",
+    "area_by_hand": "Tegn det selv",
+    "part_brick": "Murstein",
+    "part_stone": "Stein",
+    "part_window": "Vindu",
+    "part_front_door": "Inngangsdør",
+    "part_garage": "Garagedør",
+    "part_trim": "List",
+    "part_gutter": "Takrenne",
+    "part_deck": "Terrasse",
+    "part_backsplash": "Sprutskjerm",
+    "part_tub": "Badekar",
+    "part_shower": "Dusjvegg"
   },
   "presentation-activity": {
     "part_of": {
@@ -16553,7 +16570,8 @@
     "sign_fine": "Godta og signer bruker denne signaturen på den viste avtalen, nøyaktig som nå. Avtalefingeravtrykk:",
     "sign_need_consent": "Vennligst kryss av for å godta elektronisk signering.",
     "sign_need_name": "Vennligst skriv fullt navn.",
-    "sign_need_drawing": "Vennligst tegn signaturen din, eller bytt til Skriv."
+    "sign_need_drawing": "Vennligst tegn signaturen din, eller bytt til Skriv.",
+    "m_eb9e082a444c49": "Bare når estimatet har, eller er"
   },
   "schedule-views": {
     "layout_calendar": "Kalender",

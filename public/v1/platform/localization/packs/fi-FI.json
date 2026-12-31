@@ -14335,7 +14335,11 @@
     "notification_declaration_required": "Mukautetun työn sisältökoodin on lähetettävä määritetty notification_id.",
     "notification_not_declared": "Tätä ilmoitusta ei ole määritetty tässä työn sisältöversiossa.",
     "custom_field_organization_branch": "Organisaatiomäärittelyt kuuluvat oletushaaraan.",
-    "invalid_notification_defaults": "Ilmoitusten oletusarvojen on oltava in_app- ja push-totuusarvoja."
+    "invalid_notification_defaults": "Ilmoitusten oletusarvojen on oltava in_app- ja push-totuusarvoja.",
+    "visual_photo_empty": "Kuvassa ei ole kattoa, seinää, kaappia tai muuta pintaa.",
+    "visual_photo_unread": "Kuvaa ei voitu lukea juuri nyt. Piirrä muutokset käsin tai yritä uudelleen.",
+    "visual_photo_not_found": "Kuvaa ei enää ole.",
+    "visual_photo_type": "Tiedosto ei ole kuva."
   },
   "notifications": {
     "document_greeting": {
@@ -16185,7 +16189,20 @@
     "picker_next": "Seuraava-painike",
     "picker_back": "Takaisin-painike",
     "m_e08d9959addb6f": "\nif(uLaid",
-    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)",
+    "area_finding": "Muutettavien etsiminen",
+    "area_by_hand": "Piirrän itse",
+    "part_brick": "Tiili",
+    "part_stone": "Kivi",
+    "part_window": "Ikkuna",
+    "part_front_door": "Pääovi",
+    "part_garage": "Autotallin ovi",
+    "part_trim": "Listat",
+    "part_gutter": "Kouru",
+    "part_deck": "Terassi",
+    "part_backsplash": "Taustalevy",
+    "part_tub": "Amme",
+    "part_shower": "Suihkuseinä"
   },
   "presentation-activity": {
     "part_of": {
@@ -16545,7 +16562,8 @@
     "sign_fine": "Hyväksy ja allekirjoita käyttää tätä allekirjoitusta näytettyyn sopimukseen, juuri sellaisena kuin se nyt on. Sopimuksen sormenjälki:",
     "sign_need_consent": "Rastita ruutu hyväksyäksesi sähköisen allekirjoituksen.",
     "sign_need_name": "Kirjoita koko nimesi.",
-    "sign_need_drawing": "Piirrä allekirjoituksesi tai vaihda Kirjoita-tilaan."
+    "sign_need_drawing": "Piirrä allekirjoituksesi tai vaihda Kirjoita-tilaan.",
+    "m_eb9e082a444c49": "Vain kun arvio on tai on"
   },
   "schedule-views": {
     "layout_calendar": "Kalenteri",

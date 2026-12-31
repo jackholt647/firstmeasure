@@ -14147,7 +14147,11 @@
     "notification_declaration_required": "Własny kod zakresu musi wysłać zadeklarowany notification_id.",
     "notification_not_declared": "To powiadomienie nie jest zadeklarowane w tej wersji zakresu.",
     "custom_field_organization_branch": "Definicje organizacji należą do domyślnego oddziału.",
-    "invalid_notification_defaults": "Domyślne ustawienia powiadomień muszą mieć wartości logiczne in_app i push."
+    "invalid_notification_defaults": "Domyślne ustawienia powiadomień muszą mieć wartości logiczne in_app i push.",
+    "visual_photo_empty": "Na tym zdjęciu nie ma dachu, ściany, szafki ani innej powierzchni.",
+    "visual_photo_unread": "Nie można teraz odczytać zdjęcia. Zaznacz zmiany ręcznie lub spróbuj ponownie.",
+    "visual_photo_not_found": "Zdjęcie już nie istnieje.",
+    "visual_photo_type": "Ten plik nie jest zdjęciem."
   },
   "notifications": {
     "document_greeting": {
@@ -15997,7 +16001,20 @@
     "picker_next": "Przycisk Dalej",
     "picker_back": "Przycisk Wstecz",
     "m_e08d9959addb6f": "\nif(uLaid",
-    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)",
+    "area_finding": "Co można zmienić",
+    "area_by_hand": "Obrysuj sam",
+    "part_brick": "Cegła",
+    "part_stone": "Kamień",
+    "part_window": "Okno",
+    "part_front_door": "Drzwi wejściowe",
+    "part_garage": "Drzwi garażowe",
+    "part_trim": "Listwa",
+    "part_gutter": "Rynna",
+    "part_deck": "Taras",
+    "part_backsplash": "Nadblat",
+    "part_tub": "Wanna",
+    "part_shower": "Ściana prysznicowa"
   },
   "presentation-activity": {
     "part_of": {
@@ -16357,7 +16374,8 @@
     "sign_fine": "Przyjmij i podpisz stosuje ten podpis do pokazanej umowy dokładnie takiej, jaka jest teraz. Odcisk umowy:",
     "sign_need_consent": "Zaznacz pole, aby zgodzić się na podpis elektroniczny.",
     "sign_need_name": "Wpisz imię i nazwisko.",
-    "sign_need_drawing": "Narysuj podpis lub przełącz na Wpisz."
+    "sign_need_drawing": "Narysuj podpis lub przełącz na Wpisz.",
+    "m_eb9e082a444c49": "Tylko gdy wycena ma lub jest"
   },
   "schedule-views": {
     "layout_calendar": "Kalendarz",

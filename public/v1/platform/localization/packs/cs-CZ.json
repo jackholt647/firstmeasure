@@ -13864,7 +13864,11 @@
     "notification_declaration_required": "Kód vlastního rozsahu musí odeslat deklarované notification_id.",
     "notification_not_declared": "Toto oznámení není v této verzi rozsahu deklarováno.",
     "custom_field_organization_branch": "Definice organizace patří do výchozí pobočky.",
-    "invalid_notification_defaults": "Výchozí nastavení oznámení musí tvořit booleovské hodnoty in_app a push."
+    "invalid_notification_defaults": "Výchozí nastavení oznámení musí tvořit booleovské hodnoty in_app a push.",
+    "visual_photo_empty": "Na fotce není střecha, stěna, skříňka ani jiná plocha.",
+    "visual_photo_unread": "Fotku teď nejde načíst. Ručně načrtněte změny nebo zkuste znovu.",
+    "visual_photo_not_found": "Fotka už tam není.",
+    "visual_photo_type": "Soubor není fotka."
   },
   "notifications": {
     "document_greeting": {
@@ -15714,7 +15718,20 @@
     "picker_next": "Tlačítko Další",
     "picker_back": "Tlačítko Zpět",
     "m_e08d9959addb6f": "\nif(uLaid",
-    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)",
+    "area_finding": "Co lze změnit",
+    "area_by_hand": "Vyznačit ručně",
+    "part_brick": "Cihla",
+    "part_stone": "Kámen",
+    "part_window": "Okno",
+    "part_front_door": "Vchodové dveře",
+    "part_garage": "Garážová vrata",
+    "part_trim": "Lišty",
+    "part_gutter": "Okap",
+    "part_deck": "Terasa",
+    "part_backsplash": "Zástěna",
+    "part_tub": "Vana",
+    "part_shower": "Stěna sprchy"
   },
   "presentation-activity": {
     "part_of": {
@@ -16074,7 +16091,8 @@
     "sign_fine": "Přijmout a podepsat použije tento podpis na zobrazenou smlouvu přesně tak, jak je nyní. Otisk smlouvy:",
     "sign_need_consent": "Zaškrtněte políčko pro souhlas s elektronickým podpisem.",
     "sign_need_name": "Zadejte své celé jméno.",
-    "sign_need_drawing": "Nakreslete podpis nebo přepněte na Psát."
+    "sign_need_drawing": "Nakreslete podpis nebo přepněte na Psát.",
+    "m_eb9e082a444c49": "Jen když odhad má nebo je"
   },
   "schedule-views": {
     "layout_calendar": "Kalendář",

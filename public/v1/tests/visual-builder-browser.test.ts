@@ -120,12 +120,12 @@ test("finding, adding, linking, and a visualization of one's own from a photo th
     const [second] = await Promise.all([page.waitForEvent("filechooser"), page.locator('[data-fmsb-way="photo"]').click()]);
     await second.setFiles({ name: "Baker house.jpg", mimeType: "image/jpeg", buffer: await readFile(PHOTO) });
     await page.locator(".fmpt .area.found").nth(3).waitFor();
-    await shot("builder-found");
+    await shot("photo-found");
     await page.locator("[data-fmsb-layer]").first().waitFor();
     assert.deepEqual(await page.locator("[data-fmsb-layer] .fmsb-name b").allTextContents(), ["Roof"], "a roofer's own work; the walls stay as they are");
     await saved(page);
     await page.locator(".fmsb .fmv.ready").first().waitFor();
-    await shot("builder-found-dressed");
+    await shot("photo-dressed");
     await page.locator('[data-editor-action="done"]').click();
     await page.waitForFunction(() => (window as any).made);
     setPhotoLookForTests(null);

@@ -13927,7 +13927,11 @@
     "notification_declaration_required": "Anpassad omfattningskod måste skicka ett deklarerat notification_id.",
     "notification_not_declared": "Aviseringen är inte deklarerad i den här omfattningsversionen.",
     "custom_field_organization_branch": "Organisationsdefinitioner tillhör standardgrenen.",
-    "invalid_notification_defaults": "Aviseringsstandardvärdena in_app och push måste vara booleska."
+    "invalid_notification_defaults": "Aviseringsstandardvärdena in_app och push måste vara booleska.",
+    "visual_photo_empty": "Det finns inget tak, vägg, skåp eller annan yta på fotot.",
+    "visual_photo_unread": "Fotot kunde inte läsas just nu. Rita vad som kan ändras för hand eller försök igen.",
+    "visual_photo_not_found": "Fotot finns inte längre.",
+    "visual_photo_type": "Filen är inte ett foto."
   },
   "notifications": {
     "document_greeting": {
@@ -15777,7 +15781,20 @@
     "picker_next": "Nästa-knapp",
     "picker_back": "Tillbaka-knapp",
     "m_e08d9959addb6f": "\nif(uLaid",
-    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)",
+    "area_finding": "Hitta vad som kan ändras",
+    "area_by_hand": "Markera själv",
+    "part_brick": "Tegel",
+    "part_stone": "Sten",
+    "part_window": "Fönster",
+    "part_front_door": "Ytterdörr",
+    "part_garage": "Garagedörr",
+    "part_trim": "Lister",
+    "part_gutter": "Takränna",
+    "part_deck": "Däck",
+    "part_backsplash": "Stänkskydd",
+    "part_tub": "Badkar",
+    "part_shower": "Duschvägg"
   },
   "presentation-activity": {
     "part_of": {
@@ -16137,7 +16154,8 @@
     "sign_fine": "Använd & signera använder denna signatur på det visade avtalet, exakt som det är nu. Avtalsfingeravtryck:",
     "sign_need_consent": "Markera rutan för att godkänna elektronisk signering.",
     "sign_need_name": "Skriv ditt fullständiga namn.",
-    "sign_need_drawing": "Rita din signatur, eller byt till Skriv."
+    "sign_need_drawing": "Rita din signatur, eller byt till Skriv.",
+    "m_eb9e082a444c49": "Endast när offerten har eller är"
   },
   "schedule-views": {
     "layout_calendar": "Kalender",

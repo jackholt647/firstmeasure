@@ -14351,7 +14351,11 @@
     "notification_declaration_required": "カスタムスコープのコードでは、宣言済みのnotification_idを送信する必要があります。",
     "notification_not_declared": "この通知は、このスコープバージョンでは宣言されていません。",
     "custom_field_organization_branch": "組織の定義はデフォルトの支店に属します。",
-    "invalid_notification_defaults": "通知のデフォルト値には、in_appとpushの真偽値を指定してください。"
+    "invalid_notification_defaults": "通知のデフォルト値には、in_appとpushの真偽値を指定してください。",
+    "visual_photo_empty": "写真に屋根・壁・棚などの面が見つかりません。",
+    "visual_photo_unread": "写真を読み取れませんでした。手動で輪郭を描くか、やり直してください。",
+    "visual_photo_not_found": "写真が見つかりません。",
+    "visual_photo_type": "このファイルは写真ではありません。"
   },
   "notifications": {
     "document_greeting": {
@@ -16201,7 +16205,20 @@
     "picker_next": "次へボタン",
     "picker_back": "戻るボタン",
     "m_e08d9959addb6f": "\nif(uLaid",
-    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)",
+    "area_finding": "変更できる箇所を探す",
+    "area_by_hand": "自分で描く",
+    "part_brick": "レンガ",
+    "part_stone": "石",
+    "part_window": "窓",
+    "part_front_door": "玄関ドア",
+    "part_garage": "ガレージドア",
+    "part_trim": "トリム",
+    "part_gutter": "雨どい",
+    "part_deck": "デッキ",
+    "part_backsplash": "バックplash",
+    "part_tub": "浴槽",
+    "part_shower": "シャワー壁"
   },
   "presentation-activity": {
     "part_of": {
@@ -16561,7 +16578,8 @@
     "sign_fine": "採用して署名はこの署名を現在表示中の契約書にそのまま適用します。契約書フィンガープリント:",
     "sign_need_consent": "電子署名に同意するチェックボックスをオンにしてください。",
     "sign_need_name": "氏名を入力してください。",
-    "sign_need_drawing": "署名を手書きするか、入力に切り替えてください。"
+    "sign_need_drawing": "署名を手書きするか、入力に切り替えてください。",
+    "m_eb9e082a444c49": "見積もりがある場合、または"
   },
   "schedule-views": {
     "layout_calendar": "カレンダー",

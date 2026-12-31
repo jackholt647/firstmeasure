@@ -14308,7 +14308,11 @@
     "notification_declaration_required": "El código de alcance personalizado debe enviar un notification_id declarado.",
     "notification_not_declared": "Esta notificación no está declarada en esta versión del alcance.",
     "custom_field_organization_branch": "Las definiciones de la organización pertenecen a la sucursal predeterminada.",
-    "invalid_notification_defaults": "Los valores predeterminados de las notificaciones deben ser booleanos para in_app y push."
+    "invalid_notification_defaults": "Los valores predeterminados de las notificaciones deben ser booleanos para in_app y push.",
+    "visual_photo_empty": "Esa foto no muestra techo, pared, mueble ni otra superficie.",
+    "visual_photo_unread": "No se puede leer la foto ahora. Dibuja los cambios a mano o inténtalo otra vez.",
+    "visual_photo_not_found": "La foto ya no está.",
+    "visual_photo_type": "Ese archivo no es una foto."
   },
   "notifications": {
     "document_greeting": {
@@ -16158,7 +16162,20 @@
     "picker_next": "Botón Siguiente",
     "picker_back": "Botón Atrás",
     "m_e08d9959addb6f": "\nif(uLaid",
-    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)",
+    "area_finding": "Buscando qué cambiar",
+    "area_by_hand": "Delinearlo yo",
+    "part_brick": "Ladrillo",
+    "part_stone": "Piedra",
+    "part_window": "Ventana",
+    "part_front_door": "Puerta principal",
+    "part_garage": "Puerta garaje",
+    "part_trim": "Moldura",
+    "part_gutter": "Canalón",
+    "part_deck": "Terraza",
+    "part_backsplash": "Salpicadero",
+    "part_tub": "Bañera",
+    "part_shower": "Pared ducha"
   },
   "presentation-activity": {
     "part_of": {
@@ -16518,7 +16535,8 @@
     "sign_fine": "Adoptar y firmar aplica esta firma al contrato mostrado, tal como está. Huella del contrato:",
     "sign_need_consent": "Marca la casilla para aceptar firmar electrónicamente.",
     "sign_need_name": "Escribe tu nombre completo.",
-    "sign_need_drawing": "Dibuja tu firma o cambia a Escribir."
+    "sign_need_drawing": "Dibuja tu firma o cambia a Escribir.",
+    "m_eb9e082a444c49": "Solo cuando el presupuesto tenga o sea"
   },
   "schedule-views": {
     "layout_calendar": "Calendario",
