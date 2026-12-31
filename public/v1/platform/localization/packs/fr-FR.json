@@ -4433,7 +4433,143 @@
     "m_125c945f2583c5": {
       "message": "Livraison : {v0}",
       "format": "icu"
-    }
+    },
+    "m_project_deleted_not_saved": "Ce projet a été supprimé par quelqu'un d'autre, donc cet élément n'a pas été enregistré.",
+    "m_timeline_undo_move": "Déplacer",
+    "m_timeline_undo_place": "Placement",
+    "m_timeline_undo_link": "Lien",
+    "m_timeline_finished": "Terminé",
+    "m_timeline_not_finished": "Non terminé",
+    "m_timeline_undo": "Annuler",
+    "m_timeline_view_options": "Options d'affichage",
+    "m_aa7528e9ac1a3a": " Rendez-vous",
+    "m_643c70118f1f36": "Les éléments verrouillés restent",
+    "m_3e2669e7323610": "Placement",
+    "m_94b49089150e50": "Équipement pour une partie de cet élément",
+    "m_78b3c6c37fa9c0": "Ajouter pour une partie de cet élément",
+    "m_b39841dc162a29": {
+      "message": "{v0} pour {v1}",
+      "format": "icu"
+    },
+    "m_4c1d73d5ab79d1": {
+      "message": "{v0} Choisissez un autre créneau ou une autre personne.",
+      "format": "icu"
+    },
+    "m_3857d0627a9a94": "Personne déjà réservée",
+    "m_ad0f31306728f6": "Faites glisser les barres de l’événement pour modifier sa durée.",
+    "m_ec09e8718c9fed": "Impossible d’enregistrer cette modification de planning.",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} jours",
+      "format": "icu"
+    },
+    "m_8b01958ce966ea": {
+      "message": "{v1} dure {v2}. Modifiez le nombre de jours",
+      "format": "icu"
+    },
+    "m_8441977801a24a": "1 jour",
+    "m_c0c4660a17eb91": "Afficher les autres projets",
+    "m_706382522db0c5": "Déverrouillez cet élément avant de modifier sa durée.",
+    "m_29c41c89d5fb81": "Ajouter une section",
+    "m_391edfb5b7d1b1": "Déjà placé",
+    "m_d9a86fd7f6df2c": {
+      "message": "Choisissez parmi {v0} {v1} éligibles autorisés par ce type d’événement.",
+      "format": "icu"
+    },
+    "m_afdcb90e88cf30": "Permettre au client de choisir un autre créneau disponible",
+    "m_4657bb8aa4b1c4": " Nouveau groupe",
+    "m_6c097c79cef08a": "Annuler la série",
+    "m_c83325bf2fc045": "Inclure les éléments",
+    "m_6af109c4fd5ab7": " Verrouiller l’horaire du rendez-vous",
+    "m_05017f54f07448": "Sans titre",
+    "m_3e1b4ef605ff70": "Impossible d’actualiser le planning",
+    "m_0a3808dc05779a": "Les réservations des autres projets proviennent du dernier chargement réussi, la disponibilité peut donc être obsolète. Réessayez dans un instant.",
+    "m_77706675a65db9": "Retiré",
+    "m_03c3f3ccac1e9c": "Déplacer dans le passé ?",
+    "m_1c8ce9b3d5f4ac": "Placer dans le passé ?",
+    "m_ff3beb82997ed7": "nouveau travail",
+    "m_5b52226e8794e0": {
+      "message": "Placement de {v0}",
+      "format": "icu"
+    },
+    "m_599ee0337c48ca": "Annuler le placement",
+    "m_586f9a248e27e5": "Section",
+    "m_13540205c8d584": "Déjà réservé",
+    "m_fcb3e75345929b": "Déverrouillez cet élément avant de le retirer du calendrier.",
+    "m_7da73fd0d4e5ff": "Retirer l’élément du planning",
+    "m_16908dda963dfb": "Déverrouillez cet élément avant de le supprimer.",
+    "m_f3d1e253b03fec": {
+      "message": "{v0} a été retiré du planning.",
+      "format": "icu"
+    },
+    "m_5077e1ccd2528c": "Ignorer cette occurrence",
+    "m_47d3ac4604e4e7": "Occurrence ignorée",
+    "m_a6239fa7d881e6": "Le reste de la série reste inchangé.",
+    "m_03e6d946504c88": "Impossible d’ignorer l’occurrence",
+    "m_3412d5ecfb9426": "+ Rendez-vous",
+    "m_d2439aea71763b": " Ajouter une section",
+    "m_7ab592d7f0ac31": "Impossible d’ouvrir la réservation",
+    "m_8e790a3da446b3": "Double réservation",
+    "m_0d9ab74b01176d": {
+      "message": "{v0} a déjà « {v1} » à ce moment-là.",
+      "format": "icu"
+    },
+    "m_1beb27943ccbcc": "Déplacer quand même",
+    "m_f7f2316ad1ab84": "Conflit de dépendance",
+    "m_d365ffcceeefb8": "Placer quand même",
+    "m_1d65c1825d9900": {
+      "message": "Déplacer {v0} également",
+      "format": "icu"
+    },
+    "m_097dfe32460ffa": "Impossible de déplacer la série",
+    "m_1e0aba808770e4": "Les séries récurrentes ne sont pas disponibles.",
+    "m_7953331a751749": "Les occurrences modifiées individuellement conservent leurs propres horaires.",
+    "m_bfdc1fdb3f0455": "Planification annulée",
+    "m_8efc96f3923e56": {
+      "message": "« {v0} » est à nouveau en attente de planification.{v1}",
+      "format": "icu"
+    },
+    "m_8afdc8d5f49750": "Section déplacée",
+    "m_89253006d613b2": {
+      "message": "Section {v0}",
+      "format": "icu"
+    },
+    "m_7b78fd90e05b38": "Supprimer la section",
+    "m_63ed89896ca1fd": "Section supprimée",
+    "m_2b971ca1f6d266": "Section non supprimée",
+    "m_d8055d301e18f0": "Lier quand même",
+    "m_f0c597ac4d6e6a": {
+      "message": "Lier et déplacer {v0} plus tard (vers {v1})",
+      "format": "icu"
+    },
+    "m_392c706a57bff2": "Liaison hors ordre",
+    "m_20e20e12123c05": "Supprimer la dépendance",
+    "m_e4eb7cc1c4acdc": "Conserver le lien",
+    "m_9fcf53a8fbd1f1": "Dissocier",
+    "m_59ef362ab40231": "Nom de la section",
+    "m_12fe95478537e0": "Saisissez un nom de section.",
+    "m_97813e82c67c81": {
+      "message": "&nbsp; {v0}",
+      "format": "icu"
+    },
+    "m_d674899969da48": "Jours",
+    "m_aa9428964b380c": " Toute la journée",
+    "m_7dec6cba9a431a": "Chargement des personnes assignables…",
+    "m_a52fa801b453f7": "Enregistrez les détails du projet avant de le planifier.",
+    "m_1c904017c39da4": "Choisissez d’abord une date.",
+    "m_e4cb1e86316568": "Équipement en maintenance",
+    "m_ea600c018fb36c": "Enregistrement…",
+    "m_7f346af890d26b": {
+      "message": "Quelqu’un d’autre a modifié cet élément entre-temps (il est maintenant « {v0} », {v1}). Vos modifications sont conservées ici — vérifiez-les et enregistrez à nouveau.",
+      "format": "icu"
+    },
+    "m_9646d025bd1c50": {
+      "message": "{v0} Retirez l’équipement ou choisissez un autre créneau.",
+      "format": "icu"
+    },
+    "m_7ccde50eeb747e": "Conflit d’équipement",
+    "m_546d5605db6182": "Travail de ce projet",
+    "m_f90e85dc0a1229": "Placement de ",
+    "m_f304934ce256cb": "Toute unité"
   },
   "projects": {
     "m_f6128467e18fe0": "Remarque :",
@@ -5456,7 +5592,796 @@
       "message": "Livraison : {v0}",
       "format": "icu"
     },
-    "m_8441977801a24a": "1 jour"
+    "m_8441977801a24a": "1 jour",
+    "m_readonly_schedule": "Vous pouvez voir le planning, mais vous n'avez pas la permission de le modifier.",
+    "m_layer_hide": {
+      "message": "Masquer {layer}",
+      "format": "icu"
+    },
+    "m_layer_show": {
+      "message": "Afficher {layer}",
+      "format": "icu"
+    },
+    "m_view_only": "Affichage seulement",
+    "m_type_equipment_maintenance": "Maintenance d'équipement",
+    "m_type_equipment_reservation": "Réservation d'équipement",
+    "m_type_vehicle_booking": "Réservation de véhicule",
+    "m_type_event": "Événement",
+    "m_undo_move": "Déplacer",
+    "m_scheduling_settings": "Paramètres de planification",
+    "m_undo_assign": "Attribution",
+    "m_assignee_toggle_hint": "Choisir pour ajouter ou retirer",
+    "m_undo_route": "Plan d'itinéraire",
+    "m_route_applied": "Itinéraire planifié",
+    "m_undo_many": "Changement de planning",
+    "m_undo_equipment": "Équipement",
+    "m_equipment_off": "Retiré",
+    "m_undo_unschedule": "Retirer du planning",
+    "m_link_circle": "Ceux-ci s'attendraient mutuellement",
+    "m_undo_link": "Lier",
+    "m_linked": "Lié",
+    "m_unlinked": "Lien supprimé",
+    "m_view_short": "Affichage",
+    "m_refreshing": "Actualisation…",
+    "m_clear_filter": "Effacer le filtre",
+    "m_all_day_continues": "Toute la journée (continue)",
+    "m_until": "Jusqu'à",
+    "m_onward": "et au-delà",
+    "m_close": "Fermer",
+    "m_nothing_scheduled_day": "Rien n'est planifié ce jour-là.",
+    "m_loading_schedule": "Chargement du planning…",
+    "m_all_types_hidden": "Tous les plannings sont masqués. Activez Ventes, Production ou Autre pour voir les éléments ici.",
+    "m_schedule_load_offline": "Le serveur n'a pas pu être atteint. Vérifiez votre connexion.",
+    "m_schedule_load_slow": "Le serveur met trop de temps à répondre.",
+    "m_schedule_load_failed": "Le serveur n'a pas pu renvoyer le planning.",
+    "m_retrying": "Nouvelle tentative…",
+    "m_retry": "Réessayer",
+    "m_schedule_load_error": "Impossible de charger le planning",
+    "sch_linked_moved": {
+      "message": "{count, plural, one {# élément lié déplacé aussi} other {# éléments liés déplacés aussi}}",
+      "format": "icu"
+    },
+    "sch_assigned_to": {
+      "message": "Attribué à {name}",
+      "format": "icu"
+    },
+    "sch_unassigned": "Non attribué",
+    "sch_now_when": {
+      "message": "Maintenant {when}",
+      "format": "icu"
+    },
+    "sch_moved_to_with": {
+      "message": "Déplacé vers {when}, {name}",
+      "format": "icu"
+    },
+    "sch_moved_to": {
+      "message": "Déplacé vers {when}",
+      "format": "icu"
+    },
+    "m_scope_all": "Tous les événements",
+    "m_scope_following_short": "Celui-ci et suivants",
+    "m_scope_this": "Cet événement",
+    "m_scope_move_title": "Déplacer l'événement récurrent",
+    "sch_following_moved": "Celui-ci et suivants déplacés",
+    "sch_all_moved": "Tous déplacés",
+    "sch_undo_series": "Déplacer la série",
+    "sch_removed_name": {
+      "message": "{name} retiré",
+      "format": "icu"
+    },
+    "sch_back": "Retour",
+    "sch_series_ended": "Série terminée",
+    "sch_following_saved": "Ceci et suivants enregistrés",
+    "sch_all_saved": "Tout enregistré",
+    "sch_skip_ask": {
+      "message": "Ignorer « {name} » le {day} ?",
+      "format": "icu"
+    },
+    "sch_skip_ok": "Ignorer",
+    "sch_keep": "Garder",
+    "sch_skipped": "Ignoré",
+    "sch_undo_edit": "Modifier",
+    "m_title_required": "Ajouter un titre",
+    "sch_pick_first_day": "Choisir le premier jour",
+    "sch_saved": "Enregistré",
+    "sch_linked_not_moved": "Certains éléments liés n'ont pas été déplacés",
+    "sch_undo_delete": "Supprimer",
+    "sch_deleted": "Supprimé",
+    "sch_not_deleted": "Non supprimé",
+    "sch_this_event": "cet événement",
+    "sch_delete": "Supprimer",
+    "sch_delete_occurrence": {
+      "message": "Supprimer uniquement « {name} » ? Cette action est irréversible.",
+      "format": "icu"
+    },
+    "sch_delete_changed": {
+      "message": "Quelqu'un d'autre vient de modifier « {name} ». Supprimer quand même ?",
+      "format": "icu"
+    },
+    "sch_no_answer": "Le serveur n'a pas pu être joint",
+    "sch_also_booked": "Réservé à ce moment",
+    "sch_not_eligible": "Non adapté à ce type d'événement",
+    "sch_booked": "Réservé",
+    "sch_assign": "Assigner",
+    "sch_nobody_else": "Personne d'autre",
+    "m_event_editor_load_failed": "L'événement n'a pas pu être ouvert",
+    "sch_lock_ordered": "Matériaux commandés",
+    "sch_notes": "Notes",
+    "sch_repeat": "Répéter",
+    "sch_equipment": "Équipement",
+    "sch_customer": "Client",
+    "m_event_editor": "Détails de l'événement",
+    "m_close_discard": "Fermer sans enregistrer",
+    "sch_type_sales": "Ventes",
+    "sch_type_work": "Travaux",
+    "sch_type_delivery": "Livraison",
+    "m_event_type": "Type d'événement",
+    "sch_cancelled": "Annulé",
+    "sch_changed_elsewhere": "Modifié par quelqu'un d'autre. Vos modifications sont toujours ici.",
+    "sch_add_project": "Ajouter un projet",
+    "sch_more": {
+      "message": "+{count} de plus",
+      "format": "icu"
+    },
+    "sch_skip": "Ignorer celui-ci",
+    "sch_daily": "Quotidien",
+    "sch_after_times": "Après",
+    "sch_times": "Fois",
+    "sch_charge_each": "Facturer à chaque fois",
+    "sch_billed": "Facturé",
+    "sch_cost_each": "Coût à chaque fois",
+    "m_undo_place": "Placement",
+    "sch_pick_day": "Choisir un jour pour",
+    "m_placement_saving": "Enregistrement…",
+    "sch_placed_on": {
+      "message": "Placé {when}",
+      "format": "icu"
+    },
+    "sch_try_again": "Réessayer",
+    "sch_follows_waiting": {
+      "message": "{name} vient en premier et n'a pas encore de date",
+      "format": "icu"
+    },
+    "sch_not_assigned": {
+      "message": "{name} n'a pas pu être assigné",
+      "format": "icu"
+    },
+    "set_not_loaded": "Ces paramètres n'ont pas pu être chargés.",
+    "set_from_to": {
+      "message": "De {min} à {max}",
+      "format": "icu"
+    },
+    "set_day_from": {
+      "message": "{day} de",
+      "format": "icu"
+    },
+    "set_day_to": {
+      "message": "{day} à",
+      "format": "icu"
+    },
+    "set_gone": "N'est plus ici",
+    "set_remove_name": {
+      "message": "Retirer {name}",
+      "format": "icu"
+    },
+    "set_anyone": "N'importe qui",
+    "set_a_person": "Une personne",
+    "set_a_group": "Un groupe",
+    "set_choose_who": "Choisir qui",
+    "set_all_of_them": "Tous",
+    "set_members_all": "Tout le groupe disponible",
+    "set_members_free": {
+      "message": "{share} du groupe disponible",
+      "format": "icu"
+    },
+    "set_members_any": "Tout le groupe compte comme un",
+    "set_people_groups": "Personnes ou groupes",
+    "set_people": "Personnes",
+    "set_groups": "Groupes",
+    "set_nobody_goes": "Personne n'a besoin d'y aller",
+    "set_add_who": "Ajouter qui y va",
+    "set_departments": "Départements",
+    "set_who": "Qui peut le prendre",
+    "set_how_many": "Combien",
+    "set_icon_colour": "Icône et couleur",
+    "set_type_name": "Nommer ce rendez-vous",
+    "set_name": "Nom",
+    "set_colour": "Couleur",
+    "set_other_colour": "Autre couleur",
+    "set_icon": "Icône",
+    "settings_title": "Planification",
+    "set_name_first": "Donnez-lui un nom pour l'enregistrer.",
+    "set_address_first": "Entrez l'adresse.",
+    "set_types": "Types de rendez-vous",
+    "set_nobody_yet": "Personne ne peut le prendre",
+    "set_booked_online": "Réservé en ligne",
+    "set_move_name": {
+      "message": "Déplacer {name}",
+      "format": "icu"
+    },
+    "set_new": "Nouveau",
+    "set_no_types": "Aucun type de rendez-vous pour l’instant",
+    "set_archived": "Archivé",
+    "set_restore": "Restaurer",
+    "set_archive_sure": "Archiver ?",
+    "set_counts_visit": "Une visite",
+    "set_counts_sales": "Un rendez-vous commercial",
+    "set_counts_follow": "Un suivi commercial",
+    "set_counts_work": "Travail sur projet",
+    "set_length": "Durée",
+    "set_new_type": "Nouveau type de rendez-vous",
+    "set_copy": "Copier",
+    "set_archive": "Archiver",
+    "set_time": "Heure",
+    "set_books": "Réserve",
+    "set_books_time": "Une heure",
+    "set_books_days": "Jours entiers",
+    "set_customer_told": "Le client est informé",
+    "set_exact": "L’heure exacte",
+    "set_window": "Une plage",
+    "set_window_length": "Plage",
+    "set_starts_every": "Heures de début toutes les",
+    "set_repeats": "Répétitions",
+    "set_every": "Tous les",
+    "set_quarters": "trimestres",
+    "set_quarter": "trimestre",
+    "set_visits_in_all": "visites au total",
+    "set_belongs": "Appartient à",
+    "set_where": "Où",
+    "set_place": "Lieu",
+    "set_place_project": "L’adresse du projet",
+    "set_place_office": "Notre bureau",
+    "set_place_other": "Une autre adresse",
+    "set_place_none": "Aucun lieu",
+    "set_address": "Adresse",
+    "set_no_office": "Votre entreprise n’a pas encore d’adresse",
+    "set_needs_project": "Doit être pour un projet",
+    "set_counts_as": "Compte comme",
+    "set_delivery": "C’est une livraison",
+    "set_timed_by": "Arrivée et départ marqués par",
+    "set_timed_person": "La personne",
+    "set_timed_phone": "La localisation de leur téléphone",
+    "set_timed_first": "Le premier des deux",
+    "set_online": "Les clients peuvent le réserver sur",
+    "set_no_forms": "Aucun formulaire du site ne le réserve encore",
+    "set_customer_gets": "Le client reçoit",
+    "set_msg_confirm": "Confirmation",
+    "set_msg_reminder": "Rappel",
+    "set_msg_way": "En route",
+    "set_messages": "Messages client",
+    "set_hours_wrong": "La fin doit être après le début.",
+    "set_overlap_warn": "Avertir",
+    "set_overlap_block": "Bloquer",
+    "set_overlap_allow": "Autoriser",
+    "set_not_bookable": "Non réservable",
+    "set_extra_between": {
+      "message": "{time} de plus entre",
+      "format": "icu"
+    },
+    "set_no_travel": "Pas de temps de trajet",
+    "set_double": "Double réservation",
+    "set_rules": "Règles de réservation",
+    "set_hours": "Horaires",
+    "set_between": "Temps entre visites",
+    "set_one_day": "Garder au moins un jour libre.",
+    "set_visits_from": "Les visites sont entre",
+    "set_from": "De",
+    "set_to": "À",
+    "set_by_day": "Horaires différents certains jours",
+    "set_limits_team": "Les réservations de votre équipe suivent aussi ces règles",
+    "set_fit": "Comment les visites s’intègrent",
+    "set_travel": "Laisser du temps pour conduire",
+    "set_speed": "Vitesse moyenne",
+    "set_mph": "km/h",
+    "set_road": "Les routes sont plus longues qu’en ligne droite",
+    "set_drive_least": "Trajet le plus court",
+    "set_drive_spare": "Temps de marge par trajet",
+    "set_drive_unknown": "Quand une adresse manque",
+    "set_when_customers": "Quand les clients réservent",
+    "set_soonest": "Pas avant",
+    "set_from_now": "à partir de maintenant",
+    "set_furthest": "Jusqu’à",
+    "set_days_ahead": "jours à l’avance",
+    "set_daily": "Limiter les visites par jour",
+    "set_daily_most": "Maximum par jour",
+    "set_back": "Réserver des créneaux pour votre équipe",
+    "set_back_none": "Aucun",
+    "set_back_count": "Un nombre",
+    "set_back_share": "Une part",
+    "set_back_each": "Réservé à chaque créneau",
+    "set_own_rules": "Personnes et groupes avec leurs propres règles",
+    "set_own_none": "Tout le monde suit les règles ci-dessus",
+    "sch_undo_lock": "Verrouiller",
+    "sch_locked": "Verrouillé",
+    "sch_unlocked": "Déverrouillé",
+    "sch_undo_finish": "Terminé",
+    "sch_finished": "Terminé",
+    "sch_not_finished": "Non terminé",
+    "m_undo": "Annuler",
+    "sch_unscheduled": {
+      "message": "Retour dans {column}",
+      "format": "icu"
+    },
+    "sch_undo_days": "Jours",
+    "sch_column": "À planifier",
+    "sch_unassigned_tag": "Non assigné",
+    "sch_ordered": "Commandé",
+    "sch_not_ordered": "Non commandé",
+    "sch_under": {
+      "message": "{count, plural, one {# élément} other {# éléments}} sous {name}",
+      "format": "icu"
+    },
+    "sch_group_sales": "Ventes",
+    "sch_group_production": "Production",
+    "sch_search": "Rechercher",
+    "sch_no_match": "Aucune correspondance",
+    "sch_nothing": "Rien à planifier",
+    "m_deleted_elsewhere": "Supprimé par un autre utilisateur",
+    "m_changed_elsewhere": "Modifié par un autre utilisateur",
+    "m_saving": "Enregistrement…",
+    "m_recurrence_summary": {
+      "message": "{cadence} · {ending}",
+      "format": "icu"
+    },
+    "m_event_not_found": "Événement introuvable",
+    "m_event_not_found_detail": "Il a peut-être été supprimé ou n'apparaît pas dans un planning visible.",
+    "sch_options": "Options",
+    "sch_set_up": "Configurer",
+    "sch_equipment_filled": {
+      "message": "{count} sur {needed} assignés",
+      "format": "icu"
+    },
+    "sch_part_of_time": "Seulement une partie du temps",
+    "sch_needs": "Nécessite",
+    "sch_needs_type": "Nécessite un…",
+    "sch_add_equipment": "Ajouter un équipement",
+    "m_equipment_details": "Détails de l'équipement",
+    "sch_pick_a_day": "Choisir un jour",
+    "sch_unlock_time": "Déverrouiller",
+    "sch_lock_time": "Verrouiller",
+    "sch_confirm_reset": "Marquer non confirmé",
+    "sch_confirm_yes": "Confirmé",
+    "sch_confirm_no": "Refusé",
+    "sch_confirm_again": "Redemander",
+    "sch_confirm_ask": "Demander maintenant",
+    "sch_confirm_waiting": "En attente de réponse",
+    "sch_text": "SMS",
+    "sch_portal_link": "Lien portail",
+    "sch_send": "Envoyer",
+    "sch_send_morning": "Ce matin-là",
+    "sch_send_time": "Ce jour-là, à une heure",
+    "sch_send_before": "Heures avant",
+    "sch_send_days": "Jours avant",
+    "sch_hours": "Heures",
+    "sch_days": "Jours",
+    "sch_answer_by": "Répondre avant, minutes",
+    "sch_no_reply_keep": "Le garder",
+    "sch_no_reply_tell": "Nous prévenir",
+    "sch_no_reply_release": "Le retirer du planning",
+    "sch_no_reply_cancel": "L'annuler",
+    "sch_ask_confirm": "Demander confirmation",
+    "sch_asked": "Demandé",
+    "sch_unconfirmed": "Non confirmé",
+    "sch_not_saved": "Non enregistré",
+    "sch_notice": "Avis, minutes",
+    "sch_ahead": "Jours à l'avance",
+    "sch_max_changes": "Fois",
+    "sch_goes": "Qui vient",
+    "sch_goes_same": "Même personne",
+    "sch_goes_choice": "Choix du client",
+    "sch_review_no": "Non requis",
+    "sch_review_yes": "Par nous",
+    "sch_tell_customer": "Les informer par",
+    "sch_text_email": "SMS et e-mail",
+    "sch_tell_staff": "Informer l'équipe",
+    "sch_review_todo": "Ajouter une tâche",
+    "sch_asked_for": {
+      "message": "Client a demandé {when}",
+      "format": "icu"
+    },
+    "sch_accept": "Accepter",
+    "sch_decline": "Refuser",
+    "sch_show_title": "Titre",
+    "sch_show_who": "Qui vient",
+    "sch_customer_note": "Note pour le client",
+    "sch_accepted": "Accepté",
+    "sch_declined": "Refusé",
+    "sch_try_that_again": "Ceci est la dernière version. Réessayez.",
+    "sch_discard": "Ignorer vos modifications ?",
+    "sch_discard_ok": "Ignorer",
+    "sch_keep_editing": "Continuer l'édition",
+    "sch_scope_keep": "Conserver la répétition",
+    "sch_scope_end": "Terminer la série ici",
+    "sch_scope_this": "Celui-ci",
+    "sch_scope_following": "Celui-ci et suivants",
+    "sch_scope_all": "Tous",
+    "sch_scope": "Enregistrer pour",
+    "set_add": "Ajouter",
+    "set_who_assigned": "Qui peut être assigné",
+    "set_own_off": "Utiliser celle de l’entreprise",
+    "set_can_book": "Peut être réservé",
+    "set_any_person": "N’importe qui",
+    "set_any_group": "N’importe quel groupe",
+    "set_companies": "Entreprises extérieures",
+    "set_nobody": "Personne",
+    "set_someone": "Permettre d’assigner quelqu’un ou de laisser non assigné.",
+    "set_unassigned": "Peut rester non assigné",
+    "set_one_way": "Choisir SMS, e-mail ou les deux.",
+    "set_when_before": {
+      "message": "{time} avant",
+      "format": "icu"
+    },
+    "set_when_day_before": {
+      "message": "La veille à {at}",
+      "format": "icu"
+    },
+    "set_when_days_before": {
+      "message": "{time} avant à {at}",
+      "format": "icu"
+    },
+    "set_when_same_day": {
+      "message": "Ce jour-là à {at}",
+      "format": "icu"
+    },
+    "set_text_waiting": "L’envoi de SMS attend une approbation",
+    "set_text_attention": "L’envoi de SMS nécessite une modification",
+    "set_text_off": "L’envoi de SMS n’est pas configuré",
+    "set_pending": "En attente",
+    "set_set_up": "Configurer",
+    "set_email_off": "L’e-mail n’est pas configuré",
+    "set_not_written": "Non rédigé",
+    "set_ask_confirm": "Demander confirmation",
+    "set_booked": "Réservé",
+    "set_way_when": "Quand quelqu’un appuie dessus",
+    "set_the_visit": "La visite",
+    "set_follow_up": "Suivi",
+    "set_follow_when": "Demande comment ça s’est passé",
+    "set_off": "Désactivé",
+    "set_send": "Envoyer",
+    "set_send_days": "Jours avant",
+    "set_send_day": "Ce jour-là",
+    "set_send_before": "Juste avant",
+    "set_at": "À",
+    "set_how_long": "Combien de temps avant",
+    "set_none_keep": "Conserver la visite",
+    "set_none_tell": "Avertir l’équipe",
+    "set_none_release": "Retirer du planning",
+    "set_none_cancel": "Annuler la visite",
+    "set_no_answer": "S’ils ne répondent pas",
+    "set_then": "Alors",
+    "set_wait_for": "Leur accorder",
+    "set_wait_until": "Mais au plus tard",
+    "set_before_visit": "avant la visite",
+    "set_who_sees": "Qui voit s’ils ont confirmé",
+    "set_everyone": "Tout le monde",
+    "set_only_some": "Uniquement certains",
+    "set_when": "Quand",
+    "set_which_visits": "Quelles visites",
+    "set_every_visit": "Chaque visite",
+    "set_some_types": "Certains types",
+    "set_message": "Message",
+    "set_by_text": "SMS",
+    "set_by_email": "E-mail",
+    "set_portal_link": "Ajouter le lien vers leur portail",
+    "set_write_text": "Rédigez votre texte",
+    "set_w_intro": "Quand ils commencent à déplacer une visite",
+    "set_w_choose": "Avec les horaires à choisir",
+    "set_w_none": "Quand rien n’est disponible",
+    "set_w_moved": "Quand elle a été déplacée",
+    "set_w_requested": "Quand ils ont demandé",
+    "set_w_approved": "Quand vous approuvez",
+    "set_w_declined": "Quand vous refusez",
+    "set_rescheduling": "Replanification",
+    "set_customers_can": "Les clients peuvent",
+    "set_can_move": "Déplacer une visite",
+    "set_can_cancel": "Annuler une visite",
+    "set_until": "Jusqu’à",
+    "set_until_when": "Au plus tard",
+    "set_how": "Comment",
+    "set_in_portal": "Dans leur portail",
+    "set_then_what": "Ce qui se passe",
+    "set_tell_team": "Avertir l’équipe",
+    "set_a_move": "Un déplacement",
+    "set_at_once": "Se produit immédiatement",
+    "set_waits": "Attend votre accord",
+    "set_todo_for": "Pour",
+    "set_tell_customer": "Informer le client par",
+    "set_portal_only": "Portail uniquement",
+    "set_text_email": "SMS et e-mail",
+    "set_words": "Ce que lisent les clients",
+    "set_the_time": "la nouvelle heure",
+    "m_deleted_elsewhere_body": "Cet élément a été supprimé dans une autre fenêtre, vos modifications n’ont donc pas été enregistrées.",
+    "m_changed_elsewhere_body": "Quelqu’un d’autre a modifié cet élément. Le planning le plus récent est affiché — réappliquez votre modification si nécessaire.",
+    "m_changed_elsewhere_delete": "Modifié par quelqu’un d’autre — supprimer quand même ?",
+    "m_71141eb1007090": "texte",
+    "m_29a71fe4dadd97": {
+      "message": "{v4} (Échap)",
+      "format": "icu"
+    },
+    "m_305bbbf2643e91": "Modifications non enregistrées. Les ignorer et ouvrir le projet ?",
+    "m_c3610f5f3af0f8": "Déverrouillez cet élément pour modifier son horaire.",
+    "m_e76e4878d86c79": "Enregistrement — annulation impossible",
+    "m_f916517a1f1eb2": "Non enregistré",
+    "m_58fcdc22aa8983": "Le serveur n’a pas répondu à temps. Votre brouillon est conservé — vérifiez votre connexion puis cliquez sur ✓ pour réessayer.",
+    "m_98bdc875e93de4": "Non enregistré",
+    "m_52f3cd56e20ee6": "Impossible de joindre le serveur. Votre brouillon est conservé — vérifiez votre connexion puis cliquez sur ✓ pour réessayer.",
+    "m_726e40e486f63a": "Déjà planifié par un autre utilisateur",
+    "m_a3b2dbc414d7d8": {
+      "message": "{v0} a reçu {v1} pendant le placement. Le calendrier l’affiche maintenant — rien n’a été créé.",
+      "format": "icu"
+    },
+    "m_9223fd1d01ad28": {
+      "message": "{v0} est verrouillé et n’a pas pu être placé. Rien n’a été placé.",
+      "format": "icu"
+    },
+    "m_00d4dd1a0bf4b8": "Placement du planning",
+    "m_ba7a6f1ef4e1b3": {
+      "message": "Enregistrement de {v0} éléments dans l’ordre des dépendances… Gardez cette page ouverte jusqu’à la fin.",
+      "format": "icu"
+    },
+    "m_fcd2a4ca25df12": {
+      "message": "Enregistrement de « {v0} »…",
+      "format": "icu"
+    },
+    "m_d365ffcceeefb8": "Placer quand même",
+    "m_1d65c1825d9900": {
+      "message": "Déplacer aussi {v0}",
+      "format": "icu"
+    },
+    "m_1219b46c201c34": "Aucun service",
+    "m_2f05ff9564e552": "Chargement du planning…",
+    "m_bb8ee09b13e870": "Véhicule indisponible à ce moment",
+    "m_7503e4e8892296": {
+      "message": "{v0} est {v1} à ce moment. Choisissez un autre horaire ou véhicule.",
+      "format": "icu"
+    },
+    "m_d4e0a2cef4011f": "Véhicule en double réservation",
+    "m_31bcae20c663ab": {
+      "message": "{v0} est déjà réservé à ce moment.",
+      "format": "icu"
+    },
+    "m_69878b6870022c": {
+      "message": "La réservation de {v0} a été mise à jour.",
+      "format": "icu"
+    },
+    "m_ff7a9cdc44bd95": {
+      "message": "Réservation impossible : {v0}",
+      "format": "icu"
+    },
+    "m_53ae351f59cfcf": "Section non enregistrée",
+    "m_373593db262784": "Modifier la section",
+    "m_59ef362ab40231": "Nom de la section",
+    "m_02e5d73573e1b7": "Éléments de travail dans cette section",
+    "m_97ea26e2b745cd": " Supprimer la section",
+    "m_05a530a278e186": "La section doit avoir un nom.",
+    "m_080251dc92d47a": "Nommez la nouvelle section. Ses dates suivront les éléments de travail qu’elle contient.",
+    "m_29c41c89d5fb81": "Ajouter une section",
+    "m_7e40041cb4b04d": "Section ajoutée",
+    "m_33c913b12ba42f": {
+      "message": "« {v0} » a été ajouté à {v1}.",
+      "format": "icu"
+    },
+    "m_8f7bd25fc8e34c": "Section non ajoutée",
+    "m_d7e76eafafa320": "Tous les éléments planifiés de ce projet sont verrouillés ou terminés.",
+    "m_aeee8bdaefab0d": "Déplacement du projet",
+    "m_e905f3d5f84abc": {
+      "message": "Enregistrement de {v0} éléments de travail…",
+      "format": "icu"
+    },
+    "m_624835a2490de8": {
+      "message": "« {v0} » est planifié pour le {v1}.{v2}{v3}",
+      "format": "icu"
+    },
+    "m_bfdc1fdb3f0455": "Planification annulée",
+    "m_8efc96f3923e56": {
+      "message": "« {v0} » attend d’être replanifié.{v1}",
+      "format": "icu"
+    },
+    "m_08791bb06c9b3b": "Annulation impossible",
+    "m_d8055d301e18f0": "Lier quand même",
+    "m_6251178cdf890f": {
+      "message": "Lier et décaler {v0} plus tard",
+      "format": "icu"
+    },
+    "m_392c706a57bff2": "Lien hors ordre",
+    "m_20e20e12123c05": "Supprimer la dépendance",
+    "m_e4eb7cc1c4acdc": "Conserver le lien",
+    "m_9fcf53a8fbd1f1": "Dissocier",
+    "m_570d421382fbed": "Services",
+    "m_aa7528e9ac1a3a": " Rendez-vous",
+    "m_8a2ab0215efd91": "Nouveau rendez-vous",
+    "m_7b687eb499330d": {
+      "message": "Tout afficher le {v0}",
+      "format": "icu"
+    },
+    "m_c13764a781fee4": "Tout afficher ce jour",
+    "m_4bf3626be3cad1": "Lecture seule",
+    "m_6ec55d8773a9d1": "Itinéraire auto des rendez-vous commerciaux ?",
+    "m_bf4010451a9318": "Déjà routé",
+    "m_16a303a7c9343f": {
+      "message": "Tous les rendez-vous du {v0} ont déjà le commercial avec le moins de trajet ; rien n’a changé.{v1}",
+      "format": "icu"
+    },
+    "m_5d03d08c601e54": "Réservation de rendez-vous",
+    "m_26d9e056b279d8": "Article d’équipement ajouté",
+    "m_d7659962c79d05": {
+      "message": "{v0} est maintenant un élément distinct sous « {v1} »{v2}{v3}",
+      "format": "icu"
+    },
+    "m_4270355cef79db": "Réservé pour l’élément entier.",
+    "m_40bd76c4ba8e58": "Pour une partie de cet élément",
+    "m_82ee0192780622": {
+      "message": "{v0} Rien n’a été placé.",
+      "format": "icu"
+    },
+    "m_135d97ee2b122e": "Nommez la nouvelle section. Ajoutez-y des éléments de travail, puis définissez ses dates sur la Chronologie : les éléments se déplacent avec elle.",
+    "m_19b0fb98166c35": {
+      "message": "« {v0} » est planifié pour le {v1}.{v2}{v3}{v4}{v5}",
+      "format": "icu"
+    },
+    "m_a5481224995f93": "Configurer vos rendez-vous",
+    "m_7142a3b1d07f95": "Projet lié",
+    "m_55919a4199d793": {
+      "message": "{v0} est maintenant sur {v1}.",
+      "format": "icu"
+    },
+    "m_14ae42747fae7c": "Projet non lié",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} jours",
+      "format": "icu"
+    },
+    "m_8b01958ce966ea": {
+      "message": "{v1} dure {v2}. Modifier la durée",
+      "format": "icu"
+    },
+    "m_706382522db0c5": "Déverrouillez cet élément avant de modifier sa durée.",
+    "m_c770b54361b506": "Équipe non assignée",
+    "m_a334ca06e1243a": "Commercial non assigné",
+    "m_489747e3974c8a": "Personne ou équipe non assignée",
+    "m_9e7e19c9e64a14": "Enregistrer ce placement",
+    "m_2d8510904d5879": "Ajuster",
+    "m_99c5499a328704": "Ajuster tout le travail planifié",
+    "m_aaebd7ccba0b30": "Projet",
+    "m_3b6f930315dd91": "Ressource",
+    "m_b1ff370fe0ed2e": "Une ligne par équipe, personne ou unité. Glisser une barre modifie ses dates ; ouvrez l’élément pour changer l’assignation.",
+    "m_4b99865b7d9e8d": "Types de rendez-vous",
+    "m_78b3c6c37fa9c0": "Ajouter pour une partie de cet élément",
+    "m_324a23dfd3aab8": "Ce projet n’a pas encore d’éléments de travail. Ajoutez d’abord des éléments de travail au projet.",
+    "m_407444280ca9bb": {
+      "message": "{v21} champs d'événement avancés",
+      "format": "icu"
+    },
+    "m_ab2a08d55b6265": "Un élément de planification",
+    "m_85c85d8d0ddcb3": "Aucune livraison de matériel en attente.",
+    "m_788928fd084fda": "Aucun véhicule disponible.",
+    "m_c71ee644be52a3": "Réservé ailleurs dans cette fenêtre",
+    "m_e97309f102e999": "Aucun équipement sur cet événement.",
+    "m_c637d35dfeb2ed": "Ajouter un équipement…",
+    "m_f22c771a404a1e": "Exiger un type sans unité spécifique. Les ensembles peuvent remplir les champs.",
+    "m_9f3d23d05302f4": "Type d'équipement requis…",
+    "m_00ee416bc52e89": "Quantité requise",
+    "m_1794d866e6d945": "Ajouter une exigence d'équipement",
+    "m_1c69c58f6eed2f": "Ajouter une exigence",
+    "m_e9f168b05e36e6": "Heures avant",
+    "m_3b546ab0f78697": "À",
+    "m_8af1d7ae3a4dbf": "Le client a demandé un changement",
+    "m_ca28a4d7fe5428": {
+      "message": "Demandé {v0}. Le rendez-vous actuel reste réservé jusqu'à examen.",
+      "format": "icu"
+    },
+    "m_0bba16c1fd1444": "Refuser",
+    "m_b7af2068fe4024": "Approuver le changement",
+    "m_746250c5372a9a": " Partager ce rendez-vous avec le client pour afficher l'action du portail.",
+    "m_0a906f5bfd87a7": "Personne d'autre n'est éligible pour ce type d'événement.",
+    "m_14bec9b094ca21": "Récurrent",
+    "m_477ebb1c6c5f83": "Répète",
+    "m_093d55e6272fc0": "Hebdomadaire",
+    "m_d7014f792d2583": "Mensuel",
+    "m_03e59d03617275": "Trimestriel",
+    "m_ef289ba5429ef5": "Annuel",
+    "m_aa2628166dd6f2": "Quotidien",
+    "m_b25bba33f32e79": "Tous les",
+    "m_949158d13efad4": "Se termine",
+    "m_35304e673f218d": "Jamais",
+    "m_ab4cb92c128c9b": "À une date",
+    "m_58e24f3e842b25": "Après un certain nombre de fois",
+    "m_75319fcfef3f5e": "Date de fin",
+    "m_328e02d666e842": "Occurrences",
+    "m_0c10cb9ccabd39": "Pas encore commandé",
+    "m_a043dc814fd7c4": "Partager avec le client",
+    "m_ab1e5a7c9771dd": "Désactivé par défaut. Choisissez ce qui apparaît dans le portail client.",
+    "m_aa81c572cfc2fb": "Afficher le titre de l'événement ",
+    "m_8e8f7e1056f5d2": {
+      "message": "(désactiver pour n'afficher que « {v5} »)",
+      "format": "icu"
+    },
+    "m_0a4066db1bfb68": "Afficher l'équipe ou le membre assigné",
+    "m_413958fd110fa8": "Note visible par le client",
+    "m_447a66c6fb0f03": "Détails de partage client",
+    "m_3bfd292017bba4": "Ajouter des détails que le client doit voir en ouvrant cet événement",
+    "m_90a374781263be": "Rechercher pour assigner un projet",
+    "m_89250227eee734": "Créer un nouveau projet",
+    "m_90e27d705bee80": " Supprimer",
+    "m_438062886ff2f5": "Voir le projet",
+    "m_8b9aa12deed5b3": "Aucun projet en attente de placement.",
+    "m_80fdf3a3a8501b": "Éléments affichés",
+    "m_4a04382820d2e1": "Autre",
+    "m_92e47dd97f2a57": "Planifications à afficher",
+    "m_3955ac79d2d28d": "Jours avant",
+    "m_07092d81e20aa1": "Facturer à chaque fois",
+    "m_8392c3fac72956": "Rythme de facturation",
+    "m_1afa80926cecc4": "Coût par visite",
+    "m_50ffa923d4cef5": "Assigner un projet pour ajouter une facturation récurrente et des coûts par visite.",
+    "m_cea9172cdfbc16": "Ceci fait partie d'une série existante. Enregistrer met à jour les occurrences futures.",
+    "m_74a7e43c28372e": " La date est dans le passé",
+    "m_f69f05e2099da1": "· Échap",
+    "m_79a5da2157852d": "Ignorer le placement non enregistré ?",
+    "m_f56e0b51fbba19": "Chargement du travail en attente…",
+    "m_f0efcaaf4e06b5": "Activez Ventes ou Production pour voir le travail en attente.",
+    "m_a9b0d9bd44a601": "Lecture seule — vous voyez le travail en attente mais ne pouvez pas le planifier.",
+    "m_e1310df1f3dc43": {
+      "message": "Placer {v0} sur {v1}",
+      "format": "icu"
+    },
+    "m_1beb27943ccbcc": "Déplacer quand même",
+    "m_f7f2316ad1ab84": "Conflit de dépendance",
+    "m_812cece55bd2b8": "Déplacement des éléments liés…",
+    "m_8615af9bed16e7": {
+      "message": "{v0} sur {v1} : {v2}",
+      "format": "icu"
+    },
+    "m_8afdc8d5f49750": "Section déplacée",
+    "m_d24ceb31a473cf": "Section non déplacée",
+    "m_27dda9a550dc57": "Les occurrences modifiées individuellement conservent leurs changements.",
+    "m_55fc0d3f9b2c46": "Certains éléments liés n'ont pas été déplacés",
+    "m_c0f01c57e4f867": {
+      "message": "Indisponible jusqu'à {v0}",
+      "format": "icu"
+    },
+    "m_df409d3af8ced4": "Assigner quand même",
+    "m_542b8612dae1ec": "Équipement à assigner",
+    "m_2bec0ed8287112": {
+      "message": "{v0} Êtes-vous sûr de vouloir assigner cet équipement à l'événement ?",
+      "format": "icu"
+    },
+    "m_4d82f3aea25496": {
+      "message": "Modifications non enregistrées sur « {v0} ». Les ignorer ?",
+      "format": "icu"
+    },
+    "m_b3ebdfc21e717e": "Modifications non enregistrées",
+    "m_1e0aba808770e4": "Les séries récurrentes ne sont pas disponibles.",
+    "m_e41dbeb6f22070": {
+      "message": "Sauter « {v0} » le {v1} ? Le reste de la série reste inchangé.",
+      "format": "icu"
+    },
+    "m_5077e1ccd2528c": "Sauter cette occurrence",
+    "m_47d3ac4604e4e7": "Occurrence sautée",
+    "m_a6239fa7d881e6": "Le reste de la série est inchangé.",
+    "m_03e6d946504c88": "Impossible de sauter l'occurrence",
+    "m_1427f74f754212": "Élément récurrent créé",
+    "m_7b78fd90e05b38": "Supprimer la section",
+    "m_63ed89896ca1fd": "Section supprimée",
+    "m_2b971ca1f6d266": "Section non supprimée",
+    "m_6e7186064bbc75": {
+      "message": "« {v0} » a déjà été supprimé dans une autre fenêtre.",
+      "format": "icu"
+    },
+    "set_extra": "Plus de temps entre visites",
+    "set_as_company": "Identique à l'entreprise",
+    "set_with_role": "Avec un de ces rôles",
+    "set_only_these": "Seulement ces personnes",
+    "set_any_match": "Toute personne correspondante",
+    "set_with_tags": "Avec ces tags",
+    "set_of_kind": "De ces types",
+    "set_only_groups": "Seulement ces groupes",
+    "set_any_match_group": "Tout groupe correspondant",
+    "set_times": "Fois où une visite peut bouger",
+    "set_by_reply": "Par réponse texto ou email",
+    "set_agent_read": "Agents IA voient les créneaux",
+    "set_agent_write": "Agents IA déplacent les visites",
+    "set_offered_every": "Proposer des créneaux toutes les",
+    "set_hold": "Réserver un créneau choisi pendant",
+    "set_todo": "Créer une tâche"
   },
   "settings": {
     "m_a54bc20fe42cea": " Chargement de votre tableau…",
@@ -9702,12 +10627,12 @@
     "m_61df468d92e238": "Tout",
     "m_0cd216c9c0268f": "journée",
     "m_38fb2efd2cc400": {
-      "message": "Afficher {v0} élément(s) supplémentaire(s) {v1}",
+      "message": "Afficher {v0} {v1} de plus",
       "format": "icu"
     },
     "m_4c1e003542095e": "Afficher moins d’éléments",
     "m_df608fef6e546a": {
-      "message": "Afficher {v0} élément(s) supplémentaire(s sur toute la journée : {v1}",
+      "message": "Afficher {v0} {v1} toute la journée de plus",
       "format": "icu"
     },
     "m_3935fe13124b65": "Afficher moins d’éléments sur toute la journée",
@@ -9736,7 +10661,62 @@
     "m_048b624b01eed1": "Choisir le mois",
     "m_c7c9d0d1ba2803": "Aller à aujourd’hui",
     "m_bb31fd73cbfe3b": "Précédent",
-    "m_5e03a7c216f500": "Suivant"
+    "m_5e03a7c216f500": "Suivant",
+    "m_place_hint_month": "Cliquez sur un emplacement vide d'un jour pour le placer",
+    "m_place_hint_timed": "Cliquez sur une heure ou un jour vide pour le placer",
+    "m_place_hint_cancel": "annule",
+    "m_empty_section": "Aucun élément",
+    "m_empty_section_hint": "Cette section n'a pas encore d'éléments de travail.",
+    "roster_on_event": {
+      "message": "Sur cet événement : {names}",
+      "format": "icu"
+    },
+    "roster_nobody": "personne",
+    "roster_more": {
+      "message": "(+{count} de plus)",
+      "format": "icu"
+    },
+    "roster_warning_count": {
+      "message": "{count, plural, one {# avertissement} other {# avertissements}}",
+      "format": "icu"
+    },
+    "m_locked_drag_hint": "Verrouillé - déverrouillez cet élément avant de le déplacer.",
+    "m_lane_drop_hint": "Cet élément ne peut pas aller dans cette ligne.",
+    "m_viewonly_drag_hint": "Affichage uniquement - vous ne pouvez pas déplacer d’éléments ici.",
+    "m_readonly_drag_hint": "Vous ne pouvez pas déplacer cet élément.",
+    "m_open_day": "Journée ouverte",
+    "m_6af109c4fd5ab7": " Verrouiller l’horaire du rendez-vous",
+    "m_87d3f1a9ae9c3e": " Défilement intelligent",
+    "m_c59e80991af608": "Choisir le mois et l’année",
+    "m_f9835510940421": "Mois",
+    "m_844068116c424b": "Année",
+    "m_79049afed663af": "Verrouillé",
+    "m_4f7747b8977b82": "&lsaquo;",
+    "m_6e4c87d6b652fd": "Échap",
+    "m_2d8510904d5879": "Ajuster",
+    "m_99c5499a328704": "Ajuster tout le travail planifié",
+    "m_3e2669e7323610": "Placement",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} jours",
+      "format": "icu"
+    },
+    "m_ff5b026d658a09": {
+      "message": "S’étend sur {v1}. Modifier le nombre de jours",
+      "format": "icu"
+    },
+    "m_8441977801a24a": "1 jour",
+    "m_a7e16b714f986f": "Nombre de jours",
+    "m_b33a6c1de6132d": "Nouvel événement",
+    "m_09d2ce75222919": "À placer",
+    "m_cdb081a86dd93c": "Afficher les éléments en attente de placement",
+    "m_6804c109e7c6ba": "Masquer les éléments en attente de placement",
+    "m_570d421382fbed": "Départements",
+    "m_a99f089bfd8ec8": "Vues calendrier",
+    "m_3742924668fb10": "Fermer",
+    "m_2cb5f708daae7f": "Autres projets",
+    "m_c0c4660a17eb91": "Afficher les autres projets",
+    "m_a95b910c2fc5aa": "Masquer les autres projets",
+    "m_c84f58ddcb713c": "Rien en attente de placement"
   },
   "doc-widgets": {
     "m_3742924668fb10": "Fermer",
@@ -11166,7 +12146,13 @@
     "m_5800ed31fbc525": "Confirmé par le client",
     "m_4ec26f7d4fc657": "Le client a demandé un changement de rendez-vous",
     "m_d1169ea1ee5bd9": "Échec de l’envoi de la confirmation",
-    "m_7aa5218edc4733": "Confirmation retirée"
+    "m_7aa5218edc4733": "Confirmation retirée",
+    "m_schedule_source_failed": "Certaines données de planning n'ont pas pu être chargées.",
+    "m_stale_event_deleted": "Cet élément a été supprimé par quelqu'un d'autre.",
+    "m_stale_event": "Modifié par quelqu'un d'autre. Cet élément a été modifié dans une autre fenêtre ; rechargez-le et appliquez votre modification à nouveau.",
+    "m_save_timeout": "Le serveur met trop de temps à répondre. Votre modification est peut-être encore enregistrée — actualisez pour vérifier avant de réessayer.",
+    "m_project_missing": "Le projet est introuvable, donc la modification n'a pas été enregistrée.",
+    "m_calendar_save_failed": "L'événement du calendrier n'a pas pu être enregistré."
   },
   "platform-ui": {
     "m_8cb6b086a0e69c": "Terminé"
@@ -15423,5 +16409,223 @@
     "sign_need_consent": "Veuillez cocher la case pour accepter de signer électroniquement.",
     "sign_need_name": "Veuillez saisir votre nom complet.",
     "sign_need_drawing": "Veuillez dessiner votre signature, ou passez en mode Saisir."
+  },
+  "schedule-views": {
+    "layout_calendar": "Calendrier",
+    "layout_team": "Équipe",
+    "layout_timeline": "Chronologie",
+    "loading": "Chargement…",
+    "source_failed": "Le planning n'a pas pu être chargé",
+    "view_options": "Options d'affichage",
+    "view_options_short": "Affichage",
+    "today": "Aujourd'hui",
+    "tomorrow": "Demain",
+    "all_day": "Journée",
+    "now": "Maintenant",
+    "directions": "Itinéraire",
+    "nothing_next": "Rien de prévu",
+    "days_short": {
+      "message": "{count}j",
+      "format": "icu"
+    },
+    "minutes_short": {
+      "message": "{count}min",
+      "format": "icu"
+    },
+    "hours_short": {
+      "message": "{count}h",
+      "format": "icu"
+    },
+    "search": "Rechercher",
+    "nobody": "Personne",
+    "no_match": "Aucune correspondance",
+    "nothing_waiting": "Rien à planifier",
+    "nothing_scheduled": "Rien de planifié",
+    "group_other": "Autre",
+    "double_booked": "Double réservation",
+    "starts_before": {
+      "message": "Commence avant la fin de {title}",
+      "format": "icu"
+    },
+    "no_date": "Pas de date",
+    "finished": "Terminé",
+    "extend": "Prolonger",
+    "not_finished": "Non terminé",
+    "ended_yesterday": "Terminé hier",
+    "ended_on": {
+      "message": "Terminé {day}",
+      "format": "icu"
+    },
+    "open_project": "Ouvrir le projet",
+    "link_remove": {
+      "message": "Supprimer le lien : {from} → {to}",
+      "format": "icu"
+    },
+    "group_department": "Service",
+    "group_stage": "Étape",
+    "sort": "Trier",
+    "sort_start": "Prochain à démarrer",
+    "sort_finish": "Dernier à finir",
+    "sort_crew": "Équipe",
+    "group": "Grouper",
+    "group_none": "Aucun",
+    "team_min": {
+      "message": "{n} min",
+      "format": "icu"
+    },
+    "team_hour_min": {
+      "message": "{h} h {n}",
+      "format": "icu"
+    },
+    "team_hour": {
+      "message": "{h} h",
+      "format": "icu"
+    },
+    "team_unassigned": "Non affecté",
+    "team_late": {
+      "message": "{n} min de retard après {name}",
+      "format": "icu"
+    },
+    "team_clash": "Double réservation",
+    "team_locked": "Verrouillé",
+    "team_leaves": {
+      "message": "Passe à {name}",
+      "format": "icu"
+    },
+    "team_comes": {
+      "message": "Depuis {name}",
+      "format": "icu"
+    },
+    "team_comes_new": "Personne avant",
+    "team_take_off": "Retirer",
+    "team_drive_short": {
+      "message": "{time} trajet, {n} min manquant",
+      "format": "icu"
+    },
+    "team_drive_leave": {
+      "message": "{time} trajet, partir à {at}",
+      "format": "icu"
+    },
+    "team_off": "Absent",
+    "team_booked": {
+      "message": "{busy} sur {all}",
+      "format": "icu"
+    },
+    "team_driving": {
+      "message": "{time} trajet",
+      "format": "icu"
+    },
+    "team_nobody": "Personne à planifier",
+    "team_days": {
+      "message": "{n} sur {all} jours",
+      "format": "icu"
+    },
+    "team_plan": "Planifier l'itinéraire",
+    "team_map": "Carte",
+    "team_all_day": "Journée",
+    "team_hand": "Déplacer",
+    "team_short": {
+      "message": "{n} min manquant",
+      "format": "icu"
+    },
+    "team_free": "Disponible",
+    "team_all_given": "Tout est affecté",
+    "team_length_days": {
+      "message": "{n} jours",
+      "format": "icu"
+    },
+    "close": "Fermer",
+    "team_earlier": "Plus tôt",
+    "team_day": "Jour",
+    "team_time": "Heure",
+    "team_later": "Plus tard",
+    "team_save": "Enregistrer",
+    "team_busy": "Occupé",
+    "team_why_locked": "Verrouillé",
+    "team_why_several": "Plusieurs personnes",
+    "team_why_address": "Pas d'adresse",
+    "team_why_map": "Adresse introuvable",
+    "team_why_nobody": "Personne de libre",
+    "team_plan_drive": {
+      "message": "{time} trajet",
+      "format": "icu"
+    },
+    "team_plan_was": {
+      "message": "était {time}",
+      "format": "icu"
+    },
+    "team_plan_one": "1 visite change de main",
+    "team_plan_many": {
+      "message": "{n} visites changent de main",
+      "format": "icu"
+    },
+    "team_plan_left": {
+      "message": "{n} non inclus",
+      "format": "icu"
+    },
+    "team_discard": "Annuler",
+    "team_apply": "Appliquer",
+    "team_plan_failed": "L'itinéraire n'a pas pu être planifié",
+    "team_plan_no_times": "Pas encore de temps de trajet",
+    "team_plan_none": "Aucune visite à planifier",
+    "team_plan_best": "Itinéraire déjà optimal",
+    "team_equipment": "Équipement",
+    "team_free_rows": "Personnes libres",
+    "assign": "Assigner",
+    "calendar_missing": "Le calendrier n'a pas pu être chargé",
+    "undo": "Annuler",
+    "not_saved": "Non enregistré",
+    "saved": "Enregistré",
+    "also_on": {
+      "message": "{who} est aussi sur {what}",
+      "format": "icu"
+    },
+    "moved_to": {
+      "message": "Déplacé vers {when}",
+      "format": "icu"
+    },
+    "given_to": {
+      "message": "Attribué à {who}",
+      "format": "icu"
+    },
+    "nobody_on": "Personne dessus maintenant",
+    "placed_on": {
+      "message": "Planifié pour {when}",
+      "format": "icu"
+    },
+    "unscheduled": "En attente de planification",
+    "locked": "Verrouillé",
+    "unlocked": "Déverrouillé",
+    "linked": "Lié",
+    "unlinked": "Lien supprimé",
+    "equipment_off": "Retiré",
+    "not_opened": "N'a pas pu être ouvert",
+    "route_plan": "Plan d'itinéraire",
+    "route_planned": "Itinéraire planifié",
+    "range_day": "Jour",
+    "range_day_short": "J",
+    "range_3day": "3 jours",
+    "range_3day_short": "3J",
+    "range_4day": "4 jours",
+    "range_4day_short": "4J",
+    "range_week": "Semaine",
+    "range_week_short": "S",
+    "range_2week": "2 semaines",
+    "range_2week_short": "2S",
+    "range_6week": "6 semaines",
+    "range_6week_short": "6S",
+    "range_month": "Mois",
+    "range_month_short": "M",
+    "range_quarter": "3 mois",
+    "range_quarter_short": "3M",
+    "days_count": {
+      "message": "{count, plural, one {# jour} other {# jours}}",
+      "format": "icu"
+    },
+    "days_late": {
+      "message": "{count, plural, one {# jour de retard} other {# jours de retard}}",
+      "format": "icu"
+    },
+    "team_map_none": "La carte n'a pas chargé"
   }
 }
