@@ -228,8 +228,8 @@
     function build(layer) {
       const ref = refOf(layer), spec = specOf(ref), was = layers.get(layer.id), key = JSON.stringify([spec, isHouse ? '' : solids.filter((solid) => solid.when).map(applies)]);
       if (was?.key === key) { if (was.ref !== ref) { const u = was.u, material = materialOf(ref, u); was.mesh.material.dispose(); was.mesh.material = material; if (was.lip) was.lip.material = material; was.ref = ref; redraw(); } return was; }
-      const u = was?.u || freshLayer(), on = obj(layer.on);
-      const pile = house ? H.layer(house, on, { ...spec, base: wallStack() }, { layer: layer.id }) : parts ? parts.pile(on.parts, layer.id) : pileOf(solids.filter((solid) => arr(on.parts).includes(solid.part)), spec.fit);
+      const u = was?.u || freshLayer(), on = obj(layer.on), vented = layerList.some((other) => obj(other.on).piece === 'ridge_vent'); // caps go over the vent
+      const pile = house ? H.layer(house, on, { ...spec, base: wallStack(), vented }, { layer: layer.id }) : parts ? parts.pile(on.parts, layer.id) : pileOf(solids.filter((solid) => arr(on.parts).includes(solid.part)), spec.fit);
       const mesh = meshOf(pile, was?.mesh.material || materialOf(ref, u), { layer: layer.id }), index = layerList.indexOf(layer);
       if (was) { if (was.ref !== ref) { mesh.material.dispose(); mesh.material = materialOf(ref, u); } mesh.visible = was.mesh.visible; mesh.position.copy(was.mesh.position); drop(was.mesh); }
       mesh.renderOrder = -index; if (mesh.material.transparent) mesh.renderOrder = 50;
