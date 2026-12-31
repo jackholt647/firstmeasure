@@ -2,7 +2,7 @@
   "kind": "crm_view_default",
   "id": "schedule_sales_today",
   "revision": 1,
-  "sha256": "5ad2c9c55deb67171cdaa8856ddeb151c5c1d1871c107188075e6a37f0832058",
+  "sha256": "d17776332db200e49f0cf42c1c0ebd729af3a9f1b441ce92df649e6dbc7490ca",
   "title": "Sales today",
   "updated_at": "2026-12-31T05:49:54.773Z",
   "updated_by": "gp-787",
@@ -15,8 +15,8 @@
       "icon": "fa-user-group",
       "layout": "team",
       "layouts": [
-        "calendar",
         "team",
+        "calendar",
         "jobs",
         "list"
       ],

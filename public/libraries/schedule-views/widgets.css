@@ -22,6 +22,10 @@
 .fsw-body{position:relative;flex:1 1 0;min-height:0;border-top:1px solid var(--fm-border,rgba(15,23,42,.1))}
 .fsw-host{height:100%;min-height:0}
 .fsw-cover{position:absolute;inset:0;z-index:4;background:var(--fm-surface,#fff)}
+/* The whole of a view's page: the page has no edges of its own there. */
+.fsw-page>.fsw-view{overflow:hidden;border:1px solid var(--fm-border,rgba(15,23,42,.1));border-radius:12px}
+.fsw-page .fsw-head .psh{padding-inline:10px}
+@media (max-width:820px){.fsw-page>.fsw-view{border-width:1px 0 0;border-radius:0}}
 /* Lists: next visits, and what waits. */
 .fsw-list{height:auto;max-height:100%;overflow:auto;overscroll-behavior:contain}
 .fsw-rows{display:flex;flex-direction:column;min-width:0}

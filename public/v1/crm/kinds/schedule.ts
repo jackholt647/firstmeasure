@@ -43,7 +43,7 @@ const FIELDS: CrmField[] = [
 ];
 
 export const scheduleKind: ViewKind = {
-  id: "schedule", order: 55, many: { label: "Schedule", term: "scheduling.portal_tab" }, one: { label: "Scheduled item" }, icon: "fa-calendar-days",
+  id: "schedule", order: 55, many: { label: "Scheduled items" }, one: { label: "Scheduled item" }, icon: "fa-calendar-days",
   home: { app: "portal.scheduling", capability: "platform.scheduling" },
   offered: ctx => hasPermission(ctx, "view_schedule") && hasPermission(ctx, "view_projects"),
   layouts: ["calendar", "team", "jobs", "list"], usual_layouts: ["calendar", "team", "jobs", "list"],

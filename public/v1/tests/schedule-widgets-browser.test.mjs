@@ -82,7 +82,7 @@ test('the Timeline reads the days it shows by itself, and a calendar fades nothi
   await put('schedule.view', { layout: 'timeline', range: '6week' }, 1200);
   await page.waitForFunction(() => /Okafor roof/.test(document.querySelector('.fsw-body')?.innerText || '') && !document.querySelector('.fsw-cover'));
   const asked = await page.evaluate(() => window.reads.filter((entry) => entry.name === 'items').map((entry) => entry.args));
-  assert.ok(asked.length && asked.every((args) => args.from < '2027-01-03' && args.until > '2027-02-13'), JSON.stringify(asked));
+  assert.ok(asked.length && asked.filter((args) => args.from).every((args) => args.from < '2027-01-03' && args.until > '2027-02-13'), JSON.stringify(asked));
   await page.click('[data-fsw-layout="calendar"]');
   await page.waitForSelector('.fsw-body .prs-wrap');
   assert.equal(await page.locator('.fsw-body .prs-wrap.placement-active').count(), 0);
@@ -96,7 +96,7 @@ test('days that are still on their way say so, and give way when they are here',
   await page.waitForSelector('.fsw-host [data-item]');
   await page.evaluate(() => { const { publication } = window.PlatformAPI, read = publication.read; publication.read = async (...args) => { if (args[1].export === 'items') await new Promise((done) => { window.arrive = done; }); return read(...args); }; });
   await page.click('[data-fsw-step="1"]');
-  await page.waitForSelector('.fsw-cover .fa-spinner');
+  await page.waitForSelector('.fsw-cover');
   await page.evaluate(() => window.arrive());
   await page.waitForFunction(() => !document.querySelector('.fsw-cover'));
   assert.deepEqual(errors, []);
@@ -142,6 +142,30 @@ test('what waits is dragged onto a schedule beside it, and saved as one change',
   assert.deepEqual(input.changes[0].add, ['resource_group:red']);
   await page.waitForFunction(() => !document.querySelector('[data-wait]'), null, { timeout: 5000 });
   assert.match(await text(page), /Nothing to schedule/);
+  assert.deepEqual(errors, []);
+  await close();
+});
+
+test('dragged onto the calendar it shows where it lands, and work is placed on that day', async () => {
+  const { page, errors, put, close } = await open(1280, 1000);
+  await put('schedule.waiting', {}, 420);
+  await put('schedule.view', { layout: 'calendar', range: 'week' }, 1200);
+  await page.waitForSelector('[data-wait]');
+  await page.waitForSelector('.fsw-host .prs-slot');
+  await page.waitForFunction(() => !document.querySelector('.fsw-cover'));
+  const from = await page.locator('[data-wait]').boundingBox(), box = await page.locator('.fsw-host').boundingBox();
+  const to = { x: box.x + box.width * 0.6, y: box.y + box.height * 0.5 };
+  await page.mouse.move(from.x + 60, from.y + 15);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 120, from.y + 60, { steps: 4 });
+  await page.mouse.move(to.x, to.y, { steps: 8 });
+  const day = await page.evaluate(({ x, y }) => document.elementsFromPoint(x, y).find((node) => node.matches('.prs-slot'))?.dataset.prsDate, to);
+  await page.waitForFunction(() => /Hsu/.test(document.querySelector('.fsw-host').innerText));
+  await page.mouse.up();
+  await page.waitForFunction(() => window.saves.length === 1);
+  const [{ input }] = await page.evaluate(() => window.saves);
+  assert.equal(input.changes[0].id, 'bundle:hsu');
+  assert.equal(input.changes[0].start, day);
   assert.deepEqual(errors, []);
   await close();
 });

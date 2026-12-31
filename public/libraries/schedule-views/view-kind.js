@@ -47,6 +47,7 @@
       asked = question(); layout = definition().layout;
       source = window.FirstMateScheduleViews.source({ orgId:host.orgId, read, who:() => whoIn(definition().filter) });
       const states = options().state || {};
+      node.classList.add('fsw-page');
       piece = widgets.view(node, {
         orgId:host.orgId, config:config(), state:{ views:Object.fromEntries(Object.entries(states).map(([name, state]) => [LAYOUT[name] || name, { state }])) },
         own:{ source, changed({ range, state, layout:name }){
@@ -64,7 +65,7 @@
         if (definition().layout !== layout) { layout = definition().layout; void piece.refresh(config()); }
       },
       refresh:() => source?.actions.reload(),
-      destroy(){ alive = false; piece?.destroy(); }
+      destroy(){ alive = false; piece?.destroy(); node.classList.remove('fsw-page'); }
     };
   }
   Kinds.register('schedule', {

@@ -68,14 +68,35 @@
           onEventLockToggle:(event, locked) => source.actions.lock(event.id, locked),
           onEventRangeChange:(event, range) => void source.actions.move(event.id, { start:days.date(range.start), end:days.date(range.end), all_day:range.all_day !== false }).then((result) => { if (!result?.ok) draw(true); }),
           // A click on an empty time places what is picked; without one it starts something new there, as a drawn stretch does.
-          onDraftConfirm(draft){ if (source.placing?.()) { void source.actions.place(asked(draft)); draw(true); } },
+          onDraftConfirm(draft){ const row = source.placing?.(); if (row) { void source.actions.place(landing(row, days.date(draft.start), draft.all_day !== false)); draw(true); } },
           onDraftCreateComplete(draft){ if (!source.placing?.()) { void source.actions.create(asked(draft)); draw(true); } },
           onDayOpen:source.actions.openDay ? (day) => source.actions.openDay(day) : undefined
         });
         if (at !== null && at !== undefined) requestAnimationFrame(() => { const node = scroller(); if (node) node.scrollTop = at; });
       }
+      /* What waits lands on the day given when it is work, and at the time given when it is a visit, for as long as it takes. */
+      function landing(row, at, dayOnly){
+        const timed = !row?.days && Number(row?.minutes) > 0, start = timed ? days.date(at) : days.startOfDay(at);
+        if (timed && dayOnly) start.setHours(9, 0, 0, 0); // a day alone says no time
+        return { start, end:timed ? days.date(+start + Number(row.minutes) * 60000) : days.addDays(start, row?.days || 1), all_day:!timed, assignee:null };
+      }
+      /* Where something dragged in from beside the calendar lands. The calendar draws it there with its own preview. */
+      function target(point, item, show = true){
+        const cell = document.elementsFromPoint(point.x, point.y).find((node) => box.contains(node) && node.matches('.prs-slot[data-prs-date],.prs-all-day-cell[data-prs-date],.prs-day[data-prs-date]'));
+        if (!cell || !edit()) { clearTarget(); return null; }
+        const at = days.fromKey(cell.dataset.prsDate), time = cell.dataset.prsTime;
+        if (time) {
+          const area = cell.getBoundingClientRect(), [hour, minute] = time.split(':').map(Number);
+          at.setHours(hour, minute + Math.floor(Math.min(.99, Math.max(0, (point.y - area.top) / area.height)) * 4) * 15, 0, 0);
+        }
+        const spot = landing(item, at, !time);
+        if (show) window.PlatformScheduleView?.previewPlacement?.(box, [{ id:'placing', title:item?.label || item?.title || '', ...spot }]);
+        return spot;
+      }
+      const clearTarget = () => window.PlatformScheduleView?.previewPlacement?.(box, []);
       draw();
       return {
+        target, clearTarget,
         update({ moved, direction } = {}){
           draw();
           if (moved) void Views.motion.run(box, [{ opacity:.35, transform:`translateX(${(direction || 0) * 14}px)` }, { opacity:1, transform:'none' }], { duration:180 });
