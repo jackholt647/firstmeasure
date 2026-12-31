@@ -20,8 +20,10 @@ category with several pages (`many:true`) opens in the list first.
 
 A category gets its content in one of four ways:
 
-- **A kit app** (`KIT_SECTIONS`, `hostKitSettings`): Communications, Financials, and My Settings, Notifications and AI Agents
-  (`apps/settings/personal.js`, `apps/settings/notifications.js`). The kit draws the title, the status and the page.
+- **A kit app** (`KIT_SECTIONS`, `hostKitSettings`). The kit draws the title, the status and the page. A category whose
+  pages are in a file of their own is one line in `KIT_FILES` (category -> file): the file is read when the category is first
+  opened and makes `FirstMateSettingsKit.create({ id:'<category>' })`; the shell needs nothing else, and settings search
+  reads the pages from the file. My Settings and AI Agents are `apps/settings/personal.js`.
 - **A kit-styled pane** (`.fmst.is-pane`): Company, Billing, Storage, Domains and App download keep their own code for reading
   and saving and draw the kit's groups and rows. Its `data-size` follows the width like a kit app's.
 - **A page that fills the space** and scrolls in its own parts (`FILL_SECTIONS`): the price book, material calculations,

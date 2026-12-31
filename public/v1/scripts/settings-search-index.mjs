@@ -244,6 +244,34 @@ if(sections.some(s=>s.id==='money'))for(const [file,sf]of sources){
   }
  });
 }
+// A category in a file of its own (KIT_FILES in company.js): FirstMateSettingsKit.create({ id:'<category>' }) or .app('<category>'),
+// its pages as S.define({ id, title, ... }), and what they draw with toggle, group and row, in the page or in a function it calls.
+for(const [file,sf]of sources){
+ const owner=/(?:\.create\(\{\s*id:|SettingsKit\.app\()\s*'(\w+)'/.exec(sf.text)?.[1],section=sections.find(s=>s.id===owner);
+ if(!section||!sf.text.includes('S.define(')||['comms','money'].includes(section.id))continue;
+ const language=/PlatformLanguage\?\.text\?\.\('([\w-]+)', key/.exec(sf.text)?.[1];if(!language)throw Error(`${file} has no t(key, english) of its own language namespace`);
+ const source=path.relative(root,file).replaceAll('\\','/');if(!inputs.some(([name])=>name===source))inputs.push([source,createHash('sha256').update(sf.text.replaceAll('\r\n','\n')).digest('hex')]);
+ const said=n=>{let found;if(n)visit(n,c=>{if(found||!ts.isCallExpression(c)||c.expression.getText()!=='t')return;const [key,english]=c.arguments;if(key&&english&&ts.isStringLiteralLike(key)&&ts.isStringLiteralLike(english)&&!english.text.includes('{'))found=[language,key.text,english.text];});return found;};
+ const helpers=new Map(),mine=(name,node)=>{if(node&&(ts.isFunctionDeclaration(node)||ts.isArrowFunction(node)||ts.isFunctionExpression(node)))helpers.set(name,node);};
+ visit(sf,n=>{if(ts.isFunctionDeclaration(n)&&n.name)mine(n.name.text,n);if(ts.isVariableDeclaration(n)&&ts.isIdentifier(n.name))mine(n.name.text,n.initializer);});
+ const seen=new Set();
+ visit(sf,n=>{
+  if(!ts.isCallExpression(n)||n.expression.getText()!=='S.define'||!ts.isObjectLiteralExpression(n.arguments[0]))return;
+  const page=n.arguments[0],props=new Map(page.properties.filter(p=>p.name).map(p=>[p.name.text,p.initializer||p]));
+  if(props.has('alone')||!props.has('id'))return;
+  const view=props.get('id').text,add=(words,kind,selector='',keywords='')=>{if(words&&words[2].length>2&&!/(^|_)no_/.test(words[1]))objects.push({section:section.id,tab:section.title,view,source,title:words[2],description:'',kind,selector,...(keywords?{keywords}:{}),translation:words});};
+  add(said(props.get('search')||props.get('title')),'view','',props.get('find')?.text||'');
+  const read=(node,depth=0)=>visit(node,c=>{
+   if(ts.isIdentifier(c)&&helpers.has(c.text)&&!seen.has(view+c.text)&&depth<4&&!(ts.isPropertyAccessExpression(c.parent)&&c.parent.name===c)){seen.add(view+c.text);read(helpers.get(c.text),depth+1);}
+   if(!ts.isCallExpression(c)||!ts.isIdentifier(c.expression))return;
+   const name=c.expression.text,args=c.arguments;
+   if(name==='toggle'&&args[0]&&ts.isStringLiteralLike(args[0]))add(said(args[1]),'control',`[data-path="${args[0].text}"]`);
+   else if(name==='group')add(said(args[0]),'heading');
+   else if(name==='row'&&args[0]&&ts.isObjectLiteralExpression(args[0]))add(said(args[0].properties.find(p=>p.name?.text==='label')?.initializer),'control');
+  });
+  read(page);
+ });
+}
 console.error('Extracting',snippets.length,'templates',snippets.reduce((n,s)=>n+s.html.length,0),'bytes from',inputs.length,'sources');
 const browser=await chromium.launch({...(process.platform==='win32'?{channel:'chrome'}:{}),headless:true});let extracted=[];
 try{

@@ -120,7 +120,7 @@ test('nested settings views have one reusable bubble-tab primitive', () => {
   assert.match(runtime, /function bindSubTabs\(root, id, onChange\)/);
   assert.match(runtime, /class="fm-settings-subtabs" role="tablist"/);
   assert.match(runtime, /class="fm-settings-subtab /);
-  for (const legacySystem of ['crm-subtabs', 'cti-subtabs', 'fb-subtabs', 'lc-subtabs', 'fmcos-tabs', 'cu-subnav', 'wf-subtabs', 'cs-pb-tabs', 'li-subtabs', 'cap-views']) {
+  for (const legacySystem of ['crm-subtabs', 'cti-subtabs', 'fb-subtabs', 'lc-subtabs', 'fmcos-tabs', 'cu-subnav', 'wf-subtabs', 'li-subtabs', 'cap-views']) {
     assert.match(company, new RegExp(`\\.${legacySystem.replace('-', '\\-')}`), `${legacySystem} must inherit the shared bubble treatment`);
   }
 });
@@ -139,6 +139,10 @@ test('an app is set up on the same pages behind its gear and in Settings (GP-750
   assert.doesNotMatch(company, /data-money-|money-overlay|merchantPortal|renderPaymentSettings|renderMerchantProcessing/);
   assert.doesNotMatch(appManifest, /money-overlay-enforcer/);
   for (const page of ['online', 'invoices', 'reminders', 'costs', 'accounting']) assert.match(financeSettings, new RegExp(`page\\('${page}', 'fa-`), `${page} is a page of Financials' settings`);
+  // A category whose pages are a file of their own is named once, and opened from there on the first draw and on a press.
+  const files = company.match(/const KIT_FILES = \{([\s\S]*?)\n    \};/)?.[1] || '';
+  for (const [id, file] of [['pricebook', 'settings/pricebook.js'], ['materials', 'materials/settings-pages.js']]) assert.ok(files.includes(`${id}:'${file}'`), `${id} is ${file}`);
+  assert.equal(company.match(/if \(KIT_FILES\[(?:which|activeTab)\]\) void openKitFile\(/g)?.length, 2);
   // Links from before open the page that has it now.
   assert.match(company, /payments:\['online', ''\], accounts:\['online', ''\], manage:\['online', 'account'\]/);
   assert.match(company, /workflow === 'money_onboarding'\) void window\.FirstMatePaymentsSetup\?\.open\?\.\(/);
