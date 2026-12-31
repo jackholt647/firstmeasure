@@ -44,7 +44,7 @@ export async function leadEnds(orgId: string, result: CollectionResult, matched:
   const listed = matched.filter(isLost), windowed = !listed.length;
   const since = Date.now() - LOST_WINDOW_DAYS * DAY;
   const keeps = rowMatcher(result, definition, ctx);
-  const lost = windowed ? result.rows.filter(row => isLost(row) && Date.parse(result.lostOn?.get(row.id) || "") >= since && keeps(asOpen(row))) : listed;
+  const lost = windowed ? result.rows.filter(row => isLost(row) && Date.parse(text(row.lost_at)) >= since && keeps(asOpen(row))) : listed;
   // A view of leads that are over some other way (won ones) has no use for a Lost column.
   if (!lost.length && matched.length && !matched.some(row => ["open", "new_lead"].includes(text(row.state)))) return null;
   const { listScopeTemplates } = await import("../scopes/storage.js");
