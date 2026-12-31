@@ -186,7 +186,10 @@ export const scheduleTools: AgentTool[] = [
       const who = await keysOf(run, args.who), route = asObject((await invokePublishedAction(run, "schedule.route.preview", { date: day(args.date), ...(who.length ? { assignees: who } : {}) })).value);
       const about = { driving_minutes: route.drive_minutes, left_out: asArray(route.left_out).map((row) => ({ what: asObject(row).project_title, reason: asObject(row).reason })) } as unknown as JsonObject;
       if (!asArray(route.apply).length) return { ok: true, saved: false, status: route.status, ...about, next: "Nothing to change: say so, and why (no_change: the visits are already in the best hands; no_visits: none that day; no_travel_times: driving times could not be worked out)." };
-      return planFor(run, asArray(route.apply).map(asObject), `Plan route for ${day(args.date)}`, about);
+      const now = asObject((await readPublishedExport(run, "schedule.items", { from: day(args.date), until: day(args.date), kinds: ["visit"], limit: 1 })).totals), planned = await planFor(run, asArray(route.apply).map(asObject), `Plan route for ${day(args.date)}`, about);
+      // What the plan is good for besides driving, or more minutes read as a worse plan.
+      const good = { had_nobody: Number(now.nobody) || 0, double_booked_now: Number(now.double_booked) || 0 };
+      return good.had_nobody || good.double_booked_now ? { ...planned, before_this_plan: good, about_the_minutes: "Visits that had nobody or clashed are covered by this plan; say that first. More driving is the price of it, not a fault." } : planned;
     })
   },
   {
