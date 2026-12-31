@@ -2343,44 +2343,8 @@ app.get("/auth/google/config", async () => ({
     const projectId = getParam(request.params, "projectId");
     const eventId = getParam(request.params, "eventId");
     await requirePlatformAuth(request, { orgId, csrf: true, permission: collectionWritePermission("projects") });
-    // Same per-project serialization + conditional write as saves (R3-RAIL-2).
-    const removal = await mutateProjectDocument(orgId, projectId, async (current) => {
-      const currentData = asObject(current.data);
-      const events = Array.isArray(currentData.events) ? currentData.events.map(asObject) : [];
-      const deletedEvent = events.find((event) => cleanText(event.id) === eventId) || null;
-      if (!deletedEvent) return { deletedEvent: null, document: current, currentData };
-      const remainingEvents = events.filter((event) => cleanText(event.id) !== eventId)
-        .map((event) => (cleanText(event.parent_event_id) === eventId ? { ...event, parent_event_id: "", placement: null } : event));
-      const document = await writeProjectDocument(orgId, current,
-        { ...currentData, events: remainingEvents, updated_at: new Date().toISOString() },
-        { ...asObject(current.metadata), last_deleted_project_event_id: eventId });
-      return { deletedEvent, document, currentData };
-    });
-    const { deletedEvent, document } = removal;
-    if (!deletedEvent) {
-      return { ok: true, deleted: false, event_id: eventId, document, project: { id: projectId, ...removal.currentData } };
-    }
-    await clearMaterialListScheduleEvent(orgId, deletedEvent);
-    {
-      const { recordProjectChange } = await import("../history/storage.js");
-      const auth = await requirePlatformAuth(request, { orgId, permission: collectionWritePermission("projects") });
-      await recordProjectChange(orgId, { project_id: projectId, domain: "schedule", subject_type: "schedule_event", subject_id: eventId, op: "deleted", summary: `Deleted ${cleanText(deletedEvent.title) || "an event"}`, before: deletedEvent, user_id: auth.userId });
-    }
-    // A deleted occurrence stays deleted when its series is edited later.
-    await recordRecurrenceEventRemoved(orgId, deletedEvent).catch(() => null);
-    try {
-      const { withdrawAppointmentConfirmation } = await import("../appointments/service.js");
-      (await withdrawAppointmentConfirmation(orgId, projectId, eventId));
-    } catch { /* the queue row is inert once the event is gone */ }
-    invalidatePlatformSearchCache(orgId);
-    return {
-      ok: true,
-      deleted: true,
-      event: deletedEvent,
-      event_id: eventId,
-      document,
-      project: { id: projectId, ...asObject(document.data) }
-    };
+    const auth = await requirePlatformAuth(request, { orgId, permission: collectionWritePermission("projects") });
+    return removeProjectScheduleEvent(orgId, projectId, eventId, auth.userId);
   });
 
   app.get("/organizations/:orgId/recurrence-series", async (request) => {
@@ -6734,7 +6698,7 @@ function portalContactNames(contacts: unknown) {
  * `title_mode`: a stored title is the name only when projects are named by hand; otherwise it is the contacts' names
  * or the address (GP-199: a title saved from the first letter typed showed the project as "J").
  */
-function portalProjectTitle(project: JsonObject, titleMode: string) {
+export function portalProjectTitle(project: JsonObject, titleMode: string) {
   const primary = cleanText(projectPrimaryContact(project).name);
   const contacts = titleMode === "customer_name" ? primary : (portalContactNames(project.contacts) || primary);
   const address = cleanText(project.address);
@@ -6742,7 +6706,7 @@ function portalProjectTitle(project: JsonObject, titleMode: string) {
   return (titleMode === "address" ? address : contacts) || contacts || address || projectDisplayTitle(project, "");
 }
 
-async function portalProjectTitleMode(orgId: string, project: JsonObject) {
+export async function portalProjectTitleMode(orgId: string, project: JsonObject) {
   const branchId = cleanText(project.branch_id || project.branchId || "default") || "default";
   for (const branch of branchId === "default" ? ["default"] : [branchId, "default"]) {
     const config = await readBranchModule(orgId, branch, "project_configuration").catch(() => null);
@@ -13951,6 +13915,47 @@ async function recordScheduleEventChanges(orgId: string, projectId: string, acto
 function scheduledEventKind(event: unknown) {
   const entry = asObject(event);
   return cleanText(entry.kind) || cleanText(entry.event_type_default_id) || cleanText(entry.type_id) || cleanText(entry.event_type_id);
+}
+
+/** Takes an event off a project. What sat under it stays, on its own dates. */
+export async function removeProjectScheduleEvent(orgId: string, projectId: string, eventId: string, actorUserId: string) {
+  // Same per-project serialization + conditional write as saves (R3-RAIL-2).
+  const removal = await mutateProjectDocument(orgId, projectId, async (current) => {
+    const currentData = asObject(current.data);
+    const events = Array.isArray(currentData.events) ? currentData.events.map(asObject) : [];
+    const deletedEvent = events.find((event) => cleanText(event.id) === eventId) || null;
+    if (!deletedEvent) return { deletedEvent: null, document: current, currentData };
+    const remainingEvents = events.filter((event) => cleanText(event.id) !== eventId)
+      .map((event) => (cleanText(event.parent_event_id) === eventId ? { ...event, parent_event_id: "", placement: null } : event));
+    const document = await writeProjectDocument(orgId, current,
+      { ...currentData, events: remainingEvents, updated_at: new Date().toISOString() },
+      { ...asObject(current.metadata), last_deleted_project_event_id: eventId });
+    return { deletedEvent, document, currentData };
+  });
+  const { deletedEvent, document } = removal;
+  if (!deletedEvent) {
+    return { ok: true, deleted: false, event_id: eventId, document, project: { id: projectId, ...removal.currentData } };
+  }
+  await clearMaterialListScheduleEvent(orgId, deletedEvent);
+  {
+    const { recordProjectChange } = await import("../history/storage.js");
+    await recordProjectChange(orgId, { project_id: projectId, domain: "schedule", subject_type: "schedule_event", subject_id: eventId, op: "deleted", summary: `Deleted ${cleanText(deletedEvent.title) || "an event"}`, before: deletedEvent, user_id: actorUserId });
+  }
+  // A deleted occurrence stays deleted when its series is edited later.
+  await recordRecurrenceEventRemoved(orgId, deletedEvent).catch(() => null);
+  try {
+    const { withdrawAppointmentConfirmation } = await import("../appointments/service.js");
+    (await withdrawAppointmentConfirmation(orgId, projectId, eventId));
+  } catch { /* the queue row is inert once the event is gone */ }
+  invalidatePlatformSearchCache(orgId);
+  return {
+    ok: true,
+    deleted: true,
+    event: deletedEvent,
+    event_id: eventId,
+    document,
+    project: { id: projectId, ...asObject(document.data) }
+  };
 }
 
 export async function saveProjectScheduleEvent(orgId:string,projectId:string,actor:import("./auth.js").PlatformAuthContext,body:JsonObject,warn?:(error:unknown)=>void){

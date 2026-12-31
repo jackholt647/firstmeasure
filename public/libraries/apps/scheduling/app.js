@@ -5443,6 +5443,8 @@
   // Paused while nobody sees this document (GP-441); shown again, it catches up once.
   if (window.PlatformAttention) window.PlatformAttention.every(30000, () => refreshScheduleIfStale(110000)); else setInterval(() => refreshScheduleIfStale(110000), 30000);
   window.addEventListener('fm:calendar:refresh', () => backgroundScheduleLoad());
+  // The assistant or a schedule widget changed it, or that was undone (platform-undo.js).
+  window.addEventListener('fm:published:changed', (event) => { if (event.detail?.domain === 'scheduling') backgroundScheduleLoad(); });
   window.addEventListener('fm:dashboard:refresh', () => backgroundScheduleLoad());
   window.addEventListener('fm:projects:refresh', () => backgroundScheduleLoad());
   if (!crewMode) window.addEventListener('fm:project-created', (event) => { linkCreatedProject(event?.detail || {}).catch((error) => console.warn('The new project could not be linked to its event', error)); });

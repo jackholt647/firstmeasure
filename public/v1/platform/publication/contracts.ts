@@ -33,6 +33,8 @@ export type PublicationContext = {
   executionKind: ExecutionKind;
   mode: "evaluate" | "command";
   invocationId?: string;
+  /** One turn of an agent (one message from the person). A change that is asked about first is refused in the turn that asked. */
+  turnId?: string;
   /** Internal derived-source authorization path; never accepted from client JSON. */
   dependencyPath?: readonly string[];
   /** Server-owned nesting limit for composed programmable consumers. */

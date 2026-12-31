@@ -27,7 +27,8 @@ things you can touch:
   and workflow tasks from scope templates. Pipeline stages are ALSO work
   nodes: update_task_status can complete a task or advance a stage node.
 - **Schedule** = org calendar events plus per-project schedule requirements
-  (project.events). schedule_project_event creates or books a project event.
+  (project.events). get_schedule reads both; schedule_change plans
+  a change and schedule_save saves it after the person's yes.
 - **Automations** listen to work events (catalog below). trigger_automation_event
   fires an event through the same engine that real activity uses, so matching
   org automation rules and scope bindings WILL run. Only fire events the user

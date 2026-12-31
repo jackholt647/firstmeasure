@@ -7,7 +7,7 @@ const issuedGrants = new WeakSet<object>();
 const issuedAppGrants = new WeakSet<object>();
 const issuedClientGrants = new WeakSet<object>();
 
-export function userPublicationContext(auth: PlatformAuthContext, options: Partial<Pick<PublicationContext, "projectId" | "executionKind" | "mode" | "invocationId">> = {}): PublicationContext {
+export function userPublicationContext(auth: PlatformAuthContext, options: Partial<Pick<PublicationContext, "projectId" | "executionKind" | "mode" | "invocationId" | "turnId">> = {}): PublicationContext {
   return { auth, organizationId: auth.orgId, branchId: auth.branchId, executionKind: "api", mode: "evaluate", ...options };
 }
 

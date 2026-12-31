@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { MAX_PANELS_PER_TURN, panelEnvelope, panelsFrom } from "./panels.js";
 import { listWidgets, authorizeWidget, widgetSources, widgetVersion, widgetMatchesQuery, widgetSelection, widgetTypes, validateWidgetType } from '../platform/widgets/catalog.js';
 /** Shared, permission-filtered publication tools for every human-initiated agent. */
@@ -64,7 +65,8 @@ async function context(run: AgentRun, mode: "evaluate" | "command" = "evaluate")
   // Rebuild from the current membership on every call. A role or app revocation
   // during a long model turn must take effect before the next tool invocation.
   const auth = await backgroundAuthContext(run.orgId, run.userId);
-  return userPublicationContext(auth, { executionKind: "agent", mode });
+  run.scratch.turnId ||= `${cleanText(run.scratch.threadId)}/${randomUUID()}`;
+  return userPublicationContext(auth, { executionKind: "agent", mode, turnId: String(run.scratch.turnId) });
 }
 
 /** A tool that is one published action: the same authority, receipt and refusals as platform_invoke. */
@@ -75,13 +77,21 @@ export async function invokePublishedAction(run: AgentRun, id: string, input: Js
   return invokeAction(await context(run, "command"), { action: id, target: { scope: "organization", organizationId: run.orgId } }, input, action.effect === "read" ? {} : { idempotencyKey: key });
 }
 
+/** One published organization export, read as platform_read does. */
+export async function readPublishedExport(run: AgentRun, id: string, args: JsonObject) {
+  initializePublication();
+  const { provider, export: name } = sourceOf(id), result = await readPublishedData(await context(run), permittedSource(run, { provider, export: name, target: { scope: "organization" }, args }));
+  if (result.status !== "ready") throw badRequest(`read_${result.status}`, "message" in result && result.message ? String(result.message) : "That could not be read.");
+  return result.value as unknown as JsonObject;
+}
+
 function allowedByAgent(run: AgentRun, id: string, effect: string = "read") {
   if (run.agentId !== "assistant") return true;
   const scope = asObject(run.settings.data_scope);
   const area = id.startsWith("customers.") || id.startsWith("contacts.") || id==='widget-objects.contact' ? "contacts"
     : id.startsWith("stats.") ? "stats"
     : id.startsWith("widget-objects.document") || id.startsWith("studio.records.") || id.startsWith("documents.") || id.startsWith("document-modules.") ? "documents"
-    : id.startsWith("calendar.") || id.startsWith("scheduling.") ? "schedule"
+    : id.startsWith("calendar.") || id.startsWith("scheduling.") || id.startsWith("schedule.") || id.startsWith("schedule-roster.") ? "schedule"
     : id.startsWith("widget-objects.") || id.startsWith("project-widgets.") || id.startsWith("projects.") || id.startsWith("work.") || id.startsWith("todos.") || id.startsWith("datasets.") || id.startsWith("payroll.") || id.startsWith("customer-calls.") || id.startsWith("customer-call-analysis.") ? "projects"
     : "";
   if (area && scope[area] === false) return false;
