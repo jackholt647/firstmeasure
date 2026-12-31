@@ -1176,6 +1176,8 @@
         .prs-day-head-desktop { display: none; }
         .prs-day-head-mobile { display: inline-flex; gap: 4px; }
         .prs-day-head-mobile strong { font-weight: inherit; }
+        .prs-day-head .prs-day-sky { --fmf-glyph: 13px; flex: none; width: 14px; margin-left: 3px; }
+        .prs-day-sky > * { padding: 0; }
       }
       .prs-all-day-grid { display: grid; grid-template-columns: 62px repeat(var(--prs-days,7),minmax(var(--prs-day-min,120px),1fr)); min-width: 920px; background: var(--fm-surface,#fff); border-bottom: 1px solid var(--fm-border,#e4e7ec); position: sticky; top: 40px; z-index: 6; min-height: 58px; }
       .prs-all-day-label-cell { grid-column: 1; grid-row: 1; background: var(--fm-surface-2,#f8fafc); border-right: 1px solid var(--fm-border,#e4e7ec); color: var(--fm-text-3,#667085); font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; padding: 6px; box-sizing: border-box; }
