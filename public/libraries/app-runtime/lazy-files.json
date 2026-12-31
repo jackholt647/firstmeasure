@@ -16,7 +16,14 @@
   "libraries/doc-fields/variable-blocks.js",
   "libraries/doc-fields/doc-fields.js",
   "libraries/doc-inline-edit/doc-inline-edit.js",
+  "libraries/visuals/find.js",
+  "libraries/visuals/library.js",
+  "libraries/visuals/picker.js",
   "libraries/visual-editor/firstmate-visual-editor.js",
+  "libraries/visuals/visual-settings.js",
+  "libraries/visuals/photo-tools.js",
+  "libraries/visuals/material-maker.js",
+  "libraries/visuals/set-builder.js",
   "libraries/doc-present/firstmate-presentation-editor.js",
   "libraries/apps/documents/presentation-editor.js",
   "libraries/doc-workflow/firstmate-workflow-editor.js",
@@ -217,7 +224,11 @@
   ],
   "libraries/doc-present/firstmate-presentation-editor.js": [
    "libraries/editor-frame/editor-frame.js",
-   "libraries/visual-editor/firstmate-visual-editor.js"
+   "libraries/visuals/library.js",
+   "libraries/visuals/picker.js",
+   "libraries/visual-editor/firstmate-visual-editor.js",
+   "libraries/visuals/visual-settings.js",
+   "libraries/visuals/set-builder.js"
   ],
   "libraries/doc-workflow/firstmate-workflow-editor.js": [
    "libraries/flows/flow-editor.js",
@@ -231,7 +242,29 @@
    "libraries/message-editor/message-format.js"
   ],
   "libraries/visual-editor/firstmate-visual-editor.js": [
-   "libraries/doc-editor/firstmate-doc-editor.js"
+   "libraries/doc-editor/firstmate-doc-editor.js",
+   "libraries/doc-widgets/widget-previews.js",
+   "libraries/visuals/library.js",
+   "libraries/visuals/picker.js"
+  ],
+  "libraries/visuals/material-maker.js": [
+   "libraries/visuals/library.js",
+   "libraries/visuals/picker.js",
+   "libraries/visuals/photo-tools.js"
+  ],
+  "libraries/visuals/picker.js": [
+   "libraries/visuals/find.js"
+  ],
+  "libraries/visuals/set-builder.js": [
+   "libraries/editor-frame/editor-frame.js",
+   "libraries/visuals/library.js",
+   "libraries/visuals/picker.js",
+   "libraries/visuals/photo-tools.js",
+   "libraries/visuals/material-maker.js"
+  ],
+  "libraries/visuals/visual-settings.js": [
+   "libraries/visuals/library.js",
+   "libraries/visuals/picker.js"
   ]
  },
  "provides": {
@@ -457,6 +490,13 @@
   "libraries/view-kinds/photos.js",
   "libraries/view-kinds/view-kinds.js",
   "libraries/visual-editor/firstmate-visual-editor.js",
+  "libraries/visuals/find.js",
+  "libraries/visuals/library.js",
+  "libraries/visuals/material-maker.js",
+  "libraries/visuals/photo-tools.js",
+  "libraries/visuals/picker.js",
+  "libraries/visuals/set-builder.js",
+  "libraries/visuals/visual-settings.js",
   "libraries/web-widgets/firstmate-web-widgets.js",
   "libraries/websites-api/websites-api.js",
   "libraries/window-manager/project-windows.js",

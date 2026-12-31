@@ -22,7 +22,7 @@
   const credit = () => ({ owner: company().slice(0, 120), permission: 'ours' });
 
   const CSS = `
-.fmmm{position:fixed;inset:0;z-index:2147483400;display:grid;place-items:center;padding:16px;background:rgba(16,24,40,.42);animation:fmmm-in .2s ease both;font-family:Inter,ui-sans-serif,system-ui,sans-serif;color:var(--fm-text,#101828)}
+.fmmm{position:fixed;inset:0;z-index:2147483400;display:grid;place-items:center;padding:16px;background:rgba(16,24,40,.42);animation:fmmm-in .2s ease both;color:var(--fm-text,#101828)}
 .fmmm-card{box-sizing:border-box;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1.15fr) minmax(0,1fr);width:min(1060px,100%);height:min(720px,100%);border-radius:20px;background:var(--fm-surface,#fff);overflow:hidden;box-shadow:0 30px 90px rgba(16,24,40,.4);animation:fmmm-up .28s cubic-bezier(.2,.8,.25,1) both}
 .fmmm.is-leaving{animation:fmmm-out .18s ease both;pointer-events:none}.fmmm.is-leaving .fmmm-card{animation:fmmm-down .18s ease both}
 .fmmm-head{grid-column:1/-1;display:flex;align-items:center;gap:8px;padding:10px 12px 10px 18px}

@@ -2567,6 +2567,8 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/visuals/picker.js?v=<?= portalAssetVersion('../libraries/visuals/picker.js') ?>"></script>
   <script src="../libraries/visual-editor/firstmate-visual-editor.js?v=<?= portalAssetVersion('../libraries/visual-editor/firstmate-visual-editor.js') ?>"></script>
   <script src="../libraries/visuals/visual-settings.js?v=<?= portalAssetVersion('../libraries/visuals/visual-settings.js') ?>"></script>
+  <script src="../libraries/visuals/photo-tools.js?v=<?= portalAssetVersion('../libraries/visuals/photo-tools.js') ?>"></script>
+  <script src="../libraries/visuals/material-maker.js?v=<?= portalAssetVersion('../libraries/visuals/material-maker.js') ?>"></script>
   <script src="../libraries/visuals/set-builder.js?v=<?= portalAssetVersion('../libraries/visuals/set-builder.js') ?>"></script>
   <script src="../libraries/doc-present/firstmate-presentation-editor.js?v=<?= portalAssetVersion('../libraries/doc-present/firstmate-presentation-editor.js') ?>"></script>
   <script src="../libraries/apps/documents/presentation-editor.js?v=<?= portalAssetVersion('../libraries/apps/documents/presentation-editor.js') ?>"></script>

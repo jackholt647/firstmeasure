@@ -79,6 +79,8 @@
     /** Everything of these kinds, searched on the page (FMFind) so typing never waits. */
     const list = (kinds = ['visual_set']) => once(rows, kinds.join(','), () => request(`/library?kinds=${kinds.join(',')}`).then((answer) => ({ items: [...arr(answer.items), ...arr(answer.others)], trades: arr(answer.trades), names: obj(answer.trade_names) })));
     const bundle = (id) => once(sets, id, () => request(`/sets/${enc(id)}`).then((answer) => answer.visual));
+    /** A house or a room with nothing laid on it yet. */
+    const bare = (id) => entry('visual_scene', id).then((answer) => ({ id, set: { name: answer.data.name, trades: [], choices: [], layers: [], views: [], start: { show: 'finished' } }, scene: answer.drawn, materials: {}, brands: {} }));
     const entry = (kind, id) => request(`/entries/${kind}/${enc(id)}`);
     function changed(what) { rows.clear(); sets.clear(); listeners.forEach((fn) => { try { fn(what); } catch (error) { /* the listener's own */ } }); }
     const saved = (what) => (answer) => { changed(what); return answer.entry; };
@@ -94,7 +96,7 @@
         return once(pictures, key, async () => {
           const held = await kept(key);
           if (held) return held;
-          return queue(async () => { const url = await drawn(await bundle(row.id), config, w, h); if (url) keep(key, url).catch(() => {}); return url; });
+          return queue(async () => { const url = await drawn(row.kind === 'visual_scene' ? await bare(row.id) : await bundle(row.id), config, w, h); if (url) keep(key, url).catch(() => {}); return url; });
         });
       },
       /** How a material looks on a small tile: at once with what the list knows, then as it is drawn. */
