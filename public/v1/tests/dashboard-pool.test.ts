@@ -137,7 +137,7 @@ test("the assistant's dashboard tools list the whole pool and write any kind on 
   const { widgetMenu } = await import("../agents/platform_tools.js");
   const menu = await widgetMenu(newRun());
   assert.match(menu, /^- todos\.list, organization or project, config \{filter\?: open\|completed\|all\}: To-do list\./m);
-  assert.doesNotMatch(menu, /picker|field\.input|schedule\.day_timeline|dashboard\.widget/);
+  assert.doesNotMatch(menu, /picker|field\.input|schedule\.day_stats|dashboard\.widget/);
   // As a model writes it: no version, or a "v" before it.
   const { authorizePanelWidget } = await import("../agents/platform_tools.js");
   for (const version of [undefined, "1", "v1"]) assert.equal((await authorizePanelWidget(newRun(), { id: "todos.list", ...(version ? { version } : {}), target: { scope: "organization" } }) as any).widget.version, "1");
