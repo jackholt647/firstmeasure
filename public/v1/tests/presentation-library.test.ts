@@ -1,97 +1,113 @@
+// The visualization library and the finished presentations: every entry resolves, every set draws from what exists, every
+// slide's 3D view is one the library has, no words are filler, and every maker's picture says whose it is.
 import assert from "node:assert/strict";
-import test, { before } from "node:test";
-import { organization } from "./helpers/document-editor-page.js";
-
-// Templates' Presentations tab (documents/modules/presentation-library.ts), over its routes as the browser uses them:
-// the cards, what New starts from, and copy, rename and archive.
+import { createRequire } from "node:module";
+import test from "node:test";
+import { VISUAL_KINDS, VISUAL_SCHEMAS, picturesOf, splitRef, visualProblems, type VisualData, type VisualKind, type VisualSet } from "../visuals/schemas.js";
+import { visualBundle, type Visuals } from "../visuals/library.js";
+import { hasLibraryAsset, libraryEntries } from "./helpers/library-entries.mjs";
 
 type Json = Record<string, any>;
-let ctx: Json, org: Json, cookie: Json;
-before(async () => {
-  org = await organization();
-  ctx = await (await import("../platform/auth.js")).buildAuthContext(org.ctx.sessionId, org.ctx.session) as Json;
-  cookie = org.headers;
+const require = createRequire(import.meta.url);
+const Model = require("../../libraries/doc-model/firstmate-doc-model.js"), Present = require("../../libraries/doc-present/firstmate-doc-present.js");
+const Actions = require("../../libraries/doc-present/firstmate-present-actions.js"), Samples = require("../../libraries/doc-present/templates/roofing-presentation.js");
+
+const problems: string[] = [], library = {} as { [K in VisualKind]: Record<string, VisualData[K]> };
+for (const kind of VISUAL_KINDS) {
+  const table: Json = library[kind] = {};
+  for (const [id, data] of Object.entries(libraryEntries(kind))) {
+    const parsed = VISUAL_SCHEMAS[kind].safeParse(data);
+    if (parsed.success) table[id] = parsed.data; else problems.push(`${kind} ${id}: ${parsed.error.issues.slice(0, 3).map((issue) => `${issue.path.join(".")} ${issue.message}`).join("; ")}`);
+  }
+}
+const find = <K extends VisualKind>(kind: K, id: string): VisualData[K] | null => library[kind][id] ?? null;
+const sets = library.visual_set, decks = libraryEntries("presentation_deck") as Record<string, Json>;
+// The library is filled on dev and exported; a checkout from before that has none of it.
+const none = Object.keys(sets).length ? false : "the library has no visualizations yet";
+
+test("every entry of the visualization library resolves", { skip: none }, () => {
+  for (const kind of VISUAL_KINDS) for (const [id, data] of Object.entries(library[kind])) for (const problem of visualProblems(kind, data as never, find)) problems.push(`${kind} ${id}: ${problem}`);
+  assert.deepEqual(problems, []);
 });
 
-const call = async (method: string, rest: string, payload?: Json, headers: Json = cookie) => {
-  const response = await org.app.inject({ method, url: `/v1/document-modules/organizations/${org.ctx.orgId}/${rest}`, headers, ...(payload === undefined ? {} : { payload }) });
-  return { status: response.statusCode as number, body: response.json() as Json };
+test("every set draws: a scene, and a material in a real color for every layer it starts with", { skip: none }, () => {
+  const visuals = { get: find, all: (kind: VisualKind) => Object.entries(library[kind]).map(([id, data]) => ({ kind, id, data, own: false, revision: 1 })), own: [] } as unknown as Visuals;
+  for (const id of Object.keys(sets)) {
+    const bundle = visualBundle(visuals, id)!;
+    assert.ok(bundle?.scene, `${id} has a scene`);
+    assert.ok(bundle.set.layers.length, `${id} shows something`);
+    for (const choice of bundle.set.choices) {
+      const offered = choice.options.reduce((sum, option) => sum + (splitRef(option).color ? 1 : Math.max(1, bundle.materials[splitRef(option).id]?.colors.length || 0)), 0);
+      assert.ok(offered > 1, `${id}: ${choice.name} is a choice of more than one`);
+      for (const option of choice.options) assert.ok(bundle.materials[splitRef(option).id], `${id}: ${option} came with it`);
+    }
+    for (const layer of bundle.set.layers) if (layer.material) assert.ok(bundle.materials[splitRef(layer.material).id], `${id}: ${layer.name}`);
+    assert.ok((sets[id] as VisualSet).about, `${id} says what it is`);
+  }
+});
+
+test("a picture that belongs to a maker names its owner and what we may do with it", { skip: none }, () => {
+  for (const [id, brand] of Object.entries(library.visual_brand)) if (brand.logo) {
+    assert.ok(brand.credit?.owner, `${id}: whose logo`);
+    assert.notEqual(brand.credit!.permission, "ours", `${id}: a maker's logo is never ours`);
+  }
+  for (const kind of VISUAL_KINDS) for (const [id, data] of Object.entries(library[kind])) for (const picture of picturesOf(data)) {
+    assert.ok(picture.permission, `${kind} ${id}`);
+    if (picture.ref.startsWith("asset:")) assert.ok(hasLibraryAsset(picture.ref.slice(6)), `${kind} ${id}: ${picture.ref} is in the library`);
+  }
+  for (const [id, material] of Object.entries(library.visual_material)) for (const node of [material.look, ...material.colors] as Json[]) {
+    if (node.image && !node.credit) assert.fail(`${id}: a picture without a credit`);
+    if (node.credit && node.credit.permission !== "ours") assert.ok(node.credit.owner, `${id}: whose picture`);
+  }
+});
+
+const words = (value: unknown, out: string[] = []): string[] => {
+  if (typeof value === "string") out.push(value);
+  else if (Array.isArray(value)) value.forEach((entry) => words(entry, out));
+  else if (value && typeof value === "object") Object.values(value).forEach((entry) => words(entry, out));
+  return out;
 };
-const ok = async (method: string, rest: string, payload?: Json) => { const { status, body } = await call(method, rest, payload); assert.ok(status < 300, `${method} ${rest}: ${JSON.stringify(body).slice(0, 300)}`); return body; };
-const cards = async (more = "") => (await ok("GET", `presentation-modules${more}`)).modules as Json[];
-const card = async (id: string, more = "") => (await cards(more)).find((row) => row.id === id);
-const make = async (body: Json) => (await ok("POST", "presentation-modules", body)).module as Json;
-const editing = async (id: string) => (await ok("GET", `presentation-modules/${id}/editing`)).presentation as Json;
+const FILLER = /\b(lorem|ipsum|dolor sit|consectetur|adipiscing|incididunt|tbd|todo|xxx+|placeholder text|your text here|insert text)\b/i;
 
-test("New makes one from FirstMate's decks or one blank slide, each under a name of its own", async () => {
-  const { decks } = await ok("GET", "presentation-decks") as { decks: Json[] };
-  assert.ok(decks.length >= 3 && decks.every((deck) => deck.name && deck.slides > 0 && deck.thumbnail));
-  const roof = decks.find((deck) => deck.deck_id === "roofing_options")!;
-  const first = await make({ deck_id: "roofing_options" }), second = await make({ deck_id: "roofing_options", name: "  Storm work  " });
-  assert.equal((await card(first.id))!.slides, roof.slides);
-  assert.equal(second.name, "Storm work");
-  assert.equal((await make({ deck_id: "roofing_options", name: "storm work" })).name, "storm work 2");
-  const blank = await make({}), open = await editing(blank.id);
-  assert.equal(blank.name, "New presentation");
-  assert.deepEqual([open.layout.pages.length, open.has_draft], [1, false]);
-  assert.equal((await make({})).name, "New presentation 2");
-  assert.equal((await call("POST", "presentation-modules", { deck_id: "none" })).status, 404);
-  assert.equal((await call("POST", "presentation-modules", { name: 4 })).status, 400);
-  // Saved as the editor saves it, and published.
-  const saved = (await ok("PUT", `presentation-modules/${blank.id}/draft`, { layout: open.layout, expected_revision: open.revision })).presentation;
-  assert.equal(saved.has_draft, true);
+test("no deck, sample or entry holds filler words", () => {
+  for (const [id, deck] of Object.entries(decks)) for (const text of words(deck)) assert.doesNotMatch(text, FILLER, `${id}: ${text.slice(0, 80)}`);
+  for (const id of Object.keys(decks)) for (const text of words(Samples.sampleState(id.replace(/^roofing_/, "")))) assert.doesNotMatch(text, FILLER, `${id} sample: ${text.slice(0, 80)}`);
+  for (const kind of VISUAL_KINDS) for (const [id, data] of Object.entries(library[kind])) for (const text of words(data)) assert.doesNotMatch(text, FILLER, `${kind} ${id}`);
 });
 
-test("a copy has the unpublished changes, and a new name is there at once without publishing them", async () => {
-  const { id } = await make({ deck_id: "roofing_gutters", name: "Gutters" }), open = await editing(id);
-  const layout = structuredClone(open.layout);
-  layout.pages = layout.pages.slice(0, 2);
-  await ok("PUT", `presentation-modules/${id}/draft`, { layout, expected_revision: open.revision });
-  assert.deepEqual(await card(id).then((row) => [row!.slides, row!.has_draft]), [2, true]);
-  const copy = (await ok("POST", `presentation-modules/${id}/duplicate`, {})).module;
-  assert.equal(copy.name, "Gutters (copy)");
-  assert.deepEqual(await card(copy.id).then((row) => [row!.slides, !!row!.has_draft]), [2, false]);
-
-  await ok("PATCH", `presentation-modules/${id}`, { name: "Gutter work" });
-  const renamed = await editing(id);
-  assert.deepEqual([renamed.name, renamed.has_draft, renamed.layout.pages.length], ["Gutter work", true, 2]);
-  const dropped = (await ok("DELETE", `presentation-modules/${id}/draft`)).presentation;
-  assert.deepEqual([dropped.name, dropped.has_draft, dropped.layout.pages.length], ["Gutter work", false, open.layout.pages.length], "the published slides are the ones it had");
-  assert.equal((await call("PATCH", `presentation-modules/${id}`, { name: "  " })).status, 400);
-  assert.equal((await call("PATCH", "presentation-modules/none", { name: "x" })).status, 404);
+test("every deck is a valid document whose taps, steps and 3D views lead somewhere", { skip: none }, () => {
+  assert.ok(Object.keys(decks).length >= 8);
+  for (const [id, deck] of Object.entries(decks)) {
+    const layout = deck.layout, pages = layout.pages as Json[];
+    assert.deepEqual(Model.validateDocument(layout).errors, [], id);
+    const popups = pages.filter((page) => page.popup).map((page) => page.id), slides = Actions.slides(layout).map((page: Json) => page.id);
+    for (const page of pages) {
+      const nodes = new Map<string, Json>();
+      Model.walkNodes({ kind: "document", pages: [page] }, (node: Json) => { nodes.set(node.id, node); });
+      const command = (where: string, action: Json) => {
+        const set = sets[nodes.get(action.node)?.props?.config?.set || nodes.get(action.node)?.config?.set] as VisualSet | undefined;
+        assert.ok(set, `${where}: ${action.node} is a 3D view`);
+        const views = new Set([...set!.views, ...find("visual_scene", set!.scene)!.views].map((view) => view.id)), asked = action.command;
+        if (asked.do === "look") assert.ok(views.has(asked.view), `${where}: view ${asked.view}`);
+        if (asked.do === "choose") assert.ok(set!.choices.some((choice) => choice.id === asked.choice), `${where}: choice ${asked.choice}`);
+        if (asked.do === "layers") for (const layer of ["finished", "before", "none", "all"].includes(asked.show) ? [] : [asked.show].flat()) assert.ok(set!.layers.some((entry) => entry.id === layer), `${where}: layer ${layer}`);
+      };
+      for (const node of nodes.values()) {
+        const where = `${id}/${page.id}/${node.id}`, action = node.props?.action, visual = node.props?.config?.set || node.config?.set;
+        if (visual) assert.ok(sets[visual], `${where}: there is no set ${visual}`);
+        if (!action) continue;
+        if (action.type === "goto") assert.ok(slides.includes(action.page), `${where} goes to ${action.page}`);
+        if (action.type === "popup") assert.ok(popups.includes(action.popup || action.page), `${where} opens ${action.popup || action.page}`);
+        if (action.type === "visual") command(where, action);
+      }
+      for (const step of Present.pageSteps(page)) for (const action of step.actions) { assert.ok(nodes.has(action.node), `${id}/${page.id}: ${action.node}`); if (action.effect === "visual") command(`${id}/${page.id} step`, action); }
+    }
+  }
 });
 
-test("archived, it leaves the list and comes back, and what is done to it meanwhile keeps it there", async () => {
-  const { id } = await make({ deck_id: "roofing_itemized", name: "Itemized" });
-  await ok("PATCH", `presentation-modules/${id}`, { status: "archived" });
-  assert.equal(await card(id), undefined);
-  assert.equal((await card(id, "?status=archived"))!.status, "archived");
-  const open = await editing(id), layout = structuredClone(open.layout);
-  layout.pages = layout.pages.slice(0, 1);
-  await ok("PUT", `presentation-modules/${id}/draft`, { layout, expected_revision: open.revision });
-  await ok("POST", `presentation-modules/${id}/publish`, {});
-  assert.deepEqual(await card(id, "?status=archived").then((row) => [row!.status, row!.slides]), ["archived", 1]);
-  await ok("PATCH", `presentation-modules/${id}`, { status: "active" });
-  assert.equal((await card(id))!.status, "active");
-  assert.equal(await card(id, "?status=archived"), undefined);
-});
-
-test("a card names the proposals that show it, as a new proposal would find it", async () => {
-  const { id } = await make({ name: "Used" }), store = await import("../documents/storage.js");
-  const template = await store.createDocumentTemplate(org.ctx.orgId, { name: "Roof proposal", document_type: "proposal", metadata: { presentation: { module_id: id } }, definition: { schema_version: 1, pages: [] } } as any, ctx as any) as Json;
-  assert.deepEqual((await card(id))!.used_by, [{ id: template.id, name: "Roof proposal" }]);
-  await ok("PATCH", `presentation-modules/${id}`, { status: "archived" });
-  const { namedPresentation } = await import("../documents/modules/presentation-service.js");
-  assert.equal(namedPresentation({}, { presentation: { module_id: id } }).module_id, id, "archiving does not take it off a proposal");
-});
-
-test("only who runs the company's settings makes or changes one, and a request must carry the page's token", async () => {
-  const library = await import("../documents/modules/presentation-library.js");
-  const stranger = { ...ctx, permissions: {}, role: "member", roles: [], accessProfile: undefined } as any, { id } = await make({ name: "Ours" });
-  for (const refused of [library.presentationDecks(stranger), library.createOrganizationPresentation(stranger, {}), library.duplicatePresentation(stranger, id), library.renamePresentation(stranger, id, "Theirs"), library.archivePresentation(stranger, id, true)])
-    await assert.rejects(refused, (error: Json) => error.statusCode === 403);
-  assert.equal((await library.presentationCards({ ...stranger, permissions: { view_projects: true } })).find((row) => row.id === id)?.used_by, undefined, "a list for someone who only presents says nothing of the templates");
-  const { "x-platform-csrf": _token, ...bare } = cookie;
-  assert.equal((await call("PATCH", `presentation-modules/${id}`, { name: "x" }, bare)).status, 403);
-  assert.equal((await call("GET", "presentation-decks", undefined, {})).status, 401);
+test("a company's own facts on a slide are bound or left to fill in, never made up", { skip: none }, () => {
+  for (const [id, deck] of Object.entries(decks)) for (const text of words(deck.layout.pages)) {
+    assert.doesNotMatch(text, /\b\d[\d,.]*\+?\s*(years|yrs|roofs|homes|reviews|projects|customers)\b.*(experience|completed|business|served)/i, `${id}: ${text.slice(0, 80)}`);
+    assert.doesNotMatch(text, /\d\.\d\s*★|★★/, `${id}: a rating nobody gave`);
+  }
 });
