@@ -27,8 +27,8 @@ export type MapStage = {
    * automations are not visible to the viewer (the counts above still are). */
   automation_list: MapAutomation[];
   depends_on: string[];
-  /** Only on the pipeline's won stage (`won_stage_id`): its leads won in the last 30 days, counted as the overview's
-   * Summary counts "Won in 30 days" (the view's rows with `won_at` in the window), in this pipeline. */
+  /** Only on the pipeline's won stage (`won_stage_id`): its leads won in the last 30 days, of every lead the viewer may
+   * see (like the Lost lane), in this pipeline. */
   won?: { count_30d: number; value_cents: number };
 };
 export type MapPhase = "enter" | "during" | "exit";
@@ -423,7 +423,7 @@ function scopePipeline(template: JsonObject, rows: CrmRow[], entries: Automation
   const look = templateLook(template, templateId);
   const wonPick = wonStageOf(stages, mine, (input.salesCategoryIds || []).includes(templateId), column);
   const wonStage = wonPick?.id || "";
-  const won = wonIn30Days(rows, templateId, input);
+  const won = wonIn30Days(templateId, input);
   return {
     id: `pipeline:${templateId}`, kind: "scope", label: text(template.name || object(template.definition).name) || templateId, template_id: templateId,
     color: look.color, icon: look.icon, editable: !!input.editable, revision: Number(template.version || 0), version: Number(template.version || 0),
@@ -571,17 +571,17 @@ function wonStageOf(stages: JsonObject[], mine: AutomationEntry[], sales: boolea
   return handing ? { id: handing, by: "hands_off" } : null;
 }
 
-/** The pipeline's leads won in the last 30 days: the view's rows with `won_at` in the window, as Summary counts them. */
-function wonIn30Days(rows: CrmRow[], templateId: string, input: MapInput) {
+/** The pipeline's leads won in the last 30 days: every lead the viewer may see, as the Lost lane counts losses, since a view usually shows open ones. */
+function wonIn30Days(templateId: string, input: MapInput) {
   const since = (input.now ?? Date.now()) - 30 * 86_400_000;
-  const won = rows.filter(row => text(row.scope_template_id) === templateId && Date.parse(text(row.won_at)) >= since);
+  const won = input.result.rows.filter(row => text(row.scope_template_id) === templateId && Date.parse(text(row.won_at)) >= since);
   return { count_30d: won.length, value_cents: won.reduce((total, row) => total + (Number(row.value_cents) || 0), 0) };
 }
 
 /**
  * A scope pipeline's ends: only what something moves a lead to (an automation, a call script's outcome or a movement
  * rule; nothing is assumed of a sales pipeline). The won stage is the won end, so a Won outcome stands in only when
- * no stage marks won. Won counts as Summary does; lost and cancelled count the window's losses (crm/lost.ts) of the
+ * no stage marks won. Won counts every lead the viewer may see that was won in the window; lost and cancelled count the window's losses (crm/lost.ts) of the
  * leads the viewer may see: a loss is cancelled when it left a stage something moves to Cancelled from, or carries
  * the cancellation reason, and Lost counts the rest. A pipeline hand-off counts the view's rows in that pipeline.
  */

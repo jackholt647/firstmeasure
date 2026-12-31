@@ -1588,7 +1588,10 @@ test('the pipeline boards: sources fit, colours, Pipeline alone fills and stacks
         // Its popover lists the folded sources; one with routing opens its routing form in place, and back returns. (The
         // CRM bundle loads the automation editor; this harness loads it here.)
         if (!(await page.evaluate(() => !!window.FirstMateAutomationEditor?.mount))) { await page.addScriptTag({ url: '/libraries/automation-editor/automation-editor.js' }); await page.waitForFunction(() => !!window.FirstMateAutomationEditor?.mount); }
-        await page.locator(`${TILE} .crm-ov-src.is-more, ${TILE} .crm-ov-src.is-group`).first().click();
+        const foldedRow = page.locator(`${TILE} .crm-ov-src.is-more, ${TILE} .crm-ov-src.is-group`).first();
+        // Seen first: a scroll that is still going closes the popover it would open.
+        await foldedRow.scrollIntoViewIfNeeded(); await page.waitForTimeout(400);
+        await foldedRow.click();
         await page.waitForSelector('.fmd-layer .crm-ov-pop', { timeout: 3000 });
         const picks = page.locator('.fmd-layer .crm-ov-pop [data-ov-pop-member]');
         assert.ok(await picks.count() > 0, 'folded sources with routing are buttons');

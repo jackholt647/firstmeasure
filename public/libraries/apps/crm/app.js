@@ -1018,7 +1018,7 @@
       watchMore();
       if (state.loading && !state.quietLoading) renderLoading();
       renderBulkbar();
-      if (def.layout === 'board') { bindBoard(content); listActions()?.board(content); }
+      if (def.layout === 'board') { bindBoard(content); if (selectable()) listActions()?.board(content); }
     }
 
     function visibleColumns(def){
@@ -1424,7 +1424,9 @@
         openAutomations: (scope) => openAutomations(scope),
         // A stage board's menu (FirstMateStageBoard.menu): the view's rows in that stage (its map id, "<template>:<stage>",
         // as the board groups by stage_id), every one of them, not only those loaded.
+        // Nothing for a kind whose rows no action takes (people, invoices, documents).
         stageMenu: (stageId) => {
+          if (!selectable()) return null;
           const collection = text(state.draft?.collection), of = (row) => { const v = row.stage_id; return Array.isArray(v) ? text(v[0]) : text(v); };
           const pick = (rows) => arr(rows).filter((row) => of(row) === stageId).map((row) => window.FirstMateCrmActions?.subjectOf?.(row, collection)).filter(Boolean);
           return {

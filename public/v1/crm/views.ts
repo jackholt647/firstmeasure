@@ -444,6 +444,15 @@ function readsNestedPaths(filter: unknown): boolean {
   return [...list(n.rules), ...list(n.conditions)].some(readsNestedPaths);
 }
 
+/**
+ * A saved view with what the caller says about it on top. A filter the caller gives is all of it: the quick filter the
+ * view starts on is left out unless the caller names one, or "Won" would be read as won and still open.
+ */
+export function viewWith(saved: Partial<ViewDefinition> | null | undefined, given: JsonObject | null | undefined): JsonObject {
+  const { segment, ...rest } = object(saved);
+  return { ...rest, ...(given?.filter || segment === undefined ? {} : { segment }), ...(given || {}) };
+}
+
 /** The rows a view keeps (its filter and search), unsorted, with the parsed definition. */
 export function matchingRows(result: CollectionResult, input: Pick<QueryInput, "definition" | "search">, ctx: PlatformAuthContext | null) {
   const definition = viewDefinitionSchema.parse({ ...input.definition, search: input.search ?? input.definition.search ?? "" });

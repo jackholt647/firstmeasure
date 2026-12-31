@@ -2817,7 +2817,8 @@
         const k = Number(el.dataset.ovK), id = el.dataset.ovStage, p = levels()[k]?.p, s = p && stageById(p, id);
         if (!s || s.draft) continue;
         const template = text(p.template_id), bare = id.startsWith(template + ':') ? id.slice(template.length + 1) : id;
-        const rows = ctx.stageMenu?.(id) || {};
+        const rows = ctx.stageMenu?.(id);
+        if (!rows) { SB.menu(el, null); continue; }
         SB.menu(el, {
           surface: 'crm.stage', orgId: ctx.orgId, name: s.title, count: Number(s.count) || 0,
           scope: { kind: 'stage', template_id: template, stage_id: bare },
@@ -3614,13 +3615,13 @@
     // options.only === 'pipeline': the full-screen pipeline layout, one widget that is the whole view. A change to it
     // (style, Open hand-offs, its board layout) is handed back as { style, options } through options.changePipeline.
     const only = options.only === 'pipeline';
-    let map = null, mapKey = '', mapTicket = 0, focus = null, reading = Promise.resolve();
+    let map = null, mapOf = '', mapKey = '', mapTicket = 0, focus = null, reading = Promise.resolve();
     const view = () => obj(options.view());
     const widgets = () => only ? [pipelineWidget(view().definition)] : widgetsOf(view().definition);
     // The map last read for this body (GP-698): drawn at once when the overview is shown again (Board → Overview), and
     // read again behind it, redrawn only if it changed.
     const cached = lastMap && lastMap.org === options.orgId && lastMap.key === mapBody().key ? lastMap : null;
-    if (cached) map = cached.map;
+    if (cached) { map = cached.map; mapOf = text(view().collection); }
     if (!window.FirstMateDashboard?.mount) { host.innerHTML = `<div class="crm-ov-empty"><p>${escHtml(L('ov_widget_failed', 'This widget could not be shown.'))}</p></div>`; return { update(){}, invalidate(){}, edit(){}, destroy(){ host.innerHTML = ''; } }; }
     const dash = window.FirstMateDashboard.mount(host, {
       widgets, L, className: only ? 'crm-ov crm-ov-full' : 'crm-ov', max: MAX_WIDGETS, single: only,
@@ -3672,6 +3673,8 @@
     function readMapIfNeeded(){
       const { v, body, key } = mapBody(); if (!v.collection) return Promise.resolve();
       if (key === mapKey) return reading; mapKey = key;
+      // Another filter keeps the pipeline drawn until its own is read; another kind of thing has nothing to do with it.
+      if (mapOf !== text(v.collection)) { map = null; mapOf = text(v.collection); }
       const mine = ++mapTicket;
       return (reading = readMap(options.orgId, { ...body, ...(v.id ? { view_id: v.id } : {}) }).then((result) => {
         if (mine !== mapTicket) return;
