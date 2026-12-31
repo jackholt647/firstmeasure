@@ -4,13 +4,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { schedulingCode as scheduling } from '../public/v1/tests/helpers/scheduling-source.mjs';
 
 const read = (path) => readFileSync(new URL(`../public/libraries/${path}`, import.meta.url), 'utf8');
 const view = read('platform-schedule-view/platform-schedule-view.js');
 const panel = read('apps/project-schedule/panel.js');
 const channels = read('channels-ui/channels-ui.js');
 const entityModal = read('apps/people/entity-modal.js');
-const scheduling = read('apps/scheduling/app.js');
 const fn = (source, name, end = '\n  }\n') => {
   const start = source.search(new RegExp(`\\n {2,4}(async )?function ${name}\\(`));
   assert.ok(start > 0, name);

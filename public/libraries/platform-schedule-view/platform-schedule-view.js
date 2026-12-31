@@ -9043,6 +9043,8 @@
     const reopened = !!previous && (previous.panel?.isConnected || !previous.goneAt || Date.now() - previous.goneAt < 600);
     if (previous?.panel && previous.panel !== panel && previous.panel.isConnected) previous.panel.remove();
     panel.classList.add('prs-event-tray');
+    // Pulled down far enough by a finger (schedule-header.js, followFinger).
+    panel.__prsTrayClose = () => dismissEventTray(container);
     // The tray is as tall as its panel, up to the room the event needs below
     // the sticky day header (its height, up to two rows, and the gap), so a
     // phone with the room shows the whole editor without scrolling (GP-145);

@@ -154,6 +154,7 @@ html.dash-rail-dragging, html.dash-rail-dragging * { cursor: grabbing!important;
  * It slides in once when placing starts (.enter, from bindPlacementBanner). Grids that scroll get room
  * to bring their last row out from under it; the month grid fills the card and is not shortened. */
 .dash-schedule-card { position: relative; }
+.dash-schedule-card:has(>.dash-placement-banner) .prs-surface:not(:has(>.prs-month)) { padding-bottom: var(--dash-banner-space,68px); scroll-padding-bottom: var(--dash-banner-space,68px); box-sizing: border-box; }
 @keyframes dash-banner-in {
   from { opacity: 0; transform: translateY(16px) scale(.98); }
   to { opacity: 1; transform: none; }

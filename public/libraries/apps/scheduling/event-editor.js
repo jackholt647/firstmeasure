@@ -506,7 +506,7 @@
     // No longer the editor for anyone who asks; only its last frames are left.
     pop.classList.replace('dash-event-popover', 'dash-event-leaving');
     pop.inert = true;
-    if (pop.classList.contains('prs-event-tray')) motion.run(pop, [{ translate:'0 0' }, { translate:'0 100%' }], { duration:200, fill:'forwards' }).then(() => pop.remove());
+    if (pop.classList.contains('prs-event-tray')) motion.run(pop, [{ translate:pop.style.translate || '0 0' }, { translate:'0 100%' }], { duration:200, fill:'forwards' }).then(() => pop.remove());
     else motion.leave(pop, 'pop');
   }
   function floatingProjectSnapshot(event = {}){
