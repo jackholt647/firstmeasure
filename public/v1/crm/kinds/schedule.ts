@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { hasPermission } from "../../platform/auth.js";
 import type { JsonObject } from "../../platform/storage.js";
+import { resolveOrganizationTimezone } from "../../platform/timezone.js";
 import type { CrmField, CrmRow } from "../records.js";
 import type { ViewKind } from "./contracts.js";
 import { kindProjectIds } from "./projects.js";
@@ -15,10 +16,19 @@ const DAY = 86_400_000, AHEAD = 90;
 const str = (value: unknown) => String(value ?? "").trim();
 const KINDS = { visit: "Visit", job: "Work", delivery: "Delivery", equipment: "Equipment", other: "Other" };
 export const SCHEDULE_VIEW_RANGES = ["day", "3day", "week", "2week", "month", "6week", "quarter"] as const;
+const RANGE_DAYS: Record<typeof SCHEDULE_VIEW_RANGES[number], number> = { day: 1, "3day": 3, week: 7, "2week": 14, month: 42, "6week": 42, quarter: 91 };
+/** The days a range shows around today, as the schedule views lay them out: from today, or from this week's Sunday. */
+async function daysOf(range: typeof SCHEDULE_VIEW_RANGES[number], ctx: { orgId: string; branchId?: string }, now: number) {
+  const { addDays, localDate, localInstant } = await import("../../assignees/availability.js"), timezone = await resolveOrganizationTimezone(ctx.orgId, ctx.branchId || "default");
+  const today = localDate(now, timezone), first = RANGE_DAYS[range] < 7 ? today : addDays(today, -new Date(`${today}T12:00:00Z`).getUTCDay());
+  return { from: localInstant(first, 0, timezone), until: localInstant(addDays(first, RANGE_DAYS[range]), 0, timezone) };
+}
 
 const options = z.object({
   /** How much time it opens on, when the layout has that range. */
   range: z.enum(SCHEDULE_VIEW_RANGES).optional(),
+  /** The view is about that time only ("Sales today"): its count and its list keep to it as well. */
+  within: z.boolean().optional(),
   /** Each layout's own settings (what its view menu offers), as the schedule view keeps them. */
   state: z.record(z.record(z.unknown())).optional()
 }).strict();
@@ -60,7 +70,7 @@ export const scheduleKind: ViewKind = {
   client: "schedule-views/view-kind.js", options,
   start: { sort: [{ key: "start_at", dir: "asc" }] },
   group_by: "", quick: ["kind", "assigned_user_ids", "crew_ids"], opens: "own", subject: "project",
-  about: "What is on the schedule: visits, work, deliveries, equipment and events, with when and who. As a list without dates of its own it is the next 90 days. Work with no date yet is not here.",
+  about: "What is on the schedule: visits, work, deliveries, equipment and events, with when and who. As a list without dates of its own it is the next 90 days, or the days of options.range when options.within is true (a view named for its days). Work with no date yet is not here.",
   fields: async from => {
     const { scheduleContext, scheduleTypes, readLanes } = await import("../../scheduling/schedule.js"), ctx = await scheduleContext(viewerOf(from)), lanes = await readLanes(ctx);
     const choices = (list: typeof lanes) => list.map(lane => ({ value: lane.kind === "person" ? lane.id : lane.key, label: lane.name }));
@@ -73,7 +83,8 @@ export const scheduleKind: ViewKind = {
     const [{ doubleBookedItems, needsSomeone, readSchedule }, { MAX_SCHEDULE_RANGE_DAYS }] = await Promise.all([import("../../scheduling/schedule.js"), import("../../scheduling/event-store.js")]);
     const ctx = viewerOf(from), rules = kindRules(input), scope = from.scope || {}, now = Date.now(), between = rules.between("start_at"), upcoming = rules.flag("upcoming");
     // The days a layout shows; a list reads the days its filter names, else what is next (or, of what is past, the last 90).
-    const near = upcoming === false ? { from: now - AHEAD * DAY, until: now } : { from: now, until: now + AHEAD * DAY };
+    const own = options.safeParse(input.definition.options || {}).data, spans = own?.within && own.range ? await daysOf(own.range, ctx, now) : null;
+    const near = spans || (upcoming === false ? { from: now - AHEAD * DAY, until: now } : { from: now, until: now + AHEAD * DAY });
     const start = from.range ? Date.parse(from.range.from) : between.from ? Date.parse(between.from) : between.until ? Date.parse(between.until) - AHEAD * DAY : near.from;
     const until = from.range ? Date.parse(from.range.to) : between.until ? Date.parse(between.until) : between.from ? start + AHEAD * DAY : near.until;
     const schedule = await readSchedule(ctx, { from: new Date(start).toISOString(), until: new Date(Math.min(start + MAX_SCHEDULE_RANGE_DAYS * DAY, Math.max(start + 60_000, until))).toISOString(), ...(scope.project_id ? { project_id: scope.project_id } : {}), ...(str(input.search || input.definition.search) ? { text: str(input.search || input.definition.search) } : {}) });

@@ -225,7 +225,8 @@ handles. The header folds to icons and then one menu from the widget's own width
 
 `schedule` is a [kind of view](crm.md#kinds) (`crm/kinds/schedule.ts`, drawn by `view-kind.js`): the calendar, Team or the
 Timeline under a saved filter, or a plain list. Its filters are the one condition contract over the rows `readSchedule`
-gives. `options.range` is the period it opens with; moving in time is not a change to the view. The defaults (Schedule,
+gives. `options.range` is the period it opens with; moving in time is not a change to the view. A list and the count
+read the next 90 days, or with `options.within` only that period (a view named for its days). The defaults (Schedule,
 Sales today, Production next two weeks, Unassigned) are `crm_view_default` entries.
 
 ## Adding a view

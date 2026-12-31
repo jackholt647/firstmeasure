@@ -2,7 +2,7 @@
   "kind": "crm_view_default",
   "id": "schedule_sales_today",
   "revision": 1,
-  "sha256": "d17776332db200e49f0cf42c1c0ebd729af3a9f1b441ce92df649e6dbc7490ca",
+  "sha256": "ea541e977daae0d568e9431518051b337add7503a90611448108dd3c3dc72fc7",
   "title": "Sales today",
   "updated_at": "2026-12-31T05:49:54.773Z",
   "updated_by": "gp-787",
@@ -44,7 +44,8 @@
         ]
       },
       "options": {
-        "range": "day"
+        "range": "day",
+        "within": true
       }
     }
   }

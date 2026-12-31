@@ -2,7 +2,7 @@
   "kind": "crm_view_default",
   "id": "schedule_production",
   "revision": 1,
-  "sha256": "962fbfae96194b1c6e0b6fcc5630a3b349ff742407eac52c86877d00bce9f43b",
+  "sha256": "3a4dd8275683d2527f8f45b0e2e906afc7cd1226d24aa1f92dc77e86e83038c5",
   "title": "Production, next two weeks",
   "updated_at": "2026-12-31T05:49:54.773Z",
   "updated_by": "gp-787",
@@ -46,7 +46,8 @@
         ]
       },
       "options": {
-        "range": "2week"
+        "range": "2week",
+        "within": true
       }
     }
   }

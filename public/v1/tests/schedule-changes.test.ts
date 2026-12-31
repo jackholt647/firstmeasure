@@ -114,6 +114,9 @@ test("a saved view reads the same schedule under its own filter, a page at a tim
   assert.deepEqual(ids(await page([{ field: "crew_ids", operator: "in", value: [`resource_group:${red}`] }])), ["tear", "roof"]);
   assert.deepEqual(ids(await page([{ field: "assigned_user_ids", operator: "in", value: ["$me"] }], {}, auth("ben", { "*": true }))), ["floating_meeting"]);
   assert.deepEqual(ids(await page([{ field: "locked", operator: "equals", value: true }])), ["gutters"]);
+  // A view named for its days counts and lists those only; the 90 days ahead are everything else's.
+  const counted = async (options: any) => (await runKindPage({ ctx: owner, orgId: ORG } as any, "schedule", { definition: { filter: { ...all, rules: [] }, options }, limit: 100 } as any) as any).total;
+  assert.deepEqual([await counted({ range: "day" }), await counted({ range: "day", within: true })], [6, 0]);
   const seen: string[] = [];
   let cursor = "", turns = 0;
   do { const next = await page([], { limit: 4, cursor }); seen.push(...ids(next)); assert.equal(next.total, 6); cursor = next.next; } while (cursor && ++turns < 5);
