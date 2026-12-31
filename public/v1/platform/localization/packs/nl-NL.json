@@ -1481,7 +1481,10 @@
     "m_74ad498594c0ac": "Beginwaarden (JSON)",
     "m_bf364e4e682d22": "Werkomschrijvingversie opslaan",
     "m_bbad3c5157576d": "Volledig plan",
-    "m_9d5f6a454749fd": "Werkomschrijvingversie opgeslagen. Nieuwe plannen gebruiken deze versie."
+    "m_9d5f6a454749fd": "Werkomschrijvingversie opgeslagen. Nieuwe plannen gebruiken deze versie.",
+    "settings_presentations": "Presentaties",
+    "pres_activity": "Activiteit",
+    "studio_list_activity": "Activiteit"
   },
   "equipment": {
     "m_f326bdcd77881a": "Beschikbaar",
@@ -13545,5 +13548,212 @@
       "format": "icu"
     },
     "map_open": "Openen in Canvassing"
+  },
+  "presentation-activity": {
+    "part_of": {
+      "message": "{part} van {whole}",
+      "format": "icu"
+    },
+    "in_person": "Persoonlijk",
+    "by_link": "Via link",
+    "signed": "Getekend",
+    "not_signed": "Niet getekend",
+    "last_7": "Laatste 7 dagen",
+    "last_30": "Laatste 30 dagen",
+    "last_90": "Laatste 90 dagen",
+    "last_365": "Laatste 12 maanden",
+    "how": "Hoe",
+    "outcome": "Resultaat",
+    "presented_by": "Gepresenteerd door",
+    "branch": "Filiaal",
+    "version": "Versie",
+    "version_since": {
+      "message": "{version}, vanaf {day}",
+      "format": "icu"
+    },
+    "back": "Terug",
+    "filters": "Filters",
+    "download": "Downloaden",
+    "remove_filter": {
+      "message": "{name} verwijderen",
+      "format": "icu"
+    },
+    "dates": "Datums",
+    "show": "Weergeven",
+    "from": "Van",
+    "to": "Tot",
+    "other_dates": "Andere datums",
+    "download_csv": "Downloaden als CSV",
+    "needs": {
+      "message": "Heeft {n} nodig",
+      "format": "icu"
+    },
+    "shown": "Getoond",
+    "before": {
+      "message": "{n} eerder",
+      "format": "icu"
+    },
+    "before_tip": {
+      "message": "Hetzelfde aantal dagen ervoor: {n}",
+      "format": "icu"
+    },
+    "typical": "Typische tijd",
+    "typical_tip": "Helft nam minder, helft meer",
+    "customers": "Klanten",
+    "signed_value": "Getekende waarde",
+    "none": "geen",
+    "off": "Presentatieactiviteit uit",
+    "turn_on": "Inschakelen",
+    "nothing_shown": "Niets gepresenteerd in deze periode",
+    "setting": "Presentatieactiviteit",
+    "setting_tip": {
+      "message": "Registreert welke dia's worden bekeken en hoe lang, wat wordt geopend en gekozen. Nooit wat iemand typt of van welk apparaat. Bewaard voor {days} dagen, daarna alleen totalen.",
+      "format": "icu"
+    },
+    "times": {
+      "message": "{count, plural, one {# keer} other {# keer}}",
+      "format": "icu"
+    },
+    "saw_it_n": {
+      "message": "{count, plural, one {# keer gezien} other {# keer gezien}}",
+      "format": "icu"
+    },
+    "tile_activity": "Getoonde presentaties",
+    "tile_presentations": "Presentaties die tekenen",
+    "tile_people": "Wie presenteert",
+    "opened": "Geopend",
+    "played": "Afgespeeld",
+    "looked_at": "Bekeken",
+    "tapped": "Getikt",
+    "answered": "Beantwoord",
+    "slides": "Dia's",
+    "what_was_used": "Wat werd geopend",
+    "choices": "Keuzes",
+    "saw_it": {
+      "message": "{part} zag het",
+      "format": "icu"
+    },
+    "stopped_here": {
+      "message": "{part} stopte hier",
+      "format": "icu"
+    },
+    "too_few": "te weinig",
+    "holds": "Houdt het langst",
+    "loses": "Meeste stoppen hier",
+    "whole": "Hele presentatie",
+    "compare_needs": {
+      "message": "Heeft {n} van elk nodig: {signed} getekend, {not} niet getekend",
+      "format": "icu"
+    },
+    "no_difference": "Geen duidelijk verschil",
+    "in_sittings": {
+      "message": "In {n} van {of} presentaties",
+      "format": "icu"
+    },
+    "extras": "Extra's",
+    "chosen_by": {
+      "message": "Gekozen door {n} van {of} klanten",
+      "format": "icu"
+    },
+    "signed_with": {
+      "message": "Getekend ermee: {n}",
+      "format": "icu"
+    },
+    "n_signed": {
+      "message": "{n} getekend",
+      "format": "icu"
+    },
+    "signed_n_of": {
+      "message": "{n} getekend",
+      "format": "icu"
+    },
+    "when_they_sign": "Wanneer ze tekenen",
+    "everyone": "Iedereen",
+    "signed_or_not": "Getekend of niet",
+    "removed": {
+      "message": "Niet meer erin: {names}",
+      "format": "icu"
+    },
+    "show_less": "Minder tonen",
+    "show_all": {
+      "message": "Alles tonen {n}",
+      "format": "icu"
+    },
+    "slide_of": {
+      "message": "Dia {n} van {of}",
+      "format": "icu"
+    },
+    "previous": "Vorige dia",
+    "next": "Volgende dia",
+    "saw": "Zag het",
+    "finished": "Voltooid",
+    "stopped": "Stopte hier",
+    "came_back": "Keek opnieuw",
+    "on_it": "Op deze dia",
+    "slide": "Dia",
+    "tried": {
+      "message": "{count, plural, one {# keer geprobeerd} other {# keer geprobeerd}}",
+      "format": "icu"
+    },
+    "activity": "Activiteit",
+    "presentations": "Presentaties",
+    "people": "Mensen",
+    "days": "Dagen",
+    "last_shown": "Laatst getoond",
+    "signed_of": {
+      "message": "{n} getekend",
+      "format": "icu"
+    },
+    "presentation": "Presentatie",
+    "archived": "Gearchiveerd",
+    "presenting": "Presenteren",
+    "has_stopped": "Stopte met presenteren",
+    "has_stopped_tip": "Gepresenteerd in de dagen ervoor, daarna niet meer",
+    "person": "Persoon",
+    "stopped_since": {
+      "message": "{count, plural, one {Laatst op {day}, # keer eerder} other {Laatst op {day}, # keer eerder}}",
+      "format": "icu"
+    },
+    "today_at": {
+      "message": "Vandaag {time}",
+      "format": "icu"
+    },
+    "last_night_at": {
+      "message": "Gisteravond {time}",
+      "format": "icu"
+    },
+    "yesterday_at": {
+      "message": "Gisteren {time}",
+      "format": "icu"
+    },
+    "customer": "Klant",
+    "looking_now": {
+      "message": "{name} kijkt nu",
+      "format": "icu"
+    },
+    "looked": {
+      "message": "{name} keek",
+      "format": "icu"
+    },
+    "was_shown": {
+      "message": "Gepresenteerd door {name}",
+      "format": "icu"
+    },
+    "visits": "Presentatiebezoeken",
+    "now": "Nu",
+    "slides_seen": {
+      "message": "{n} van {of} dia's",
+      "format": "icu"
+    },
+    "again": "Opnieuw bekeken",
+    "tried_out": "Geprobeerd",
+    "no_visits": "Nog niemand gekeken",
+    "visits_n": {
+      "message": "{count, plural, one {# bezoek} other {# bezoeken}}",
+      "format": "icu"
+    }
+  },
+  "platform-offline": {
+    "sync_presentation_activity": "Presentatieactiviteit"
   }
 }

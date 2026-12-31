@@ -1481,7 +1481,10 @@
     "m_74ad498594c0ac": "Alustavat syötteet (JSON)",
     "m_bf364e4e682d22": "Tallenna työnkuvaversio",
     "m_bbad3c5157576d": "Koko suunnitelma",
-    "m_9d5f6a454749fd": "Työnkuvaversio tallennettu. Uudet suunnitelmat käyttävät tätä versiota."
+    "m_9d5f6a454749fd": "Työnkuvaversio tallennettu. Uudet suunnitelmat käyttävät tätä versiota.",
+    "settings_presentations": "Esitykset",
+    "pres_activity": "Toiminta",
+    "studio_list_activity": "Toiminta"
   },
   "equipment": {
     "m_f326bdcd77881a": "Käytettävissä",
@@ -13533,5 +13536,212 @@
       "format": "icu"
     },
     "map_open": "Avaa Canvassingissa"
+  },
+  "presentation-activity": {
+    "part_of": {
+      "message": "{part} / {whole}",
+      "format": "icu"
+    },
+    "in_person": "Paikan päällä",
+    "by_link": "Linkillä",
+    "signed": "Allekirjoitettu",
+    "not_signed": "Ei allekirjoitettu",
+    "last_7": "Viimeiset 7 pv",
+    "last_30": "Viimeiset 30 pv",
+    "last_90": "Viimeiset 90 pv",
+    "last_365": "Viimeiset 12 kk",
+    "how": "Miten",
+    "outcome": "Tulos",
+    "presented_by": "Esittänyt",
+    "branch": "Toimipiste",
+    "version": "Versio",
+    "version_since": {
+      "message": "{version}, alkaen {day}",
+      "format": "icu"
+    },
+    "back": "Takaisin",
+    "filters": "Suodattimet",
+    "download": "Lataa",
+    "remove_filter": {
+      "message": "Poista {name}",
+      "format": "icu"
+    },
+    "dates": "Päivämäärät",
+    "show": "Näytä",
+    "from": "Alkaen",
+    "to": "Päättyen",
+    "other_dates": "Muut päivämäärät",
+    "download_csv": "Lataa CSV",
+    "needs": {
+      "message": "Tarvitsee {n}",
+      "format": "icu"
+    },
+    "shown": "Esitetty",
+    "before": {
+      "message": "{n} ennen",
+      "format": "icu"
+    },
+    "before_tip": {
+      "message": "Sama määrä päiviä juuri ennen: {n}",
+      "format": "icu"
+    },
+    "typical": "Tyypillinen aika",
+    "typical_tip": "Puolet vähemmän, puolet enemmän",
+    "customers": "Asiakkaat",
+    "signed_value": "Allekirjoitettu arvo",
+    "none": "ei mitään",
+    "off": "Esitystoiminto pois päältä",
+    "turn_on": "Ota käyttöön",
+    "nothing_shown": "Ei esitetty mitään näinä päivinä",
+    "setting": "Esitystoiminto",
+    "setting_tip": {
+      "message": "Tallentaa mitkä diat nähdään ja kuinka kauan, mitä avataan ja mitä valitaan. Ei koskaan mitä kirjoitetaan tai kenen laite on kyseessä. Säilytetään {days} päivää, sen jälkeen vain yhteenveto.",
+      "format": "icu"
+    },
+    "times": {
+      "message": "{count, plural, one {# kerta} other {# kertaa}}",
+      "format": "icu"
+    },
+    "saw_it_n": {
+      "message": "{count, plural, one {Nähty # kerta} other {Nähty # kertaa}}",
+      "format": "icu"
+    },
+    "tile_activity": "Esitetyt esitykset",
+    "tile_presentations": "Esitykset jotka allekirjoitetaan",
+    "tile_people": "Kuka esittää",
+    "opened": "Avattu",
+    "played": "Toistettu",
+    "looked_at": "Katsottu",
+    "tapped": "Napautettu",
+    "answered": "Vastattu",
+    "slides": "Diat",
+    "what_was_used": "Mitä avattiin",
+    "choices": "Valinnat",
+    "saw_it": {
+      "message": "{part} näki",
+      "format": "icu"
+    },
+    "stopped_here": {
+      "message": "{part} pysähtyi tähän",
+      "format": "icu"
+    },
+    "too_few": "liian vähän",
+    "holds": "Pisin aika",
+    "loses": "Useimmat pysähtyvät",
+    "whole": "Koko esitys",
+    "compare_needs": {
+      "message": "Tarvitsee {n} kumpaakin: {signed} allekirjoitettu, {not} ei allekirjoitettu",
+      "format": "icu"
+    },
+    "no_difference": "Ei selvää eroa",
+    "in_sittings": {
+      "message": "{n} / {of} esityksessä",
+      "format": "icu"
+    },
+    "extras": "Lisät",
+    "chosen_by": {
+      "message": "Valittu {n} / {of} asiakkaasta",
+      "format": "icu"
+    },
+    "signed_with": {
+      "message": "Allekirjoitettu sen kanssa: {n}",
+      "format": "icu"
+    },
+    "n_signed": {
+      "message": "{n} allekirjoitettu",
+      "format": "icu"
+    },
+    "signed_n_of": {
+      "message": "{n} allekirjoitettu",
+      "format": "icu"
+    },
+    "when_they_sign": "Milloin allekirjoitetaan",
+    "everyone": "Kaikki",
+    "signed_or_not": "Allekirjoitettu vai ei",
+    "removed": {
+      "message": "Ei enää siinä: {names}",
+      "format": "icu"
+    },
+    "show_less": "Näytä vähemmän",
+    "show_all": {
+      "message": "Näytä kaikki {n}",
+      "format": "icu"
+    },
+    "slide_of": {
+      "message": "Dia {n} / {of}",
+      "format": "icu"
+    },
+    "previous": "Edellinen dia",
+    "next": "Seuraava dia",
+    "saw": "Nähty",
+    "finished": "Valmis",
+    "stopped": "Pysähtyi tähän",
+    "came_back": "Katsottu uudelleen",
+    "on_it": "Tällä dialla",
+    "slide": "Dia",
+    "tried": {
+      "message": "{count, plural, one {Kokeiltu # kerta} other {Kokeiltu # kertaa}}",
+      "format": "icu"
+    },
+    "activity": "Toiminta",
+    "presentations": "Esitykset",
+    "people": "Henkilöt",
+    "days": "Päivät",
+    "last_shown": "Viimeksi esitetty",
+    "signed_of": {
+      "message": "{n} allekirjoitettu",
+      "format": "icu"
+    },
+    "presentation": "Esitys",
+    "archived": "Arkistoitu",
+    "presenting": "Esitetään",
+    "has_stopped": "Esittäminen lopetettu",
+    "has_stopped_tip": "Esitetty juuri ennen näitä päiviä, ei sen jälkeen",
+    "person": "Henkilö",
+    "stopped_since": {
+      "message": "{count, plural, one {Viimeksi {day}, # kerta ennen} other {Viimeksi {day}, # kertaa ennen}}",
+      "format": "icu"
+    },
+    "today_at": {
+      "message": "Tänään {time}",
+      "format": "icu"
+    },
+    "last_night_at": {
+      "message": "Eilen illalla {time}",
+      "format": "icu"
+    },
+    "yesterday_at": {
+      "message": "Eilen {time}",
+      "format": "icu"
+    },
+    "customer": "Asiakas",
+    "looking_now": {
+      "message": "{name} katselee nyt",
+      "format": "icu"
+    },
+    "looked": {
+      "message": "{name} katsoi",
+      "format": "icu"
+    },
+    "was_shown": {
+      "message": "Esittänyt {name}",
+      "format": "icu"
+    },
+    "visits": "Esityskäynnit",
+    "now": "Nyt",
+    "slides_seen": {
+      "message": "{n} / {of} diaa",
+      "format": "icu"
+    },
+    "again": "Katsottu uudelleen",
+    "tried_out": "Kokeiltu",
+    "no_visits": "Ei vielä katsottu",
+    "visits_n": {
+      "message": "{count, plural, one {# käynti} other {# käyntiä}}",
+      "format": "icu"
+    }
+  },
+  "platform-offline": {
+    "sync_presentation_activity": "Esitystoiminta"
   }
 }

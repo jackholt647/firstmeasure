@@ -1425,7 +1425,10 @@
     "m_74ad498594c0ac": "Entrées initiales (JSON)",
     "m_bf364e4e682d22": "Enregistrer la version du périmètre",
     "m_bbad3c5157576d": "Plan entier",
-    "m_9d5f6a454749fd": "Version du périmètre enregistrée. Les nouveaux plans utiliseront cette version."
+    "m_9d5f6a454749fd": "Version du périmètre enregistrée. Les nouveaux plans utiliseront cette version.",
+    "settings_presentations": "Présentations",
+    "pres_activity": "Activité",
+    "studio_list_activity": "Activité"
   },
   "equipment": {
     "m_f326bdcd77881a": "Disponible",
@@ -13392,5 +13395,212 @@
       "format": "icu"
     },
     "map_open": "Ouvrir dans Canvassing"
+  },
+  "presentation-activity": {
+    "part_of": {
+      "message": "{part} sur {whole}",
+      "format": "icu"
+    },
+    "in_person": "En personne",
+    "by_link": "Par lien",
+    "signed": "Signé",
+    "not_signed": "Non signé",
+    "last_7": "7 derniers jours",
+    "last_30": "30 derniers jours",
+    "last_90": "90 derniers jours",
+    "last_365": "12 derniers mois",
+    "how": "Comment",
+    "outcome": "Résultat",
+    "presented_by": "Présenté par",
+    "branch": "Agence",
+    "version": "Version",
+    "version_since": {
+      "message": "{version}, depuis le {day}",
+      "format": "icu"
+    },
+    "back": "Retour",
+    "filters": "Filtres",
+    "download": "Télécharger",
+    "remove_filter": {
+      "message": "Supprimer {name}",
+      "format": "icu"
+    },
+    "dates": "Dates",
+    "show": "Afficher",
+    "from": "Du",
+    "to": "Au",
+    "other_dates": "Autres dates",
+    "download_csv": "Télécharger en CSV",
+    "needs": {
+      "message": "Nécessite {n}",
+      "format": "icu"
+    },
+    "shown": "Affiché",
+    "before": {
+      "message": "{n} avant",
+      "format": "icu"
+    },
+    "before_tip": {
+      "message": "Le même nombre de jours juste avant : {n}",
+      "format": "icu"
+    },
+    "typical": "Temps typique",
+    "typical_tip": "La moitié a pris moins, la moitié plus",
+    "customers": "Clients",
+    "signed_value": "Valeur signée",
+    "none": "aucun",
+    "off": "Activité de présentation désactivée",
+    "turn_on": "Activer",
+    "nothing_shown": "Rien n'a été présenté sur ces dates",
+    "setting": "Activité de présentation",
+    "setting_tip": {
+      "message": "Enregistre les diapositives consultées et leur durée, ce qui est ouvert et choisi. Jamais ce qui est tapé ni l'appareil. Conservé {days} jours, puis seulement les totaux.",
+      "format": "icu"
+    },
+    "times": {
+      "message": "{count, plural, one {# fois} other {# fois}}",
+      "format": "icu"
+    },
+    "saw_it_n": {
+      "message": "{count, plural, one {Vu # fois} other {Vu # fois}}",
+      "format": "icu"
+    },
+    "tile_activity": "Présentations affichées",
+    "tile_presentations": "Présentations qui signent",
+    "tile_people": "Qui présente",
+    "opened": "Ouvert",
+    "played": "Lu",
+    "looked_at": "Consulté",
+    "tapped": "Touché",
+    "answered": "Répondu",
+    "slides": "Diapositives",
+    "what_was_used": "Ce qui a été ouvert",
+    "choices": "Choix",
+    "saw_it": {
+      "message": "{part} l'a vu",
+      "format": "icu"
+    },
+    "stopped_here": {
+      "message": "{part} s'est arrêté ici",
+      "format": "icu"
+    },
+    "too_few": "trop peu",
+    "holds": "Retient le plus longtemps",
+    "loses": "La plupart s'arrêtent ici",
+    "whole": "Présentation entière",
+    "compare_needs": {
+      "message": "Nécessite {n} de chaque : {signed} signés, {not} non signés pour l'instant",
+      "format": "icu"
+    },
+    "no_difference": "Aucune différence claire",
+    "in_sittings": {
+      "message": "Dans {n} des {of} présentations",
+      "format": "icu"
+    },
+    "extras": "Extras",
+    "chosen_by": {
+      "message": "Choisi par {n} des {of} clients",
+      "format": "icu"
+    },
+    "signed_with": {
+      "message": "Signé avec : {n}",
+      "format": "icu"
+    },
+    "n_signed": {
+      "message": "{n} signés",
+      "format": "icu"
+    },
+    "signed_n_of": {
+      "message": "{n} signés",
+      "format": "icu"
+    },
+    "when_they_sign": "Quand ils signent",
+    "everyone": "Tout le monde",
+    "signed_or_not": "Signé ou non",
+    "removed": {
+      "message": "N'y est plus : {names}",
+      "format": "icu"
+    },
+    "show_less": "Afficher moins",
+    "show_all": {
+      "message": "Afficher tout {n}",
+      "format": "icu"
+    },
+    "slide_of": {
+      "message": "Diapositive {n} sur {of}",
+      "format": "icu"
+    },
+    "previous": "Diapositive précédente",
+    "next": "Diapositive suivante",
+    "saw": "Vu",
+    "finished": "Terminé",
+    "stopped": "Arrêté ici",
+    "came_back": "Consultations",
+    "on_it": "Sur cette diapositive",
+    "slide": "Diapositive",
+    "tried": {
+      "message": "{count, plural, one {Essayé # fois} other {Essayé # fois}}",
+      "format": "icu"
+    },
+    "activity": "Activité",
+    "presentations": "Présentations",
+    "people": "Personnes",
+    "days": "Jours",
+    "last_shown": "Dernier affichage",
+    "signed_of": {
+      "message": "{n} signés",
+      "format": "icu"
+    },
+    "presentation": "Présentation",
+    "archived": "Archivé",
+    "presenting": "En présentation",
+    "has_stopped": "A arrêté de présenter",
+    "has_stopped_tip": "Présenté les jours juste avant, et pas depuis",
+    "person": "Personne",
+    "stopped_since": {
+      "message": "{count, plural, one {Dernier le {day}, # fois avant} other {Dernier le {day}, # fois avant}}",
+      "format": "icu"
+    },
+    "today_at": {
+      "message": "Aujourd'hui {time}",
+      "format": "icu"
+    },
+    "last_night_at": {
+      "message": "Hier soir {time}",
+      "format": "icu"
+    },
+    "yesterday_at": {
+      "message": "Hier {time}",
+      "format": "icu"
+    },
+    "customer": "Client",
+    "looking_now": {
+      "message": "{name} le regarde maintenant",
+      "format": "icu"
+    },
+    "looked": {
+      "message": "{name} a regardé",
+      "format": "icu"
+    },
+    "was_shown": {
+      "message": "Présenté par {name}",
+      "format": "icu"
+    },
+    "visits": "Visites de présentation",
+    "now": "Maintenant",
+    "slides_seen": {
+      "message": "{n} sur {of} diapositives",
+      "format": "icu"
+    },
+    "again": "Consulté à nouveau",
+    "tried_out": "Essayé",
+    "no_visits": "Personne n'a encore regardé",
+    "visits_n": {
+      "message": "{count, plural, one {# visite} other {# visites}}",
+      "format": "icu"
+    }
+  },
+  "platform-offline": {
+    "sync_presentation_activity": "Activité de présentation"
   }
 }

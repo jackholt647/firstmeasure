@@ -1481,7 +1481,10 @@
     "m_74ad498594c0ac": "Αρχικές είσοδοι (JSON)",
     "m_bf364e4e682d22": "Αποθήκευση έκδοσης πεδίου εργασιών",
     "m_bbad3c5157576d": "Ολόκληρο το σχέδιο",
-    "m_9d5f6a454749fd": "Η έκδοση πεδίου εργασιών αποθηκεύτηκε. Τα νέα σχέδια χρησιμοποιούν αυτή την έκδοση."
+    "m_9d5f6a454749fd": "Η έκδοση πεδίου εργασιών αποθηκεύτηκε. Τα νέα σχέδια χρησιμοποιούν αυτή την έκδοση.",
+    "settings_presentations": "Παρουσιάσεις",
+    "pres_activity": "Δραστηριότητα",
+    "studio_list_activity": "Δραστηριότητα"
   },
   "equipment": {
     "m_f326bdcd77881a": "Διαθέσιμο",
@@ -13545,5 +13548,212 @@
       "format": "icu"
     },
     "map_open": "Άνοιγμα στο Canvassing"
+  },
+  "presentation-activity": {
+    "part_of": {
+      "message": "{part} από {whole}",
+      "format": "icu"
+    },
+    "in_person": "Από κοντά",
+    "by_link": "Με σύνδεσμο",
+    "signed": "Υπογεγραμμένο",
+    "not_signed": "Μη υπογεγραμμένο",
+    "last_7": "Τελευταίες 7 ημέρες",
+    "last_30": "Τελευταίες 30 ημέρες",
+    "last_90": "Τελευταίες 90 ημέρες",
+    "last_365": "Τελευταίοι 12 μήνες",
+    "how": "Πώς",
+    "outcome": "Αποτέλεσμα",
+    "presented_by": "Παρουσίασε",
+    "branch": "Υποκατάστημα",
+    "version": "Έκδοση",
+    "version_since": {
+      "message": "{version}, από {day}",
+      "format": "icu"
+    },
+    "back": "Πίσω",
+    "filters": "Φίλτρα",
+    "download": "Λήψη",
+    "remove_filter": {
+      "message": "Αφαίρεση {name}",
+      "format": "icu"
+    },
+    "dates": "Ημερομηνίες",
+    "show": "Εμφάνιση",
+    "from": "Από",
+    "to": "Έως",
+    "other_dates": "Άλλες ημερομηνίες",
+    "download_csv": "Λήψη CSV",
+    "needs": {
+      "message": "Χρειάζεται {n}",
+      "format": "icu"
+    },
+    "shown": "Εμφανίστηκε",
+    "before": {
+      "message": "{n} πριν",
+      "format": "icu"
+    },
+    "before_tip": {
+      "message": "Ίδιος αριθμός ημερών ακριβώς πριν: {n}",
+      "format": "icu"
+    },
+    "typical": "Τυπικός χρόνος",
+    "typical_tip": "Οι μισοί χρειάστηκαν λιγότερο, οι μισοί περισσότερο",
+    "customers": "Πελάτες",
+    "signed_value": "Αξία υπογραφών",
+    "none": "κανένα",
+    "off": "Η δραστηριότητα παρουσιάσεων είναι απενεργοποιημένη",
+    "turn_on": "Ενεργοποίηση",
+    "nothing_shown": "Δεν παρουσιάστηκε τίποτα σε αυτές τις ημερομηνίες",
+    "setting": "Δραστηριότητα παρουσιάσεων",
+    "setting_tip": {
+      "message": "Καταγράφει ποιες διαφάνειες βλέπονται και για πόσο, τι ανοίγεται και τι επιλέγεται. Ποτέ τι πληκτρολογεί κάποιος ή σε ποια συσκευή. Διατηρείται για {days} ημέρες, μετά μόνο τα σύνολα.",
+      "format": "icu"
+    },
+    "times": {
+      "message": "{count, plural, one {# φορά} other {# φορές}}",
+      "format": "icu"
+    },
+    "saw_it_n": {
+      "message": "{count, plural, one {Εμφανίστηκε # φορά} other {Εμφανίστηκε # φορές}}",
+      "format": "icu"
+    },
+    "tile_activity": "Παρουσιάσεις που εμφανίστηκαν",
+    "tile_presentations": "Παρουσιάσεις που υπογράφονται",
+    "tile_people": "Ποιος παρουσιάζει",
+    "opened": "Άνοιξε",
+    "played": "Παίχτηκε",
+    "looked_at": "Εξετάστηκε",
+    "tapped": "Πατήθηκε",
+    "answered": "Απαντήθηκε",
+    "slides": "Διαφάνειες",
+    "what_was_used": "Τι άνοιξε",
+    "choices": "Επιλογές",
+    "saw_it": {
+      "message": "{part} το είδε",
+      "format": "icu"
+    },
+    "stopped_here": {
+      "message": "{part} σταμάτησε εδώ",
+      "format": "icu"
+    },
+    "too_few": "πολύ λίγα",
+    "holds": "Κρατάει περισσότερο",
+    "loses": "Οι περισσότεροι σταματούν εδώ",
+    "whole": "Ολόκληρη η παρουσίαση",
+    "compare_needs": {
+      "message": "Χρειάζεται {n} από το καθένα: {signed} υπογεγραμμένα, {not} μη υπογεγραμμένα μέχρι τώρα",
+      "format": "icu"
+    },
+    "no_difference": "Καμία σαφής διαφορά",
+    "in_sittings": {
+      "message": "Σε {n} από {of} παρουσιάσεις",
+      "format": "icu"
+    },
+    "extras": "Επιπλέον",
+    "chosen_by": {
+      "message": "Επιλέχθηκε από {n} από {of} πελάτες",
+      "format": "icu"
+    },
+    "signed_with": {
+      "message": "Υπογράφηκε με αυτό: {n}",
+      "format": "icu"
+    },
+    "n_signed": {
+      "message": "{n} υπογεγραμμένα",
+      "format": "icu"
+    },
+    "signed_n_of": {
+      "message": "{n} υπογεγραμμένα",
+      "format": "icu"
+    },
+    "when_they_sign": "Πότε υπογράφουν",
+    "everyone": "Όλοι",
+    "signed_or_not": "Υπογεγραμμένο ή όχι",
+    "removed": {
+      "message": "Δεν υπάρχει πλέον: {names}",
+      "format": "icu"
+    },
+    "show_less": "Εμφάνιση λιγότερων",
+    "show_all": {
+      "message": "Εμφάνιση όλων {n}",
+      "format": "icu"
+    },
+    "slide_of": {
+      "message": "Διαφάνεια {n} από {of}",
+      "format": "icu"
+    },
+    "previous": "Προηγούμενη διαφάνεια",
+    "next": "Επόμενη διαφάνεια",
+    "saw": "Το είδε",
+    "finished": "Ολοκληρώθηκε",
+    "stopped": "Σταμάτησε εδώ",
+    "came_back": "Επισκέψεις ανά",
+    "on_it": "Σε αυτή τη διαφάνεια",
+    "slide": "Διαφάνεια",
+    "tried": {
+      "message": "{count, plural, one {Δοκιμάστηκε # φορά} other {Δοκιμάστηκε # φορές}}",
+      "format": "icu"
+    },
+    "activity": "Δραστηριότητα",
+    "presentations": "Παρουσιάσεις",
+    "people": "Άτομα",
+    "days": "Ημέρες",
+    "last_shown": "Τελευταία εμφάνιση",
+    "signed_of": {
+      "message": "{n} υπογεγραμμένα",
+      "format": "icu"
+    },
+    "presentation": "Παρουσίαση",
+    "archived": "Αρχειοθετημένο",
+    "presenting": "Παρουσιάζεται",
+    "has_stopped": "Σταμάτησε να παρουσιάζεται",
+    "has_stopped_tip": "Παρουσιάστηκε τις ημέρες ακριβώς πριν από αυτές και όχι μετά",
+    "person": "Άτομο",
+    "stopped_since": {
+      "message": "{count, plural, one {Τελευταία στις {day}, # φορά πριν} other {Τελευταία στις {day}, # φορές πριν}}",
+      "format": "icu"
+    },
+    "today_at": {
+      "message": "Σήμερα {time}",
+      "format": "icu"
+    },
+    "last_night_at": {
+      "message": "Χθες βράδυ {time}",
+      "format": "icu"
+    },
+    "yesterday_at": {
+      "message": "Χθες {time}",
+      "format": "icu"
+    },
+    "customer": "Πελάτης",
+    "looking_now": {
+      "message": "{name} το βλέπει τώρα",
+      "format": "icu"
+    },
+    "looked": {
+      "message": "{name} είδε",
+      "format": "icu"
+    },
+    "was_shown": {
+      "message": "Παρουσιάστηκε από {name}",
+      "format": "icu"
+    },
+    "visits": "Επισκέψεις παρουσιάσεων",
+    "now": "Τώρα",
+    "slides_seen": {
+      "message": "{n} από {of} διαφάνειες",
+      "format": "icu"
+    },
+    "again": "Εξετάστηκε ξανά",
+    "tried_out": "Δοκιμάστηκε",
+    "no_visits": "Κανείς δεν έχει δει ακόμα",
+    "visits_n": {
+      "message": "{count, plural, one {# επίσκεψη} other {# επισκέψεις}}",
+      "format": "icu"
+    }
+  },
+  "platform-offline": {
+    "sync_presentation_activity": "Δραστηριότητα παρουσιάσεων"
   }
 }

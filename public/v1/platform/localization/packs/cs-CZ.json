@@ -1425,7 +1425,10 @@
     "m_74ad498594c0ac": "Počáteční vstupy (JSON)",
     "m_bf364e4e682d22": "Uložit verzi rozsahu prací",
     "m_bbad3c5157576d": "Celý plán",
-    "m_9d5f6a454749fd": "Verze rozsahu prací uložena. Nové plány budou používat tuto verzi."
+    "m_9d5f6a454749fd": "Verze rozsahu prací uložena. Nové plány budou používat tuto verzi.",
+    "settings_presentations": "Prezentace",
+    "pres_activity": "Aktivita",
+    "studio_list_activity": "Aktivita"
   },
   "equipment": {
     "m_f326bdcd77881a": "Dostupné",
@@ -13042,5 +13045,212 @@
       "format": "icu"
     },
     "map_open": "Otevřít v Canvassingu"
+  },
+  "presentation-activity": {
+    "part_of": {
+      "message": "{part} z {whole}",
+      "format": "icu"
+    },
+    "in_person": "Osobně",
+    "by_link": "Odkazem",
+    "signed": "Podepsáno",
+    "not_signed": "Nepodepsáno",
+    "last_7": "Posledních 7 dní",
+    "last_30": "Posledních 30 dní",
+    "last_90": "Posledních 90 dní",
+    "last_365": "Posledních 12 měsíců",
+    "how": "Jak",
+    "outcome": "Výsledek",
+    "presented_by": "Prezentoval",
+    "branch": "Pobočka",
+    "version": "Verze",
+    "version_since": {
+      "message": "{version}, od {day}",
+      "format": "icu"
+    },
+    "back": "Zpět",
+    "filters": "Filtry",
+    "download": "Stáhnout",
+    "remove_filter": {
+      "message": "Odstranit {name}",
+      "format": "icu"
+    },
+    "dates": "Data",
+    "show": "Zobrazit",
+    "from": "Od",
+    "to": "Do",
+    "other_dates": "Jiná data",
+    "download_csv": "Stáhnout jako CSV",
+    "needs": {
+      "message": "Potřebuje {n}",
+      "format": "icu"
+    },
+    "shown": "Zobrazeno",
+    "before": {
+      "message": "{n} předtím",
+      "format": "icu"
+    },
+    "before_tip": {
+      "message": "Stejný počet dní těsně předtím: {n}",
+      "format": "icu"
+    },
+    "typical": "Typická doba",
+    "typical_tip": "Polovina méně, polovina více",
+    "customers": "Zákazníci",
+    "signed_value": "Hodnota podepsaných",
+    "none": "žádné",
+    "off": "Sledování prezentací je vypnuto",
+    "turn_on": "Zapnout",
+    "nothing_shown": "V těchto datech nic nebylo prezentováno",
+    "setting": "Sledování prezentací",
+    "setting_tip": {
+      "message": "Zaznamenává, které snímky se prohlížejí a jak dlouho, co se otevírá a vybírá. Nikdy ne, co někdo píše nebo čí zařízení to je. Ukládá se {days} dní, pak jen součty.",
+      "format": "icu"
+    },
+    "times": {
+      "message": "{count, plural, one {#krát} other {#krát}}",
+      "format": "icu"
+    },
+    "saw_it_n": {
+      "message": "{count, plural, one {Zobrazeno #krát} other {Zobrazeno #krát}}",
+      "format": "icu"
+    },
+    "tile_activity": "Prezentace zobrazené",
+    "tile_presentations": "Prezentace, které vedou k podpisu",
+    "tile_people": "Kdo prezentuje",
+    "opened": "Otevřeno",
+    "played": "Přehráno",
+    "looked_at": "Prohlédnuto",
+    "tapped": "Klepnuto",
+    "answered": "Odpovězeno",
+    "slides": "Snímky",
+    "what_was_used": "Co bylo otevřeno",
+    "choices": "Volby",
+    "saw_it": {
+      "message": "{part} vidělo",
+      "format": "icu"
+    },
+    "stopped_here": {
+      "message": "{part} skončilo tady",
+      "format": "icu"
+    },
+    "too_few": "příliš málo",
+    "holds": "Drží nejdéle",
+    "loses": "Nejvíce končí tady",
+    "whole": "Celá prezentace",
+    "compare_needs": {
+      "message": "Potřebuje {n} z každé: {signed} podepsáno, {not} nepodepsáno",
+      "format": "icu"
+    },
+    "no_difference": "Žádný jasný rozdíl",
+    "in_sittings": {
+      "message": "V {n} z {of} prezentací",
+      "format": "icu"
+    },
+    "extras": "Doplňky",
+    "chosen_by": {
+      "message": "Vybráno {n} z {of} zákazníků",
+      "format": "icu"
+    },
+    "signed_with": {
+      "message": "Podepsáno s tím: {n}",
+      "format": "icu"
+    },
+    "n_signed": {
+      "message": "{n} podepsáno",
+      "format": "icu"
+    },
+    "signed_n_of": {
+      "message": "{n} podepsáno",
+      "format": "icu"
+    },
+    "when_they_sign": "Kdy podepisují",
+    "everyone": "Všichni",
+    "signed_or_not": "Podepsáno nebo ne",
+    "removed": {
+      "message": "Už v tom není: {names}",
+      "format": "icu"
+    },
+    "show_less": "Zobrazit méně",
+    "show_all": {
+      "message": "Zobrazit všechny {n}",
+      "format": "icu"
+    },
+    "slide_of": {
+      "message": "Snímek {n} z {of}",
+      "format": "icu"
+    },
+    "previous": "Předchozí snímek",
+    "next": "Další snímek",
+    "saw": "Viděl",
+    "finished": "Dokončil",
+    "stopped": "Skončil tady",
+    "came_back": "Prohlédl víckrát",
+    "on_it": "Na tomto snímku",
+    "slide": "Snímek",
+    "tried": {
+      "message": "{count, plural, one {Vyzkoušeno #krát} other {Vyzkoušeno #krát}}",
+      "format": "icu"
+    },
+    "activity": "Aktivita",
+    "presentations": "Prezentace",
+    "people": "Lidé",
+    "days": "Dny",
+    "last_shown": "Naposledy zobrazeno",
+    "signed_of": {
+      "message": "{n} podepsáno",
+      "format": "icu"
+    },
+    "presentation": "Prezentace",
+    "archived": "Archivováno",
+    "presenting": "Prezentuje",
+    "has_stopped": "Přestal prezentovat",
+    "has_stopped_tip": "Prezentováno těsně předtím, od té doby ne",
+    "person": "Osoba",
+    "stopped_since": {
+      "message": "{count, plural, one {Naposledy {day}, #krát předtím} other {Naposledy {day}, #krát předtím}}",
+      "format": "icu"
+    },
+    "today_at": {
+      "message": "Dnes {time}",
+      "format": "icu"
+    },
+    "last_night_at": {
+      "message": "Včera večer {time}",
+      "format": "icu"
+    },
+    "yesterday_at": {
+      "message": "Včera {time}",
+      "format": "icu"
+    },
+    "customer": "Zákazník",
+    "looking_now": {
+      "message": "{name} se na to dívá teď",
+      "format": "icu"
+    },
+    "looked": {
+      "message": "{name} se díval",
+      "format": "icu"
+    },
+    "was_shown": {
+      "message": "Prezentoval {name}",
+      "format": "icu"
+    },
+    "visits": "Návštěvy prezentace",
+    "now": "Teď",
+    "slides_seen": {
+      "message": "{n} z {of} snímků",
+      "format": "icu"
+    },
+    "again": "Znovu prohlédnuto",
+    "tried_out": "Vyzkoušeno",
+    "no_visits": "Nikdo se ještě nedíval",
+    "visits_n": {
+      "message": "{count, plural, one {# návštěva} other {# návštěv}}",
+      "format": "icu"
+    }
+  },
+  "platform-offline": {
+    "sync_presentation_activity": "Aktivita prezentací"
   }
 }

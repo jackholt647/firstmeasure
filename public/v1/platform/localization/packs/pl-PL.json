@@ -1441,7 +1441,10 @@
     "m_74ad498594c0ac": "Dane początkowe (JSON)",
     "m_bf364e4e682d22": "Zapisz wersję zakresu",
     "m_bbad3c5157576d": "Cały plan",
-    "m_9d5f6a454749fd": "Wersja zakresu zapisana. Nowe plany będą z niej korzystać."
+    "m_9d5f6a454749fd": "Wersja zakresu zapisana. Nowe plany będą z niej korzystać.",
+    "settings_presentations": "Prezentacje",
+    "pres_activity": "Aktywność",
+    "studio_list_activity": "Aktywność"
   },
   "equipment": {
     "m_f326bdcd77881a": "Dostępny",
@@ -13337,5 +13340,212 @@
       "format": "icu"
     },
     "map_open": "Otwórz w Canvassing"
+  },
+  "presentation-activity": {
+    "part_of": {
+      "message": "{part} z {whole}",
+      "format": "icu"
+    },
+    "in_person": "Osobiście",
+    "by_link": "Przez link",
+    "signed": "Podpisano",
+    "not_signed": "Nie podpisano",
+    "last_7": "Ostatnie 7 dni",
+    "last_30": "Ostatnie 30 dni",
+    "last_90": "Ostatnie 90 dni",
+    "last_365": "Ostatnie 12 miesięcy",
+    "how": "Jak",
+    "outcome": "Wynik",
+    "presented_by": "Pokazał",
+    "branch": "Oddział",
+    "version": "Wersja",
+    "version_since": {
+      "message": "{version}, od {day}",
+      "format": "icu"
+    },
+    "back": "Wstecz",
+    "filters": "Filtry",
+    "download": "Pobierz",
+    "remove_filter": {
+      "message": "Usuń {name}",
+      "format": "icu"
+    },
+    "dates": "Daty",
+    "show": "Pokaż",
+    "from": "Od",
+    "to": "Do",
+    "other_dates": "Inne daty",
+    "download_csv": "Pobierz CSV",
+    "needs": {
+      "message": "Potrzeba {n}",
+      "format": "icu"
+    },
+    "shown": "Pokazano",
+    "before": {
+      "message": "{n} wcześniej",
+      "format": "icu"
+    },
+    "before_tip": {
+      "message": "Tyle samo dni wcześniej: {n}",
+      "format": "icu"
+    },
+    "typical": "Typowy czas",
+    "typical_tip": "Połowa zajęła mniej, połowa więcej",
+    "customers": "Klienci",
+    "signed_value": "Wartość podpisanych",
+    "none": "brak",
+    "off": "Aktywność prezentacji wyłączona",
+    "turn_on": "Włącz",
+    "nothing_shown": "Nic nie pokazano w tym okresie",
+    "setting": "Aktywność prezentacji",
+    "setting_tip": {
+      "message": "Rejestruje, które slajdy są oglądane i jak długo, co otwarto i wybrano. Nigdy nie zapisuje tekstu ani danych urządzenia. Przechowywane {days} dni, potem tylko sumy.",
+      "format": "icu"
+    },
+    "times": {
+      "message": "{count, plural, one {# raz} few {# razy} many {# razy} other {# razy}}",
+      "format": "icu"
+    },
+    "saw_it_n": {
+      "message": "{count, plural, one {Widziano # raz} few {Widziano # razy} many {Widziano # razy} other {Widziano # razy}}",
+      "format": "icu"
+    },
+    "tile_activity": "Pokazane prezentacje",
+    "tile_presentations": "Prezentacje kończące się podpisem",
+    "tile_people": "Kto pokazuje",
+    "opened": "Otwarto",
+    "played": "Odtworzono",
+    "looked_at": "Obejrzano",
+    "tapped": "Kliknięto",
+    "answered": "Odpowiedziano",
+    "slides": "Slajdy",
+    "what_was_used": "Co otwarto",
+    "choices": "Wybory",
+    "saw_it": {
+      "message": "{part} widziało",
+      "format": "icu"
+    },
+    "stopped_here": {
+      "message": "{part} zatrzymało się tu",
+      "format": "icu"
+    },
+    "too_few": "za mało",
+    "holds": "Najdłużej zatrzymuje",
+    "loses": "Tu najwięcej rezygnuje",
+    "whole": "Cała prezentacja",
+    "compare_needs": {
+      "message": "Potrzeba {n} z każdej: {signed} podpisane, {not} niepodpisane",
+      "format": "icu"
+    },
+    "no_difference": "Brak wyraźnej różnicy",
+    "in_sittings": {
+      "message": "W {n} z {of} prezentacji",
+      "format": "icu"
+    },
+    "extras": "Dodatki",
+    "chosen_by": {
+      "message": "Wybrano przez {n} z {of} klientów",
+      "format": "icu"
+    },
+    "signed_with": {
+      "message": "Podpisano z tym: {n}",
+      "format": "icu"
+    },
+    "n_signed": {
+      "message": "{n} podpisano",
+      "format": "icu"
+    },
+    "signed_n_of": {
+      "message": "{n} podpisano",
+      "format": "icu"
+    },
+    "when_they_sign": "Kiedy podpisują",
+    "everyone": "Wszyscy",
+    "signed_or_not": "Podpisano czy nie",
+    "removed": {
+      "message": "Już nie ma: {names}",
+      "format": "icu"
+    },
+    "show_less": "Pokaż mniej",
+    "show_all": {
+      "message": "Pokaż wszystkie {n}",
+      "format": "icu"
+    },
+    "slide_of": {
+      "message": "Slajd {n} z {of}",
+      "format": "icu"
+    },
+    "previous": "Poprzedni slajd",
+    "next": "Następny slajd",
+    "saw": "Widziano",
+    "finished": "Ukończono",
+    "stopped": "Zatrzymano tu",
+    "came_back": "Powroty",
+    "on_it": "Na tym slajdzie",
+    "slide": "Slajd",
+    "tried": {
+      "message": "{count, plural, one {Wypróbowano # raz} few {Wypróbowano # razy} many {Wypróbowano # razy} other {Wypróbowano # razy}}",
+      "format": "icu"
+    },
+    "activity": "Aktywność",
+    "presentations": "Prezentacje",
+    "people": "Osoby",
+    "days": "Dni",
+    "last_shown": "Ostatnio pokazano",
+    "signed_of": {
+      "message": "{n} podpisano",
+      "format": "icu"
+    },
+    "presentation": "Prezentacja",
+    "archived": "Zarchiwizowano",
+    "presenting": "W trakcie prezentacji",
+    "has_stopped": "Zakończono prezentowanie",
+    "has_stopped_tip": "Pokazywano wcześniej, potem nie",
+    "person": "Osoba",
+    "stopped_since": {
+      "message": "{count, plural, one {Ostatnio {day}, # raz wcześniej} few {Ostatnio {day}, # razy wcześniej} many {Ostatnio {day}, # razy wcześniej} other {Ostatnio {day}, # razy wcześniej}}",
+      "format": "icu"
+    },
+    "today_at": {
+      "message": "Dzisiaj {time}",
+      "format": "icu"
+    },
+    "last_night_at": {
+      "message": "Wczoraj wieczorem {time}",
+      "format": "icu"
+    },
+    "yesterday_at": {
+      "message": "Wczoraj {time}",
+      "format": "icu"
+    },
+    "customer": "Klient",
+    "looking_now": {
+      "message": "{name} ogląda teraz",
+      "format": "icu"
+    },
+    "looked": {
+      "message": "{name} oglądał",
+      "format": "icu"
+    },
+    "was_shown": {
+      "message": "Pokazał {name}",
+      "format": "icu"
+    },
+    "visits": "Odwiedziny prezentacji",
+    "now": "Teraz",
+    "slides_seen": {
+      "message": "{n} z {of} slajdów",
+      "format": "icu"
+    },
+    "again": "Obejrzano ponownie",
+    "tried_out": "Wypróbowano",
+    "no_visits": "Nikt jeszcze nie oglądał",
+    "visits_n": {
+      "message": "{count, plural, one {# odwiedzina} few {# odwiedziny} many {# odwiedzin} other {# odwiedzin}}",
+      "format": "icu"
+    }
+  },
+  "platform-offline": {
+    "sync_presentation_activity": "Aktywność prezentacji"
   }
 }

@@ -1481,7 +1481,10 @@
     "m_74ad498594c0ac": "Indledende input (JSON)",
     "m_bf364e4e682d22": "Gem scopeversion",
     "m_bbad3c5157576d": "Hele planen",
-    "m_9d5f6a454749fd": "Scopeversion gemt. Nye planer bruger denne version."
+    "m_9d5f6a454749fd": "Scopeversion gemt. Nye planer bruger denne version.",
+    "settings_presentations": "Præsentationer",
+    "pres_activity": "Aktivitet",
+    "studio_list_activity": "Aktivitet"
   },
   "equipment": {
     "m_f326bdcd77881a": "Tilgængelig",
@@ -13533,5 +13536,212 @@
       "format": "icu"
     },
     "map_open": "Åbn i Canvassing"
+  },
+  "presentation-activity": {
+    "part_of": {
+      "message": "{part} af {whole}",
+      "format": "icu"
+    },
+    "in_person": "Personligt",
+    "by_link": "Via link",
+    "signed": "Signeret",
+    "not_signed": "Ikke signeret",
+    "last_7": "Sidste 7 dage",
+    "last_30": "Sidste 30 dage",
+    "last_90": "Sidste 90 dage",
+    "last_365": "Sidste 12 måneder",
+    "how": "Hvordan",
+    "outcome": "Resultat",
+    "presented_by": "Præsenteret af",
+    "branch": "Afdeling",
+    "version": "Version",
+    "version_since": {
+      "message": "{version}, fra {day}",
+      "format": "icu"
+    },
+    "back": "Tilbage",
+    "filters": "Filtre",
+    "download": "Download",
+    "remove_filter": {
+      "message": "Fjern {name}",
+      "format": "icu"
+    },
+    "dates": "Datoer",
+    "show": "Vis",
+    "from": "Fra",
+    "to": "Til",
+    "other_dates": "Andre datoer",
+    "download_csv": "Download som CSV",
+    "needs": {
+      "message": "Skal bruge {n}",
+      "format": "icu"
+    },
+    "shown": "Vist",
+    "before": {
+      "message": "{n} før",
+      "format": "icu"
+    },
+    "before_tip": {
+      "message": "Samme antal dage lige før: {n}",
+      "format": "icu"
+    },
+    "typical": "Typisk tid",
+    "typical_tip": "Halvdelen tog kortere, halvdelen længere",
+    "customers": "Kunder",
+    "signed_value": "Signeret værdi",
+    "none": "ingen",
+    "off": "Præsentationsaktivitet er slået fra",
+    "turn_on": "Slå til",
+    "nothing_shown": "Intet blev præsenteret i disse datoer",
+    "setting": "Præsentationsaktivitet",
+    "setting_tip": {
+      "message": "Registrerer hvilke slides der ses og hvor længe, hvad der åbnes og vælges. Aldrig hvad nogen skriver eller hvilken enhed det er. Gemmes i {days} dage, derefter kun totaler.",
+      "format": "icu"
+    },
+    "times": {
+      "message": "{count, plural, one {# gang} other {# gange}}",
+      "format": "icu"
+    },
+    "saw_it_n": {
+      "message": "{count, plural, one {Set # gang} other {Set # gange}}",
+      "format": "icu"
+    },
+    "tile_activity": "Præsentationer vist",
+    "tile_presentations": "Præsentationer der signeres",
+    "tile_people": "Hvem præsenterer",
+    "opened": "Åbnet",
+    "played": "Afspillet",
+    "looked_at": "Set",
+    "tapped": "Tappet",
+    "answered": "Besvaret",
+    "slides": "Slides",
+    "what_was_used": "Hvad blev åbnet",
+    "choices": "Valg",
+    "saw_it": {
+      "message": "{part} så den",
+      "format": "icu"
+    },
+    "stopped_here": {
+      "message": "{part} stoppede her",
+      "format": "icu"
+    },
+    "too_few": "for få",
+    "holds": "Holder længst",
+    "loses": "Flest stopper her",
+    "whole": "Hele præsentationen",
+    "compare_needs": {
+      "message": "Skal bruge {n} af hver: {signed} signeret, {not} ikke signeret endnu",
+      "format": "icu"
+    },
+    "no_difference": "Ingen klar forskel",
+    "in_sittings": {
+      "message": "I {n} af {of} præsentationer",
+      "format": "icu"
+    },
+    "extras": "Ekstra",
+    "chosen_by": {
+      "message": "Valgt af {n} af {of} kunder",
+      "format": "icu"
+    },
+    "signed_with": {
+      "message": "Signeret med den: {n}",
+      "format": "icu"
+    },
+    "n_signed": {
+      "message": "{n} signeret",
+      "format": "icu"
+    },
+    "signed_n_of": {
+      "message": "{n} signeret",
+      "format": "icu"
+    },
+    "when_they_sign": "Når de signerer",
+    "everyone": "Alle",
+    "signed_or_not": "Signeret eller ej",
+    "removed": {
+      "message": "Ikke længere i den: {names}",
+      "format": "icu"
+    },
+    "show_less": "Vis færre",
+    "show_all": {
+      "message": "Vis alle {n}",
+      "format": "icu"
+    },
+    "slide_of": {
+      "message": "Slide {n} af {of}",
+      "format": "icu"
+    },
+    "previous": "Forrige slide",
+    "next": "Næste slide",
+    "saw": "Så den",
+    "finished": "Færdig",
+    "stopped": "Stoppede her",
+    "came_back": "Ser hver",
+    "on_it": "På denne slide",
+    "slide": "Slide",
+    "tried": {
+      "message": "{count, plural, one {Prøvet # gang} other {Prøvet # gange}}",
+      "format": "icu"
+    },
+    "activity": "Aktivitet",
+    "presentations": "Præsentationer",
+    "people": "Personer",
+    "days": "Dage",
+    "last_shown": "Sidst vist",
+    "signed_of": {
+      "message": "{n} signeret",
+      "format": "icu"
+    },
+    "presentation": "Præsentation",
+    "archived": "Arkiveret",
+    "presenting": "Præsenterer",
+    "has_stopped": "Stoppet med at præsentere",
+    "has_stopped_tip": "Præsenteret i dagene lige før disse, og ikke siden",
+    "person": "Person",
+    "stopped_since": {
+      "message": "{count, plural, one {Sidst {day}, # gang før} other {Sidst {day}, # gange før}}",
+      "format": "icu"
+    },
+    "today_at": {
+      "message": "I dag {time}",
+      "format": "icu"
+    },
+    "last_night_at": {
+      "message": "I nat {time}",
+      "format": "icu"
+    },
+    "yesterday_at": {
+      "message": "I går {time}",
+      "format": "icu"
+    },
+    "customer": "Kunde",
+    "looking_now": {
+      "message": "{name} ser på den nu",
+      "format": "icu"
+    },
+    "looked": {
+      "message": "{name} så",
+      "format": "icu"
+    },
+    "was_shown": {
+      "message": "Præsenteret af {name}",
+      "format": "icu"
+    },
+    "visits": "Præsentationsbesøg",
+    "now": "Nu",
+    "slides_seen": {
+      "message": "{n} af {of} slides",
+      "format": "icu"
+    },
+    "again": "Set igen",
+    "tried_out": "Prøvet",
+    "no_visits": "Ingen har set endnu",
+    "visits_n": {
+      "message": "{count, plural, one {# besøg} other {# besøg}}",
+      "format": "icu"
+    }
+  },
+  "platform-offline": {
+    "sync_presentation_activity": "Præsentationsaktivitet"
   }
 }

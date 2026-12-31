@@ -1481,7 +1481,10 @@
     "m_74ad498594c0ac": "Pradinės įvestys (JSON)",
     "m_bf364e4e682d22": "Išsaugoti darbų apimties versiją",
     "m_bbad3c5157576d": "Visas planas",
-    "m_9d5f6a454749fd": "Darbų apimties versija išsaugota. Naujuose planuose bus naudojama ši versija."
+    "m_9d5f6a454749fd": "Darbų apimties versija išsaugota. Naujuose planuose bus naudojama ši versija.",
+    "settings_presentations": "Pristatymai",
+    "pres_activity": "Veikla",
+    "studio_list_activity": "Veikla"
   },
   "equipment": {
     "m_f326bdcd77881a": "Laisva",
@@ -13533,5 +13536,212 @@
       "format": "icu"
     },
     "map_open": "Atidaryti „Canvassing“"
+  },
+  "presentation-activity": {
+    "part_of": {
+      "message": "{part} iš {whole}",
+      "format": "icu"
+    },
+    "in_person": "Asmeniškai",
+    "by_link": "Per nuorodą",
+    "signed": "Pasirašyta",
+    "not_signed": "Nepasirašyta",
+    "last_7": "Paskutinės 7 dienos",
+    "last_30": "Paskutinės 30 dienų",
+    "last_90": "Paskutinės 90 dienų",
+    "last_365": "Paskutiniai 12 mėnesių",
+    "how": "Kaip",
+    "outcome": "Rezultatas",
+    "presented_by": "Pateikė",
+    "branch": "Filialas",
+    "version": "Versija",
+    "version_since": {
+      "message": "{version}, nuo {day}",
+      "format": "icu"
+    },
+    "back": "Atgal",
+    "filters": "Filtrai",
+    "download": "Atsisiųsti",
+    "remove_filter": {
+      "message": "Pašalinti {name}",
+      "format": "icu"
+    },
+    "dates": "Datos",
+    "show": "Rodyti",
+    "from": "Nuo",
+    "to": "Iki",
+    "other_dates": "Kitos datos",
+    "download_csv": "Atsisiųsti kaip CSV",
+    "needs": {
+      "message": "Reikia {n}",
+      "format": "icu"
+    },
+    "shown": "Parodyta",
+    "before": {
+      "message": "{n} prieš",
+      "format": "icu"
+    },
+    "before_tip": {
+      "message": "Tiek pat dienų prieš: {n}",
+      "format": "icu"
+    },
+    "typical": "Tipiškas laikas",
+    "typical_tip": "Pusei užtruko mažiau, pusei daugiau",
+    "customers": "Klientai",
+    "signed_value": "Pasirašyta vertė",
+    "none": "nėra",
+    "off": "Pristatymo veikla išjungta",
+    "turn_on": "Įjungti",
+    "nothing_shown": "Šiomis datomis niekas nepateikta",
+    "setting": "Pristatymo veikla",
+    "setting_tip": {
+      "message": "Įrašo, kurias skaidres žiūri ir kiek laiko, kas atidaroma ir kas pasirenkama. Niekada ne tai, ką kas rašo ar kieno įrenginys. Saugoma {days} dienas, tada tik bendros sumos.",
+      "format": "icu"
+    },
+    "times": {
+      "message": "{count, plural, one {# kartą} few {# kartus} other {# kartų}}",
+      "format": "icu"
+    },
+    "saw_it_n": {
+      "message": "{count, plural, one {Matytas # kartą} few {Matytas # kartus} other {Matytas # kartų}}",
+      "format": "icu"
+    },
+    "tile_activity": "Pateikti pristatymai",
+    "tile_presentations": "Pristatymai, kurie pasirašomi",
+    "tile_people": "Kas pateikia",
+    "opened": "Atidaryta",
+    "played": "Paleista",
+    "looked_at": "Peržiūrėta",
+    "tapped": "Bakstelėta",
+    "answered": "Atsakyta",
+    "slides": "Skaidrės",
+    "what_was_used": "Kas atidaryta",
+    "choices": "Pasirinkimai",
+    "saw_it": {
+      "message": "{part} matė",
+      "format": "icu"
+    },
+    "stopped_here": {
+      "message": "{part} sustojo čia",
+      "format": "icu"
+    },
+    "too_few": "per mažai",
+    "holds": "Laiko ilgiausiai",
+    "loses": "Daugiausia sustoja čia",
+    "whole": "Visas pristatymas",
+    "compare_needs": {
+      "message": "Reikia {n} kiekvieno: {signed} pasirašyta, {not} nepasirašyta kol kas",
+      "format": "icu"
+    },
+    "no_difference": "Aiškaus skirtumo nėra",
+    "in_sittings": {
+      "message": "{n} iš {of} pristatymų",
+      "format": "icu"
+    },
+    "extras": "Papildymai",
+    "chosen_by": {
+      "message": "Pasirinko {n} iš {of} klientų",
+      "format": "icu"
+    },
+    "signed_with": {
+      "message": "Pasirašė su juo: {n}",
+      "format": "icu"
+    },
+    "n_signed": {
+      "message": "{n} pasirašė",
+      "format": "icu"
+    },
+    "signed_n_of": {
+      "message": "{n} pasirašė",
+      "format": "icu"
+    },
+    "when_they_sign": "Kai pasirašo",
+    "everyone": "Visi",
+    "signed_or_not": "Pasirašė ar ne",
+    "removed": {
+      "message": "Jau nebėra: {names}",
+      "format": "icu"
+    },
+    "show_less": "Rodyti mažiau",
+    "show_all": {
+      "message": "Rodyti visus {n}",
+      "format": "icu"
+    },
+    "slide_of": {
+      "message": "Skaidrė {n} iš {of}",
+      "format": "icu"
+    },
+    "previous": "Ankstesnė skaidrė",
+    "next": "Kita skaidrė",
+    "saw": "Matė",
+    "finished": "Baigė",
+    "stopped": "Sustojo čia",
+    "came_back": "Žiūri kiekvieną",
+    "on_it": "Šioje skaidrėje",
+    "slide": "Skaidrė",
+    "tried": {
+      "message": "{count, plural, one {Bandė # kartą} few {Bandė # kartus} other {Bandė # kartų}}",
+      "format": "icu"
+    },
+    "activity": "Veikla",
+    "presentations": "Pristatymai",
+    "people": "Žmonės",
+    "days": "Dienos",
+    "last_shown": "Paskutinį kartą rodyta",
+    "signed_of": {
+      "message": "{n} pasirašė",
+      "format": "icu"
+    },
+    "presentation": "Pristatymas",
+    "archived": "Archyvuota",
+    "presenting": "Pateikia",
+    "has_stopped": "Nebepateikia",
+    "has_stopped_tip": "Pateikė dienomis prieš tai, bet ne nuo tada",
+    "person": "Asmuo",
+    "stopped_since": {
+      "message": "{count, plural, one {Paskutinį kartą {day}, # kartą prieš} few {Paskutinį kartą {day}, # kartus prieš} other {Paskutinį kartą {day}, # kartų prieš}}",
+      "format": "icu"
+    },
+    "today_at": {
+      "message": "Šiandien {time}",
+      "format": "icu"
+    },
+    "last_night_at": {
+      "message": "Vakar vakare {time}",
+      "format": "icu"
+    },
+    "yesterday_at": {
+      "message": "Vakar {time}",
+      "format": "icu"
+    },
+    "customer": "Klientas",
+    "looking_now": {
+      "message": "{name} dabar žiūri",
+      "format": "icu"
+    },
+    "looked": {
+      "message": "{name} žiūrėjo",
+      "format": "icu"
+    },
+    "was_shown": {
+      "message": "Pateikė {name}",
+      "format": "icu"
+    },
+    "visits": "Pristatymo apsilankymai",
+    "now": "Dabar",
+    "slides_seen": {
+      "message": "{n} iš {of} skaidrių",
+      "format": "icu"
+    },
+    "again": "Žiūrėta dar kartą",
+    "tried_out": "Bandyta",
+    "no_visits": "Dar niekas nežiūrėjo",
+    "visits_n": {
+      "message": "{count, plural, one {# apsilankymas} few {# apsilankymai} other {# apsilankymų}}",
+      "format": "icu"
+    }
+  },
+  "platform-offline": {
+    "sync_presentation_activity": "Pristatymo veikla"
   }
 }

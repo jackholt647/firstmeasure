@@ -1481,7 +1481,10 @@
     "m_74ad498594c0ac": "Første inndata (JSON)",
     "m_bf364e4e682d22": "Lagre arbeidsomfangversjon",
     "m_bbad3c5157576d": "Hele planen",
-    "m_9d5f6a454749fd": "Arbeidsomfangversjon lagret. Nye planer bruker denne versjonen."
+    "m_9d5f6a454749fd": "Arbeidsomfangversjon lagret. Nye planer bruker denne versjonen.",
+    "settings_presentations": "Presentasjoner",
+    "pres_activity": "Aktivitet",
+    "studio_list_activity": "Aktivitet"
   },
   "equipment": {
     "m_f326bdcd77881a": "Tilgjengelig",
@@ -13541,5 +13544,212 @@
       "format": "icu"
     },
     "map_open": "Åpne i Canvassing"
+  },
+  "presentation-activity": {
+    "part_of": {
+      "message": "{part} av {whole}",
+      "format": "icu"
+    },
+    "in_person": "Personlig",
+    "by_link": "Via lenke",
+    "signed": "Signert",
+    "not_signed": "Ikke signert",
+    "last_7": "Siste 7 dager",
+    "last_30": "Siste 30 dager",
+    "last_90": "Siste 90 dager",
+    "last_365": "Siste 12 måneder",
+    "how": "Hvordan",
+    "outcome": "Resultat",
+    "presented_by": "Presentert av",
+    "branch": "Avdeling",
+    "version": "Versjon",
+    "version_since": {
+      "message": "{version}, fra {day}",
+      "format": "icu"
+    },
+    "back": "Tilbake",
+    "filters": "Filtre",
+    "download": "Last ned",
+    "remove_filter": {
+      "message": "Fjern {name}",
+      "format": "icu"
+    },
+    "dates": "Datoer",
+    "show": "Vis",
+    "from": "Fra",
+    "to": "Til",
+    "other_dates": "Andre datoer",
+    "download_csv": "Last ned som CSV",
+    "needs": {
+      "message": "Trenger {n}",
+      "format": "icu"
+    },
+    "shown": "Vist",
+    "before": {
+      "message": "{n} før",
+      "format": "icu"
+    },
+    "before_tip": {
+      "message": "Samme antall dager rett før: {n}",
+      "format": "icu"
+    },
+    "typical": "Typisk tid",
+    "typical_tip": "Halvparten tok mindre, halvparten tok mer",
+    "customers": "Kunder",
+    "signed_value": "Signert verdi",
+    "none": "ingen",
+    "off": "Presentasjonsaktivitet er av",
+    "turn_on": "Slå på",
+    "nothing_shown": "Ingenting ble vist i disse datoene",
+    "setting": "Presentasjonsaktivitet",
+    "setting_tip": {
+      "message": "Registrerer hvilke lysbilder som blir sett på og hvor lenge, hva som åpnes og hva som velges. Aldri hva noen skriver eller hvilken enhet det er. Lagres i {days} dager, deretter bare totalene.",
+      "format": "icu"
+    },
+    "times": {
+      "message": "{count, plural, one {# gang} other {# ganger}}",
+      "format": "icu"
+    },
+    "saw_it_n": {
+      "message": "{count, plural, one {Sett # gang} other {Sett # ganger}}",
+      "format": "icu"
+    },
+    "tile_activity": "Presentasjoner vist",
+    "tile_presentations": "Presentasjoner som signeres",
+    "tile_people": "Hvem presenterer",
+    "opened": "Åpnet",
+    "played": "Spilt av",
+    "looked_at": "Sett på",
+    "tapped": "Tappet",
+    "answered": "Besvart",
+    "slides": "Lysbilder",
+    "what_was_used": "Hva ble åpnet",
+    "choices": "Valg",
+    "saw_it": {
+      "message": "{part} så det",
+      "format": "icu"
+    },
+    "stopped_here": {
+      "message": "{part} stoppet her",
+      "format": "icu"
+    },
+    "too_few": "for få",
+    "holds": "Holder lengst",
+    "loses": "Flest stopper her",
+    "whole": "Hele presentasjonen",
+    "compare_needs": {
+      "message": "Trenger {n} av hver: {signed} signert, {not} ikke signert så langt",
+      "format": "icu"
+    },
+    "no_difference": "Ingen tydelig forskjell",
+    "in_sittings": {
+      "message": "I {n} av {of} presentasjoner",
+      "format": "icu"
+    },
+    "extras": "Ekstra",
+    "chosen_by": {
+      "message": "Valgt av {n} av {of} kunder",
+      "format": "icu"
+    },
+    "signed_with": {
+      "message": "Signert med det: {n}",
+      "format": "icu"
+    },
+    "n_signed": {
+      "message": "{n} signert",
+      "format": "icu"
+    },
+    "signed_n_of": {
+      "message": "{n} signert",
+      "format": "icu"
+    },
+    "when_they_sign": "Når de signerer",
+    "everyone": "Alle",
+    "signed_or_not": "Signert eller ikke",
+    "removed": {
+      "message": "Ikke lenger i den: {names}",
+      "format": "icu"
+    },
+    "show_less": "Vis mindre",
+    "show_all": {
+      "message": "Vis alle {n}",
+      "format": "icu"
+    },
+    "slide_of": {
+      "message": "Lysbilde {n} av {of}",
+      "format": "icu"
+    },
+    "previous": "Forrige lysbilde",
+    "next": "Neste lysbilde",
+    "saw": "Så det",
+    "finished": "Fullført",
+    "stopped": "Stoppet her",
+    "came_back": "Ser hver",
+    "on_it": "På dette lysbildet",
+    "slide": "Lysbilde",
+    "tried": {
+      "message": "{count, plural, one {Prøvde # gang} other {Prøvde # ganger}}",
+      "format": "icu"
+    },
+    "activity": "Aktivitet",
+    "presentations": "Presentasjoner",
+    "people": "Personer",
+    "days": "Dager",
+    "last_shown": "Sist vist",
+    "signed_of": {
+      "message": "{n} signert",
+      "format": "icu"
+    },
+    "presentation": "Presentasjon",
+    "archived": "Arkivert",
+    "presenting": "Presenterer",
+    "has_stopped": "Stoppet å presentere",
+    "has_stopped_tip": "Presentert i dagene rett før disse, og ikke siden",
+    "person": "Person",
+    "stopped_since": {
+      "message": "{count, plural, one {Sist {day}, # gang før} other {Sist {day}, # ganger før}}",
+      "format": "icu"
+    },
+    "today_at": {
+      "message": "I dag {time}",
+      "format": "icu"
+    },
+    "last_night_at": {
+      "message": "I går kveld {time}",
+      "format": "icu"
+    },
+    "yesterday_at": {
+      "message": "I går {time}",
+      "format": "icu"
+    },
+    "customer": "Kunde",
+    "looking_now": {
+      "message": "{name} ser på det nå",
+      "format": "icu"
+    },
+    "looked": {
+      "message": "{name} så",
+      "format": "icu"
+    },
+    "was_shown": {
+      "message": "Presentert av {name}",
+      "format": "icu"
+    },
+    "visits": "Presentasjonsbesøk",
+    "now": "Nå",
+    "slides_seen": {
+      "message": "{n} av {of} lysbilder",
+      "format": "icu"
+    },
+    "again": "Sett på igjen",
+    "tried_out": "Prøvd",
+    "no_visits": "Ingen har sett ennå",
+    "visits_n": {
+      "message": "{count, plural, one {# besøk} other {# besøk}}",
+      "format": "icu"
+    }
+  },
+  "platform-offline": {
+    "sync_presentation_activity": "Presentasjonsaktivitet"
   }
 }

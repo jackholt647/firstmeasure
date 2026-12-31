@@ -1481,7 +1481,10 @@
     "m_74ad498594c0ac": "Entradas iniciales (JSON)",
     "m_bf364e4e682d22": "Guardar versión del alcance",
     "m_bbad3c5157576d": "Plan completo",
-    "m_9d5f6a454749fd": "Versión del alcance guardada. Los planes nuevos usarán esta versión."
+    "m_9d5f6a454749fd": "Versión del alcance guardada. Los planes nuevos usarán esta versión.",
+    "settings_presentations": "Presentaciones",
+    "pres_activity": "Actividad",
+    "studio_list_activity": "Actividad"
   },
   "equipment": {
     "m_f326bdcd77881a": "Disponible",
@@ -13494,5 +13497,212 @@
       "format": "icu"
     },
     "map_open": "Abrir en Canvassing"
+  },
+  "presentation-activity": {
+    "part_of": {
+      "message": "{part} de {whole}",
+      "format": "icu"
+    },
+    "in_person": "En persona",
+    "by_link": "Por enlace",
+    "signed": "Firmado",
+    "not_signed": "No firmado",
+    "last_7": "Últimos 7 días",
+    "last_30": "Últimos 30 días",
+    "last_90": "Últimos 90 días",
+    "last_365": "Últimos 12 meses",
+    "how": "Cómo",
+    "outcome": "Resultado",
+    "presented_by": "Presentado por",
+    "branch": "Sucursal",
+    "version": "Versión",
+    "version_since": {
+      "message": "{version}, desde {day}",
+      "format": "icu"
+    },
+    "back": "Atrás",
+    "filters": "Filtros",
+    "download": "Descargar",
+    "remove_filter": {
+      "message": "Quitar {name}",
+      "format": "icu"
+    },
+    "dates": "Fechas",
+    "show": "Mostrar",
+    "from": "Desde",
+    "to": "Hasta",
+    "other_dates": "Otras fechas",
+    "download_csv": "Descargar como CSV",
+    "needs": {
+      "message": "Necesita {n}",
+      "format": "icu"
+    },
+    "shown": "Mostrado",
+    "before": {
+      "message": "{n} antes",
+      "format": "icu"
+    },
+    "before_tip": {
+      "message": "El mismo número de días justo antes: {n}",
+      "format": "icu"
+    },
+    "typical": "Tiempo típico",
+    "typical_tip": "La mitad tardó menos, la mitad más",
+    "customers": "Clientes",
+    "signed_value": "Valor firmado",
+    "none": "ninguno",
+    "off": "La actividad de presentación está desactivada",
+    "turn_on": "Activar",
+    "nothing_shown": "No se presentó nada en estas fechas",
+    "setting": "Actividad de presentación",
+    "setting_tip": {
+      "message": "Registra qué diapositivas se ven y cuánto tiempo, qué se abre y qué se elige. Nunca lo que se escribe ni de qué dispositivo se trata. Se guarda {days} días, luego solo los totales.",
+      "format": "icu"
+    },
+    "times": {
+      "message": "{count, plural, one {# vez} other {# veces}}",
+      "format": "icu"
+    },
+    "saw_it_n": {
+      "message": "{count, plural, one {Visto # vez} other {Visto # veces}}",
+      "format": "icu"
+    },
+    "tile_activity": "Presentaciones mostradas",
+    "tile_presentations": "Presentaciones que firman",
+    "tile_people": "Quién presenta",
+    "opened": "Abierto",
+    "played": "Reproducido",
+    "looked_at": "Visto",
+    "tapped": "Pulsado",
+    "answered": "Respondido",
+    "slides": "Diapositivas",
+    "what_was_used": "Qué se abrió",
+    "choices": "Elecciones",
+    "saw_it": {
+      "message": "{part} lo vio",
+      "format": "icu"
+    },
+    "stopped_here": {
+      "message": "{part} paró aquí",
+      "format": "icu"
+    },
+    "too_few": "muy pocos",
+    "holds": "Mantiene más tiempo",
+    "loses": "La mayoría para aquí",
+    "whole": "Toda la presentación",
+    "compare_needs": {
+      "message": "Necesita {n} de cada uno: {signed} firmados, {not} sin firmar",
+      "format": "icu"
+    },
+    "no_difference": "Sin diferencia clara",
+    "in_sittings": {
+      "message": "En {n} de {of} presentaciones",
+      "format": "icu"
+    },
+    "extras": "Extras",
+    "chosen_by": {
+      "message": "Elegido por {n} de {of} clientes",
+      "format": "icu"
+    },
+    "signed_with": {
+      "message": "Firmado con él: {n}",
+      "format": "icu"
+    },
+    "n_signed": {
+      "message": "{n} firmados",
+      "format": "icu"
+    },
+    "signed_n_of": {
+      "message": "{n} firmados",
+      "format": "icu"
+    },
+    "when_they_sign": "Cuándo firman",
+    "everyone": "Todos",
+    "signed_or_not": "Firmado o no",
+    "removed": {
+      "message": "Ya no está: {names}",
+      "format": "icu"
+    },
+    "show_less": "Mostrar menos",
+    "show_all": {
+      "message": "Mostrar todo {n}",
+      "format": "icu"
+    },
+    "slide_of": {
+      "message": "Diapositiva {n} de {of}",
+      "format": "icu"
+    },
+    "previous": "Diapositiva anterior",
+    "next": "Diapositiva siguiente",
+    "saw": "Lo vio",
+    "finished": "Terminó",
+    "stopped": "Paró aquí",
+    "came_back": "Visto cada",
+    "on_it": "En esta diapositiva",
+    "slide": "Diapositiva",
+    "tried": {
+      "message": "{count, plural, one {Probado # vez} other {Probado # veces}}",
+      "format": "icu"
+    },
+    "activity": "Actividad",
+    "presentations": "Presentaciones",
+    "people": "Personas",
+    "days": "Días",
+    "last_shown": "Última vez mostrado",
+    "signed_of": {
+      "message": "{n} firmados",
+      "format": "icu"
+    },
+    "presentation": "Presentación",
+    "archived": "Archivado",
+    "presenting": "Presentando",
+    "has_stopped": "Dejó de presentar",
+    "has_stopped_tip": "Se presentó justo antes de estos días, y no desde entonces",
+    "person": "Persona",
+    "stopped_since": {
+      "message": "{count, plural, one {Último el {day}, # vez antes} other {Último el {day}, # veces antes}}",
+      "format": "icu"
+    },
+    "today_at": {
+      "message": "Hoy {time}",
+      "format": "icu"
+    },
+    "last_night_at": {
+      "message": "Anoche {time}",
+      "format": "icu"
+    },
+    "yesterday_at": {
+      "message": "Ayer {time}",
+      "format": "icu"
+    },
+    "customer": "Cliente",
+    "looking_now": {
+      "message": "{name} lo está viendo ahora",
+      "format": "icu"
+    },
+    "looked": {
+      "message": "{name} lo vio",
+      "format": "icu"
+    },
+    "was_shown": {
+      "message": "Presentado por {name}",
+      "format": "icu"
+    },
+    "visits": "Visitas a presentaciones",
+    "now": "Ahora",
+    "slides_seen": {
+      "message": "{n} de {of} diapositivas",
+      "format": "icu"
+    },
+    "again": "Visto de nuevo",
+    "tried_out": "Probado",
+    "no_visits": "Nadie lo ha visto aún",
+    "visits_n": {
+      "message": "{count, plural, one {# visita} other {# visitas}}",
+      "format": "icu"
+    }
+  },
+  "platform-offline": {
+    "sync_presentation_activity": "Actividad de presentación"
   }
 }

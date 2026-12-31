@@ -4964,7 +4964,10 @@
     "studio_make_failed": "That could not be made.",
     "studio_new_folder": "New Folder",
     "studio_make_more": "Upload examples or more options",
-    "m_7fdeab3b4a5138": "messages"
+    "m_7fdeab3b4a5138": "messages",
+    "settings_presentations": "Presentations",
+    "pres_activity": "Activity",
+    "studio_list_activity": "Activity"
   },
   "equipment": {
     "m_f326bdcd77881a": "Available",
@@ -27139,7 +27142,8 @@
     "m_e2f688300156b9": "Weather Report",
     "m_ab3df34a8730df": "Receipt",
     "m_db97f048cd99aa": "Required",
-    "m_9c9b98b1f4e8c9": "Document"
+    "m_9c9b98b1f4e8c9": "Document",
+    "sync_presentation_activity": "Presentation activity"
   },
   "camera-capture": {
     "waiting_upload": "Saved on this device. Uploads when you are back online."
@@ -31099,5 +31103,209 @@
       "format": "icu"
     },
     "map_open": "Open in Canvassing"
+  },
+  "presentation-activity": {
+    "part_of": {
+      "message": "{part} of {whole}",
+      "format": "icu"
+    },
+    "in_person": "In person",
+    "by_link": "By link",
+    "signed": "Signed",
+    "not_signed": "Not signed",
+    "last_7": "Last 7 days",
+    "last_30": "Last 30 days",
+    "last_90": "Last 90 days",
+    "last_365": "Last 12 months",
+    "how": "How",
+    "outcome": "Outcome",
+    "presented_by": "Presented by",
+    "branch": "Branch",
+    "version": "Version",
+    "version_since": {
+      "message": "{version}, from {day}",
+      "format": "icu"
+    },
+    "back": "Back",
+    "filters": "Filters",
+    "download": "Download",
+    "remove_filter": {
+      "message": "Remove {name}",
+      "format": "icu"
+    },
+    "dates": "Dates",
+    "show": "Show",
+    "from": "From",
+    "to": "To",
+    "other_dates": "Other dates",
+    "download_csv": "Download as CSV",
+    "needs": {
+      "message": "Needs {n}",
+      "format": "icu"
+    },
+    "shown": "Shown",
+    "before": {
+      "message": "{n} before",
+      "format": "icu"
+    },
+    "before_tip": {
+      "message": "The same number of days just before: {n}",
+      "format": "icu"
+    },
+    "typical": "Typical time",
+    "typical_tip": "Half took less, half took more",
+    "customers": "Customers",
+    "signed_value": "Signed value",
+    "none": "none",
+    "off": "Presentation activity is off",
+    "turn_on": "Turn on",
+    "nothing_shown": "Nothing was presented in these dates",
+    "setting": "Presentation activity",
+    "setting_tip": {
+      "message": "Records which slides are looked at and for how long, what is opened and what is chosen. Never what somebody types or whose device it is. Kept for {days} days, then only the totals.",
+      "format": "icu"
+    },
+    "times": {
+      "message": "{count, plural, one {# time} other {# times}}",
+      "format": "icu"
+    },
+    "saw_it_n": {
+      "message": "{count, plural, one {Seen # time} other {Seen # times}}",
+      "format": "icu"
+    },
+    "tile_activity": "Presentations shown",
+    "tile_presentations": "Presentations that sign",
+    "tile_people": "Who presents",
+    "opened": "Opened",
+    "played": "Played",
+    "looked_at": "Looked at",
+    "tapped": "Tapped",
+    "answered": "Answered",
+    "slides": "Slides",
+    "what_was_used": "What was opened",
+    "choices": "Choices",
+    "saw_it": {
+      "message": "{part} saw it",
+      "format": "icu"
+    },
+    "stopped_here": {
+      "message": "{part} stopped here",
+      "format": "icu"
+    },
+    "too_few": "too few",
+    "holds": "Holds longest",
+    "loses": "Most stop here",
+    "whole": "Whole presentation",
+    "compare_needs": {
+      "message": "Needs {n} of each: {signed} signed, {not} not signed so far",
+      "format": "icu"
+    },
+    "no_difference": "No clear difference",
+    "in_sittings": {
+      "message": "In {n} of {of} presentations",
+      "format": "icu"
+    },
+    "extras": "Extras",
+    "chosen_by": {
+      "message": "Chosen by {n} of {of} customers",
+      "format": "icu"
+    },
+    "signed_with": {
+      "message": "Signed with it: {n}",
+      "format": "icu"
+    },
+    "n_signed": {
+      "message": "{n} signed",
+      "format": "icu"
+    },
+    "signed_n_of": {
+      "message": "{n} signed",
+      "format": "icu"
+    },
+    "when_they_sign": "When they sign",
+    "everyone": "Everyone",
+    "signed_or_not": "Signed or not",
+    "removed": {
+      "message": "No longer in it: {names}",
+      "format": "icu"
+    },
+    "show_less": "Show less",
+    "show_all": {
+      "message": "Show all {n}",
+      "format": "icu"
+    },
+    "slide_of": {
+      "message": "Slide {n} of {of}",
+      "format": "icu"
+    },
+    "previous": "Previous slide",
+    "next": "Next slide",
+    "saw": "Saw it",
+    "finished": "Finished",
+    "stopped": "Stopped here",
+    "came_back": "Looks each",
+    "on_it": "On this slide",
+    "slide": "Slide",
+    "tried": {
+      "message": "{count, plural, one {Tried # time} other {Tried # times}}",
+      "format": "icu"
+    },
+    "activity": "Activity",
+    "presentations": "Presentations",
+    "people": "People",
+    "days": "Days",
+    "last_shown": "Last shown",
+    "signed_of": {
+      "message": "{n} signed",
+      "format": "icu"
+    },
+    "presentation": "Presentation",
+    "archived": "Archived",
+    "presenting": "Presenting",
+    "has_stopped": "Stopped presenting",
+    "has_stopped_tip": "Presented in the days just before these, and not since",
+    "person": "Person",
+    "stopped_since": {
+      "message": "{count, plural, one {Last on {day}, # time before} other {Last on {day}, # times before}}",
+      "format": "icu"
+    },
+    "today_at": {
+      "message": "Today {time}",
+      "format": "icu"
+    },
+    "last_night_at": {
+      "message": "Last night {time}",
+      "format": "icu"
+    },
+    "yesterday_at": {
+      "message": "Yesterday {time}",
+      "format": "icu"
+    },
+    "customer": "Customer",
+    "looking_now": {
+      "message": "{name} is looking at it now",
+      "format": "icu"
+    },
+    "looked": {
+      "message": "{name} looked",
+      "format": "icu"
+    },
+    "was_shown": {
+      "message": "Presented by {name}",
+      "format": "icu"
+    },
+    "visits": "Presentation visits",
+    "now": "Now",
+    "slides_seen": {
+      "message": "{n} of {of} slides",
+      "format": "icu"
+    },
+    "again": "Looked at again",
+    "tried_out": "Tried",
+    "no_visits": "Nobody has looked yet",
+    "visits_n": {
+      "message": "{count, plural, one {# visit} other {# visits}}",
+      "format": "icu"
+    }
   }
 }
