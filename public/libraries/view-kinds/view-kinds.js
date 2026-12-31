@@ -28,6 +28,11 @@
     return values ? String(message).replace(/\{(\w+)\}/g, (match, name) => values[name] ?? match) : message;
   };
   const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+  /** A person's face: their picture, or their initials on a colour of their own. */
+  function face(person, name = ''){
+    const full = text(person?.name), words = full.split(/\s+/).filter(Boolean), hue = [...(full || '?')].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % 360;
+    return person?.avatar ? `<span class="fmvk-face ${name}"><img src="${esc(person.avatar)}" alt="" loading="lazy"></span>` : `<span class="fmvk-face ${name}" style="background:hsl(${hue},45%,42%)" aria-hidden="true">${esc(((words[0]?.[0] || '?') + (words.length > 1 ? words.at(-1)[0] : '')).toUpperCase())}</span>`;
+  }
   const reduced = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   // ---- Styles: the shared pieces, then each kind's own, once per document ---------------------------------------
@@ -41,6 +46,8 @@
 .fmvk-wait{display:grid;place-items:center;height:56px;color:var(--vk-muted)}
 .fmvk-empty{display:grid;place-items:center;align-content:center;gap:10px;min-height:min(320px,60cqh);padding:32px;text-align:center;color:var(--vk-muted);font-weight:600}
 .fmvk-empty i{font-size:30px;opacity:.5}
+.fmvk-face{display:grid;place-items:center;flex:none;border-radius:50%;overflow:hidden;color:#fff;font-size:12px;font-weight:700;letter-spacing:.02em}
+.fmvk-face img{width:100%;height:100%;object-fit:cover}
 .fmvk-size{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 10px;border-radius:9px;color:var(--fm-text-3,#667085)}
 .fmvk-size[hidden]{display:none}
 .fmvk-size i:first-child{font-size:11px}
@@ -321,5 +328,5 @@
   const movable = (id, key) => !!kinds.get(id)?.move && arr(kinds.get(id).moves).includes(key);
   const move = (id, { row, ...to }) => kinds.get(id).move(row, to);
 
-  window.FirstMateViewKinds = { register, movable, move, has: (id) => kinds.has(id), mount, openRow, api, pager, whenNear, byDay, dayKey, dayLabel, clock, rulesOf, ruleOf, valueOf, setRule, sizeOf, setSize, sizeControl, TILE_WIDTH, ROW_HEIGHT, justify, shapeOf, library, popover, menu, addStyles, reduced, el, esc, text, arr, L };
+  window.FirstMateViewKinds = { register, movable, move, has: (id) => kinds.has(id), mount, openRow, api, pager, whenNear, byDay, dayKey, dayLabel, clock, face, rulesOf, ruleOf, valueOf, setRule, sizeOf, setSize, sizeControl, TILE_WIDTH, ROW_HEIGHT, justify, shapeOf, library, popover, menu, addStyles, reduced, el, esc, text, arr, L };
 })();

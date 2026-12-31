@@ -38,7 +38,7 @@ const photosInput = z.object({
 }).strict();
 const activityInput = z.object({
   ...who, words: who.words.describe("Words in what happened. A job or a person has a field of its own."),
-  about: z.array(z.enum(Object.keys(ACTIVITY_CATEGORIES) as [string, ...string[]])).max(4).optional().describe("Only these: money, documents, schedule, work."),
+  about: z.array(z.enum(Object.keys(ACTIVITY_CATEGORIES) as [string, ...string[]])).max(Object.keys(ACTIVITY_CATEGORIES).length).optional().describe("Only these: leads, customers (messages, the customer portal, reviews), money, documents, schedule, work."),
   limit: z.number().int().min(1).max(100).default(40)
 }).strict();
 

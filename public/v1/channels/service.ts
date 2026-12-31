@@ -52,6 +52,7 @@ import {
   readAttachmentRecord,
   writeChannelsMeta,
   readMessageRecord,
+  readMessageRecords,
   readMessageBySequence,
   readMessageTranslation,
   removeChannelMember,
@@ -187,6 +188,15 @@ function messageVisibleTo(message: MessageRow, ctx: PlatformAuthContext, groups:
   const mentioned = message.mention_users.some((user) => cleanText(user.id || user.user_id) === ctx.userId);
   if (mentioned) return true;
   return message.audience.some((group) => groups.includes(group));
+}
+
+/** The words of project notes, short, by message id: only those this person may read. The caller has checked the project. */
+export async function readableNotes(ctx: PlatformAuthContext, ids: string[]): Promise<Map<string, string>> {
+  if (!await can(ctx, "channels.project_notes")) return new Map();
+  const groups = viewerAudienceGroups(ctx);
+  return new Map((await readMessageRecords(ctx.orgId, ids))
+    .filter(note => note.metadata.project_note === true && !note.deleted_at && messageVisibleTo(note, ctx, groups))
+    .map(note => [note.id, note.text.replace(/\s+/g, " ").trim().slice(0, 280)] as const).filter(([, words]) => words));
 }
 
 /** A project note's explicit department audience reuses the resource access boundary. */
