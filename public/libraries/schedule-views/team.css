@@ -78,6 +78,16 @@
 :is(.fst-stop,.fst-bar,.fst-li).lifted{opacity:.35}
 .fst.placing .fst-track{cursor:crosshair}
 .fst .fst-off-btn{flex:none;display:grid;place-items:center;width:18px;height:18px;margin-left:auto;padding:0;border:0;border-radius:5px;background:transparent;color:var(--fsv-text-3);cursor:pointer;font-size:10.5px}
+.fst .fst-dayoff{flex:none;display:grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:7px;background:transparent;color:var(--fsv-text-3);cursor:pointer;font-size:12px;transition:opacity .15s var(--fsv-ease),background-color .15s var(--fsv-ease)}
+.fst .fst-dayoff:hover{background:var(--chip);color:var(--fsv-text)}
+.fst .fst-dayoff.on{color:var(--fsv-text-2)}
+.fst .fst-dayoff:disabled{opacity:.4}
+.fst-one-head .fst-dayoff{width:40px;height:40px;font-size:14px}
+/* With a mouse it shows over the end of the name, on the row pointed at. */
+@media (hover:hover){
+  .fst-who .fst-dayoff:not(.on){position:absolute;right:6px;background:var(--soft);opacity:0}
+  .fst-row:hover .fst-dayoff,.fst .fst-dayoff:focus-visible{opacity:1}
+}
 .fst .fst-off-btn:hover{background:var(--fsv-surface);color:var(--bad)}
 @container stop (max-width:104px){
   .fst-stop:not(.whole) .fst-n{position:absolute;left:5px;top:4px;width:15px;height:15px;font-size:9.5px}

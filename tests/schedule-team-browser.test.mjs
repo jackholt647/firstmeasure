@@ -45,7 +45,7 @@ function installSource() {
       lanes: ({ equipment = false } = {}) => (options.empty ? [] : equipment ? [...lanes, van] : lanes),
       departments: () => [], typesShown: () => ({ sales: true, production: true, other: true }),
       // Bob works from noon; nothing limits the others.
-      availability: (key, day) => (key === 'organization_user:bob' ? { status: 'part', available: [{ from: `${day}T17:00:00Z`, until: `${day}T22:00:00Z` }] } : null),
+      availability: (key, day) => (key === 'resource_group:crew' && source.off ? { status: 'off', available: [] } : key === 'organization_user:bob' ? { status: 'part', available: [{ from: `${day}T17:00:00Z`, until: `${day}T22:00:00Z` }] } : null),
       doubleBooked: Views.doubleBooked, warnings: () => '', placing: () => source.picked, forecast: () => null, waiting: () => [],
       routes: {
         drive: () => (from, to) => drives[`${from}>${to}`] ?? null,
@@ -57,6 +57,7 @@ function installSource() {
         create(target) { calls.push(['create', stamp(target.start), stamp(target.end), target.assignee]); },
         async place(target) { calls.push(['place', stamp(target.start), target.assignee]); },
         async holdEquipment(id, from, to) { calls.push(['equipment', id, from, to]); },
+        async toggleAvailability(key, day) { calls.push(['day off', key, day]); source.off = !source.off; source.ping(); },
         open(id) { calls.push(['open', id]); }
       }
     };
@@ -165,6 +166,20 @@ test('an empty hour makes an event, picked work goes there, a tap opens, and rea
 });
 
 const PLAN = { ok: true, status: 'ready', drive_minutes: { before: 95, after: 40 }, routes: [], left_out: [{ event_id: 'Pine', project_title: 'Pine roof', reason: 'locked' }], changes: [{ event_id: 'Free', project_id: 'p_Free', project_title: 'Free roof', start_at: '2027-01-04T18:00:00.000Z', end_at: '2027-01-04T19:00:00.000Z', from: '', to: BOB, to_name: 'Bob Ray', event_revision: 0 }] };
+test('the button beside a name gives the day off and takes it back; read only has none', async (t) => {
+  const p = await page(t), button = p.locator('[data-dayoff="resource_group:crew"]');
+  for (const off of ['true', 'false']) {
+    await p.locator('.fst-row[data-lane="resource_group:crew"] .fst-who').hover();
+    await button.click();
+    await p.waitForFunction((on) => document.querySelector('[data-dayoff="resource_group:crew"]').getAttribute('aria-pressed') === on, off);
+    assert.deepEqual(await calls(p), [['day off', 'resource_group:crew', '2027-01-04']]);
+    assert.equal(await p.locator('.fst-row.off').count(), off === 'true' ? 1 : 0);
+  }
+  assert.equal(await p.locator('.fst-row.none [data-dayoff]').count(), 0);
+  const still = await page(t, { options: { readOnly: true } });
+  assert.equal(await still.locator('[data-dayoff]').count(), 0);
+});
+
 const planRoute = (p) => p.evaluate(() => window.view.header().actions.find((action) => action.id === 'plan').run());
 
 test('Plan route shows ghosts, the driving and what is left out; Apply is one call, Discard and a change drop it', async (t) => {

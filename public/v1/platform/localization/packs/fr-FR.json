@@ -6386,7 +6386,9 @@
       "message": "{count, plural, one {# élément commence maintenant trop tôt} other {# éléments commencent maintenant trop tôt}}",
       "format": "icu"
     },
-    "sch_link_one_job": "Seules les parties d'un seul chantier peuvent être liées"
+    "sch_link_one_job": "Seules les parties d'un seul chantier peuvent être liées",
+    "sch_day_off": "Repos",
+    "sch_day_on": "Travail"
   },
   "settings": {
     "m_a54bc20fe42cea": " Chargement de votre tableau…",
@@ -16631,6 +16633,10 @@
       "message": "{count, plural, one {# jour de retard} other {# jours de retard}}",
       "format": "icu"
     },
-    "team_map_none": "La carte n'a pas chargé"
+    "team_map_none": "La carte n'a pas chargé",
+    "team_day_on": "Marquer travaillé",
+    "team_day_off": "Mettre en repos",
+    "day_off": "Repos",
+    "day_on": "Travail"
   }
 }

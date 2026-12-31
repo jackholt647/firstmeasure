@@ -6314,7 +6314,9 @@
       "message": "{count, plural, one {# elemento inizia ora troppo presto} other {# elementi iniziano ora troppo presto}}",
       "format": "icu"
     },
-    "sch_link_one_job": "È possibile collegare solo parti di un lavoro"
+    "sch_link_one_job": "È possibile collegare solo parti di un lavoro",
+    "sch_day_off": "Giorno libero",
+    "sch_day_on": "Lavorativo"
   },
   "settings": {
     "m_a54bc20fe42cea": " Caricamento della bacheca…",
@@ -16455,6 +16457,10 @@
       "message": "{count, plural, one {# giorno di ritardo} other {# giorni di ritardo}}",
       "format": "icu"
     },
-    "team_map_none": "La mappa non si è caricata"
+    "team_map_none": "La mappa non si è caricata",
+    "team_day_on": "Rendi lavorativo",
+    "team_day_off": "Dai giorno libero",
+    "day_off": "Giorno libero",
+    "day_on": "Lavorativo"
   }
 }
