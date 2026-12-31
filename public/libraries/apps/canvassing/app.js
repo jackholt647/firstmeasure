@@ -34,7 +34,7 @@
   const fmtText = (text, vars) => String(text).replace(/\{(\w+)\}/g, (match, name) => vars && vars[name] != null ? String(vars[name]) : match);
   const runtime = window.FirstMateEmbeddableApps;
   const NS = window.FirstMateCanvassing = window.FirstMateCanvassing || {};
-  const STYLE_REV = '20261230-storms';
+  const STYLE_REV = '20261231-dock';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const PHONE = '(max-width: 820px)';
   const AREA_DEBOUNCE_MS = 350;
@@ -140,6 +140,9 @@
     S.ready = new Promise((resolve) => { markReady = resolve; });
     const root = document.createElement('div');
     root.className = 'cv-app' + (S.trayOpen ? ' is-tray-open' : '');
+    // The docked assistant floats over the map as a panel like the tray, beside it (GP-809, docs/architecture/
+    // assistant-dock.md); it sets --fma-dock-inset-left/right here and canvassing.css moves everything over.
+    root.dataset.fmaDockEdge = 'float';
     const icon = (name) => `<i class="fas ${name}" aria-hidden="true"></i>`;
     const ctl = (attr, fa, label, extra = '') => `<button type="button" class="cv-ctl" ${attr} aria-label="${esc(label)}" data-fm-tooltip="${esc(label)}" ${extra}>${icon(fa)}</button>`;
     const search = (attr) => `<label class="cv-search">${icon('fa-magnifying-glass')}<input ${attr} type="search" placeholder="${esc(L('m_b8cf20a8534aaa', 'Search an address'))}" autocomplete="off" enterkeyhint="search"></label>`;
@@ -147,7 +150,7 @@
       <section class="cv-map">
         <div class="cv-map-host" data-cv-map></div>
       </section>
-      <aside class="cv-tray" data-cv-tray aria-label="${esc(L('ui_tray', 'Canvassing'))}">
+      <aside class="cv-tray" data-cv-tray data-fma-dock-match aria-label="${esc(L('ui_tray', 'Canvassing'))}">
         <div class="cv-tray-head">
           ${search('data-cv-search')}
           <button type="button" class="cv-tray-toggle" data-cv-tray-toggle aria-label="${esc(L('ui_hide_tray', 'Hide the list'))}">${icon('fa-chevron-left')}</button>
@@ -414,6 +417,8 @@
         if (S.trayOpen && tray?.offsetWidth) insets.left = tray.offsetWidth + 34;
         const panel = $('[data-cv-panel]');
         if (S.panel && !S.panel.win && panel?.offsetWidth) insets.right = panel.offsetWidth + 34 + 56; // and the map buttons beside it
+        const dock = (side) => parseFloat(root.style.getPropertyValue(`--fma-dock-inset-${side}`)) || 0; // the assistant's
+        insets.left += dock('left'); insets.right += dock('right');
       }
       if (!$('[data-cv-dl-bar]').hidden) insets.bottom += 90;
       const storm = S.storms?.height() || 0;
@@ -425,6 +430,7 @@
     }
     function onResize(){ syncTabInk(); syncInsets(); }
     window.addEventListener('resize', onResize);
+    window.addEventListener('fm:assistant:dock-column', syncInsets);
 
     /* ---------- Hover: a row and its pin light up together ---------- */
     function setHot(id, from){
@@ -2049,6 +2055,7 @@
         document.removeEventListener('visibilitychange', onVisibility);
         document.removeEventListener('click', onDocumentClick);
         window.removeEventListener('resize', onResize);
+        window.removeEventListener('fm:assistant:dock-column', syncInsets);
         clearTimeout(S.cameraTimer);
         finishClosing();
         window.removeEventListener('fm:canvassing:open-door-list', onOpenListEvent);

@@ -451,6 +451,33 @@ test('desktop: the doors in view grouped by outcome in the floating tray, outcom
   } finally { await browser.close(); }
 });
 
+test('desktop: the docked assistant floats over the map beside the tray, and everything on that side moves over (GP-809)', async () => {
+  const browser = await chromium.launch({ executablePath: CHROME });
+  try {
+    const { page, errors } = await openCanvassing(browser, { width: 1600, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await mount(page);
+    await page.waitForSelector('.cv-list .cv-row[data-door=d2]');
+    // What platform-assistant.js (placeFloating) looks for, and what it sets.
+    assert.equal(await page.locator('.cv-app[data-fma-dock-edge="float"] > .cv-tray[data-fma-dock-match]').count(), 1);
+    const dock = (left, right) => page.evaluate(([left, right]) => {
+      const root = document.querySelector('.cv-app');
+      root.style.setProperty('--fma-dock-inset-left', `${left}px`); root.style.setProperty('--fma-dock-inset-right', `${right}px`);
+      window.dispatchEvent(new CustomEvent('fm:assistant:dock-column'));
+      const box = (selector) => { const r = document.querySelector(selector).getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(1600 - r.right) }; };
+      return { tray: box('.cv-tray').left, reopen: getComputedStyle(document.querySelector('.cv-reopen')).left, controls: box('.cv-controls').right, locate: box('.cv-locate').right, panel: document.querySelector('.cv-panel.is-open') ? box('.cv-panel').right : null };
+    }, [left, right]);
+    assert.deepEqual(await dock(0, 0), { tray: 12, reopen: '12px', controls: 12, locate: 12, panel: null });
+    assert.deepEqual(await dock(412, 0), { tray: 424, reopen: '424px', controls: 12, locate: 12, panel: null });
+    assert.deepEqual(await dock(0, 412), { tray: 12, reopen: '12px', controls: 424, locate: 424, panel: null });
+    await page.click('.cv-row[data-door=d2]');
+    await page.waitForSelector('.cv-panel.is-open .cv-outcome');
+    assert.deepEqual(await dock(0, 412), { tray: 12, reopen: '12px', controls: 828, locate: 828, panel: 424 }, 'a door\'s panel opens beside the assistant');
+    assert.deepEqual(await dock(0, 0), { tray: 12, reopen: '12px', controls: 416, locate: 416, panel: 12 }, 'and goes back when it closes');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 test('phone: a door-knocking list — Lists button, list mode on the map, Next door, a knock ticks it off, skip, realtime patches, leave', async () => {
   const browser = await chromium.launch({ executablePath: CHROME });
   const shots = process.env.CANVASSING_SHOTS;
