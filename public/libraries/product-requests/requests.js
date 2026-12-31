@@ -385,6 +385,10 @@
 
     draft.view = { update, progress, sent: showSent, changed: () => { try { options.onChange?.(valueOf(draft)); } catch (error) { console.error('[requests]', error); } } };
     const mine = draft.view;
+    // Its own width decides how it is laid out. Watched here, not with a container query: Chrome can leave a container's
+    // contents without any height when it first shows in the phone's sheet.
+    const room = root.ResizeObserver ? new root.ResizeObserver(([entry]) => { const wide = entry.contentRect.width; if (!wide) return; el.classList.toggle('is-narrow', wide <= 270); el.classList.toggle('is-tight', wide <= 200); }) : null;
+    room?.observe(el);
     // Drawn once it is styled, so it never shows bare.
     el.style.visibility = 'hidden';
     host.append(el);
@@ -397,6 +401,7 @@
         if (gone) return;
         gone = true;
         clearTimeout(timer);
+        room?.disconnect();
         root.visualViewport?.removeEventListener('resize', keyboard);
         if (draft.view === mine) { draft.view = null; draft.sent = null; if (draft.note && draft.note.retry !== 'send' && draft.note.retry !== 'files') draft.note = null; }
         el.remove();
