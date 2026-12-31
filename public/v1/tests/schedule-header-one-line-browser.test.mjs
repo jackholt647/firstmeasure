@@ -58,6 +58,7 @@ for (const actions of [false, true]) test(`one line at every width${actions ? ',
   }
   assert.ok(folded && !labels, 'the narrowest header is icons and one menu');
   await page.locator('.psh-viewmenu>summary').click();
+  await page.waitForFunction(() => document.querySelector('.psh-viewmenu .psh-pop button').innerText.trim());
   assert.deepEqual(await page.locator('.psh-viewmenu .psh-pop button').evaluateAll((nodes) => nodes.map((node) => `${node.innerText.trim()}:${node.getAttribute('aria-checked')}`)),
     ['Calendar:true', 'Routing:false', 'Timeline:false', 'Day:false', '4 Day:false', 'Week:true', 'Month:false']);
   await page.close();
