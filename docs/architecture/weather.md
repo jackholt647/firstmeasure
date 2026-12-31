@@ -108,7 +108,9 @@ Provider `weather` (`weather/publication.ts`). Reads only, for people, the assis
 | `weather.house_history` | Every storm at a project, contact, door, address or point |
 | `weather.customers_hit` | Past customers hit since their last job was sold, with `total` and `with_phone` counted for the reader. Says a phone number exists, never the number |
 
-The assistant's recipe is the how-to `work_hail_storm`. Its suggested questions are config library data
+The assistant's recipe is the how-to `work_hail_storm`. For the forecast it is `check_the_forecast`: look now, or
+watch it with the person's own scheduled agent. An ordinary rule on a schedule reads the forecast with a program
+(`scope.code.run.v1`) for a named place or the rule's project; only hail has an event of its own. Its suggested questions are config library data
 (`guided_tab_faqs/portal.canvassing`, `guided_tab_faqs/portal.crm`), each offered only while `stormFacts` says it has an
 answer.
 
