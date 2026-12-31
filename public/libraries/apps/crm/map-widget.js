@@ -24,7 +24,7 @@
   const MAP_TYPE_STORAGE_KEY = 'fm_projects_map_type_v1';
   const COLLAPSED_STORAGE_KEY = 'fm_crm_map_collapsed_v1';
   /** Narrower than this (px) the list is a sheet from the bottom instead of a column on the left. */
-  const SHEET_BELOW = { full: 700, widget: 460 };
+  const SHEET_BELOW = { full: 700, widget: 640 };
   const COLLAPSED_SCOPE_LIMIT = 50;
   const COLLAPSED_NAME_LIMIT = 200;
   const COLLAPSED_PREFERENCE = 'projects_map_collapsed';

@@ -1376,7 +1376,7 @@
       .fma-msg .fm-markdown-table th,.fma-zoom-markdown .fm-markdown-table th{background:var(--fm-surface-2,#f9fafb);color:var(--fm-text-2,#475467);font-weight:700;}
       .fma-msg .fm-markdown-table tbody tr:last-child td,.fma-zoom-markdown .fm-markdown-table tbody tr:last-child td{border-bottom:0;}
       .fma-msg .fm-markdown-table td[style*="right"],.fma-zoom-markdown .fm-markdown-table td[style*="right"]{white-space:nowrap;}
-      .fma-msg.assistant.failed{background:#fffaeb;border:1px solid #fedf89;color:#93370d;}
+      .fma-msg.assistant.failed{background:var(--fm-warning-soft,#fffaeb);border:1px solid var(--fm-warning-line,#fedf89);color:var(--fm-warning,#93370d);}
       .fma-msg-source{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;padding:0 2px;margin-bottom:-6px;font:inherit;font-size:11.5px;font-weight:700;color:var(--fm-text-3,#667085);cursor:pointer;}
       .fma-msg-source:hover{color:var(--primary-readable,var(--primary,#175cd3));}
       .fma-md-h{font-weight:800;margin:5px 0 2px;}
