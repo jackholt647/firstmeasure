@@ -1586,7 +1586,6 @@
   }
 
   function apptHtml({ event, project, Scheduling, slotMinutes, draft = false, moving = false, selected = false, confirmable = false, menuHtml = '', stackIndex = 0, foreign = false, slotOffset = 0 }){
-    const start = eventStart(Scheduling, event);
     const title = appointmentTitle(project, event);
     const address = event.project_address || project?.address || '';
     const span = Math.max(1, Math.ceil((Number(event.duration_minutes) || 60) / Math.max(1, Number(slotMinutes) || 30)));

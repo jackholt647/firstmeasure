@@ -891,7 +891,6 @@ return { kind, label:projectTitle(eventProject(event), event), start:app.appoint
     const project = selectedScheduleProject();
     if (!Scheduling || !project?.id || !app.appointmentScheduleDraft?.start) return;
     const existing = selectedScheduleEvent();
-    const wasScheduled = !!existing && eventIsScheduled(existing);
     const draftStart = new Date(app.appointmentScheduleDraft.start);
     const eventType = app.schedulingConfig?.event_types?.sales_appointment || {};
     // Lane/menu/popover choice, else the appointment keeps its salesperson.
