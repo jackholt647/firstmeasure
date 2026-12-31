@@ -338,6 +338,7 @@
       versions: null,                // the open version history (version-history.js)
       // template editor
       template: null,
+      settingsWindow: null,          // the settings window while it is open (openSettings): a promise of it
       maker: null,                   // New's workspace (openMaker, GP-707): what to make, beside the agent
       carryThread: '',               // the conversation New's workspace hands to the editor it opens (GP-707)
       templateEditor: null,          // the open template workspace (renderTemplateEditor): its flow, store and editor
@@ -869,29 +870,50 @@
       if (tab === 'messages') void state.messages?.load();
     }
 
+    // Settings (the gear, top right): Documents' settings pages (apps/settings/documents.js, the ones Settings › Documents
+    // has) in the settings window over the open section. Its address is the section `settings`, so a link opens it.
+    function openSettings({ fromRoute = false } = {}){
+      if (state.settingsWindow) return;
+      if (!fromRoute) writeStudioRoute('settings', {}, { source:'documents-studio-settings' });
+      const open = state.settingsWindow = window.FirstMateAppSettings.open('documents', 'tags', {
+        orgId: orgId(),
+        openWebsite: (webSite) => window.Portal?.navigation?.navigate?.({ ...studioRouteForTab('websites'), webSite }, { source: 'templates-settings-domains' }),
+        onClose: () => {
+          if (state.settingsWindow !== open) return;
+          state.settingsWindow = null;
+          if (!state.destroyed && cleanText(window.Portal?.navigation?.read?.()?.studioSection) === 'settings') writeStudioRoute(state.tab, {}, { source:'documents-studio-settings-close', replace:true });
+        }
+      }).catch((error) => {
+        if (state.settingsWindow === open) state.settingsWindow = null;
+        showToast(globalThis.PlatformLanguage?.text("documents", "studio_settings", "Settings") ?? "Settings", errorMessage(error, 'Settings could not be opened.'), false);
+        return null;
+      });
+    }
+    function closeSettings(){ const open = state.settingsWindow; state.settingsWindow = null; void open?.then((modal) => modal?.close()); }
+
     // The studio header's buttons, bound once per drawn header; each reads the open section when clicked.
     function bindStudioHeader(header){
       if (!header) return;
       header.addEventListener('click', (event) => {
         const target = event.target.closest('button');
         if (!target || !header.contains(target) || target.hasAttribute('data-collapsed')) return;
-        if (target.dataset.tab != null || target.hasAttribute('data-studio-settings')) {
-          openTab(target.dataset.tab != null ? target.dataset.tab : 'settings');
-        } else if (target.hasAttribute('data-folder-menu')) {
+        if (target.dataset.tab != null) openTab(target.dataset.tab);
+        else if (target.hasAttribute('data-studio-settings')) openSettings();
+        else if (target.hasAttribute('data-folder-menu')) {
           const folder = currentFolder();
           if (folder && folder.system !== true) { event.preventDefault(); event.stopPropagation(); openFolderActionsMenu(target, folder); }
         } else if (target.hasAttribute('data-studio-new')) openStudioNew(target);
       });
     }
 
-    // "New" makes what the open section holds. Settings holds no items, so there it asks what to make.
+    // "New" makes what the open section holds; on Brand it asks what to make.
     function openStudioNew(trigger){
       const lt = (key, fallback) => globalThis.PlatformLanguage?.text("documents", key, fallback) ?? fallback;
       if (isFolderTab()) { const folder = currentFolder(); if (folder) void openMaker(`folder:${folder.id}`); return; }
       if (['websites', 'forms', 'presentations'].includes(state.tab) || (state.tab === 'messages' && state.messages?.makes().length)) { void openMaker(state.tab); return; }
       if (state.tab === 'workflows' && canWorkflows()) { if (scriptsOnly) openNewWorkflowModal(); else void openMaker('workflows'); return; }
       if (stripTab(state.tab) === 'brand-kit' && capabilityEnabled('documents.theme_authoring')) { void openMaker('themes'); return; }
-      if (state.tab !== 'brand-kit' && state.tab !== 'settings') { void openMaker('templates'); return; }
+      if (state.tab !== 'brand-kit') { void openMaker('templates'); return; }
       const folders = arrayValue(state.folders).filter((folder) => folder.system === true || canCreateFolders());
       openFloatingMenu(trigger, [
         { icon:'fa-file-invoice', label:lt('studio_new_document', 'Document'), onSelect:() => void openMaker('templates') },
@@ -1239,7 +1261,7 @@
       ];
       const openFolder = currentFolder();
       // The tools are the same on every section, so the header never changes width when the section does: one "New"
-      // (it creates what the open section holds; on Settings it asks what to make; a folder is one of its choices) and the
+      // (it creates what the open section holds; on Brand it asks what to make; a folder is one of its choices) and the
       // Settings gear, always last (top right). The only
       // section-specific tool, a custom folder's actions, is always drawn and slides open or shut (CSS, data-collapsed).
       const tool = (attribute, icon, label, { primary = false, collapsed = false, iconOnly = false } = {}) => `<button type="button" class="fmdx-studio-tool${primary ? ' primary' : ''}${iconOnly ? ' icon-only' : ''}" ${attribute} aria-label="${esc(label)}" data-fm-tooltip="${esc(label)}"${collapsed ? ' data-collapsed aria-hidden="true" tabindex="-1"' : ''}><i class="fas ${icon}" aria-hidden="true"></i><span class="fmdx-studio-tool-label">${esc(label)}</span></button>`;
@@ -1247,7 +1269,7 @@
       const tools = [
         tool(`data-folder-menu="${esc(customFolderOpen ? openFolder.id : '')}"`, 'fa-ellipsis', lt('m_a93919b739869a', 'Folder actions'), { collapsed:!customFolderOpen }),
         tool('data-studio-new', 'fa-plus', lt('studio_new', 'New'), { primary:true }),
-        tool(`data-studio-settings aria-pressed="${state.tab === 'settings'}"`, 'fa-gear', lt('studio_settings', 'Settings'), { iconOnly:true })
+        tool('data-studio-settings aria-haspopup="dialog"', 'fa-gear', lt('studio_settings', 'Settings'), { iconOnly:true })
       ].join('');
       const title = lt('templates_app_title', 'Templates');
       const sectionsLabel = lt('templates_sections_label', 'Templates sections');
@@ -1268,7 +1290,6 @@
       state.listsTab = state.tab;
       if (shell && shell.dataset.signature === signature) {
         shell.querySelectorAll('[data-app-header] [data-tab]').forEach((btn) => btn.setAttribute('aria-current', btn.dataset.tab === stripTab(state.tab) ? 'page' : 'false'));
-        shell.querySelector('[data-studio-settings]')?.setAttribute('aria-pressed', String(state.tab === 'settings'));
         const folderTool = shell.querySelector('[data-folder-menu]');
         if (folderTool) {
           folderTool.dataset.folderMenu = customFolderOpen ? cleanText(openFolder.id) : '';
@@ -1306,7 +1327,6 @@
         else body.innerHTML = `<div class="fmdx-state"><div class="fmdx-spinner"></div></div>`;
         return;
       }
-      if (state.tab === 'settings') { renderStudioSettings(body); return; }
       if (state.tab === 'messages') {
         if (messagesOn === true) renderMessages(body); else body.innerHTML = `<div class="fmdx-state"><div class="fmdx-spinner"></div></div>`;
         return;
@@ -1346,38 +1366,6 @@
     }
     /** Where the open section's cards are. */
     const listHost = () => { const body = root.querySelector('[data-studio-body]'); return body?.querySelector(':scope > [data-brand-page] > [data-brand-themes]') || body; };
-
-    // Settings (the gear, top right): the organization's document settings, a page like the sections'. Tags first.
-    function renderStudioSettings(body){
-      const lt = (key, fallback) => globalThis.PlatformLanguage?.text("documents", key, fallback) ?? fallback;
-      // Laid out like Branding: one card per kind of setting, two to a row where there is room.
-      const card = (key, icon, title, hint = '') => `<section class="fmdx-brand-card fmdx-settings-card-${key}">
-          <h3><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(title)}</span>${hint ? `<button type="button" class="fmdx-settings-hint" aria-label="${esc(hint)}" data-fm-tooltip="${esc(hint)}"><i class="fas fa-circle-info" aria-hidden="true"></i></button>` : ''}</h3>
-          <div class="fmdx-brand-card-body" data-settings-${key}></div>
-        </section>`;
-      const websites = webSectionOn('websites');
-      body.innerHTML = `<div class="fmdx-brand-kit fmdx-studio-settings"><header class="fmdx-brand-head"><h2>${esc(lt('studio_settings', 'Settings'))}</h2></header>
-        <div class="fmdx-brand-grid">
-          ${card('tags', 'fa-tags', lt('tags_title', 'Tags'), lt('tags_settings_hint', 'Tags say what kind of document something is. Documents copy their template’s and workflow’s tags, and automations and notifications can match on them when a document is signed. Renaming keeps a tag’s key, so rules keep working.'))}
-          ${presentationsOn() ? card('activity', 'fa-chart-column', lt('settings_presentations', 'Presentations')) : ''}
-          ${websites ? card('domains', 'fa-globe', lt('settings_domains', 'Domains & Hosting')) : ''}
-        </div></div>`;
-      const tags = body.querySelector('[data-settings-tags]');
-      import(documentModuleUrl('./tag-manager.js'))
-        .then(({ mountTagSettings }) => tags.isConnected && mountTagSettings(tags, orgId()))
-        .catch((error) => { tags.textContent = errorMessage(error, 'Tags could not load.'); });
-      const activity = body.querySelector('[data-settings-activity]');
-      if (activity) Promise.resolve(window.FirstMatePresentationActivity || runtime.need('FirstMatePresentationActivity'))
-        .then((library) => { if (activity.isConnected) library.setting(activity, orgId()); })
-        .catch((error) => { activity.textContent = errorMessage(error, 'Could not load.'); });
-      const domains = body.querySelector('[data-settings-domains]');
-      if (domains) Promise.resolve(runtime.prepare?.('templates.websites'))
-        .then(() => domains.isConnected && window.FirstMateDomainsSettings?.mount({
-          pane: domains, orgId: orgId(), embedded: true, compact: true,
-          onOpenWebsite: (webSite) => window.Portal?.navigation?.navigate?.({ ...studioRouteForTab('websites'), webSite }, { source: 'templates-settings-domains' })
-        }))
-        .catch((error) => { domains.textContent = errorMessage(error, 'Domains could not load.'); });
-    }
 
     function renderTemplateList(body){
       if (!arrayValue(state.templates).some(listed) && !filterOf('template').archived) {
@@ -3693,7 +3681,9 @@
         : 'templates';
       const folderId = cleanText(route?.studioFolder);
       const documentId = cleanText(route?.studioDocument);
-      const nextTab = section === 'folder' && folderId ? `folder:${folderId}` : section;
+      // Settings is a window over the section that is open.
+      if (section === 'settings') openSettings({ fromRoute:true }); else closeSettings();
+      const nextTab = section === 'folder' && folderId ? `folder:${folderId}` : section === 'settings' ? state.tab : section;
 
       if (state.presentation) {
         if (section === 'presentations' && documentId === state.presentation.id) return;

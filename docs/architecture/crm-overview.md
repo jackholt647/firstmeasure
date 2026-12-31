@@ -51,7 +51,7 @@ Styles: `pipeline`: `board` (default) or `flowchart`; `schedule`: `timeline` (de
 back to the default. Changing a widget is an ordinary unsaved view change (Save for everyone /
 Save as new view / Discard), like changing a filter.
 
-Base and preset views keep the layout they have. `blankDraft` (New view) starts on `overview`.
+Base and preset views keep the layout they have. A new view opens on its kind's first usual layout.
 The agent (`crm/assistant.ts`) documents and validates `layout: "overview"` and
 `overview.widgets` in `crm_show` / `crm_save_view`, so "show this as a flowchart" works.
 
@@ -255,7 +255,7 @@ above stays. Nothing is per trade or per organization; it comes from the scopes,
   with no open leads shows only when a rule routes it into this pipeline. At most `MAX_SOURCES` (8), most leads
   first, "No source" after named boards of the same count; past that the smallest fold into one "Other" board
   (`kind: "other"`, routing's default). A display cap, not a shortcut. To attribute raw kinds to real sources, add
-  catalog sources whose rules match them (CRM settings › Sources, e.g. `lead_source.kind equals referral`).
+  catalog sources whose rules match them (Views › Settings › Lead sources, e.g. `lead_source.kind equals referral`).
 - **`color` and `icon`** on every pipeline, stage and outcome. A scope pipeline's are its template's own (set in the
   scope editor; library scopes bring theirs as data); a template with none gets a colour from `MAP_PALETTE` keyed by
   its id (no red or green near Lost and won) and a generic icon. A stage uses its own (`color`/`metadata.color`,
@@ -269,8 +269,8 @@ above stays. Nothing is per trade or per organization; it comes from the scopes,
   another pipeline (`"hands_off"`: Signed starting Roofing, Gutters or Siding). A hand-off from an earlier stage is an
   exit part-way (Appointment sending a lead to an insurance claim or a repair): an outcome with that stage in `from`,
   not the won stage, so the overview places its column after that stage. Nothing is per trade. That stage is the pipeline's won end (Jack, 2026-12-14: there is no separate won status,
-  Signed is won) and carries `won: { count_30d, value_cents }`: the view's rows in this pipeline with `won_at` in the
-  last 30 days, the same count as the Summary widget's "Won in 30 days".
+  Signed is won) and carries `won: { count_30d, value_cents }`: every lead the viewer may see
+  that this pipeline won in the last 30 days, as the Lost lane counts losses (a view usually shows open leads only).
 - **`outcomes[]`**: the ends, `{ id, kind, label, count, value_cents, from, auto_from, from_refs, refs,
   automation_list, pipeline_id?, field_key?, window_days? }`, ordered won, cancelled, lost, pipelines, fields. An
   outcome exists only when something moves a lead there (an exit: an automation, a call script's outcome or a movement
@@ -954,6 +954,37 @@ event types are config library data (kind `schedule_layer`); Scheduling shows th
   drawer on the CRM's own overview, and the project elsewhere.
 - **board** (`columns`, GP-700): the rows in a column per stage (or the view's grouping), read-only cards; with more
   than six columns the empty ones are left out.
+
+## Insight widgets
+
+What a view's rows say as a whole (GP-791): four kinds of the shared pool, drawn by `crm/insight-widgets.js`, for any
+view's overview, any dashboard that gives them a period, and the assistant's answers.
+
+| kind | shows | choices |
+|---|---|---|
+| `attention` | open leads or projects that need someone, by reason: an appointment within 7 days not confirmed, no next step (no appointment and no to-do), too long in their stage, nobody assigned | |
+| `lead_sources` | leads and the won part of them, value, spend, cost per lead and per sale by source | period |
+| `lead_funnel` | how many reached each step and the share that went on | period; compare by source, person, scope or month |
+| `workload` | per person or crew: open leads, to-dos due and overdue, appointments and jobs, and the days they fall on; who has nothing is listed as free | period (days); people or crews |
+
+- **One read counts.** `POST /v1/crm/organizations/:orgId/insights` (`crm/insights.ts`, `readInsight`) answers each kind;
+  the browser adds nothing up. The same read is published as `crm.attention`, `crm.lead_sources` (the catalog itself is `crm.lead_source_catalog`), `crm.lead_funnel` and
+  `crm.workload`, and pool.json's `read` names it, so `dashboard_show_widget` hands the assistant the figures the widget
+  shows. `pick: { key, column }` asks for the rows behind one number.
+- **What it is about.** On an overview: the view as it is filtered right now, with what is tapped over it and the search.
+  Elsewhere: the view the widget names (`options.view_id`), or every lead the person may see. The funnel and the sources
+  leave out the view's rules about outcomes (`withoutOutcomes`): a view of open leads would otherwise have no sales.
+- **Too long in a stage** is against that stage's own usual time: the median of the stays that ended in the last year
+  (`stageStays`), else of the leads in it now, and nothing with fewer than five. Late is more than twice that, and at
+  least two days over. Never a fixed number of days.
+- **Period**: the dashboard's where it has one, else the widget's own, changed from its header.
+- A number opens its rows in a popover (a tray in a narrow dashboard); a row opens its record, and on the CRM they open
+  as a list of their own. What is done to a row that needs attention goes through the shared
+  [list actions](list-actions.md), booking and appointment confirmations.
+- The widget is its own container: `@container crm-in` picks its form, so it is the same at a third of a desktop as on a
+  phone.
+
+Run `tests/crm-insights.test.ts` and `tests/crm-insight-widgets-browser.test.mjs` for changes here.
 
 ## Who owns what (2026-12-10 build)
 

@@ -23,6 +23,9 @@ const KEEP = process.env.CRM_BENCH_KEEP || "";
 const kept = KEEP && existsSync(KEEP) ? JSON.parse(readFileSync(KEEP, "utf8")) as { org: string; cookie: string; csrf: string; root: string } : null;
 // CRM_BENCH_ONLY=<pattern>: time only the reads whose name matches.
 const ONLY = process.env.CRM_BENCH_ONLY ? new RegExp(process.env.CRM_BENCH_ONLY) : null;
+// CRM_BENCH_STAFF=<n>: also n employees, crews and companies with work on the schedule, and money and documents on every
+// project, for the people, money and documents kinds (GP-790).
+const STAFF = Number(process.env.CRM_BENCH_STAFF || 0);
 const RUNS = Number(process.env.CRM_BENCH_RUNS || 3);
 const skip = process.env.CRM_BENCH === "1" ? false : "set CRM_BENCH=1 to run the CRM scale benchmark";
 let storageRoot = "";
@@ -100,6 +103,37 @@ async function cloneLeads(orgId: string, copies: number) {
   console.log(`cloned in ${Math.round((Date.now() - started) / 1000)} s`);
 }
 
+/** Employees, crews and companies with this week's and next week's work; an invoice, a payment, a bill and two documents a project. */
+async function seedStaffMoneyAndDocuments(orgId: string, ownerId: string) {
+  const started = Date.now(), { listDocuments, upsertDocument } = await import("../platform/storage.js");
+  const { createResourceGroup } = await import("../workforce/storage.js"), { createOrganizationConnection } = await import("../connections/storage.js");
+  const { updateProjectData } = await import("../platform/project_document_mutation.js"), { saveAvailabilityEntry } = await import("../assignees/availability.js");
+  const { createTodo } = await import("../work/todos.js"), { backgroundAuthContext } = await import("../platform/auth.js"), boss = await backgroundAuthContext(orgId, ownerId);
+  const ago = (days: number, hour = 0) => new Date(Date.now() - days * 86_400_000 + hour * 3_600_000).toISOString(), user = (i: number) => `bench_user_${i % STAFF}`;
+  const inBatches = async (count: number, run: (i: number) => Promise<unknown>) => { for (let i = 0; i < count; i += 8) await Promise.all(Array.from({ length: Math.min(8, count - i) }, (_, k) => run(i + k))); };
+  await inBatches(STAFF, i => upsertDocument(orgId, "users", { id: user(i), data: { name: `Employee ${i}`, title: i % 3 ? "Installer" : "Estimator", email: `employee${i}@example.test`, status: "active", access_role_ids: [] } } as any));
+  const crews: string[] = [];
+  for (let i = 0; i < Math.ceil(STAFF / 5); i++) crews.push(String((await createResourceGroup(orgId, { name: `Crew ${i}`, kind_id: "crew", branch_id: "default", members: [0, 1, 2].map(k => ({ user_id: user(i * 5 + k), role: "member" })) }) as any).id));
+  for (let i = 0; i < 5; i++) await createOrganizationConnection(orgId, { name: `Company ${i}`, connection_kind: "subcontractor" } as any);
+  for (let i = 0; i < STAFF; i += 6) await saveAvailabilityEntry(orgId, { kind: "block", all_day: false, target: { kind: "assignee", id: `organization_user:${user(i)}` }, from: ago(1), until: ago(-1), category: "vacation" } as any, boss);
+  const projects = (await listDocuments(orgId, "projects")).map(project => String(project.id));
+  await inBatches(projects.length, async i => {
+    const id = projects[i]!, cents = 500_000 + i * 1_000, put = (collection: string, key: string, data: Record<string, unknown>) => upsertDocument(orgId, collection as any, { id: `${key}_${i}`, data: { id: `${key}_${i}`, project_id: id, created_at: ago(30), ...data }, metadata: { project_id: id } } as any);
+    await updateProjectData(orgId, id, data => ({ ...data, events: [...((data.events as any[]) || []), ...[0, 1].map(k => ({ id: `bench_ev_${i}_${k}`, title: "Work", status: "scheduled", start_at: ago(10 - ((i + k * 7) % 20), 1), end_at: ago(10 - ((i + k * 7) % 20), 7),
+      resource_refs: [{ kind: "organization_user", id: user(i + k) }, { kind: "resource_group", id: crews[i % crews.length] }] }))] }));
+    await put("payment_obligations", "ob", { amount_cents: cents, allocated_cents: 100_000, direction: "inbound", status: "partially_paid", label: "Payment", due_rule: "date", due_at: ago(i % 40 - 20).slice(0, 10) });
+    await put("payment_invoices", "inv", { invoice_number: `INV-${i}`, title: "Roof replacement", total_cents: cents, status: "due", obligation_ids: [`ob_${i}`], issue_date: ago(30).slice(0, 10), due_date: ago(i % 40 - 20).slice(0, 10), line_items: [{ id: "l", description: "Roof", quantity: 1, amount_cents: cents }], portal_published_at: ago(30) });
+    await put("payment_transactions", "pay", { amount_cents: 100_000, status: "settled", direction: "inbound", kind: "customer_payment", method: { type: "check", label: "#1" }, received_at: ago(i % 60) });
+    await put("payment_allocations", "al", { payment_id: `pay_${i}`, obligation_id: `ob_${i}`, amount_cents: 100_000, status: "active" });
+    await put("payment_payables", "bill", { amount_cents: 80_000, paid_cents: 0, status: "open", kind: "materials", vendor: { id: `vendor_${i % 9}`, name: `Vendor ${i % 9}` }, due_at: ago(i % 30 - 15).slice(0, 10) });
+    for (const k of [0, 1]) await put("documents", `doc${k}`, { title: k ? "Contract" : "Proposal", document_type: k ? "contract" : "proposal", status: i % 3 ? "sent" : "draft", branch_id: "default", organization_id: orgId, created_by_user_id: user(i), updated_at: ago(i % 30),
+      params: { scope_items: Array.from({ length: 12 }, (_, n) => ({ id: `row_${n}`, description: `Line ${n} with an ordinary amount of text about what is done`, amount_cents: 40_000 })), ...(i % 5 ? {} : { pricing_adjustments: [{ id: "early", description: "Sign early", expires_at: ago(-5), pricing: { formula: "round(rows_subtotal_cents * -10 / 100)" } }] }), terms: "Terms and conditions. ".repeat(400) },
+      output_defs: { customer: { type: "signature", party: "customer", required: true } }, outputs: {}, delivery: i % 3 ? { sent_at: ago(i % 25) } : {} });
+    if (i % 2) await createTodo(orgId, { title: "Call them", project_id: id, assigned_user_ids: [user(i)], due_at: ago(i % 10 - 5) }, boss);
+  });
+  console.log(`staff, money and documents on ${projects.length} projects in ${Math.round((Date.now() - started) / 1000)} s`);
+}
+
 /** The seeded organization: made through the platform's own writers, or the one an earlier run kept. */
 async function seedOrganization(client: ReturnType<typeof createSessionClient>) {
   if (kept) return kept.org;
@@ -109,7 +143,7 @@ async function seedOrganization(client: ReturnType<typeof createSessionClient>) 
     name: "Owner User", company: "CRM Bench Co", organization_id: `org_crmbench_${suffix}`
   });
   const orgId = reg.organization.id as string;
-  await enableExpandedPlatformFixture(orgId, { "crm.views": true, "crm.funnel": true });
+  await enableExpandedPlatformFixture(orgId, { "crm.views": true, "crm.funnel": true, ...(STAFF ? { "platform.money": true, "money.profitability": true, "platform.documents": true } : {}) });
   await client.request("POST", `/v1/crm/organizations/${orgId}/presets/apply`, { industry: "roofing", employees: 12 });
 
   const { listScopeTemplates } = await import("../scopes/storage.js");
@@ -153,6 +187,7 @@ async function seedOrganization(client: ReturnType<typeof createSessionClient>) 
   console.log(`seeded ${LEADS} leads in ${Math.round((Date.now() - started) / 1000)} s`);
 
   if (CLONE > LEADS) await cloneLeads(orgId, Math.ceil(CLONE / LEADS) - 1);
+  if (STAFF) await seedStaffMoneyAndDocuments(orgId, String(reg.user.id));
   if (KEEP) writeFileSync(KEEP, JSON.stringify({ org: orgId, root: storageRoot, ...client.session() }), { mode: 0o600 });
   return orgId;
 }
@@ -177,7 +212,7 @@ test("CRM at scale: time each read", { skip, timeout: 3_600_000 }, async () => {
   const views = (await client.request("GET", `/v1/crm/organizations/${orgId}/views`)).views as any[];
   await time("views (rail)", () => client.request("GET", `/v1/crm/organizations/${orgId}/views`));
   await time("meta", () => client.request("GET", `/v1/crm/organizations/${orgId}/meta`));
-  for (const collection of ["opportunities", "contacts", "follow_ups", "appointments"]) {
+  for (const collection of ["opportunities", "contacts", "follow_ups", "appointments", ...(STAFF ? ["people", "money", "documents"] : [])]) {
     await time(`query ${collection}`, () => client.request("POST", `/v1/crm/organizations/${orgId}/query`, { collection, limit: 200 }));
   }
   const pinned = views.filter(v => v.pinned);

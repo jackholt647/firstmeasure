@@ -133,8 +133,6 @@ button.fmpa-row:focus-visible,.fmpa-visit-head:focus-visible{outline:2px solid v
 .fmpa-live{flex:none;width:8px;height:8px;border-radius:50%;background:#17b26a;animation:fmpa-live 2.4s ease-out infinite}
 @keyframes fmpa-live{0%{box-shadow:0 0 0 0 rgba(23,178,106,.45)}60%,100%{box-shadow:0 0 0 7px rgba(23,178,106,0)}}
 
-.fmpa-setting-host.fms{height:auto;background:none;container-type:normal}
-.fmpa-setting>span:first-child>i{margin-inline-start:5px;color:var(--fm-text-4,#98a2b3);font-size:12px}
 
 /* In a dashboard's tile. */
 .fms.in-widget .fmpa-in{gap:16px;padding:12px 16px 16px}

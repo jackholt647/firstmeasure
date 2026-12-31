@@ -39,8 +39,12 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewp
 </script>
 <script src="/libraries/select-list/select-list.js"></script>
 <script src="/libraries/platform-assistant/platform-assistant.js"></script>
+<script>{ const dock = window.PlatformAssistant.dock, host = dock.host; dock.host = (el, controls) => { window.__dock = controls; return host.call(dock, el, controls); }; }</script>
 <script src="/libraries/apps/automations/app.js"></script>
 </head><body><div id="host"></div></body></html>`;
+
+/** The top bar's assistant button, which is this conversation while the app is open. */
+const toggleChat = async (page) => { await page.evaluate(() => window.__dock.toggle()); await page.waitForTimeout(450); };
 
 /** The inventory routes over a copy of the fixture: PATCH writes title, description and enabled, checking the revision. */
 function server(){
@@ -71,7 +75,8 @@ function server(){
   };
 }
 
-async function withApp(viewport, run, mountOptions = {}){
+/** The app at a size. `chat` has it as somebody who keeps the conversation open sees it. */
+async function withApp(viewport, run, { chat = false, ...mountOptions } = {}){
   const browser = await chromium.launch({ executablePath: CHROME, headless: true });
   const api = server();
   try {
@@ -90,6 +95,7 @@ async function withApp(viewport, run, mountOptions = {}){
       catch { return route.fulfill({ status: 404, body: '' }); }
     });
     await page.goto(`${ORIGIN}/`);
+    if (chat) await page.evaluate(() => localStorage.setItem('fmau:chat', 'open'));
     await page.evaluate((options) => { window.__app = window.FirstMateAutomations.mount(document.getElementById('host'), { orgId: 'org_test', ...options }); return window.__app.ready; }, mountOptions);
     await page.waitForSelector('.fmau-row');
     await run(page, api);
@@ -152,8 +158,15 @@ function assertRevealed(m, label){
 
 test('desktop: the conversation on the page, one header row, thin rows of title and description, groups in order', async () => {
   await withApp({ width: 1600, height: 1000 }, async (page) => {
+    // Closed until it is asked for, as everywhere: no conversation, no ticks to bring a row into it, and rows that still line up.
+    assert.equal(await page.locator('.fma-ws>.fma-ws-chat').isVisible(), false);
+    assert.equal(await page.locator('.fmau-check:visible').count(), 0);
+    const lines = () => page.$$eval('.fmau-row', (rows) => [...new Set(rows.filter((row) => row.checkVisibility() && row.querySelector('.fmau-switch')).map((row) => Math.round(row.querySelector('.fmau-switch').getBoundingClientRect().right)))].length);
+    assert.equal(await lines(), 1, 'every switch is under the one above');
+    await toggleChat(page);
     const chat = await box(page, '.fma-ws>.fma-ws-chat'), content = await box(page, '.fma-ws>.fma-ws-content');
-    assert.ok(chat.width > 240 && chat.x < content.x, `the conversation is open on the left (${chat.x}+${chat.width} vs ${content.x})`);
+    assert.ok(chat.width > 240 && chat.x < content.x, `the conversation opens on the left (${chat.x}+${chat.width} vs ${content.x})`);
+    assert.equal(await lines(), 1);
     assert.equal(await page.$eval('.fma-ws>.fma-ws-chat', (el) => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)', 'no column background of its own');
     assert.equal(await page.$eval('.fmau', (el) => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)', 'the app has no panel background');
     assert.equal(await page.locator('.fma-ws .fma-welcome .hint').evaluateAll((els) => els.filter((el) => el.checkVisibility()).length), 0, 'no big welcome');
@@ -239,7 +252,7 @@ test('filters: where, missing a description, inactive, topic, on/off and text', 
     await page.waitForFunction(() => document.querySelectorAll('.fmau-row').length === 1);
     assert.deepEqual(await rows(page), ['A-J4ES'], 'a code finds its automation');
     assert.equal(await opacity(page, '.fmau-row[data-ref="A-J4ES"] .fmau-ref'), 1, 'and shows the code while searching');
-  });
+  }, { chat: true });
 });
 
 test('a row opens in place, full width, in columns, scrolled into view; describe it, on and off, into the conversation', async () => {
@@ -304,7 +317,7 @@ test('a row opens in place, full width, in columns, scrolled into view; describe
     assert.equal(await page.locator('[data-fmau-expanded]').count(), 0, 'closed, the expanded view goes');
     assert.equal((await page.evaluate(() => window.__app.context())).open_ref, undefined);
     assert.deepEqual(await nativeControls(page), []);
-  });
+  }, { chat: true });
 });
 
 test('groups and stages fold, and stay folded for the person', async () => {
@@ -383,7 +396,7 @@ test('in Settings beside its nav: the conversation narrows first, the header sta
       const title = await box(page, '.fmau-row[data-ref="A-7K3Q"] .fmau-title'), toggle = await box(page, '.fmau-row[data-ref="A-7K3Q"] .fmau-switch');
       assert.ok(Math.abs((toggle.y + toggle.height / 2) - (title.y + title.height / 2)) < 8 && toggle.x > title.x, 'the switch stays on the title line, after it');
       await shot(page, `settings-${viewport.width}`);
-    });
+    }, { chat: true });
   }
 });
 
@@ -406,10 +419,10 @@ test('phone: one side at a time, the header fits, a row opens in place', async (
     }
     assert.deepEqual(await nativeControls(page), []);
     await shot(page, 'phone-390');
-    await page.locator('[data-fmau-chat-show]').click();
+    await toggleChat(page);
     assert.deepEqual(await shown(), ['flex', 'none'], 'Ask the assistant shows the conversation');
     await shot(page, 'phone-390-conversation');
-    await page.locator('[data-fmau-chat-back]').click();
+    await toggleChat(page);
     assert.deepEqual(await shown(), ['none', 'block']);
     await page.locator('.fmau-row[data-ref="A-K9MP"]').click();
     await page.waitForSelector('.fmau-item[data-item="A-K9MP"].open [data-fmau-words]');

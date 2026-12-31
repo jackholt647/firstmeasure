@@ -56,7 +56,7 @@ export function activityCompany(): Promise<Json> {
   return made;
 }
 
-/** The page. `view`: page (at `module` when one is named), visits, strip, tile (`tile`: one dashboard kind) or setting; `who`: member may not compare people or change settings. */
+/** The page. `view`: page (at `module` when one is named), visits, strip or tile (`tile`: one dashboard kind); `who`: member may not compare people or change settings. */
 function pageHtml(org: Json, query: URLSearchParams, theme: string) {
   const has = (key: string) => query.get(key) || "", tile = has("tile"), size = tile ? `width:${has("w") || 520}px;height:${has("h") || 380}px;margin:24px;border:1px solid var(--fm-border);border-radius:14px;overflow:hidden` : "height:100vh";
   return `<!doctype html><html${has("dark") ? ' data-fm-theme="dark"' : ""}><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Presentation activity</title>
@@ -72,7 +72,6 @@ function pageHtml(org: Json, query: URLSearchParams, theme: string) {
       ${tile ? `const dash=document.createElement('script');dash.src='/libraries/apps/presentation-activity/dashboard.js';dash.onload=()=>{const kind=FirstMateDashboard.pool.get?.(${JSON.stringify(tile)})||FirstMateDashboard.pool.definition?.(${JSON.stringify(tile)});window.tile=kind.mount(host,{scope:{organization:orgId,period:${JSON.stringify(has("period") || "last_30_days")}}});};document.head.append(dash);`
       : has("view") === "visits" ? `window.view=core.mountView('visits',host,{orgId},{scope:{project:${JSON.stringify(org.projectId)}}});`
       : has("view") === "strip" ? `host.style.padding='16px';window.view=core.mountView('visits',host,{orgId},{scope:{project:${JSON.stringify(org.projectId)}},params:{strip:true},area:()=>host});`
-      : has("view") === "setting" ? `host.style.padding='24px';window.view=core.setting(host,orgId);`
       : `window.view=core.open(host,{orgId,module:${JSON.stringify(has("module"))},back:()=>places.push('back'),onPlace:(id)=>places.push(id)});`}
     </script></body></html>`;
 }

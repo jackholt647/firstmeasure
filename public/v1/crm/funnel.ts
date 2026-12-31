@@ -3,7 +3,6 @@ import { badRequest, PlatformError } from "../platform/errors.js";
 import { readBranchModule, saveBranchModule, type JsonObject } from "../platform/storage.js";
 import { evaluateConditions, validateConditions } from "../work/conditions.js";
 import { getWorkDatabase } from "../work/storage.js";
-import { spendBySource, readSourceCatalog, withPaths } from "./sources.js";
 
 // The funnel (docs/architecture/crm.md, "The funnel"): an ordered list of milestones,
 // each reached on a project by the first work event that matches one of its `when`
@@ -65,7 +64,7 @@ export async function saveFunnel(orgId: string, value: unknown) {
   return funnel;
 }
 
-type Reached = { at: string; actor: string; assignees: string[] };
+export type Reached = { at: string; actor: string; assignees: string[] };
 export type ProjectMilestones = Map<string, Record<string, Reached>>;
 
 /** Every project's milestones, read from the work event log of the types the funnel names. */
@@ -110,72 +109,33 @@ export function milestoneFields(milestones: ProjectMilestones) {
   return out;
 }
 
-export type FunnelGroup = "source" | "source_kind" | "scope" | "branch" | "month" | "setter" | "rep" | "owner" | "none";
+export type FunnelStep = { id: string; count: number; /** Of the leads that reached the step before (the last one anyone reached), how many also reached this one. */ went_on: number | null; ids: string[] };
+export type FunnelCohort = { key: string; label: string; steps: FunnelStep[] };
 
 /**
- * Counts, rates and costs between milestones for the leads whose first milestone falls in
- * [from, to] (a cohort), grouped by one dimension. Rows come from the opportunities
- * collection so the same access rules apply as in views.
+ * How far leads got: how many reached each step, and of those that reached the step before, how many went on. The
+ * leads are the ones that came in in the period (the caller's choice), in one group each. Every lead has reached the
+ * first step: it is here.
  */
-export async function funnelReport(orgId: string, rows: JsonObject[], milestones: ProjectMilestones, funnel: z.infer<typeof funnelSchema>, input: { from: string; to: string; group: FunnelGroup; owner_field?: string }, people: Map<string, string>) {
-  const first = funnel.milestones[0]?.id;
-  if (!first) return { milestones: [], groups: [], totals: null };
-  const from = Date.parse(`${input.from}T00:00:00Z`), to = Date.parse(`${input.to}T23:59:59Z`);
-  const catalog = withPaths((await readSourceCatalog(orgId)).sources);
-  const sourceLabels = new Map(catalog.map(s => [s.id, s.path_label || s.label]));
-  const { direct: spend } = await spendBySource(orgId, input.from, input.to);
-  const setterMilestone = funnel.milestones.find(m => m.credit === "actor")?.id;
-  const repMilestone = funnel.milestones.find(m => m.credit === "assignee")?.id;
-  type Bucket = { key: string; label: string; counts: Record<string, number>; value_cents: Record<string, number>; project_ids: Record<string, string[]>; spend_cents: number };
-  const buckets = new Map<string, Bucket>();
-  const keyFor = (row: JsonObject, reached: Record<string, Reached>): [string, string] => {
-    switch (input.group) {
-      case "source": { const id = text(row.source_id); return [id || "none", id ? (sourceLabels.get(id) || id) : "No source"]; }
-      case "source_kind": { const k = text(row.source_kind); return [k || "none", k ? k.replace(/_/g, " ") : "Unknown"]; }
-      case "scope": return [text(row.scope_template_id) || "none", text(row.scope_name) || "No scope yet"];
-      case "branch": return [text(row.branch_id) || "default", text(row.branch_id) || "default"];
-      case "month": { const at = reached[first]?.at || text(row.created_at); return [at.slice(0, 7) || "unknown", at.slice(0, 7) || "Unknown"]; }
-      case "setter": { const u = setterMilestone ? reached[setterMilestone]?.actor : ""; return [u || "none", u ? (people.get(u) || u) : "Not set"]; }
-      case "rep": { const u = repMilestone ? reached[repMilestone]?.assignees[0] : ""; return [u || "none", u ? (people.get(u) || u) : "No rep"]; }
-      case "owner": { const v = text(input.owner_field ? row[input.owner_field] : ""); return [v || "none", v ? (people.get(v) || v) : "No owner"]; }
-      default: return ["all", "All leads"];
-    }
+export function funnelCohorts(rows: JsonObject[], milestones: ProjectMilestones, funnel: { milestones: Milestone[] }, groupOf: (row: JsonObject, reached: Record<string, Reached>) => { key: string; label: string }) {
+  const steps = funnel.milestones, groups = new Map<string, { label: string; reached: Set<string>[] }>();
+  const add = (key: string, label: string, id: string, reached: Record<string, Reached>) => {
+    let group = groups.get(key);
+    if (!group) groups.set(key, group = { label, reached: steps.map(() => new Set<string>()) });
+    steps.forEach((step, i) => { if (!i || reached[step.id]) group!.reached[i]!.add(id); });
+  };
+  const shape = (key: string, group: { label: string; reached: Set<string>[] }): FunnelCohort => {
+    let before: Set<string> | null = null;
+    return { key, label: group.label, steps: steps.map((step, i) => {
+      const own = group.reached[i]!, from = before;
+      if (own.size) before = own;
+      return { id: step.id, count: own.size, went_on: i && from?.size ? [...own].filter(id => from.has(id)).length / from.size : null, ids: [...own] };
+    }) };
   };
   for (const row of rows) {
-    const reached = milestones.get(text(row.id)) || {};
-    const start = Date.parse(reached[first]?.at || text(row.created_at));
-    if (!Number.isFinite(start) || start < from || start > to) continue;
-    const [key, label] = keyFor(row, reached);
-    const bucket = buckets.get(key) || { key, label, counts: {}, value_cents: {}, project_ids: {}, spend_cents: 0 };
-    for (const m of funnel.milestones) {
-      if (!reached[m.id] && !(m.id === first)) continue;
-      bucket.counts[m.id] = (bucket.counts[m.id] || 0) + 1;
-      bucket.value_cents[m.id] = (bucket.value_cents[m.id] || 0) + Number(row.value_cents || 0);
-      (bucket.project_ids[m.id] ||= []).push(text(row.id));
-    }
-    buckets.set(key, bucket);
+    const id = text(row.id), reached = milestones.get(id) || {}, group = groupOf(row, reached);
+    add(group.key, group.label, id, reached);
   }
-  // Each row is one exact source, so it carries the spend entered on that source; a source
-  // that was paid for and brought no leads still shows, so its money is not hidden.
-  if (input.group === "source") for (const [id, cents] of spend) {
-    const bucket = buckets.get(id) || { key: id, label: sourceLabels.get(id) || id, counts: {}, value_cents: {}, project_ids: {}, spend_cents: 0 };
-    bucket.spend_cents = cents; buckets.set(id, bucket);
-  }
-  const totalSpend = [...spend.values()].reduce((sum, cents) => sum + cents, 0);
-  const shape = (b: Bucket) => ({
-    key: b.key, label: b.label, spend_cents: b.spend_cents,
-    milestones: funnel.milestones.map((m, i) => {
-      const count = b.counts[m.id] || 0, prev = i ? (b.counts[funnel.milestones[i - 1]!.id] || 0) : count, base = b.counts[first] || 0;
-      return { id: m.id, count, value_cents: b.value_cents[m.id] || 0, rate_from_previous: prev ? count / prev : null, rate_from_first: base ? count / base : null,
-        cost_cents: b.spend_cents && count ? Math.round(b.spend_cents / count) : null, project_ids: b.project_ids[m.id] || [] };
-    })
-  });
-  const groups = [...buckets.values()].map(shape).sort((a, b) => (b.milestones[0]?.count || 0) - (a.milestones[0]?.count || 0));
-  const all: Bucket = { key: "total", label: "Total", counts: {}, value_cents: {}, project_ids: {}, spend_cents: totalSpend };
-  for (const b of buckets.values()) for (const m of funnel.milestones) {
-    all.counts[m.id] = (all.counts[m.id] || 0) + (b.counts[m.id] || 0);
-    all.value_cents[m.id] = (all.value_cents[m.id] || 0) + (b.value_cents[m.id] || 0);
-    (all.project_ids[m.id] ||= []).push(...(b.project_ids[m.id] || []));
-  }
-  return { milestones: funnel.milestones.map(m => ({ id: m.id, label: m.label, term: m.term, color: m.color })), groups, totals: shape(all), spend_cents: totalSpend };
+  const total = { label: "", reached: steps.map((_, i) => new Set([...groups.values()].flatMap(group => [...group.reached[i]!]))) };
+  return { total: shape("total", total), groups: [...groups].map(([key, group]) => shape(key, group)) };
 }

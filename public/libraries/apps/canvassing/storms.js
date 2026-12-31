@@ -12,7 +12,7 @@
  */
 (function(){
   const NS = window.FirstMateCanvassing = window.FirstMateCanvassing || {};
-  const REV = '20261231-1';
+  const REV = '20261231-5';
   const FILES = ['weather', 'storm-layer', 'storm-marks', 'storm-strip', 'house-storms'].map((name) => `/libraries/platform-weather/${name}.js?v=${REV}`);
   const STORE_KEY = 'fm_canvassing_storms_v1';
   const TERRITORY_COLOR = '#db2777';
@@ -35,7 +35,7 @@
    */
   function create(ctx){
     const key = `${STORE_KEY}:${ctx.orgId}`, kept = ctx.readStore(key, null) || {};
-    const S = { on: false, day: 'all', minimum: Number(kept.minimum) || 0, layer: null, strip: null, hail: new Map(), pictured: '', outlines: null, turn: 0, asking: 0, dead: false, make: null, making: false, gone: 0, quiet: false };
+    const S = { on: false, day: 'all', minimum: Number(kept.minimum) || 0, layer: null, strip: null, hail: new Map(), pictured: '', outlines: null, sign: '', turn: 0, asking: 0, dead: false, make: null, making: false, gone: 0, quiet: false };
     const keep = () => ctx.writeStore(key, { on: S.on, minimum: S.minimum });
     const W = () => window.FirstMateWeather;
     const smallest = () => W()?.hail?.().show_from_in || 0.75;
@@ -83,6 +83,10 @@
         const inches = hailOf(door), band = W().band(inches);
         if (band) marks.set(String(door.id), { text: W().shortSize(inches), color: band.color, ink: W().inkOn(band.color), label: L('storm_pin', '{size} hail', { size: W().size(inches) }) });
       }
+      // The doors are read again with every move of the map: nothing is drawn when they are hit as they were.
+      const sign = S.on ? `${picking()}|${S.pictured}|${[...marks].map(([id, mark]) => `${id}:${mark.text}`).join()}` : '';
+      if (sign === S.sign) return;
+      S.sign = sign;
       map.setHail?.(S.on ? marks : null, { stepBack: picking() });
       S.strip?.update({ count: S.pictured ? marks.size : null, countLabel: marks.size === 1 ? L('storm_door_hit', '1 door hit') : L('storm_doors_hit', '{count} doors hit', { count: marks.size }) });
       ctx.onChange();

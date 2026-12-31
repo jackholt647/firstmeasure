@@ -109,7 +109,9 @@ export const OVERVIEW_WIDGET_STYLES = {
   /** The rows on a map with a collapsible list beside it (GP-700, libraries/apps/crm/map-widget.js); projects and leads. */
   map: ["tray"],
   /** The rows as tiles, as the view's tiles setting draws them, and as a board of stage columns (GP-700). */
-  tiles: ["cards"], board: ["columns"]
+  tiles: ["cards"], board: ["columns"],
+  /** What the leads say as a whole (crm/insights.ts, libraries/apps/crm/insight-widgets.js; GP-791). */
+  attention: ["reasons"], lead_sources: ["bars"], lead_funnel: ["steps"], workload: ["week"]
 } as const;
 export type OverviewWidgetKind = keyof typeof OVERVIEW_WIDGET_STYLES;
 export const OVERVIEW_WIDGET_KINDS = Object.keys(OVERVIEW_WIDGET_STYLES) as OverviewWidgetKind[];
@@ -440,6 +442,15 @@ function readsNestedPaths(filter: unknown): boolean {
   // The map form ({ "a.b": value }) and anything else that is not plainly a group of rules is read nested.
   if (!Array.isArray(n.rules) && !Array.isArray(n.conditions)) return text(n.field || n.path) ? text(n.field || n.path).includes(".") : Object.keys(n).length > 0;
   return [...list(n.rules), ...list(n.conditions)].some(readsNestedPaths);
+}
+
+/**
+ * A saved view with what the caller says about it on top. A filter the caller gives is all of it: the quick filter the
+ * view starts on is left out unless the caller names one, or "Won" would be read as won and still open.
+ */
+export function viewWith(saved: Partial<ViewDefinition> | null | undefined, given: JsonObject | null | undefined): JsonObject {
+  const { segment, ...rest } = object(saved);
+  return { ...rest, ...(given?.filter || segment === undefined ? {} : { segment }), ...(given || {}) };
 }
 
 /** The rows a view keeps (its filter and search), unsorted, with the parsed definition. */

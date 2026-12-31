@@ -39,7 +39,7 @@ async function open(viewport, viewId) {
   const context = await browser.newContext({ viewport, reducedMotion: 'reduce' }), asked = [], errors = [];
   await context.route('**/*', async (route) => {
     const request = route.request(), url = new URL(request.url()), send = (body) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
-    if (url.pathname === '/crm.html') return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{--primary:#d93025;--primary-rgb:217,48,37}html,body{margin:0;height:100%;font-family:sans-serif}#main{height:100%}</style>
+    if (url.pathname === '/crm.html') return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/libraries/settings-kit/kit.css"><meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{--primary:#d93025;--primary-rgb:217,48,37}html,body{margin:0;height:100%;font-family:sans-serif}#main{height:100%}</style>
 <script>window.__APP={orgId:'org_t'};window.FirstMateEmbeddableApps={registerApp(def){window.__crm=def;}};window.Portal={navigation:{read:()=>({tab:'crm',crmView:'${viewId}'}),push(){},replace(){},registerHandler(){return ()=>{}}}};</script>${SCRIPTS.map((s) => `<script src="/libraries/${s}.js"></script>`).join('')}</head><body><div id="main"></div><script>window.__crm.mount({roots:{main:document.getElementById('main')},orgId:'org_t'});</script></body></html>` });
     if (url.pathname.endsWith('/meta')) return send({ ok: true, user_id: 'me', collections: KINDS, can_share_views: true, sources: [], outcomes: [], capabilities: {} });
     if (url.pathname.endsWith('/views')) return send({ ok: true, views: VIEWS });
@@ -110,5 +110,22 @@ test('a kind that draws itself: mounted once, given the view as it is read, and 
   await page.click('[data-layout="list"]');
   await page.waitForFunction(() => window.__wall.gone === 1);
   assert.equal(await page.locator('.wall').count(), 0);
+  assert.deepEqual(errors, []);
+});
+
+test('Edit view › Shows: what the new kind has no field for goes, its usual look is taken, and the panel names its columns', async () => {
+  const { page, asked, errors } = await open({ width: 1300, height: 800 }, 'v_people');
+  await page.waitForSelector('.crm-tile');
+  await page.click('.crm-tap[data-segment="reps"]');
+  await page.click('.crm-edit-btn'); await page.waitForSelector('.crm-ev.in');
+  await page.click('.crm-ev [data-ev="kind"]'); await page.locator('.fmst-menu [role=option]', { hasText: 'Wall' }).click();
+  await page.waitForSelector('.wall');
+  const sent = asked.at(-1); assert.equal(sent.collection, 'wall');
+  assert.deepEqual([sent.definition.segments, sent.definition.filter.rules, sent.definition.quick], [undefined, [], undefined], 'a quick filter about people does not hide pictures');
+  assert.equal(await page.locator('.crm-ev [data-ev^="segment"]').count(), 0);
+  await page.click('.crm-ev [data-ev="kind"]'); await page.locator('.fmst-menu [role=option]', { hasText: 'People' }).click();
+  await page.waitForSelector('.crm-tile');
+  await page.click('[data-layout="list"]');
+  await page.waitForFunction(() => [...document.querySelectorAll('.crm-ev [data-ev="field-drop"]')].map((b) => b.dataset.id).join() === 'name,title,department');
   assert.deepEqual(errors, []);
 });

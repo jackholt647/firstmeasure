@@ -2,7 +2,8 @@
  *
  * The same component is mounted in Templates' Forms section (documents/studio.js: `look: 'templates'`, Templates' own
  * tiles under Templates' own bar, New in Templates' header, the editor in Templates' workspace through `ctx.workspace`)
- * and in CRM settings' Forms tab (crm/app.js: rows, with the starting points under them, the editor over the whole tab).
+ * and as the Forms page of Views' settings (crm/settings-sources.js: rows that also say what becomes of a lead, with the
+ * starting points under them, the editor over the whole window).
  * Each place keeps its own gate and the server checks every read and write (manage_company_settings). Call scripts and
  * workflows are not here: they are Templates' Workflows (flows/flow-editor.js).
  *
@@ -43,6 +44,7 @@
       .fms-row:hover{border-color:var(--fm-border-strong,#c7cdd6);box-shadow:0 2px 10px rgba(16,24,40,.06);transform:translateY(-1px)}
       .fms-row-icon{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--fm-hover,#f2f4f7);color:var(--fm-text-2,#475467);font-size:16px}
       .fms-row-text{flex:1;min-width:0}.fms-row-text>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fms-row-text b{font-size:14px}.fms-row-text small{margin-top:2px;color:var(--fm-text-3,#667085);font-size:12px}
+      .fms-row-text>.fms-becomes{display:flex;flex-wrap:wrap;gap:2px 14px;white-space:normal}.fms-becomes>span{display:inline-flex;align-items:center;gap:6px;min-width:0}.fms-becomes i{width:13px;color:var(--fm-text-4,#98a2b3);font-size:10.5px;text-align:center}
       .fms-pill{flex:none;display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;font-size:11px;font-weight:800;white-space:nowrap;background:color-mix(in srgb,var(--tone,#667085) 14%,var(--fm-surface,#fff));color:color-mix(in srgb,var(--tone,#667085) 72%,var(--fm-text,#101828))}
       .fms-pill.ok{--tone:#079455}.fms-pill.warn{--tone:#dc6803}
       .fms-start{margin-top:22px}.fms-start h4{margin:0 0 10px;font-size:13px;font-weight:800;color:var(--fm-text-2,#475467)}
@@ -91,7 +93,7 @@
    */
   const fullScreen = root.FirstMateSettingsFullScreen || {
     open(from){
-      // Settings' own space, or a host that names one (CRM settings' Forms tab: `data-fms-space`).
+      // Settings' own space, or a host that names one (Views' settings: `data-fms-space`).
       const space = from?.closest?.('.cs-wrap')?.parentElement || from?.closest?.('[data-fms-space]') || null;
       const layer = document.createElement('div');
       layer.className = `fms-fs-layer${space ? '' : ' is-fixed'}`;
@@ -168,7 +170,9 @@
     const menuButton = (row) => { const label = T('fw_actions', 'Actions'); return `<button type="button" class="${tiled ? 'fmdx-icon-btn' : 'fms-icon-btn'}" data-card-menu data-act="menu" data-id="${esc(row.id)}" aria-label="${esc(label)}" data-fm-tooltip="${esc(label)}"><i class="fas fa-ellipsis" aria-hidden="true"></i></button>`; };
     // Templates' own icon tile (documents.css), as its Workflows are drawn.
     const tile = (row) => `<div class="fmdx-tile fmdx-tile-compact" role="listitem" data-row="${esc(row.id)}"><button type="button" class="fmdx-tile-open" data-act="open" data-id="${esc(row.id)}"><span class="fmdx-thumb fmdx-thumb-icon"><i class="fas ${esc(row.icon)}" aria-hidden="true"></i></span><span class="fmdx-tile-info"><strong>${esc(row.name)}</strong><small><span>${esc(row.line)}</span></small></span></button>${menuButton(row)}</div>`;
-    const line = (row) => `<div class="fms-row" role="button" tabindex="0" data-row="${esc(row.id)}" data-act="open" data-id="${esc(row.id)}"><span class="fms-row-icon"><i class="fas ${esc(row.icon)}" aria-hidden="true"></i></span><span class="fms-row-text"><b>${esc(row.name)}</b><small>${esc(row.line)}</small></span><span class="fms-pill ${STATUS[row.status][0]}">${esc(STATUS[row.status][2]())}</span>${menuButton(row)}</div>`;
+    /** What becomes of a lead from it, where the host says (`ctx.becomes(form)` -> [{ icon, label }]). */
+    const becomes = (row) => { const all = ctx.becomes?.(byId(row.id)) || []; return all.length ? `<small class="fms-becomes">${all.map((one) => `<span><i aria-hidden="true" class="fas ${esc(one.icon)}"></i>${esc(one.label)}</span>`).join('')}</small>` : ''; };
+    const line = (row) => `<div class="fms-row" role="button" tabindex="0" data-row="${esc(row.id)}" data-act="open" data-id="${esc(row.id)}"><span class="fms-row-icon"><i class="fas ${esc(row.icon)}" aria-hidden="true"></i></span><span class="fms-row-text"><b>${esc(row.name)}</b><small>${esc(row.line)}</small>${becomes(row)}</span><span class="fms-pill ${STATUS[row.status][0]}">${esc(STATUS[row.status][2]())}</span>${menuButton(row)}</div>`;
 
     const TONES = { General: '#1570ef', Scheduling: '#7a5af8', Estimates: '#079455', Staff: '#e04f16' };
     const tag = (icon, label) => `<span class="fms-tag"><i aria-hidden="true" class="fas ${icon}"></i>${esc(label)}</span>`;

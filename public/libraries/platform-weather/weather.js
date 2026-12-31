@@ -11,7 +11,7 @@
 (function(){
   const root = window;
   const NS = root.FirstMateWeather = root.FirstMateWeather || {};
-  const STYLE_REV = '20261231-1';
+  const STYLE_REV = '20261231-2';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const clean = (value) => String(value ?? '').trim();
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -114,14 +114,24 @@
   }
   const locale = () => root.PlatformLanguage?.context?.()?.locale || undefined;
   const metric = () => root.PlatformLanguage?.context?.()?.measurement_system === 'metric';
-  const decimal = (value, digits) => { try { return new Intl.NumberFormat(locale(), { maximumFractionDigits: digits }).format(value); } catch { return String(Math.round(value * 10 ** digits) / 10 ** digits); } };
+  // Making a formatter is slow and a strip formats a number a storm, so each is made once.
+  const formats = new Map();
+  function formatOf(digits){
+    const key = `${locale() || ''}|${digits}`;
+    if (!formats.has(key)) formats.set(key, new Intl.NumberFormat(locale(), { maximumFractionDigits: digits }));
+    return formats.get(key);
+  }
+  const decimal = (value, digits) => { try { return formatOf(digits).format(value); } catch { return String(Math.round(value * 10 ** digits) / 10 ** digits); } };
   /** "1.4 in", or "3.6 cm" for a person who uses metric. */
-  const size = (inches) => metric() ? t('size_cm', '{size} cm', { size: decimal(inches * 2.54, 1) }) : t('size_in', '{size} in', { size: decimal(inches, 1) });
+  /** Cut, not rounded: 1.46 is under the 1.5 band, so it never reads 1.5. A size people report comes in quarters and is said whole. */
+  const cut = (value) => Math.floor(value * 10 + 1e-6) / 10, quarter = (inches) => Math.abs(inches * 4 - Math.round(inches * 4)) < 1e-6;
+  const told = (inches) => metric() ? decimal(cut(inches * 2.54), 1) : quarter(inches) ? decimal(inches, 2) : decimal(cut(inches), 1);
+  const size = (inches) => metric() ? t('size_cm', '{size} cm', { size: told(inches) }) : t('size_in', '{size} in', { size: told(inches) });
   /** For a pin or a legend, where there is room for the number only: 1.4″ or 3.6. */
   const FRACTIONS = { 0.25: '¼', 0.5: '½', 0.75: '¾' };
   function shortSize(inches, exact = true){
-    if (metric()) return decimal(inches * 2.54, 1);
-    if (exact) return `${decimal(inches, 1)}″`;
+    if (metric()) return told(inches);
+    if (exact) return `${decimal(cut(inches), 1)}″`;
     const whole = Math.floor(inches), part = FRACTIONS[Math.round((inches - whole) * 100) / 100] || '';
     return `${whole || !part ? whole : ''}${part}`;
   }

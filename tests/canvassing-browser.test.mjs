@@ -205,7 +205,7 @@ test('phone: full-screen map, a tapped door opens the bottom sheet, one outcome 
     await page.waitForTimeout(450); // the sheet slides up
     const sheet = await page.evaluate(() => {
       const el = document.querySelector('.cv-sheet-window'), box = el.getBoundingClientRect();
-      const first = document.querySelector('.cv-sheet > :nth-child(2)');
+      const first = [...document.querySelectorAll('.cv-sheet > *')].slice(1).find((row) => row.offsetHeight > 0);
       return { top: box.top, bottom: box.bottom, address: el.querySelector('[data-cv-address]').textContent, firstRow: first.className, outcomes: [...el.querySelectorAll('.cv-outcome')].map((b) => b.textContent.trim()), tall: Math.round(el.querySelector('.cv-outcome').getBoundingClientRect().height), route: window.__route.door };
     });
     assert.equal(sheet.address, '101 Elm St, Dallas, TX');

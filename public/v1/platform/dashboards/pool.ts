@@ -7,12 +7,13 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 export type Scope = string;
-export type KindDeclaration = { id: string; family: string; group: string; title: string; about: string; takes: Scope[]; needs: Scope[]; own: Record<string, string>; hosts: string[] };
+export type KindDeclaration = { id: string; family: string; group: string; title: string; about: string; takes: Scope[]; needs: Scope[]; own: Record<string, string>; hosts: string[];
+  /** The published read with the figures it draws (`provider.export`), so the assistant can say them. */ read: string };
 type PoolFile = {
   scopes: Record<string, { label: string; about: string }>;
   groups: Record<string, { label: string }>;
   families: Record<string, { files: string[] }>;
-  kinds: Record<string, Omit<KindDeclaration, "id">>;
+  kinds: Record<string, Omit<KindDeclaration, "id" | "read"> & { read?: string }>;
 };
 
 // Like the platform widget catalog, read from the public folder beside the server (the server runs from public/v1).
@@ -30,7 +31,7 @@ const record = (value: unknown): Record<string, unknown> => (value && typeof val
 
 const KINDS = new Map<string, KindDeclaration>(Object.entries(raw.kinds).map(([id, entry]) => [id, {
   id, family: text(entry.family), group: text(entry.group), title: text(entry.title), about: text(entry.about),
-  takes: list(entry.takes), needs: list(entry.needs), hosts: list(entry.hosts), own: Object.fromEntries(Object.entries(record(entry.own)).map(([scope, at]) => [scope, text(at)]))
+  takes: list(entry.takes), needs: list(entry.needs), hosts: list(entry.hosts), read: text(entry.read), own: Object.fromEntries(Object.entries(record(entry.own)).map(([scope, at]) => [scope, text(at)]))
 }]));
 
 /** Checked when the server starts: a malformed declaration never reaches the picker or the assistant. */

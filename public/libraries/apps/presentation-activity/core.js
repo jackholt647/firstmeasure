@@ -8,7 +8,6 @@
  *
  *   FirstMatePresentationActivity.open(host, { orgId, module, back, onPlace })   the page, at a presentation when one is named
  *   FirstMatePresentationActivity.mountView('visits', host, { orgId }, { scope:{ project } })
- *   FirstMatePresentationActivity.setting(host, orgId)                           the company's switch, for both settings pages
  */
 (function(root){
   'use strict';
@@ -235,32 +234,5 @@
     return { show:(id) => go(id, true), refresh:() => (over || overview).refresh(), destroy(){ overview.destroy(); pages.destroy(); host.classList.remove('fms', 'fmpa-page'); } };
   }
 
-  // ---- The company's switch ----------------------------------------------------------------------------------
-
-  /** One row, the same in Templates' settings and Settings › Documents; it saves itself. */
-  function setting(host, orgId){
-    core.ensureStyles();
-    const data = core.store(orgId), may = core.allows('settings');
-    const label = t('setting', 'Presentation activity');
-    const note = (days) => t('setting_tip', 'Records which slides are looked at and for how long, what is opened and what is chosen. Never what somebody types or whose device it is. Kept for {days} days, then only the totals.', { days:number(days) });
-    function draw(){
-      const now = data.get('settings');
-      if (data.error('settings') && !now) { host.innerHTML = ui.state({ icon:'fa-triangle-exclamation', title:data.error('settings'), retry:true }); return; }
-      ui.patch(host, `<label class="fms-switch fmpa-setting" data-key="row"><span>${esc(label)} <i class="fas fa-circle-info" tabindex="0" role="img" aria-label="${esc(note(now?.events_days))}"${tip(note(now?.events_days))} ${now ? '' : 'hidden'}></i></span><input type="checkbox" role="switch" ${now?.on !== false ? 'checked' : ''} ${now && may ? '' : 'disabled'}></label>`);
-      const input = host.querySelector('input');
-      if (now) input.checked = now.on !== false;
-    }
-    host.classList.add('fms', 'fmpa-setting-host');
-    host.addEventListener('change', async (event) => {
-      const input = event.target.closest('input'), on = input.checked;
-      data.put('settings', (now) => ({ ...now, on }));
-      if (await core.perform(() => request(orgId, '/presentation-activity/settings', null, { method:'PUT', body:{ on } }), { data }) === null) void data.reload(['settings']);
-    });
-    host.addEventListener('click', (event) => { if (event.target.closest('[data-act="retry"]')) void data.reload(['settings']); });
-    const watch = data.watch(['settings'], draw);
-    draw();
-    return { destroy(){ watch.stop(); } };
-  }
-
-  root.FirstMatePresentationActivity = Object.assign(core, { S, ui, name, address, request, number, counted, times, seen, known, lasted, clock, share, outOf, HOW, OUTCOME, filters, tools, figure, figures, bar, daysChart, nothing, turnOn, pictures, open, setting });
+  root.FirstMatePresentationActivity = Object.assign(core, { S, ui, name, address, request, number, counted, times, seen, known, lasted, clock, share, outOf, HOW, OUTCOME, filters, tools, figure, figures, bar, daysChart, nothing, turnOn, pictures, open });
 })(window);

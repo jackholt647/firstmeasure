@@ -20,10 +20,9 @@ which refuses to start on a malformed declaration) read the same file. A kind's 
 `FirstMateDashboard.pool.register(kind, def)`; a dashboard that draws a widget whose kind is not registered yet loads
 its family's files (through the apps runtime on the portal: content versions, language namespace) and shows
 "Loading…" until it registers. Kind ids are platform-wide. Families today: `crm` (pipeline, schedule, summary, list,
-automations, map), `stats` (kpi, progress, line, area, bar, stacked_bar, donut, table, leaderboard, funnel, heatmap),
-`platform` (`platform_widget`, in dashboard.js), `feed` (photos, activity, team_posts:
-[feed views](feed-views.md#widgets)) and `presentations` (what presentations did: [presentation
-visuals](presentation-visuals.md#what-is-recorded)).
+automations, map, tiles, board, attention, lead_sources, lead_funnel, workload), `stats` (kpi, progress, line, area, bar, stacked_bar, donut, table, leaderboard, funnel, heatmap),
+`platform` (`platform_widget`, in dashboard.js), `feed` (photos, activity, team_posts: [feed views](feed-views.md#widgets))
+and `presentations` (what presentations did: [presentation visuals](presentation-visuals.md#what-is-recorded)).
 
 **Scope** is declared, never inferred from tags. The vocabulary (`FirstMateDashboard.SCOPES`, pool.json `scopes`; extend
 it only by adding to it):
@@ -40,6 +39,8 @@ it only by adding to it):
 
 - A **dashboard** provides scope: `mount(el, { scope: () => ({ organization, crm_view }) })` (values; `provides: [...]`
   when a scope is provided but may be empty). CRM overview: organization, crm_view. Stats: organization, period.
+- A kind whose numbers are a published read names it in pool.json (`read: "crm.attention"`): `dashboard_show_widget`
+  then returns those figures with the widget, so the assistant never counts for itself.
 - A **kind** declares in pool.json what it `takes` from the dashboard, what it `needs` (cannot draw without), and `own`:
   where a widget carries its own value instead (`{ "crm_view": "options.view_id" }`, `{ "period": "time_preset" }`).
 - **Resolving** (`FirstMateDashboard.resolveScope(decl, widget, hostScope)`, the same in `pool.ts`): organization,
@@ -270,6 +271,7 @@ const pop = FirstMateDashboard.popover(anchor, el, {
   width: 280,           // optional, px (at most the window less 16 px)
   from: hostElement,    // whose custom properties (the host's tokens, e.g. --crm-*) it carries; default the anchor
   scroll: 'close',      // or 'follow' for a panel the person works in (it moves with its anchor)
+  leave: true,          // it goes the way it came, animated, instead of at once
   onClose(reason) {}    // 'outside' | 'escape' | 'scroll' | 'resize' | 'close'
 });
 pop.place(); pop.close(); pop.open;

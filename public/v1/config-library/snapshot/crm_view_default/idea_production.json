@@ -1,0 +1,44 @@
+{
+  "kind": "crm_view_default",
+  "id": "idea_production",
+  "revision": 1,
+  "sha256": "5cab48771d086817a154dfb0e87815654111c3d8512f1d761e66cbfa6c328f97",
+  "title": "Jobs in production",
+  "updated_at": "2026-12-31T05:25:33.520Z",
+  "updated_by": "gp-774",
+  "data": {
+    "name": "Jobs in production",
+    "use": "idea",
+    "collection": "projects",
+    "order": 10,
+    "pinned": false,
+    "definition": {
+      "icon": "fa-helmet-safety",
+      "layout": "board",
+      "layouts": [
+        "board",
+        "map",
+        "list"
+      ],
+      "group_by": "stage_id",
+      "filter": {
+        "match": "all",
+        "rules": [
+          {
+            "field": "phase",
+            "operator": "in",
+            "value": [
+              "production"
+            ]
+          }
+        ]
+      },
+      "sort": [
+        {
+          "key": "created_at",
+          "dir": "desc"
+        }
+      ]
+    }
+  }
+}

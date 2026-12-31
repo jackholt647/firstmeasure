@@ -347,8 +347,7 @@
       catalogEditor:null,
       archiveConfirm:null,
       photoClickTimer:null,
-      crop:null,
-      settingsHandle:null
+      crop:null
     };
 
     const autosavers = new Set();
@@ -1885,7 +1884,6 @@
       }
       else if (state.view === 'maintenance') bodyHtml = maintenanceHtml();
       else if (state.view === 'utilization') bodyHtml = utilizationHtml();
-      else if (state.view === 'settings') bodyHtml = '<div data-eq-settings-root></div>';
 
       root.innerHTML = `
         <div class="eq-shell ${preserveDrawer ? 'eq-preserve-drawer' : ''}">
@@ -1934,13 +1932,6 @@
         else mountTimeline();
       }
       if (state.view === 'utilization' && !state.utilization) void loadUtilization();
-      if (state.view === 'settings') {
-        const settingsRoot = root.querySelector('[data-eq-settings-root]');
-        if (settingsRoot && window.FirstMateEquipmentSettings?.mount) {
-          state.settingsHandle?.destroy?.();
-          state.settingsHandle = window.FirstMateEquipmentSettings.mount(settingsRoot, { orgId: organizationId, showToast });
-        }
-      }
     }
 
     function bindEvents(scope = root){
@@ -2180,7 +2171,6 @@
         window.removeEventListener('beforeunload', beforeUnload);
         window.removeEventListener('fm:equipment:changed', onEquipmentChanged);
         destroyed = true;
-        state.settingsHandle?.destroy?.();
         if (activeEquipmentHandle === handle) activeEquipmentHandle = null;
         root.innerHTML = '';
       }

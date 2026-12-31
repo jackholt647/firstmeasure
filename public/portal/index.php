@@ -2501,7 +2501,6 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/platform-scheduling/platform-scheduling.js?v=<?= portalAssetVersion('../libraries/platform-scheduling/platform-scheduling.js') ?>"></script>
   <script src="../libraries/platform-language/platform-language.js?v=<?= portalAssetVersion('../libraries/platform-language/platform-language.js') ?>"></script>
   <script src="../libraries/platform-terminology/platform-terminology.js?v=<?= portalAssetVersion('../libraries/platform-terminology/platform-terminology.js') ?>"></script>
-  <script src="../libraries/platform-terminology/editor.js?v=<?= portalAssetVersion('../libraries/platform-terminology/editor.js') ?>"></script>
   <script src="../libraries/platform-schedule-view/platform-schedule-view.js?v=<?= portalAssetVersion('../libraries/platform-schedule-view/platform-schedule-view.js') ?>"></script>
   <script src="../libraries/platform-schedule-view/schedule-header.js?v=<?= portalAssetVersion('../libraries/platform-schedule-view/schedule-header.js') ?>"></script>
   <script src="../libraries/firstmeasure-api/firstmeasure-api.js?v=<?= portalAssetVersion('../libraries/firstmeasure-api/firstmeasure-api.js') ?>"></script>
@@ -2519,6 +2518,7 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/flows/play-widget.js?v=<?= portalAssetVersion('../libraries/flows/play-widget.js') ?>"></script>
   <script src="../libraries/app-runtime/firstmate-embeddable-apps.js?v=<?= portalAssetVersion('../libraries/app-runtime/firstmate-embeddable-apps.js') ?>"></script>
   <script src="../libraries/app-runtime/app-chrome.js?v=<?= portalAssetVersion('../libraries/app-runtime/app-chrome.js') ?>"></script>
+  <script src="../libraries/settings-kit/apps.js?v=<?= portalAssetVersion('../libraries/settings-kit/apps.js') ?>"></script>
   <script src="../libraries/conditions/conditions.js?v=<?= portalAssetVersion('../libraries/conditions/conditions.js') ?>"></script>
   <script src="../libraries/app-runtime/slot-resolve.js?v=<?= portalAssetVersion('../libraries/app-runtime/slot-resolve.js') ?>"></script>
   <script src="../libraries/app-runtime/app-slots.js?v=<?= portalAssetVersion('../libraries/app-runtime/app-slots.js') ?>"></script>
@@ -2708,14 +2708,11 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/apps/help/app.js?v=<?= portalAssetVersion('../libraries/apps/help/app.js') ?>"></script>
   <!--<script src="../libraries/apps/tutorial/app.js?v=<?= portalAssetVersion('../libraries/apps/tutorial/app.js') ?>"></script>-->
   <?php if ($platformExpandedAssets): ?>
-  <script src="../libraries/apps/settings/crm.js?v=<?= portalAssetVersion('../libraries/apps/settings/crm.js') ?>"></script>
-  <script src="../libraries/apps/settings/contacts.js?v=<?= portalAssetVersion('../libraries/apps/settings/contacts.js') ?>"></script>
   <script src="../libraries/apps/settings/automations.js?v=<?= portalAssetVersion('../libraries/apps/settings/automations.js') ?>"></script>
   <script src="../libraries/apps/automations/app.js?v=<?= portalAssetVersion('../libraries/apps/automations/app.js') ?>"></script>
   <script src="../libraries/apps/settings/scope-events.js?v=<?= portalAssetVersion('../libraries/apps/settings/scope-events.js') ?>"></script>
   <script src="../libraries/apps/settings/scope-artifacts.js?v=<?= portalAssetVersion('../libraries/apps/settings/scope-artifacts.js') ?>"></script>
   <script src="../libraries/apps/settings/feedback.js?v=<?= portalAssetVersion('../libraries/apps/settings/feedback.js') ?>"></script>
-  <script src="../libraries/apps/settings/equipment.js?v=<?= portalAssetVersion('../libraries/apps/settings/equipment.js') ?>"></script>
   <script src="../libraries/platform-widgets/forms-widgets.js?v=<?= portalAssetVersion('../libraries/platform-widgets/forms-widgets.js') ?>"></script>
   <script src="../libraries/doc-model/theme-sample.js?v=<?= portalAssetVersion('../libraries/doc-model/theme-sample.js') ?>"></script>
   <script src="../libraries/platform-widgets/theme-widgets.js?v=<?= portalAssetVersion('../libraries/platform-widgets/theme-widgets.js') ?>"></script>
@@ -2725,7 +2722,6 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/platform-widgets/connection-widgets.js?v=<?= portalAssetVersion('../libraries/platform-widgets/connection-widgets.js') ?>"></script>
   <script src="../libraries/apps/settings/form-editor.js?v=<?= portalAssetVersion('../libraries/apps/settings/form-editor.js') ?>"></script>
   <script src="../libraries/apps/settings/forms.js?v=<?= portalAssetVersion('../libraries/apps/settings/forms.js') ?>"></script>
-  <script src="../libraries/apps/settings/channels.js?v=<?= portalAssetVersion('../libraries/apps/settings/channels.js') ?>"></script>
   <script src="../libraries/apps/settings/payroll.js?v=<?= portalAssetVersion('../libraries/apps/settings/payroll.js') ?>"></script>
   <script src="../libraries/apps/settings/domains.js?v=<?= portalAssetVersion('../libraries/apps/settings/domains.js') ?>"></script>
   <?php endif; ?>

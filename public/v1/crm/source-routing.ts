@@ -2,6 +2,7 @@ import { z } from "zod";
 import { badRequest, conflict, notFound } from "../platform/errors.js";
 import type { PlatformAuthContext } from "../platform/auth.js";
 import type { JsonObject } from "../platform/storage.js";
+import { RAW_SOURCE as RAW, humanizeSource as humanize, leadSourceId, leadSourceNames, projectSourceFacts } from "./lead-source.js";
 
 // "What happens to a new lead from this source", read and written as one automation (docs/architecture/crm-overview.md,
 // "Routing by source"). It is a view over intake routing (scopes/router.ts), the rules `receiveLead` runs in order: the
@@ -22,7 +23,6 @@ const SOURCE_FIELD = "lead_source.source_id";
 type Clause = { id?: string; field: string; operator: string; value: unknown };
 /** How a source's leads are told apart in a rule: the field and value that name it, and the clauses its own rule starts with. */
 type SourceKey = { id: string; raw: boolean; field: string; value: string; clauses: Clause[] };
-const RAW = "raw:";
 const KIND_FIELD = "lead_source.kind";
 export function sourceKey(sourceId: string): SourceKey {
   if (sourceId.startsWith(RAW)) {
@@ -31,7 +31,6 @@ export function sourceKey(sourceId: string): SourceKey {
   }
   return { id: sourceId, raw: false, field: SOURCE_FIELD, value: sourceId, clauses: [{ field: SOURCE_FIELD, operator: "equals", value: sourceId }] };
 }
-const humanize = (value: string) => { const words = value.replace(/[_-]+/g, " ").trim(); return words.charAt(0).toUpperCase() + words.slice(1); };
 type Then = { entry: "scope" | "unscoped"; template_id?: string; stage_id?: string };
 
 /** The values a clause on the source's field names (`equals`/`in`), or null when it is not such a clause. */
@@ -78,23 +77,18 @@ const sameThen = (a: Then, b: Then) => a.entry === b.entry && text(a.template_id
 const stable = (value: unknown): string => Array.isArray(value) ? `[${value.map(stable).join(",")}]`
   : value && typeof value === "object" ? `{${Object.keys(value).sort().map((key) => `${key}:${stable((value as JsonObject)[key])}`).join(",")}}` : JSON.stringify(value ?? null);
 
-/** Recent leads of a kind with no catalog source (a raw source), newest first. */
-async function rawLeads(orgId: string, kind: string) {
+/** The leads that came from one source, newest first: the same rule as the pipeline and the rows (lead-source.ts). */
+async function leadsFrom(orgId: string, sourceId: string) {
   const { crmProjectDocuments } = await import("./project-source.js");
-  return (await crmProjectDocuments(orgId)).map((document) => ({ id: document.id, data: object(document.data) })).filter((document) => {
-    const lead = object(document.data.lead_source);
-    return !text(lead.source_id) && (text(lead.kind) || text(document.data.source)) === kind;
-  });
+  const { readSourceCatalog } = await import("./sources.js");
+  const catalog = new Set((await readSourceCatalog(orgId)).sources.map((source) => source.id));
+  return (await crmProjectDocuments(orgId)).map((document) => ({ id: document.id, data: object(document.data) }))
+    .filter((document) => leadSourceId(projectSourceFacts(document.data), catalog) === sourceId);
 }
 
-/** A raw source as the catalog would give it: named by its leads' most common label, as the map names its board. */
+/** A raw source as the catalog would give it: named by its leads' most common label, as everything else names it. */
 async function rawSource(orgId: string, key: SourceKey): Promise<JsonObject> {
-  const counts = new Map<string, number>();
-  for (const document of (await rawLeads(orgId, key.value)).slice(0, 200)) {
-    const label = text(object(document.data.lead_source).label);
-    if (label) counts.set(label, (counts.get(label) || 0) + 1);
-  }
-  const label = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] || humanize(key.value);
+  const label = leadSourceNames((await leadsFrom(orgId, key.id)).map((document) => projectSourceFacts(document.data)), []).get(key.id) || humanize(key.value);
   return { id: key.id, label, path_label: label, channel: "", raw: true };
 }
 
@@ -326,7 +320,7 @@ export async function saveSourceRouting(ctx: PlatformAuthContext, sourceId: stri
       delete rule.conditions;
     }
     const next = object(rule.formula);
-    if (text(next.match).toLowerCase() === "any") throw badRequest("routing_split_any", `“${text(rule.title) || id}” matches any of its conditions, so it cannot leave out one source. Change it in Settings › Lead routing.`, { rule_id: id });
+    if (text(next.match).toLowerCase() === "any") throw badRequest("routing_split_any", `“${text(rule.title) || id}” matches any of its conditions, so it cannot leave out one source. Change it in Views settings › Who gets leads.`, { rule_id: id });
     const clauses = list(next.conditions).map(object);
     const named = clauses.find((clause) => sourceIds(clause as unknown as Clause, key.field)?.includes(key.value));
     if (named) {
@@ -357,9 +351,7 @@ export async function saveSourceRouting(ctx: PlatformAuthContext, sourceId: stri
 /** What leads from this source carry, so conditions can be built from real fields, with samples from recent leads. */
 export async function sourceFields(orgId: string, sourceId: string) {
   const { source, key } = await context(orgId, sourceId);
-  const { crmProjectDocuments } = await import("./project-source.js");
-  const recent = (key.raw ? await rawLeads(orgId, key.value) : (await crmProjectDocuments(orgId)).map((document) => ({ id: document.id, data: object(document.data) }))
-    .filter((document) => text(object(document.data.lead_source).source_id) === sourceId)).slice(0, 25);
+  const recent = (await leadsFrom(orgId, sourceId)).slice(0, 25);
   const samples = new Map<string, Set<string>>();
   const note = (key: string, value: unknown) => {
     if (value === undefined || value === null || value === "" || typeof value === "object") return;

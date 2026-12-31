@@ -18,11 +18,9 @@
   // The tab's tour (config library guided_experience/stats.tab_tutorial): plays the first time Stats opens.
   const STATS_TOUR = 'stats.tab_tutorial';
   const SERIES_COLORS = ['#2e90fa', '#12b76a', '#7f56d9', '#f79009', '#f04438', '#0e7090', '#c11574', '#344054'];
-  const VIEW_ICONS = ['fa-chart-line', 'fa-chart-column', 'fa-chart-pie', 'fa-coins', 'fa-trophy', 'fa-helmet-safety', 'fa-bullseye', 'fa-users', 'fa-phone', 'fa-calendar-days', 'fa-truck-fast', 'fa-star'];
   // The portal loads Font Awesome 6.0, which has no fa-sack-dollar (GP-131): views saved with it show this instead.
   const RETIRED_ICONS = { 'fa-sack-dollar': 'fa-coins' };
   const viewIcon = (icon) => { const name = clean(icon) || 'fa-chart-line'; return RETIRED_ICONS[name] || name; };
-  const VIEW_COLORS = ['#175cd3', '#067647', '#6941c6', '#b42318', '#b54708', '#0e7090', '#344054', '#c11574'];
   // The periods offered for the dashboard and for each card (GP-487): the server's time presets (stats/metrics.ts).
   // "Last N months" are whole calendar months, so a monthly chart shows exactly N.
   // The menu groups them (GP-514): this and last week, month, quarter and year side by side, then the recent months,
@@ -292,26 +290,6 @@
       @keyframes stRise{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:none;}}
       .st-anim{animation:stRise .28s cubic-bezier(.4,0,.2,1) both;}
       @keyframes stPop{from{opacity:0;transform:scale(.95) translateY(-4px);}to{opacity:1;transform:none;}}
-      /* The view dialog's fields: on a computer in the shared settings window (AppChrome.settingsModal, GP-620), on a phone in the sheet. */
-      .st-sheet{background:#fff;color:#101828;}
-      .st-sheet .st-sheet-title{margin:0;font-size:16px;font-weight:700;line-height:1.3;}
-      .st-sheet .st-sheet-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:16px 16px 18px;}
-      .st-sheet .st-swatch{width:36px;height:36px;}
-      .st-field{margin-bottom:13px;}
-      .st-field label{display:block;font-size:12px;font-weight:700;color:#475467;margin-bottom:5px;}
-      .st-field input,.st-field textarea{width:100%;border:1px solid #d0d5dd;border-radius:8px;padding:8px 11px;font:inherit;box-sizing:border-box;}
-      .st-swatches{display:flex;gap:7px;flex-wrap:wrap;}
-      .st-swatch{width:28px;height:28px;border-radius:8px;cursor:pointer;border:2px solid transparent;display:inline-flex;align-items:center;justify-content:center;color:#475467;background:#f2f4f7;}
-      .st-swatch.color{color:transparent;}
-      .st-swatch.selected{border-color:#101828;}
-      .st-modal-actions{display:flex;gap:9px;justify-content:flex-end;margin-top:16px;}
-      .st-modal-actions .danger{color:#b42318;border-color:#fda29b;margin-right:auto;}
-      .st-preset-list{display:flex;flex-direction:column;gap:8px;}
-      .st-preset-item{display:flex;align-items:center;gap:10px;border:1px solid #e4e7ec;border-radius:10px;padding:10px 12px;cursor:pointer;}
-      .st-preset-item:hover{background:#f9fafb;}
-      .st-preset-item > i{flex:0 0 20px;text-align:center;}
-      .st-preset-item .name{font-weight:700;color:#101828;}
-      .st-preset-item .desc{font-size:12px;color:#667085;}
       @media (max-width:900px){.st-top{padding:12px 16px;}.st-main{padding:14px 16px 28px;}.st-ws .fma-ws-agent{padding:0 8px;}.st-ws .fma-ws-compose{padding:8px 12px 14px;}}
       /* Phone: the title and the assistant on the first row; the dropdown takes what the controls leave on the second; the list spans the row. */
       @media (max-width:640px){
@@ -1053,7 +1031,7 @@
       // Then it opens as this person left it, on any device (GP-487): their `assistant_open.stats` preference.
       chatOpen: !window.matchMedia?.('(max-width: 900px)')?.matches && savedChatOpen(),
       faqs: null,
-      modal: null,
+      settingsWindow: null,
       viewsOpen: false,
       syncPollTimer: null
     };
@@ -1187,7 +1165,7 @@
       renderRangeSelect();
       buildAssistant();
       renderMain();
-      root.querySelector('[data-st="edit-view"]')?.addEventListener('click', () => openViewModal(activeView()));
+      root.querySelector('[data-st="edit-view"]')?.addEventListener('click', () => openViewSettings(activeView()));
       root.querySelector('[data-st="edit-layout"]')?.addEventListener('click', () => { if (dash) dash.edit(!dash.editing()); });
       root.querySelector('[data-st="range"]')?.addEventListener('click', (event) => {
         const anchor = event.currentTarget;
@@ -1246,7 +1224,7 @@
         setViewsOpen(false);
         createView(clean(el.getAttribute('data-preset')));
       }));
-      menu.querySelector('[data-st="add-view"]')?.addEventListener('click', () => { setViewsOpen(false); openViewModal(null); });
+      menu.querySelector('[data-st="add-view"]')?.addEventListener('click', () => { setViewsOpen(false); openViewSettings(null); });
       menu.querySelector('[data-st="tour"]')?.addEventListener('click', () => {
         setViewsOpen(false);
         Promise.resolve(window.FirstMateGuides?.play?.(STATS_TOUR, { replay:true })).catch(() => {});
@@ -1300,7 +1278,6 @@
             definition: { title: form.title || (globalThis.PlatformLanguage?.text("stats","m_0ab8ca16f3e9a0","New view") ?? "New view"), time_default: 'this_month', widgets: [] }
           });
         }
-        closeModal();
         state.activeViewId = clean(object(created.view).id);
         remember('fm_stats_view', state.activeViewId);
         try { host.setRoute && host.setRoute({ statsView: state.activeViewId }); } catch (_) {}
@@ -1576,134 +1553,38 @@
       syncEditButton();
     }
 
-    // ── View modal ─────────────────────────────────────────────────────────
-
-    function closeModal(){
-      const modal = state.modal;
-      state.modal = null;
-      if (modal) modal.remove();
-    }
-
-    // On a phone the view dialog is the platform's phone sheet, rising from the bottom (GP-131); dragging its top
-    // down, tapping the page above it or its close button puts it away. Elsewhere it is the one settings window every
-    // app's gear opens (AppChrome.settingsModal, GP-620): its title in the bar, the X at its end, Escape closes it.
-    function openSheet(title, content){
-      const element = document.createElement('aside');
-      element.className = 'st-sheet';
-      element.hidden = true;
-      element.innerHTML = `<header class="st-sheet-head"><h3 class="st-sheet-title"></h3></header><div class="st-sheet-main"><div class="st-sheet-scroll">${content}</div></div>`;
-      element.querySelector('.st-sheet-title').textContent = title;
-      document.body.append(element);
-      const win = window.FirstMateWindows.attach({
-        element,
-        header:element.querySelector('.st-sheet-head'),
-        title:element.querySelector('.st-sheet-title'),
-        body:element.querySelector('.st-sheet-main'),
-        host:document.body,
-        name:'stats-view',
-        label:title,
-        mode:'fullscreen',
-        mobileSheet:true,
-        titleMenu:false,
-        onClose:() => { if (state.modal?.element === element) closeModal(); }
+    // ── A view's settings ───────────────────────────────────────────────────
+    // A view's name, icon and colour, and a new view: pages of the settings window (stats/settings.js).
+    function openViewSettings(view){
+      if (state.settingsWindow) return;
+      const open = state.settingsWindow = window.FirstMateAppSettings.open('stats', view ? 'view' : 'new', view ? {
+        only:'view', orgId:state.orgId, view:{ ...view, icon:viewIcon(view.icon) },
+        save:async (value) => {
+          const now = array(state.views).find((one) => one.id === view.id) || view;
+          const saved = object((await api.views.save(state.orgId, view.id, { ...value, title:value.title || now.title, definition:object(now.definition) })).view);
+          Object.assign(now, value, clean(saved.id) ? saved : {});
+          renderShell();
+        },
+        remove:async () => {
+          await api.views.remove(state.orgId, view.id);
+          state.activeViewId = '';
+          await loadViews();
+          renderShell();
+          await loadWidgetData();
+        },
+        onClose:() => { if (state.settingsWindow === open) state.settingsWindow = null; }
+      } : {
+        only:'new', orgId:state.orgId, presets:array(object(state.schema).view_presets).map((one) => ({ ...one, icon:viewIcon(one.icon) })),
+        create:async (presetId, form) => { if (!await createView(presetId, form)) throw new Error(globalThis.PlatformLanguage?.text("stats", "view_not_made", "Could not create the view.") ?? "Could not create the view."); },
+        onClose:() => { if (state.settingsWindow === open) state.settingsWindow = null; }
+      }).catch((error) => {
+        if (state.settingsWindow === open) state.settingsWindow = null;
+        showToast(clean(error && error.message) || 'Could not open the settings.', (globalThis.PlatformLanguage?.text("stats","m_7e784f9b5540ab","error") ?? "error"));
+        return null;
       });
-      win.setVisible(true);
-      return { element, remove(){ win.destroy(); } };
     }
 
-    function openViewModal(view){
-      closeModal();
-      const isNew = !view;
-      const selected = {
-        icon: viewIcon(view?.icon),
-        color: clean(view?.color) || '#175cd3'
-      };
-      const heading = isNew
-        ? (globalThis.PlatformLanguage?.text("stats","m_e8c6320181f800","New stats view") ?? "New stats view")
-        : (globalThis.PlatformLanguage?.text("stats","m_551e1ad0a3a732","View settings") ?? "View settings");
-      const content = `
-          <div class="st-field"><label>${(globalThis.PlatformLanguage?.htmlText("stats","m_29dbd3d8b69f55","Title") ?? "Title")}</label><input data-m="title" maxlength="60" value="${String(esc(view?.title || ''))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("stats","m_94556c446164c0","e.g. Sales Overview") ?? "e.g. Sales Overview")}"></div>
-          <div class="st-field"><label>${(globalThis.PlatformLanguage?.htmlText("stats","m_aa136ecb65672f","Description") ?? "Description")}</label><input data-m="description" maxlength="140" value="${String(esc(view?.description || ''))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("stats","m_a3f9a6b065b2d8","Optional") ?? "Optional")}"></div>
-          <div class="st-field"><label>${(globalThis.PlatformLanguage?.htmlText("stats","m_3e4ee0ace818e7","Icon") ?? "Icon")}</label><div class="st-swatches" data-m="icons">${String(VIEW_ICONS.map((icon) =>
-            `<span class="st-swatch ${icon === selected.icon ? 'selected' : ''}" data-icon="${esc(icon)}"><i class="fas ${esc(icon)}"></i></span>`).join(''))}</div></div>
-          <div class="st-field"><label>${(globalThis.PlatformLanguage?.htmlText("stats","m_db7002926d9977","Color") ?? "Color")}</label><div class="st-swatches" data-m="colors">${String(VIEW_COLORS.map((color) =>
-            `<span class="st-swatch color ${color === selected.color ? 'selected' : ''}" data-color="${esc(color)}" style="background:${esc(color)}"></span>`).join(''))}</div></div>
-          ${String(isNew ? `<div class="st-field"><label>${(globalThis.PlatformLanguage?.htmlText("stats","m_1ceddb8b63f512","Start from") ?? "Start from")}</label><div class="st-preset-list" data-m="presets">
-            <div class="st-preset-item" data-preset=""><i class="fas fa-wand-magic-sparkles"></i><div><div class="name">${(globalThis.PlatformLanguage?.htmlText("stats","m_7860b2aaae1cb5","Blank") ?? "Blank")}</div><div class="desc">${(globalThis.PlatformLanguage?.htmlText("stats","m_21bf131164f9a0","Create an empty view, then tell the assistant what you want to see.") ?? "Create an empty view, then tell the assistant what you want to see.")}</div></div></div>
-            ${array(object(state.schema).view_presets).map((preset) =>
-              `<div class="st-preset-item" data-preset="${esc(preset.id)}"><i class="fas ${esc(viewIcon(preset.icon))}"></i><div><div class="name">${esc(preset.title)}</div><div class="desc">${esc(preset.description)}</div></div></div>`).join('')}
-          </div></div>` : '')}
-          <div class="st-modal-actions">
-            ${String(!isNew ? `<button class="st-btn danger" data-m="delete">${(globalThis.PlatformLanguage?.htmlText("stats","m_5934f6da3456df","Delete view") ?? "Delete view")}</button>` : '')}
-            <button class="st-btn" data-m="cancel">${(globalThis.PlatformLanguage?.htmlText("stats","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button>
-            ${String(!isNew ? `<button class="st-btn primary" data-m="save">${(globalThis.PlatformLanguage?.htmlText("stats","m_5bab3e72de1ebf","Save") ?? "Save")}</button>` : '')}
-          </div>`;
-      const phone = typeof window.FirstMateWindows?.attach === 'function' && window.matchMedia?.('(max-width: 760px)').matches;
-      let overlay;
-      if (phone) {
-        state.modal = openSheet(heading, content);
-        overlay = state.modal.element;
-      } else {
-        const modal = window.AppChrome.settingsModal({
-          id: 'stats-view', size: 'small', title: heading,
-          render: (body) => { body.innerHTML = content; },
-          onClose: () => { if (state.modal?.modal === modal) closeModal(); }
-        });
-        state.modal = { modal, remove(){ modal.close(); } };
-        overlay = modal.body;
-      }
-      const pick = (holder, attr) => {
-        overlay.querySelectorAll(`[data-m="${holder}"] .st-swatch`).forEach((el) => el.addEventListener('click', () => {
-          overlay.querySelectorAll(`[data-m="${holder}"] .st-swatch`).forEach((s) => s.classList.remove('selected'));
-          el.classList.add('selected');
-          selected[attr === 'data-icon' ? 'icon' : 'color'] = clean(el.getAttribute(attr));
-        }));
-      };
-      pick('icons', 'data-icon');
-      pick('colors', 'data-color');
-      overlay.querySelector('[data-m="cancel"]')?.addEventListener('click', closeModal);
-
-      const readForm = () => ({
-        title: clean(overlay.querySelector('[data-m="title"]')?.value),
-        description: clean(overlay.querySelector('[data-m="description"]')?.value),
-        icon: selected.icon,
-        color: selected.color
-      });
-
-      if (isNew) {
-        overlay.querySelectorAll('[data-m="presets"] .st-preset-item').forEach((el) => el.addEventListener('click', () => {
-          createView(clean(el.getAttribute('data-preset')), readForm());
-        }));
-      } else {
-        overlay.querySelector('[data-m="save"]')?.addEventListener('click', async () => {
-          const form = readForm();
-          try {
-            await api.views.save(state.orgId, view.id, {
-              title: form.title || view.title, description: form.description,
-              icon: form.icon, color: form.color, definition: object(view.definition)
-            });
-            closeModal();
-            await loadViews();
-            renderShell();
-          } catch (error) {
-            showToast(clean(error && error.message) || 'Could not save the view.', (globalThis.PlatformLanguage?.text("stats","m_7e784f9b5540ab","error") ?? "error"));
-          }
-        });
-        overlay.querySelector('[data-m="delete"]')?.addEventListener('click', async () => {
-          if (!window.confirm(((v0) => globalThis.PlatformLanguage?.text("stats","m_5de0b9876cb373",`Delete the "${v0}" view? This cannot be undone.`,{v0}) ?? `Delete the "${v0}" view? This cannot be undone.`)(view.title))) return;
-          try {
-            await api.views.remove(state.orgId, view.id);
-            closeModal();
-            state.activeViewId = '';
-            await loadViews();
-            renderShell();
-            await loadWidgetData();
-          } catch (error) {
-            showToast(clean(error && error.message) || 'Could not delete the view.', (globalThis.PlatformLanguage?.text("stats","m_7e784f9b5540ab","error") ?? "error"));
-          }
-        });
-      }
-    }
+    function closeSettings(){ const open = state.settingsWindow; state.settingsWindow = null; void open?.then((modal) => modal?.close()); }
 
     // ── The assistant ──────────────────────────────────────────────────────
     // The core assistant in its standard workspace (GP-311): the conversation on the left, the dashboard on the right.
@@ -1893,7 +1774,7 @@
         releaseDock?.();
         window.removeEventListener('fm:assistant:dock', syncDock);
         workspace?.destroy();
-        closeModal();
+        closeSettings();
         state.faqs?.handle?.destroy?.();
         root.innerHTML = '';
       },

@@ -1,0 +1,46 @@
+{
+  "kind": "crm_view_default",
+  "id": "idea_job_map",
+  "revision": 1,
+  "sha256": "f6369f150252896c0f7f6c8c24676a05ee0ad5535aa067e20c1a64de2a711ac1",
+  "title": "Job map",
+  "updated_at": "2026-12-31T05:25:33.508Z",
+  "updated_by": "gp-774",
+  "data": {
+    "name": "Job map",
+    "use": "idea",
+    "collection": "projects",
+    "order": 20,
+    "pinned": false,
+    "definition": {
+      "icon": "fa-map-location-dot",
+      "layout": "map",
+      "layouts": [
+        "map",
+        "board",
+        "tiles"
+      ],
+      "group_by": "stage_id",
+      "filter": {
+        "match": "all",
+        "rules": [
+          {
+            "field": "phase",
+            "operator": "in",
+            "value": [
+              "new_lead",
+              "sale",
+              "production"
+            ]
+          }
+        ]
+      },
+      "sort": [
+        {
+          "key": "created_at",
+          "dir": "desc"
+        }
+      ]
+    }
+  }
+}

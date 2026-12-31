@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -46,6 +47,14 @@ after(async () => {
   await rm(root, { recursive:true, force:true, maxRetries:5, retryDelay:100 }).catch(() => undefined);
 });
 
+/** The staff portal's own files ship in the measure-internal lane (docs/architecture/dev-lanes.md): read there when this checkout is without them. */
+function fromLane(pathname){
+  if (!pathname.startsWith('/measure/internal/')) return null;
+  for (const lane of ['devpush/lane/measure-internal', 'lane/measure-internal', 'origin/lane/measure-internal']) {
+    try { return execFileSync('git', ['show', `${lane}:public${pathname}`], { cwd:PUBLIC, stdio:['ignore', 'pipe', 'ignore'] }); } catch { /* the next name for it */ }
+  }
+  return null;
+}
 async function caller(name, role){
   const { nextTestPhone } = await import('./helpers/platform-fixture.js');
   const suffix = Math.random().toString(36).slice(2, 9), email = `${suffix}@example.test`, orgId = `org_${suffix}`;
@@ -99,7 +108,7 @@ async function open(who, { width = 1280, height = 820, hash = '', theme = 'light
       const answer = await app.inject({ method:request.method(), url:url.pathname + url.search, payload:request.postData() || undefined, headers:{ ...request.headers(), host:'requests.test', cookie:who.cookie, ...(request.method() === 'GET' ? {} : { origin:ORIGIN }) } });
       return route.fulfill({ status:answer.statusCode, contentType:String(answer.headers['content-type'] || 'application/json'), body:answer.rawPayload });
     }
-    const body = await readFile(path.join(PUBLIC, decodeURIComponent(url.pathname))).catch(() => null);
+    const body = await readFile(path.join(PUBLIC, decodeURIComponent(url.pathname))).catch(() => fromLane(url.pathname));
     return body ? route.fulfill({ contentType:TYPES[path.extname(url.pathname)] || 'application/octet-stream', body }) : route.fulfill({ status:404, body:'' });
   });
   const page = await context.newPage(), errors = [];
@@ -340,7 +349,7 @@ test('keys for agents: made, shown once, copied and revoked', async () => {
 
 test('a customer or a technician sees nothing, and a page that cannot be read says so and tries again', async () => {
   await seed();
-  const index = await readFile(path.join(PUBLIC, 'measure/internal/index.php'), 'utf8');
+  const mine = await readFile(path.join(PUBLIC, 'measure/internal/index.php'), 'utf8'), index = mine.includes('portal_scripts/requests.js') ? mine : String(fromLane('/measure/internal/index.php'));
   assert.match(index, /<\?php if \(\$isFullAdmin\): \?>(?:(?!<\?php endif).)*portal_scripts\/requests\.js/s, 'printed for administrators only');
   for (const who of [tech, customer]) {
     const { page, close } = await open(who, { hash:'#requests' });

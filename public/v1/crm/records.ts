@@ -7,6 +7,8 @@ import { listAllContactLinks, listAllContacts } from "../contacts/records.js";
 import { normalizeCustomFieldPath } from "../custom_fields/service.js";
 import { crmProjectDocuments } from "./project-source.js";
 import { crmPlans } from "./work-source.js";
+import type { LeadSource } from "./sources.js";
+import { leadSourceId, leadSourceNames, projectSourceFacts } from "./lead-source.js";
 import { hasResourcePermission } from "../workforce/department-access.js";
 import { branchScope } from "../workforce/branch-scope.js";
 import { templateLook } from "./map.js";
@@ -27,9 +29,7 @@ export type CrmField = {
   column?: boolean; sortable?: boolean; groupable?: boolean; filterable?: boolean; writable?: boolean;
 };
 export type CrmRow = JsonObject & { id: string };
-export type CollectionResult = { rows: CrmRow[]; fields: CrmField[]; labels: Record<string, string>;
-  /** Leads: when each lost one was lost, by row id (crm/ends.ts). A scope's loss is dated on its plan, which a row's own `lost_at` does not show. */
-  lostOn?: Map<string, string> };
+export type CollectionResult = { rows: CrmRow[]; fields: CrmField[]; labels: Record<string, string> };
 
 const text = (value: unknown) => String(value ?? "").trim();
 const object = (value: unknown): JsonObject => value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : {};
@@ -150,7 +150,8 @@ function salesPlan(plans: JsonObject[]) {
     || plans.find(p => live(p) && text(p.template_id) && !isIntakePlan(p) && object(p.metadata).hide_from_boards !== true);
 }
 
-function projectEvents(project: JsonObject) {
+/** What is on a project's schedule now: not deleted, not canceled. */
+export function projectEvents(project: JsonObject) {
   return list(project.events).map(object).filter(e => text(e.id) && !text(e.deleted_at) && !["canceled", "cancelled", "deleted"].includes(text(e.status).toLowerCase()));
 }
 
@@ -170,13 +171,13 @@ export function leadState(project: JsonObject) {
   return text(project.lost_at) ? "lost" : "closed";
 }
 
-export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext | null, extras: { milestones?: Map<string, JsonObject>; sources?: Map<string, JsonObject>; followUps?: Map<string, string>; touches?: Map<string, string>; stageEntered?: Map<string, string> } = {}): Promise<CollectionResult> {
+export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext | null, extras: { milestones?: Map<string, JsonObject>; sources?: Map<string, LeadSource>; followUps?: Map<string, string>; touches?: Map<string, string>; stageEntered?: Map<string, string> } = {}): Promise<CollectionResult> {
   const access = rowAccess(ctx);
   const { stages, scopes, fields: templateFields } = await stageCatalog(src.org, src.plans);
   const now = Date.now();
   const customDefs = new Map<string, CustomFieldDef>(templateFields.filter(f => FIELD_TYPE[f.type]).map(f => [f.path, f]));
   const fieldsOfBranch = await branchFields(src), paths = new Map<string, string[]>();
-  const rows: CrmRow[] = [], lostOn = new Map<string, string>();
+  const rows: CrmRow[] = [];
   for (const project of src.projects) {
     const plans = src.plansByProject.get(text(project.id)) || [];
     if (!isOpportunityProject(project, plans) || !access.project(project)) continue;
@@ -187,7 +188,7 @@ export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext 
     const future = events.filter(e => time(e.start_at) >= now).sort((a, b) => time(a.start_at) - time(b.start_at));
     const past = events.filter(e => time(e.start_at) < now).sort((a, b) => time(b.start_at) - time(a.start_at));
     const links = src.linksByProject.get(text(project.id)) || [];
-    const sourceId = text(lead.source_id), source = sourceId ? extras.sources?.get(sourceId) : undefined;
+    const facts = projectSourceFacts(project), sourceId = leadSourceId(facts, extras.sources || new Map()), source = extras.sources?.get(sourceId);
     const row: CrmRow = {
       id: text(project.id), project_id: text(project.id),
       title: text(project.title || project.customer_name || project.address) || "Untitled",
@@ -206,8 +207,8 @@ export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext 
       // In its stage since the plan reached it or, with no stage yet, since it came in.
       // A stage set by hand counts from when it was set; otherwise from the stage node (stageEntered) or the projection.
       stage_entered_at: text(plan?.template_id) && text(instance.stage_id) ? text(instance.manually_set_at || extras.stageEntered?.get(`${text(plan?.id)}:${text(instance.stage_id)}`) || instance.stage_entered_at) : text(project.created_at),
-      source_kind: text(lead.kind || project.source), source_provider: text(lead.provider), source_label: text(lead.label),
-      source_id: sourceId, source_channel: text(source?.channel), referrer_contact_id: text(lead.referrer_contact_id),
+      source_kind: text(facts.source_kind), source_provider: text(facts.source_provider), source_label: text(facts.source_label),
+      source_id: sourceId, route_id: text(lead.route_id), source_channel: text(source?.channel), referrer_contact_id: text(lead.referrer_contact_id),
       value_cents: proposalValue(project),
       next_appointment_at: text(future[0]?.start_at), next_appointment_title: text(future[0]?.title),
       last_appointment_at: text(past[0]?.start_at),
@@ -224,7 +225,8 @@ export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext 
     };
     row.days_in_stage = Number.isFinite(time(row.stage_entered_at)) ? Math.max(0, Math.floor((now - time(row.stage_entered_at)) / DAY)) : null;
     projectCustomValues(row, project, fieldsOfBranch.get(text(project.branch_id) || "default") || [], customDefs, paths);
-    if (row.state === "lost") lostOn.set(row.id, latest(row.lost_at, ...plans.filter(p => p.outcome === "lost").map(p => p.outcome_at || p.canceled_at)));
+    // A scope's loss is dated on its plan: a lead every scope of which was lost is lost on that day, as the pipeline says.
+    if (row.state === "lost") row.lost_at = latest(row.lost_at, ...plans.filter(p => p.outcome === "lost").map(p => p.outcome_at || p.canceled_at));
     const reached = extras.milestones?.get(text(project.id)) || {};
     for (const [id, at] of Object.entries(reached)) row[`milestone.${id}`] = at;
     rows.push(row);
@@ -244,7 +246,7 @@ export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext 
     { key: "scope_template_id", label: "Scope", term: "scope.scope", type: "select", options: [...scopes].map(([value, label]) => ({ value, label })) },
     { key: "stage_id", label: "Stage", term: "work.stage", type: "select", column: true, writable: true, options: [...stages].map(([value, s]) => ({ value, label: s.label, color: s.color, icon: s.icon })) },
     { key: "source_kind", label: "Source type", term: "crm.source_type", type: "select", options: [...new Set(rows.map(r => text(r.source_kind)).filter(Boolean))].map(value => ({ value, label: value.replace(/_/g, " ") })) },
-    { key: "source_id", label: "Source", term: "crm.source", type: "select", column: true, options: [...(extras.sources?.values() || [])].map(s => ({ value: text(s.id), label: text(s.path_label || s.label) })) },
+    { key: "source_id", label: "Source", term: "crm.source", type: "select", column: true, options: [...leadSourceNames(rows, extras.sources?.values() || [])].map(([value, label]) => ({ value, label })) },
     { key: "source_provider", label: "Provider", type: "text" },
     { key: "value_cents", label: "Value", type: "money", column: true, groupable: false },
     { key: "next_appointment_at", label: "Next appointment", term: "crm.next_appointment", type: "date", column: true, groupable: false },
@@ -262,7 +264,7 @@ export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext 
     { key: "tags", label: "Tags", type: "multi", groupable: false }
   ];
   fields.push(...customFields(customDefs, src.people));
-  return { rows, fields, labels, lostOn };
+  return { rows, fields, labels };
 }
 
 /** Project fields each branch declares for every project (Settings, Custom fields; the lead owner and score), for the branches the projects are in. */
@@ -587,6 +589,12 @@ export async function followUpRows(src: CrmSources, ctx: PlatformAuthContext | n
   return { rows, fields, labels: {} };
 }
 
+/** Whether something on a project's schedule is an appointment with the customer, rather than work on the job. */
+export function isAppointmentEvent(event: JsonObject) {
+  const type = text(event.event_type_default_id || event.type);
+  return type === "appointment" || type.includes("appointment") || Object.keys(object(event.appointment_configuration)).length > 0 || text(event.kind) === "appointment";
+}
+
 export async function appointmentRows(src: CrmSources, ctx: PlatformAuthContext | null): Promise<CollectionResult> {
   const access = rowAccess(ctx);
   const now = Date.now(), rows: CrmRow[] = [];
@@ -596,8 +604,7 @@ export async function appointmentRows(src: CrmSources, ctx: PlatformAuthContext 
     for (const event of projectEvents(project)) {
       const type = text(event.event_type_default_id || event.type);
       const config = object(event.appointment_configuration);
-      const isAppointment = type === "appointment" || type.includes("appointment") || Object.keys(config).length > 0 || text(event.kind) === "appointment";
-      if (!isAppointment) continue;
+      if (!isAppointmentEvent(event)) continue;
       types.set(type, text(event.type_label || config.title || type.replace(/_/g, " ")));
       const userIds = strings([...list(event.assigned_user_ids), ...list(event.resource_refs).map(object).filter(r => text(r.kind) === "organization_user" || text(r.subject_type) === "organization_user").map(r => r.id || r.subject_id)]);
       const status = text(event.status || "scheduled").toLowerCase();

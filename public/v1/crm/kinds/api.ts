@@ -3,7 +3,7 @@ import { z } from "zod";
 import { hasAppAccess, requirePlatformAuth, type PlatformAuthContext } from "../../platform/auth.js";
 import { badRequest, forbidden } from "../../platform/errors.js";
 import type { JsonObject } from "../../platform/storage.js";
-import { readView, runKindPage, viewDefinitionSchema } from "../views.js";
+import { readView, runKindPage, viewDefinitionSchema, viewWith } from "../views.js";
 import { kindInReach, kindOffered, viewKind } from "./index.js";
 
 // The feed's kinds where the Views app is not (docs/architecture/feed-views.md): a project's Photos tab, a contact, a
@@ -27,7 +27,7 @@ export async function readKindPage(ctx: PlatformAuthContext, id: string, body: {
   if (!kindInReach(ctx, id) && !(scope.project_id && hasAppAccess(ctx, ["project.photos"]))) throw forbidden("view_kind_denied", "You cannot see that.");
   const view = body.view_id ? await readView(ctx, body.view_id) : null;
   if (view && view.collection !== id) throw badRequest("view_kind_mismatch", "That view shows something else.");
-  const page = await runKindPage({ ctx, orgId: ctx.orgId, scope }, id, { definition: { ...(view?.definition || {}), ...(body.definition || {}) } as JsonObject, search: body.search, limit: body.limit, cursor: body.cursor, fields_key: body.fields_key });
+  const page = await runKindPage({ ctx, orgId: ctx.orgId, scope }, id, { definition: viewWith(view?.definition, body.definition as JsonObject | undefined), search: body.search, limit: body.limit, cursor: body.cursor, fields_key: body.fields_key });
   return { ...page, view_id: view?.id || "" };
 }
 

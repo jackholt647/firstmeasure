@@ -5,6 +5,8 @@ import test from 'node:test';
 
 const publicRoot = path.resolve(import.meta.dirname, '..', '..');
 const company = await readFile(path.join(publicRoot, 'libraries/apps/settings/company.js'), 'utf8');
+const scopes = await readFile(path.join(publicRoot, 'libraries/apps/settings/scopes.js'), 'utf8');
+const configuration = await readFile(path.join(publicRoot, 'libraries/apps/settings/configuration.js'), 'utf8');
 const financeSettings = await readFile(path.join(publicRoot, 'libraries/apps/finance/settings.js'), 'utf8');
 const kitCss = await readFile(path.join(publicRoot, 'libraries/settings-kit/kit.css'), 'utf8');
 const appManifest = await readFile(path.join(publicRoot, 'libraries/apps/firstmate-apps-manifest.js'), 'utf8');
@@ -12,8 +14,8 @@ const runtime = await readFile(path.join(publicRoot, 'libraries/settings-pages/f
 const guide = await readFile(path.resolve(publicRoot, '..', 'docs/settings-layout.md'), 'utf8');
 
 const expectedSections = [
-  'my_settings', 'notifications', 'company', 'money', 'calls', 'contacts', 'connections', 'equipment', 'comms',
-  'assistant', 'api_access', 'channels', 'feed', 'people', 'payroll', 'reports', 'documents', 'automations',
+  'my_settings', 'notifications', 'company', 'money', 'views', 'calls', 'contacts', 'connections', 'equipment', 'comms',
+  'assistant', 'api_access', 'channels', 'feed', 'checklists', 'canvassing', 'people', 'payroll', 'reports', 'documents', 'automations',
   'configuration', 'scheduling', 'project_scopes', 'storage', 'sms', 'domains', 'app_flags', 'pricebook', 'materials',
   'lead_import', 'billing', 'app_download', 'offline'
 ];
@@ -59,20 +61,17 @@ test('the shared settings shell automatically persists legacy button-backed sett
   assert.match(company, /FirstMateSettingsPages\?\.installAutosave\?\.\(panel, \{ source:'company-settings', inputDelay:350 \}\)/);
 });
 
-test('Calls and Configuration own the consolidated settings views', () => {
-  assert.match(company, /\{ id:'calls',[\s\S]*?title:[^\n]*?['"]Call Lists['"][\s\S]*?paneId:'csPaneCalls'/);
-  assert.match(company, /const configurationViewIds = \['custom_fields', 'terminology', 'projects', 'celebrations', 'insights', 'apps'\]/);
-  const appsRenderer = company.slice(
-    company.indexOf('function renderConfigurationApps(host)'),
-    company.indexOf('function renderConfiguration(options = {})')
-  );
-  assert.match(appsRenderer, /appCatalog\?\.list\?\.\(\)/);
-  assert.match(appsRenderer, /data-configuration-app-search/);
-  assert.match(appsRenderer, /source:'configuration-apps'/);
-  assert.match(appsRenderer, /navigation\?\.navigate\?\.\(\{ tab:entry\.tabId/);
-  assert.match(company, /fixedView:'calls'[\s\S]*?routeSub:'calls'/);
+test('Configuration, follow-ups and texts are kit pages: none has its own row of tabs or a second screen', () => {
+  // Configuration's pages are apps/settings/configuration.js; what each saves is in configuration-settings-browser.test.mjs.
+  assert.match(company, /const APP_SETTINGS = new Set\(\[[^\]]*'configuration'/);
+  for (const page of ['custom_fields', 'terminology', 'projects', 'extras']) assert.match(configuration, new RegExp(`id:'${page}'`));
+  // The old names of pages still open them.
+  assert.match(configuration, /old:\{ celebrations:'extras', insights:'extras', misc:'extras' \}/);
+  // A company without Communications has two of its pages, the same ones.
+  assert.match(company, /commsPage\('calls', paneCalls, 'lists'\)/);
+  assert.match(company, /commsPage\('sms', paneSms, 'texts'\)/);
+  assert.doesNotMatch(company, /FirstMateCrmSettings|PlatformTerminologyEditor|data-configuration-pane/);
   assert.match(company, /setSubTab\(next, \{ updateRoute:false, settingsView:location\.settingsView \}\)/);
-  assert.match(company, /renderConfiguration\(\{ view:button\.dataset\.configurationView \}\);[\s\S]*?writeSettingsRoute\(\{ sub:'configuration'/);
   assert.doesNotMatch(company.match(/const settingsSections = \[([\s\S]*?)\n    \];/)?.[1] || '', /id:'(?:crm|custom_fields|terminology|call_workflows)'/);
 });
 
@@ -80,23 +79,18 @@ test('Project Scopes owns scope selection, availability, and per-scope automatio
   const catalog = company.match(/const settingsSections = \[([\s\S]*?)\n    \];/)?.[1] || '';
   assert.match(catalog, /\{ id:'project_scopes',[\s\S]*?title:[^\n]*?['"]Project Scopes['"][\s\S]*?paneId:'csPaneScopeTemplates'/);
   assert.doesNotMatch(catalog, /id:'(?:scope_templates|scope_flags)'/);
-  assert.match(company, /data-scope-add/);
-  assert.match(company, /data-library-template/);
-  assert.match(company, /data-library-scratch/);
-  assert.match(company, /settingsView:'create'/);
-  assert.match(company, /data-new-scope-submit/);
-  assert.match(company, /based_on_preset/);
-  assert.match(company, /Use any template as a base, whether or not you already have a version enabled/);
-  assert.match(company, /data-scope-disable/);
-  assert.match(company, /data-scope-advanced/);
-  assert.match(company, /data-routing-default/);
-  assert.match(company, /data-routing-mode="formula"/);
-  assert.match(company, /data-scope-assignment/);
-  assert.match(company, /PlatformAPI\.scopes\.saveRouting/);
-  assert.match(company, /settingsView:'library'/);
-  assert.match(company, /backOrClose\?\.\(\['settingsView'\]/);
-  assert.match(company, /\['automations','Automations','fa-bolt'\]/);
-  assert.match(company, /FirstMateAutomationsSettings\?\.mount/);
+  // Its own entry in the Work list for every company, drawn by a kit app in its own file (GP-788).
+  assert.match(catalog, /\{ id:'project_scopes', group:'work'/);
+  assert.doesNotMatch(catalog.split('\n').find((line) => line.includes("id:'project_scopes'")), /parent:/);
+  assert.match(company, /project_scopes:'settings\/scopes\.js'/);
+  assert.doesNotMatch(company, /renderScopeTemplates|renderScopeFlags|paneScopeTemplates/);
+  assert.match(scopes, /K\.create\(\{ id:'project_scopes'/);
+  for (const page of ['scopes', 'start']) assert.match(scopes, new RegExp(`S\\.define\\(\\{\\s*id:'${page}'`));
+  // What older links call its pages (normalizeScopeLocation), and every part a link names.
+  assert.match(scopes, /old:\{ editor:'scopes', library:'scopes', create:'scopes', advanced:'start' \}/);
+  for (const part of ['boards', 'todos', 'checklists', 'documents', 'events', 'scheduling', 'automations', 'developer']) assert.match(scopes, new RegExp(`\\['${part}', t\\('part_`));
+  assert.match(scopes, /api\(\)\.saveRouting\(/);
+  assert.match(scopes, /api\(\)\.saveFlags\(/);
 });
 
 test('Forms and Workflows is Templates › Forms, not a Settings category, and Lead Import is its own category (GP-588, GP-728)', () => {
@@ -120,7 +114,7 @@ test('nested settings views have one reusable bubble-tab primitive', () => {
   assert.match(runtime, /function bindSubTabs\(root, id, onChange\)/);
   assert.match(runtime, /class="fm-settings-subtabs" role="tablist"/);
   assert.match(runtime, /class="fm-settings-subtab /);
-  for (const legacySystem of ['crm-subtabs', 'cti-subtabs', 'fb-subtabs', 'lc-subtabs', 'fmcos-tabs', 'cu-subnav', 'wf-subtabs', 'cs-pb-tabs', 'li-subtabs', 'cap-views']) {
+  for (const legacySystem of ['crm-subtabs', 'cti-subtabs', 'fb-subtabs', 'lc-subtabs', 'fmcos-tabs', 'cu-subnav', 'wf-subtabs', 'li-subtabs']) {
     assert.match(company, new RegExp(`\\.${legacySystem.replace('-', '\\-')}`), `${legacySystem} must inherit the shared bubble treatment`);
   }
 });
@@ -134,15 +128,31 @@ test('the settings inventory stays checked off with the code contract', () => {
 test('an app is set up on the same pages behind its gear and in Settings (GP-750)', () => {
   assert.match(company, /hostKitSettings\('comms', paneComms, \(\) => window\.Portal\.CommunicationsUI\.settings\(\)/);
   assert.match(company, /hostKitSettings\('money', paneMoney, \(\) => window\.FirstMateFinance\.settings\(\)/);
+  assert.match(company, /hostKitSettings\('views', paneViews, .*\/libraries\/apps\/crm\/settings\.js/);
   assert.match(company, /window\.FirstMatePayrollSettings\?\.mount\(host, /);
   // Financials' pages are drawn by Financials alone: no processor's page behind cut-outs, no second set of money screens.
   assert.doesNotMatch(company, /data-money-|money-overlay|merchantPortal|renderPaymentSettings|renderMerchantProcessing/);
   assert.doesNotMatch(appManifest, /money-overlay-enforcer/);
   for (const page of ['online', 'invoices', 'reminders', 'costs', 'accounting']) assert.match(financeSettings, new RegExp(`page\\('${page}', 'fa-`), `${page} is a page of Financials' settings`);
+  // A category whose pages are a file of their own is named once, and opened from there on the first draw and on a press.
+  const files = company.match(/const KIT_FILES = \{([\s\S]*?)\n    \};/)?.[1] || '';
+  for (const [id, file] of [['pricebook', 'settings/pricebook.js'], ['materials', 'materials/settings-pages.js']]) assert.ok(files.includes(`${id}:'${file}'`), `${id} is ${file}`);
+  assert.equal(company.match(/if \(KIT_FILES\[(?:which|activeTab)\]\) void openKitFile\(/g)?.length, 2);
   // Links from before open the page that has it now.
   assert.match(company, /payments:\['online', ''\], accounts:\['online', ''\], manage:\['online', 'account'\]/);
   assert.match(company, /workflow === 'money_onboarding'\) void window\.FirstMatePaymentsSetup\?\.open\?\.\(/);
   assert.match(company, /location\.sub === 'payments' && tabAllowed\('money'\) \? 'money'/);
+});
+
+test('Developer Settings and People are pages of the settings frame, each in a file of its own (GP-789)', async () => {
+  const [developer, people] = await Promise.all(['settings/developer.js', 'people/settings.js'].map((file) => readFile(path.join(publicRoot, 'libraries/apps', file), 'utf8')));
+  assert.match(company, /app_flags:'settings\/developer\.js'/);
+  assert.match(company, /people:'people\/settings\.js'/);
+  // Opened by a link, a category's file is read by the first draw, not only by a press in the list.
+  assert.match(company, /if \(KIT_FILES\[activeTab\]\) void openKitFile\(activeTab\);/);
+  for (const [old, page] of [['manage_apps', 'apps'], ['app_locations', 'places'], ['permissions', 'sets']]) assert.match(developer, new RegExp(`${old}:'${page}'`), `${old} still opens`);
+  assert.match(people, /FirstMateSettingsKit\.create\(\{ id:'people'/);
+  assert.doesNotMatch(company, /renderAppFlags|renderManageApps|renderAppLocations|\.cap-/);
 });
 
 test('every category is in one of the groups of the one list, whose look is the kit', () => {

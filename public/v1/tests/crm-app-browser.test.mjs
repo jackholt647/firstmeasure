@@ -122,10 +122,16 @@ async function seed() {
   await inject('PUT', `${base}/spend/new`, { source_id: 'meta_ads', period_start: `${month}01`, period_end: `${month}28`, amount_cents: 150000 });
 }
 
+// The page's file loader, which the gear asks for Views' settings (apps/crm/settings.js).
+const FILES = `(()=>{const got=new Map(),add=(make,at)=>{if(!got.has(at))got.set(at,new Promise((ok,no)=>{const tag=make();tag.onload=ok;tag.onerror=()=>no(new Error(at));document.head.append(tag);}));return got.get(at);};
+Object.assign(window.FirstMateEmbeddableApps,{ensureFiles:async(files)=>{for(const one of files)await add(()=>Object.assign(document.createElement('script'),{src:one}),one.split('?')[0]);},stylesheet:(href)=>add(()=>Object.assign(document.createElement('link'),{rel:'stylesheet',href}),href),need:async()=>null});})();`;
+
 const HARNESS = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+<link rel="stylesheet" href="/libraries/settings-kit/kit.css">
 <style>:root{--primary:#d93025;--primary-rgb:217,48,37}html,body{margin:0;height:100%;font-family:Inter,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#fff}#main{height:100vh}</style>
 <script>window.__APP={orgId:'__ORG__'};window.FirstMateEmbeddableApps={registerApp(def){window.__crm=def;}};</script>
+<script src="/__files.js"></script>
 <script src="/libraries/platform-language/platform-language.js"></script>
 <script src="/libraries/platform-terminology/platform-terminology.js"></script>
 <script src="/libraries/platform-api/platform-api.js"></script>
@@ -154,6 +160,7 @@ async function openPage(browser, viewport, harness = HARNESS) {
     const request = route.request(), url = new URL(request.url());
     if (url.origin !== ORIGIN) return url.hostname.endsWith('cdnjs.cloudflare.com') ? route.continue().catch(() => route.abort()) : route.abort();
     if (url.pathname === '/harness.html') return route.fulfill({ status: 200, contentType: 'text/html', body: harness.replaceAll('__ORG__', orgId) });
+    if (url.pathname === '/__files.js') return route.fulfill({ status: 200, contentType: TYPES['.js'], body: FILES });
     if (url.pathname.startsWith('/v1/')) {
       const started = Date.now();
       const response = await app.inject({ method: request.method(), url: url.pathname + url.search, payload: request.postData() || undefined, headers: { ...request.headers(), host: 'crm.test' } });
@@ -186,6 +193,17 @@ async function openMenu(page) {
 async function pickView(page, name) {
   await openMenu(page);
   await page.locator('.crm-rail').getByText(name, { exact: true }).click();
+}
+/** Edit view (GP-774): the one panel for everything a view is. A choice in it opens the settings kit's menu. */
+async function openEdit(page) {
+  if (!(await page.locator('.crm-ev.in').count())) await page.locator('.crm-head [data-edit-view]').click();
+  await page.waitForSelector('.crm-ev.in [data-ev-name]');
+}
+const ev = (page, action, more = '') => page.locator(`.crm-ev [data-ev="${action}"]${more}`).first();
+const closeEdit = async (page) => { await page.locator('.crm-ev [data-sp-close]').click(); await page.waitForSelector('.crm-ev', { state: 'detached' }); };
+async function choose(page, action, name, more = '') {
+  await ev(page, action, more).click();
+  await page.locator('.fmst-menu').getByText(name, { exact: true }).first().click();
 }
 const settle = (page) => page.waitForFunction(() => !document.querySelector('.crm-content .crm-loading'), null, { timeout: 20000 });
 
@@ -293,9 +311,10 @@ test('the CRM tab: views, filters, the board, the drawer, a worklist, reports, s
     await pickView(page, 'New leads');
     await page.waitForSelector('.crm-content table');
     await page.keyboard.press('f');
-    await page.waitForSelector('.crm-pop');
-    await shot(page, '03-filter-picker');
-    await page.keyboard.press('Escape');
+    // `f` opens Edit view at its filters.
+    await page.waitForSelector('.crm-ev.in [data-ev-section="only"]');
+    await shot(page, '03-edit-view');
+    await closeEdit(page);
 
     // The drawer beside the list.
     await pickView(page, 'Pipeline');
@@ -351,113 +370,21 @@ test('the CRM tab: views, filters, the board, the drawer, a worklist, reports, s
     await page.waitForFunction((text) => document.querySelector('.crm-wl-head .crm-dim')?.textContent !== text, before, { timeout: 10000 });
     await page.locator('.crm-worklist [data-wl-close]').first().click();
 
-    // Reports: the funnel by source with spend.
+    // What the Insights pages showed is widgets now (crm-insight-widgets-browser.test.mjs): the menu has views and lists only.
     await openMenu(page);
-    await page.locator('[data-open-panel="reports"]').first().click();
-    await page.waitForSelector('.crm-bars');
-    const report = await page.locator('.crm-content').innerText();
-    assert.ok(report.includes('Google Ads') && /spend/i.test(report), 'the funnel groups by source with spend');
-    await shot(page, '06-reports');
-
-    // Sources, Duplicates and Settings with the setup.
-    await openMenu(page);
-    await page.locator('[data-open-panel="sources"]').first().click();
-    await page.waitForSelector('.crm-tree');
-    await shot(page, '07-sources');
-    assert.equal(await page.locator('.crm-intro [data-crm-tip]').isVisible(), true, 'the sources intro is an (i) (FM-493)');
-    assert.equal(await page.locator('.crm-intro .crm-hint-tip').isVisible(), false, 'not a paragraph');
-    await openMenu(page);
-    await page.locator('[data-open-panel="duplicates"]').first().click();
-    await page.waitForSelector('.crm-content .crm-empty, .crm-content .crm-dup');
-    await shot(page, '08-duplicates');
+    assert.equal(await page.locator('.crm-rail [data-open-panel]:visible').count(), 0, 'no pages besides the views');
     // CRM settings is the gear at the right end of the header (GP-508), not an item of the views menu.
-    assert.equal(await page.locator('.crm-rail [data-open-panel="settings"]').isVisible(), false, 'no settings in the desktop views menu');
-    // GP-617: the gear opens the shared settings window (AppChrome.settingsModal) over the view, never a page in place
-    // of it: General / Automations / Flows are the window's tabs, and closing it leaves the CRM as it was.
+    assert.equal(await page.locator('.crm-rail [data-open-panel="settings"]').count(), 0, 'no settings in the desktop views menu');
+    // GP-792: the gear opens Views' settings, four pages on the settings kit, in a window over the view (their own test is
+    // tests/crm-settings-browser.test.mjs); closing it leaves the view as it was.
     const viewBefore = await page.locator('.crm-pick-name').textContent();
     await page.locator('.crm-head [data-open-panel="settings"]').click();
-    await page.waitForSelector('.fm-settings-modal [data-setup] .crm-packs');
-    assert.deepEqual(await page.locator('.fm-settings-modal [data-settings-modal-tab]').evaluateAll((tabs) => tabs.map((t) => [t.dataset.settingsModalTab, t.getAttribute('aria-selected')])), [['general', 'true'], ['automations', 'false'], ['flows', 'false']], 'the window\'s tabs');
-    assert.equal(await page.locator('.crm-content .crm-subtabs, .crm-content [data-setup]').count(), 0, 'settings are not drawn into the view');
-    assert.equal(await page.locator('.fm-settings-modal-title').textContent(), 'CRM settings');
-    await page.waitForSelector('.fm-settings-modal [data-routing] h3');
+    await page.waitForSelector('#views-settings .fmst-view .vws-line, .fm-settings-modal .fmst-view .vws-line', { timeout: 20000 });
     await shot(page, '09-settings');
-    // FM-494: each section's explanation is an (i) beside its heading, not a paragraph under it; hover shows it.
-    assert.equal(await page.locator('.crm-page p.crm-dim', { hasText: /Adds the views|Who owns each new lead|Points for each rule|Do something when a contact/ }).count(), 0, 'no intro paragraphs under the settings headings');
-    const routingTip = page.locator('[data-routing] h3 [data-crm-tip]').first();
-    assert.equal(await routingTip.locator('.crm-hint-tip').isVisible(), false, 'the tip is hidden until asked for');
-    await routingTip.hover();
-    assert.match(await routingTip.locator('.crm-hint-tip').innerText(), /Who owns each new lead/, 'hovering the (i) shows the routing explanation');
-    await page.mouse.move(0, 0);
-    // Escape closes an open tip first, then the window; the view under it is the one that was open.
-    await routingTip.click();
+    assert.equal(await page.locator('.crm-content .fmst').count(), 0, 'settings are not drawn into the view');
     await page.keyboard.press('Escape');
-    assert.equal(await routingTip.getAttribute('aria-expanded'), 'false', 'Escape closes the tip');
-    assert.equal(await page.locator('.fm-settings-modal').count(), 1, 'and leaves the window open');
-    await page.keyboard.press('Escape');
-    assert.equal(await page.locator('.fm-settings-modal').count(), 0, 'the next Escape closes the window');
+    await page.waitForSelector('.fm-settings-modal', { state: 'detached' });
     assert.equal(await page.locator('.crm-pick-name').textContent(), viewBefore, 'the view is the one that was open');
-    await page.locator('.crm-head [data-open-panel="settings"]').click();
-    await page.locator('.fm-settings-modal [data-settings-modal-tab="flows"]').click();
-    await page.waitForSelector('.fm-settings-modal .crm-page');
-    await page.locator('.fm-settings-modal [data-settings-modal-close]').click();
-    assert.equal(await page.locator('.fm-settings-modal').count(), 0, 'the X closes it');
-    await page.locator('.crm-head [data-open-panel="settings"]').click();
-    await page.locator('.fm-settings-modal [data-settings-modal-tab="general"]').click();
-    await page.waitForSelector('.fm-settings-modal [data-routing] h3');
-
-    // Lead routing: by rules, a rule with conditions edited in the filter editor, people, saved as organization rules.
-    const routing = page.locator('[data-routing]');
-    await routing.locator('[data-rt-enabled]').check();
-    await routing.locator('[data-rt-method]').selectOption('rules');
-    await routing.locator('[data-rt-radd]').click();
-    await routing.locator('[data-rt-rlabel="0"]').fill('Referrals');
-    await routing.locator('[data-rt-rcond="0"]').click();
-    await page.locator('.crm-pop select[data-ffield]').first().selectOption('source_kind');
-    await page.locator('.crm-pop [data-fapply]').click();
-    await routing.locator('summary').filter({ hasText: 'Choose people' }).first().click();
-    await routing.locator('[data-rt-person="rule:0"]').first().check();
-    await routing.locator('summary').filter({ hasText: 'Choose people' }).first().click();
-    await routing.locator('[data-rt-person="pool"]').first().check();
-    await routing.locator('[data-rt-scoring]').check();
-    await routing.locator('[data-rt-sadd]').click();
-    await routing.locator('[data-rt-slabel="0"]').fill('Any lead');
-    await routing.locator('[data-rt-save]').click();
-    await page.waitForFunction(() => !document.querySelector('[data-routing] [data-rt-save]')?.disabled);
-    await routing.scrollIntoViewIfNeeded();
-    await shot(page, '09b-routing');
-    const saved = await inject('GET', `/v1/crm/organizations/${orgId}/routing`);
-    assert.equal(saved.routing.routing.method, 'rules');
-    assert.equal(saved.routing.routing.rules[0].label, 'Referrals');
-    assert.equal(saved.routing.routing.rules[0].conditions.rules[0].field, 'source_kind');
-    assert.equal(saved.routing.routing.rules[0].user_ids.length, 1);
-    assert.equal(saved.routing.scoring.rules[0].points, 10);
-    const orgRules = (await inject('GET', `/v1/work/organizations/${orgId}/branches/default/automation-rules`)).rules.map((r) => r.id);
-    assert.ok(orgRules.includes('crm_routing_assign') && orgRules.includes('crm_routing_score_lead_received'), orgRules.join(', '));
-
-    // Contact automations: a birthday call, saved as a rule on the contact date.
-    const contactRules = page.locator('[data-contact-rules]');
-    await contactRules.locator('[data-cr-add]').click();
-    await contactRules.locator('[data-cr-title="0"]').fill('Birthday call');
-    await contactRules.locator('[data-cr-trigger="0"]').selectOption('date');
-    await contactRules.locator('[data-cr-days="0"]').fill('2');
-    await contactRules.locator('[data-cr-dir="0"]').selectOption('before');
-    await contactRules.locator('[data-cr-a="0.0.title"]').fill('Call {{contact.first_name}} before their birthday');
-    await contactRules.locator('[data-cr-add-action="0"]').selectOption('text');
-    await contactRules.locator('[data-cr-save]').click();
-    await page.waitForFunction(() => !document.querySelector('[data-contact-rules] [data-cr-save]')?.disabled);
-    await contactRules.scrollIntoViewIfNeeded();
-    await shot(page, '09c-contact-automations');
-    const savedContactRules = await inject('GET', `/v1/crm/organizations/${orgId}/contact-rules`);
-    const birthday = savedContactRules.contact_rules.rules[0];
-    assert.equal(birthday.trigger.kind, 'date');
-    assert.equal(birthday.trigger.date_field, 'birthday');
-    assert.equal(birthday.trigger.offset_days, -2);
-    assert.deepEqual(birthday.actions.map((a) => a.kind), ['todo', 'text']);
-    const contactRuleIds = (await inject('GET', `/v1/work/organizations/${orgId}/branches/default/automation-rules`)).rules.map((r) => r.id);
-    assert.ok(contactRuleIds.includes(`contact_rule_${birthday.id}`) && contactRuleIds.includes('crm_routing_assign'), 'contact automations and routing keep the rules of the other');
-
-    await page.locator('.fm-settings-modal [data-settings-modal-close]').click();
 
     // Appointments as an agenda.
     await pickView(page, 'Upcoming appointments');
@@ -474,116 +401,55 @@ test('the CRM tab: views, filters, the board, the drawer, a worklist, reports, s
     await shot(phone.page, '11-phone-list');
     const box = (selector) => phone.page.locator(selector).first().evaluate((el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height }; });
     assert.equal(await phone.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'nothing wider than the phone');
-    assert.equal(await phone.page.locator('.crm-head [data-display]').isVisible(), false, 'Display is in the View menu');
     assert.equal(await phone.page.locator('.crm-head .crm-seg button span').first().isVisible(), false, 'icons, not words');
-    const picker = await box('.crm-view-pick'), more = await box('[data-view-menu]'), search = await box('.crm-search');
-    assert.ok(Math.abs(picker.top - more.top) < 2, 'the picker and the controls share one row');
-    assert.ok(search.top >= picker.bottom, 'the view search sits under the controls');
+    const picker = await box('.crm-view-pick'), more = await box('.crm-head [data-edit-view]'), search = await box('.crm-search');
+    assert.ok(Math.abs((search.top + search.bottom) / 2 - (more.top + more.bottom) / 2) < 3, 'search and the controls share one row');
+    assert.ok(search.top >= picker.bottom, 'under the title');
     await phone.page.locator('.crm-view-pick').click();
     await phone.page.waitForFunction(() => { const r = document.querySelector('.crm-rail').getBoundingClientRect(); return Math.abs(r.bottom - innerHeight) < 2 && getComputedStyle(document.querySelector('.crm-rail')).visibility === 'visible'; });
     assert.equal(await phone.page.locator('.crm-view-pick').getAttribute('aria-expanded'), 'true');
     await shot(phone.page, '11a-phone-views');
-    // New view (FM-492): its sheet takes the rail's place instead of opening underneath it.
+    // New view takes the menu's place: ideas and what a view can show, on the page itself. An idea draws it, unsaved.
     await phone.page.locator('.crm-rail [data-new-view]').click();
-    await phone.page.waitForSelector('.crm-pop [data-nvp-scratch]');
+    await phone.page.waitForSelector('.crm-nv [data-nv-idea]');
     await phone.page.waitForFunction(() => !document.querySelector('.crm').classList.contains('rail-open'));
-    await phone.page.waitForTimeout(350);
-    assert.equal(await phone.page.locator('.crm-pop [data-nvp-scratch]').evaluate((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }), true, 'the New view sheet is on top, not under the rail');
-    // New view starts from suggestions; "Start from scratch" asks what it lists, then its name, and says filters come next.
-    await phone.page.locator('.crm-pop [data-nvp-scratch]').click();
-    assert.deepEqual(await phone.page.locator('.crm-pop [name="crm-nvp-kind"]').evaluateAll((els) => els.map((el) => el.value)), ['people', 'projects', 'todos', 'appointments', 'outreach']);
-    await phone.page.locator('.crm-pop [type=submit]').click();
-    await phone.page.waitForSelector('.crm-pop [data-nv-name]');
-    assert.match(await phone.page.locator('.crm-pop .crm-nv-next').innerText(), /filters/i, 'it says filters come next');
+    await phone.page.waitForTimeout(400);
+    assert.equal(await phone.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'New view fits the phone');
     await shot(phone.page, '11a2-phone-new-view');
-    await phone.page.locator('.crm-pop [data-nv-create]').click();
-    assert.equal(await phone.page.locator('.crm-pop .crm-nv-error').isVisible(), true, 'a view needs a name');
-    await phone.page.locator('.crm-pop [data-nv-name]').fill('Homeowners to call back');
-    await phone.page.locator('.crm-pop [data-nv-create]').click();
-    await phone.page.waitForFunction(() => document.querySelector('.crm-pop h5')?.textContent.includes('Homeowners to call back'));
-    assert.equal(await phone.page.locator('.crm-pick-name').innerText(), 'Homeowners to call back', 'the new view is open');
-    assert.ok(await phone.page.locator('.crm-pop [data-frow]').count() >= 1, 'the filter editor opens on it');
-    const created = (await inject('GET', `/v1/crm/organizations/${orgId}/views`)).views.find((v) => v.name === 'Homeowners to call back');
+    await phone.page.locator('.crm-nv [data-nv-kind="contacts"]').click();
+    await phone.page.waitForSelector('.crm-nv', { state: 'detached' });
+    await settle(phone.page);
+    // Edit view is a sheet from the bottom, and nothing in it throws the keyboard up. It names the view and saves it.
+    await phone.page.locator('.crm-head [data-edit-view]').click();
+    await phone.page.waitForSelector('.crm-ev.in [data-ev-name]');
+    await phone.page.waitForTimeout(400);
+    const sheet = await box('.crm-ev');
+    assert.ok(Math.abs(sheet.bottom - 844) < 2 && sheet.left <= 1 && sheet.right >= 389, `Edit view is a sheet from the bottom: ${JSON.stringify(sheet)}`);
+    assert.notEqual(await phone.page.evaluate(() => document.activeElement?.tagName), 'INPUT', 'no keyboard thrown up over the sheet');
+    await shot(phone.page, '11b-phone-edit-view');
+    await phone.page.locator('.crm-ev [data-ev-name]').fill('Homeowners to call back');
+    await phone.page.locator('.crm-ev [data-ev="save"]').click();
+    let created = null;
+    for (let i = 0; i < 50 && !created; i++) { await phone.page.waitForTimeout(100); created = (await inject('GET', `/v1/crm/organizations/${orgId}/views`)).views.find((v) => v.name === 'Homeowners to call back'); }
     assert.equal(created?.collection, 'contacts');
-    assert.equal(created?.pinned, true, 'pinned to the rail');
-    await phone.page.locator('.crm-pop [data-fcancel]').click();
-    await phone.page.waitForFunction(() => !document.querySelector('.crm-pop'));
+    await phone.page.waitForFunction(() => document.querySelector('.crm-pick-name')?.textContent === 'Homeowners to call back');
+    if (await phone.page.locator('.crm-ev.in').count()) await closeEdit(phone.page);
     await phone.page.locator('.crm-view-pick').click();
     await phone.page.waitForFunction(() => document.querySelector('.crm').classList.contains('rail-open'));
     await phone.page.locator('.crm-rail').getByText('New leads', { exact: true }).click();
     await phone.page.waitForFunction(() => !document.querySelector('.crm').classList.contains('rail-open'));
     await settle(phone.page);
-    // The filter count badge (FM-496): the accent's on-colour, not the chip's dark label colour.
-    assert.deepEqual(await phone.page.locator('[data-view-pop] .crm-filter-count').evaluate((el) => { const s = getComputedStyle(el); return { display: s.display, color: s.color }; }), { display: 'grid', color: 'rgb(255, 255, 255)' }, 'white count on the red filter badge');
-    // View opens its menu; Filters in it opens the filters.
-    await phone.page.locator('[data-view-pop]').click();
-    await phone.page.locator('.crm-pop [data-vp="filters"]').click();
-    await phone.page.waitForSelector('.crm-pop .crm-frow');
-    await phone.page.waitForTimeout(350);
-    const sheet = await box('.crm-pop');
-    assert.ok(Math.abs(sheet.bottom - 844) < 2, `a filter opens as a sheet from the bottom: ${JSON.stringify(sheet)}`);
-    assert.notEqual(await phone.page.evaluate(() => document.activeElement?.tagName), 'INPUT', 'no keyboard thrown up over the sheet');
-    await shot(phone.page, '11b-phone-filter');
-    await phone.page.keyboard.press('Escape');
     await phone.page.locator('.crm-content [data-row]').first().click();
     await phone.page.waitForSelector('.crm-drawer:not([hidden]) .crm-drawer-actions');
     await shot(phone.page, '12-phone-drawer');
-    // CRM settings on a phone (FM-494): a tap opens an (i) tip inside the panel and a tap elsewhere closes it.
+    // The settings on a phone, from the views menu.
     await phone.page.keyboard.press('Escape');
     await phone.page.locator('.crm-view-pick').click();
     await phone.page.waitForFunction(() => document.querySelector('.crm').classList.contains('rail-open'));
     await phone.page.locator('.crm-rail [data-open-panel="settings"]').first().click();
-    await phone.page.waitForSelector('[data-routing] h3 [data-crm-tip]');
-    const phoneTip = phone.page.locator('[data-routing] h3 [data-crm-tip]').first();
-    await phoneTip.click();
-    assert.equal(await phoneTip.getAttribute('aria-expanded'), 'true', 'a tap opens the tip');
-    const tipBox = await phoneTip.locator('.crm-hint-tip').evaluate((el) => { const r = el.getBoundingClientRect(), p = el.closest('.crm-panel').getBoundingClientRect(); return { left: r.left, right: r.right, panelLeft: p.left, panelRight: p.right }; });
-    assert.ok(tipBox.left >= tipBox.panelLeft && tipBox.right <= tipBox.panelRight, `the tip stays inside the panel: ${JSON.stringify(tipBox)}`);
-    assert.equal(await phone.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'an open tip does not widen the page');
-    await shot(phone.page, '13-phone-settings-tip');
-    const customTip = phone.page.locator('details[data-rt-custom] summary [data-crm-tip]');
-    await customTip.click();
-    assert.equal(await phoneTip.getAttribute('aria-expanded'), 'false', 'opening another tip closes the first');
-    assert.equal(await phone.page.locator('details[data-rt-custom]').evaluate((el) => el.open), false, 'the (i) in Custom code does not open the code');
-    await phone.page.locator('[data-routing] h3').first().click({ position: { x: 2, y: 2 } });
-    assert.equal(await phone.page.locator('[data-crm-tip][aria-expanded="true"]').count(), 0, 'a tap elsewhere closes it');
-    // Settings on a phone (FM-495): every dropdown is drawn with its own chevron at a finger's height, nothing is
-    // wider than the phone, and a funnel step stacks its event under its name.
-    await phone.page.waitForSelector('[data-funnel] .crm-step');
-    if (await phone.page.locator('[data-rs-add]').count()) await phone.page.locator('[data-rs-add]').click();
-    const controls = await phone.page.evaluate(() => [...document.querySelectorAll('.crm-page select:not(.crm-btn), .crm-page input[type=text]:not(.crm-btn)')].filter((el) => el.offsetParent).map((el) => { const s = getComputedStyle(el); return { name: el.outerHTML.slice(0, 60), select: el.tagName === 'SELECT', appearance: s.appearance, chevron: s.backgroundImage.includes('svg'), border: s.borderTopWidth, height: el.getBoundingClientRect().height, right: el.getBoundingClientRect().right }; }));
-    assert.ok(controls.some((c) => c.select), 'settings has dropdowns');
-    for (const c of controls) {
-      assert.equal(c.border, '1px', `${c.name} has a border`);
-      assert.ok(c.height >= 44, `${c.name} is ${c.height}px high`);
-      assert.ok(c.right <= 390, `${c.name} fits the phone`);
-      if (c.select) assert.ok(c.appearance === 'none' && c.chevron, `${c.name} is a drawn dropdown`);
-    }
-    assert.equal(await phone.page.evaluate(() => document.querySelector('.fm-settings-modal .crm-page').scrollWidth <= document.querySelector('.fm-settings-modal .crm-page').clientWidth), true, 'nothing wider than the phone in settings');
-    const step = await phone.page.locator('[data-funnel] .crm-step').first().evaluate((row) => { const r = (el) => el.getBoundingClientRect(); return { name: r(row.querySelector('[data-fl]')), event: r(row.querySelector('[data-fe]')), remove: r(row.querySelector('[data-fx]')) }; });
-    assert.ok(step.event.top >= step.name.bottom - 1, 'the event sits under the step name');
-    assert.ok(Math.abs(step.remove.top + step.remove.height / 2 - (step.name.top + step.name.height / 2)) < 4, 'remove is on the name row');
-    await phone.page.locator('[data-funnel]').scrollIntoViewIfNeeded();
-    await shot(phone.page, '13b-phone-settings-funnel');
-    await phone.page.locator('.fm-settings-modal [data-settings-modal-close]').click();
-    // On a phone the Sources intro is an (i) at the right under the picker, beside the toolbar, and its tip hangs from it (FM-493).
-    await phone.page.locator('.crm-view-pick').click();
-    await phone.page.waitForFunction(() => document.querySelector('.crm').classList.contains('rail-open'));
-    await phone.page.locator('.crm-rail [data-open-panel="sources"]').click();
-    await phone.page.waitForSelector('.crm-tree');
-    const info = phone.page.locator('.crm-intro [data-crm-tip]');
-    assert.equal(await phone.page.locator('.crm-intro .crm-hint-tip').isVisible(), false, 'the sources intro is hidden until asked for');
-    const pick = await box('.crm-view-pick'), icon = await box('.crm-intro [data-crm-tip]'), add = await box('[data-src-add]');
-    assert.ok(icon.top >= pick.bottom && Math.abs(icon.right - pick.right) < 2, `the (i) is under the picker, at its right: ${JSON.stringify({ pick, icon })}`);
-    assert.ok(Math.abs(add.top - icon.top) < 2, 'beside the toolbar, taking no row of its own');
-    await info.click();
-    assert.equal(await info.getAttribute('aria-expanded'), 'true', 'a tap opens the tip');
-    const tip = await box('.crm-intro .crm-hint-tip');
-    assert.ok(tip.top >= icon.bottom && Math.abs(tip.right - icon.right) < 2 && tip.left >= 0 && tip.right - tip.left > 200, `the tip hangs under the (i), right-aligned, inside the screen: ${JSON.stringify({ icon, tip })}`);
-    assert.equal(await phone.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'the tip does not widen the page');
-    await shot(phone.page, '14-phone-sources-tip');
-    await phone.page.mouse.click(20, 800);
-    assert.equal(await info.getAttribute('aria-expanded'), 'false', 'a tap elsewhere closes it');
+    await phone.page.waitForSelector('.fm-settings-modal .fmst');
+    await shot(phone.page, '13-phone-settings');
+    assert.equal(await phone.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'nothing wider than the phone in settings');
     assert.deepEqual(phone.errors, [], 'no page errors on a phone');
   } catch (error) {
     if (current) await shot(current, 'failure').catch(() => null);
@@ -591,7 +457,7 @@ test('the CRM tab: views, filters, the board, the drawer, a worklist, reports, s
   } finally { await browser.close(); }
 });
 
-test('the CRM tab: no AI chip beside Filter, the assistant is the left column; views the AI made keep their tag (GP-362, FM-551)', async () => {
+test('the CRM tab: no AI button of its own; a view the assistant made is an ordinary view (GP-362, FM-551)', async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   let current = null;
   try {
@@ -607,15 +473,9 @@ test('the CRM tab: no AI chip beside Filter, the assistant is the left column; v
     await settle(page);
     // The assistant is there (the shared one, stubbed above), but the filter row has no AI chip: search, then Filter.
     assert.equal(await page.locator('[data-ai-open], .crm-ai, .crm-agent-host').count(), 0, 'no AI chip and no CRM bar');
-    assert.equal(await page.locator('.crm-head > .crm-search').evaluate((el) => el.nextElementSibling.firstElementChild.matches('[data-view-pop]')), true, 'View (with the filters) right after the search, in the header');
     const box = (selector) => page.locator(selector).first().evaluate((el) => { const r = el.getBoundingClientRect(); return { top: r.top, left: r.left, right: r.right, bottom: r.bottom }; });
-    const search = await box('.crm-search'), filter = await box('[data-view-pop]');
+    const search = await box('.crm-search'), filter = await box('.crm-head [data-edit-view]');
     assert.ok(filter.left >= search.right && Math.abs(search.top - filter.top) < 2 && filter.right <= 433, `search and Filter in one row: ${JSON.stringify({ search, filter })}`);
-    // A view the AI made carries the magic tag in the views list and by the title.
-    assert.equal(await page.locator(`.crm-rail [data-open-view="${made.id}"] .crm-ai-tag`).count(), 1, 'the magic tag in the views list');
-    assert.equal(await page.locator('.crm-rail [data-open-view] .crm-ai-tag').count(), 1, 'only on views the AI made');
-    assert.equal(await page.locator('.crm-pick-line .crm-ai-tag').count(), 1, 'and by the title');
-    assert.equal(await page.locator('.crm-pick-line .crm-ai-tag').isVisible(), true, 'the tag stays in view beside a long name');
     // A list the assistant made is an ordinary view: it has the view's action button, with the same actions.
     assert.equal(await page.locator('.crm-head [data-crm-actions] [data-fla-button]').count(), 1, 'an AI-made view has the action button');
     if (await page.locator('.crm-head [data-crm-actions] [data-fla-button]').isEnabled()) {
@@ -624,12 +484,11 @@ test('the CRM tab: no AI chip beside Filter, the assistant is the left column; v
       await page.keyboard.press('Escape');
     }
     await shot(page, '15-phone-filter-row');
-    // On a desktop Filter follows the chips.
     const desk = await openPage(browser, { width: 1440, height: 900 });
     current = desk.page;
     await settle(desk.page);
     assert.equal(await desk.page.locator('[data-ai-open], .crm-ai, .crm-agent-host').count(), 0, 'no AI chip on a desktop');
-    const deskRow = await desk.page.evaluate(() => ['.crm-view-pick', '.crm-head > .crm-search', '[data-view-pop]', '[data-view-menu]'].map((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return Math.round(r.top + r.height / 2); }));
+    const deskRow = await desk.page.evaluate(() => ['.crm-view-pick', '.crm-head > .crm-search', '.crm-head [data-edit-view]'].map((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return Math.round(r.top + r.height / 2); }));
     assert.ok(deskRow.every((mid) => Math.abs(mid - deskRow[0]) <= 4), `one header row on a desktop: ${deskRow}`);
     await shot(desk.page, '16-desktop-filter-row');
     assert.deepEqual([...errors, ...desk.errors], [], 'no page errors');
@@ -641,14 +500,14 @@ test('the CRM tab: no AI chip beside Filter, the assistant is the left column; v
 
 // GP-508: a view pinned to the left column is its own tab (left-column-pins.js): opened from its pin the CRM shows it
 // alone (its icon and name, no settings; its title opens the menu of the other views, GP-720); otherwise the CRM leaves it out of its menu and default view.
-// Settings › CRM's styles (settings/crm.js, company.js) never reach the CRM's header: they hid its title.
+// Settings' styles (company.js) never reach the CRM's header: they hid its title.
 const PINNED_HARNESS = HARNESS
   .replace("window.FirstMateEmbeddableApps={registerApp(def){window.__crm=def;}};", `window.FirstMateEmbeddableApps={registerApp(def){window.__crm=def;},getApp(id){return id==='portal.crm'?{id:'portal.crm',portalTabId:'crm'}:null;},escapeHtml:(v)=>String(v??'').replace(/[&<>"']/g,(c)=>'&#'+c.charCodeAt(0)+';')};
 window.__route={tab:'crm',crmView:'view_pipeline',pinnedView:'portal.crm:view_pipeline'};
 window.Portal={currentUser:{identity:{preferences:{left_column_pins:['portal.crm:view_pipeline']}}},navigation:{read:()=>({...window.__route}),push(){},replace(){},registerHandler(){return ()=>{};}}};`)
-  .replace('<script src="/libraries/apps/crm/app.js?v=test"></script>', '<script src="/libraries/app-runtime/app-chrome.js"></script><script src="/libraries/left-column-pins/left-column-pins.js"></script><script src="/libraries/apps/settings/crm.js"></script><script src="/libraries/apps/crm/app.js?v=test"></script>');
+  .replace('<script src="/libraries/apps/crm/app.js?v=test"></script>', '<script src="/libraries/app-runtime/app-chrome.js"></script><script src="/libraries/left-column-pins/left-column-pins.js"></script><script src="/libraries/apps/crm/app.js?v=test"></script>');
 
-test('the CRM tab: a view pinned to the left column stands alone; Settings › CRM styles stay out of the header (GP-508)', async () => {
+test('the CRM tab: a view pinned to the left column stands alone; Settings\' styles stay out of the header (GP-508)', async () => {
   const company = await readFile(path.join(PUBLIC, 'libraries/apps/settings/company.js'), 'utf8');
   assert.equal(/[,{}]\s*\.crm-head\b/.test(company), false, 'company.js never styles the CRM header unscoped (it hid the view picker)');
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
@@ -659,13 +518,13 @@ test('the CRM tab: a view pinned to the left column stands alone; Settings › C
     await page.waitForFunction(() => document.querySelector('.crm-pick-name')?.textContent === 'Pipeline');
     await settle(page);
     assert.deepEqual(await page.evaluate(() => window.FirstMateLeftColumnPins.subviews('portal.crm').find((s) => s.id === 'view_pipeline')), { key: 'portal.crm:view_pipeline', appId: 'portal.crm', id: 'view_pipeline', tabId: 'crm', label: 'Pipeline', icon: 'fa-table-columns', route: { crmView: 'view_pipeline' } }, 'each view is a pinnable subview');
-    // GP-520: only the views under "Views" in the views menu are subviews, not More views or Insights.
+    // GP-520: only the views under "Views" in the views menu are subviews, not More views.
     const { subviewIds, menuIds, allIds } = await page.evaluate(async () => {
       const views = (await window.PlatformAPI.crm.views(window.__APP.orgId)).views.filter((v) => !v.hidden);
       return { subviewIds: window.FirstMateLeftColumnPins.subviews('portal.crm').map((s) => s.id).sort(), menuIds: views.filter((v) => v.pinned).map((v) => v.id.toLowerCase()).sort(), allIds: views.map((v) => v.id) };
     });
     assert.deepEqual(subviewIds, menuIds, 'only the menu\'s pinned views are subviews');
-    assert.ok(menuIds.includes('view_new_leads') && allIds.length > menuIds.length, 'More views are left out');
+    assert.ok(menuIds.includes('view_new_leads') && allIds.length >= menuIds.length, 'the views of the menu');
     assert.equal(await page.locator('.crm-head .crm-view-pick .crm-pick-name').textContent(), 'Pipeline', 'the title names the view');
     assert.equal(await page.locator('.crm-head .crm-view-pick').getAttribute('data-app-subview'), null, 'it is on the left column already');
     assert.equal(await page.locator('.crm-head [data-open-panel="settings"]').count(), 0, 'no settings');
@@ -673,7 +532,7 @@ test('the CRM tab: a view pinned to the left column stands alone; Settings › C
     await page.click('.crm-head .crm-view-pick');
     await page.waitForSelector('.crm.rail-open');
     assert.ok(await page.locator('.crm-rail [data-open-view="view_new_leads"]').count(), 'the other views are listed');
-    assert.equal(await page.locator('.crm-rail [data-new-view], .crm-rail [data-open-panel]').count(), 0, 'no New view or Insights');
+    assert.equal(await page.locator('.crm-rail [data-new-view], .crm-rail [data-open-panel]').count(), 0, 'no New view or settings');
     await shot(page, '17-pinned-view-alone');
     await page.evaluate(() => { window.__navigated = []; window.Portal.navigation.push = (patch) => window.__navigated.push(patch); });
     await page.click('.crm-rail [data-open-view="view_new_leads"]');
@@ -693,10 +552,6 @@ test('the CRM tab: a view pinned to the left column stands alone; Settings › C
     assert.equal(await page.evaluate(() => window.FirstMateLeftColumnPins.isPinned('portal.crm:view_new_leads')), false, 'and takes it off');
     assert.equal(await page.locator('.crm-rail [data-open-view="view_new_leads"]').getAttribute('data-app-subview'), 'portal.crm:view_new_leads', 'menu views can be dragged onto the left column');
     assert.equal(await page.locator('.crm-head [data-open-panel="settings"]').isVisible(), true, 'settings is back, at the right');
-    // Settings › CRM injects its styles (fmCrmSettingsCss); they apply only inside .crm-settings.
-    await page.evaluate(() => { const div = document.createElement('div'); div.hidden = true; document.body.append(div); window.FirstMateCrmSettings.mount(div, { orgId: window.__APP.orgId }); });
-    await page.waitForSelector('#fmCrmSettingsCss', { state: 'attached' });
-    assert.deepEqual(await page.locator('.crm-head').evaluate((el) => ({ title: getComputedStyle(el.querySelector('.crm-title')).display, align: getComputedStyle(el).alignItems, margin: getComputedStyle(el).marginBottom })), { title: 'flex', align: 'center', margin: '0px' }, 'the CRM header keeps its own styles');
     assert.deepEqual(errors, [], 'no page errors');
   } catch (error) {
     if (current) await shot(current, 'failure-pinned').catch(() => null);
@@ -736,20 +591,20 @@ test('A view offers its own layouts: My Projects is the map, board, tiles and li
     assert.deepEqual(await switchIds(), ['map', 'board*', 'tiles', 'list']);
     assert.equal(await page.locator('.crm.crm-map-on').count(), 0, 'off the map the header is in place again');
     assert.equal(await page.locator('.crm-savebar').isVisible(), false, 'switching between its own layouts is not a change to save');
-    // My Contacts: tiles, then the list (GP-734). Display › Layouts adds the board, an unsaved change; Discard puts it back.
+    // My Contacts: tiles, then the list (GP-734). Edit view adds the board, an unsaved change; Discard puts it back.
     await pickView(page, 'My Contacts');
     await page.waitForFunction(() => document.querySelector('.crm-pick-name')?.textContent === 'My Contacts');
     await settle(page);
     assert.deepEqual(await switchIds(), ['tiles*', 'list']);
-    await page.locator('[data-view-pop]').click();
-    await page.locator('.crm-pop [data-vp="display"]').click();
-    await page.waitForSelector('.crm-pop [data-dlayouts]');
-    assert.deepEqual(await page.locator('.crm-pop [data-dlayout]').evaluateAll((els) => els.map((el) => `${el.dataset.dlayout}${el.checked ? '+' : ''}`)), ['tiles+', 'list+', 'overview', 'board', 'pipeline']);
-    await page.locator('.crm-pop [data-dlayout="board"]').check();
+    await openEdit(page);
+    const looks = () => page.locator('.crm-ev [data-ev="look"]').evaluateAll((els) => els.map((el) => `${el.dataset.id}${el.parentElement.classList.contains('is-on') ? '+' : ''}${el.getAttribute('aria-pressed') === 'true' ? '*' : ''}`));
+    assert.deepEqual(await looks(), ['overview', 'list+', 'board', 'pipeline', 'tiles+*']);
+    await ev(page, 'look', '[data-id="board"]').click();
     await page.waitForFunction(() => document.querySelectorAll('.crm-head .crm-seg [data-layout]').length === 3);
-    assert.deepEqual(await switchIds(), ['tiles*', 'list', 'board']);
-    await page.keyboard.press('Escape');
-    assert.equal(await page.locator('.crm-savebar').isVisible(), true, 'a change to the layouts it offers is an unsaved change');
+    assert.deepEqual(await switchIds(), ['tiles', 'list', 'board*']);
+    assert.equal(await page.locator('.crm-ev [data-ev="save"]').count(), 1, 'a look it did not offer is an unsaved change');
+    await closeEdit(page);
+    assert.equal(await page.locator('.crm-savebar').isVisible(), true, 'and the view says so once the panel is closed');
     await page.locator('.crm-savebar [data-save-menu]').click(); await page.locator('.crm-pop [data-sm="discard"]').click();
     await settle(page);
     assert.deepEqual(await switchIds(), ['tiles*', 'list']);
@@ -791,7 +646,7 @@ test('Only a real edit offers Save, a small pill at the bottom right; switching 
   } finally { await browser.close(); }
 });
 
-test('A view says whether the assistant opens with it: the Dashboard does, and Display changes it (GP-732)', async () => {
+test('A view says whether the assistant opens with it: the Dashboard does, and Edit view changes it (GP-732)', async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   try {
     const harness = HARNESS.replace('</head>', '<script>window.__views=[];window.PlatformAssistant.dock={setView(...args){window.__views.push(args)}};</script></head>');
@@ -800,10 +655,9 @@ test('A view says whether the assistant opens with it: the Dashboard does, and D
     const named = async (name) => { await pickView(page, name); await page.waitForFunction((name) => document.querySelector('.crm-pick-name')?.textContent === name, name); await settle(page); };
     const saved = async (key) => (await inject('GET', `/v1/crm/organizations/${orgId}/views`)).views.find((v) => v.preset_key === key);
     const setting = async (on) => {
-      await page.locator('[data-view-pop]').click();
-      await page.locator('.crm-pop [data-vp="display"]').click();
-      await page.locator('.crm-pop [data-dassistant]').setChecked(on);
-      await page.keyboard.press('Escape');
+      await openEdit(page);
+      await page.locator('.crm-ev [data-ev-assistant]').setChecked(on, { force: true });
+      await closeEdit(page);
     };
     await named('Dashboard');
     const dashboard = await saved('dashboard'), contacts = await saved('my_contacts');
@@ -825,122 +679,88 @@ test('A view says whether the assistant opens with it: the Dashboard does, and D
   } finally { await browser.close(); }
 });
 
-test('New view starts from suggestions, pins one, makes a Projects board; Display changes what a view lists', async () => {
+test('New view: ideas and kinds, drawn before anything is saved; Edit view changes everything a view is, and undoes it', async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   let current = null;
   try {
     const { page, errors } = await openPage(browser, { width: 1440, height: 900 });
     current = page;
-    await openMenu(page);
-    await page.locator('.crm-rail [data-new-view]').click();
-    await page.waitForSelector('.crm-pop [data-nvp-pick]');
-    const names = await page.locator('.crm-pop .crm-nvp-pick b').allInnerTexts();
-    for (const name of ['Leads', 'Customers (current and past)', 'Everyone I sell to', 'Past customers', 'Projects in production', 'Who sent you leads', 'Upcoming appointments']) assert.ok(names.includes(name), `suggests ${name}: ${names}`);
-    assert.ok(names.some((name) => ['To-dos due', 'Follow-ups due'].includes(name)), 'suggests what is due, in the words the terminology entry gives');
-    await shot(page, '20-new-view-suggestions');
+    const views = async () => (await inject('GET', `/v1/crm/organizations/${orgId}/views`)).views;
+    const before = (await views()).length;
+    const newView = async () => { await openMenu(page); await page.locator('.crm-rail [data-new-view]').click(); await page.waitForSelector('.crm-nv [data-nv-idea]'); };
+    await newView();
+    assert.ok(await page.locator('.crm-nv [data-nv-idea]').count() >= 4, 'a few ideas');
+    const kinds = await page.locator('.crm-nv [data-nv-kind]').evaluateAll((els) => els.map((el) => el.dataset.nvKind));
+    for (const kind of ['opportunities', 'projects', 'contacts', 'people', 'appointments']) assert.ok(kinds.includes(kind), `a view can show ${kind}: ${kinds}`);
+    assert.equal(kinds.includes('assistant'), false, 'the assistant is already beside it');
+    await shot(page, '20-new-view');
+    // Leaving changes nothing.
+    await page.locator('[data-leave-new]').first().click();
+    await page.waitForSelector('.crm-nv', { state: 'detached' });
+    assert.equal((await views()).length, before, 'nothing is saved by looking');
 
-    // Pinning a suggestion: an admin is asked for whom; "Me" saves it as their own pinned view.
-    await page.locator('.crm-pop [data-nvp-pin="past_customers"]').click();
-    await page.locator('.crm-pop [data-nvp-pin-me="past_customers"]').click();
-    await page.waitForFunction(() => document.querySelector('.crm-pop [data-nvp-pin="past_customers"]')?.getAttribute('aria-pressed') === 'true');
-    const pinnedView = (await inject('GET', `/v1/crm/organizations/${orgId}/views`)).views.find((v) => v.definition.suggestion === 'past_customers');
-    assert.equal(pinnedView?.pinned, true); assert.equal(pinnedView?.collection, 'contacts'); assert.equal(pinnedView?.visibility, 'private');
-    assert.ok((await page.locator('.crm-rail').innerText()).includes('Past customers'), 'it is in the views menu');
-
-    // A suggestion sets what the view lists and its filters; the person names it.
-    await page.locator('.crm-pop [data-nvp-pick="production"]').click();
-    await page.waitForSelector('.crm-pop [data-nv-name]');
-    assert.equal(await page.locator('.crm-pop [data-nv-name]').inputValue(), 'Projects in production');
-    assert.equal(await page.locator('.crm-pop [data-nvp-adjust]').count(), 1, 'it can go straight on to its filters');
-    await page.locator('.crm-pop [data-nv-name]').fill('Jobs under way');
-    await page.locator('.crm-pop [data-nv-create]').click();
-    await page.waitForFunction(() => document.querySelector('.crm-pick-name')?.textContent === 'Jobs under way');
-    // The seed's jobs are all still selling, so nothing is in production yet: the board is empty, every project is a row.
-    await page.waitForSelector('.crm-content .crm-board, .crm-content .crm-empty');
+    // A kind draws the view at once; naming it in Edit view and saving is all there is to it.
+    await newView();
+    await page.locator('.crm-nv [data-nv-kind="projects"]').click();
+    await page.waitForSelector('.crm-nv', { state: 'detached' });
     await settle(page);
-    const everyProject = await inject('POST', `/v1/crm/organizations/${orgId}/query`, { collection: 'projects', definition: {} });
-    assert.ok(everyProject.total >= 12, `every project is a row: ${everyProject.total}`);
-    assert.equal(await page.locator('.crm-seg [data-layout="board"]').getAttribute('aria-pressed'), 'true');
-    const made = (await inject('GET', `/v1/crm/organizations/${orgId}/views`)).views.find((v) => v.name === 'Jobs under way');
-    assert.equal(made.collection, 'projects'); assert.equal(made.definition.group_by, 'stage_id'); assert.equal(made.definition.suggestion, 'production');
-    assert.deepEqual(made.definition.filter.rules.map((r) => r.field), ['phase']);
-    await shot(page, '21-projects-board');
+    assert.equal((await views()).length, before, 'still unsaved');
+    await openEdit(page);
+    await page.locator('.crm-ev [data-ev-name]').fill('Jobs under way');
+    assert.equal(await page.locator('.crm-pick-name').innerText(), 'Jobs under way', 'the title follows the name');
+    await ev(page, 'save').click();
+    await page.waitForFunction(() => !document.querySelector('.crm-ev [data-ev="save"]'));
+    const savedNow = async () => (await views()).find((v) => v.name === 'Jobs under way');
+    const made = await savedNow();
+    assert.equal(made?.collection, 'projects');
+    await openEdit(page);
 
-    // View › Display › What it lists: switching keeps what applies, drops the rest with a note, and is an unsaved change.
-    await page.locator('[data-view-pop]').click();
-    await page.locator('.crm-pop [data-vp="display"]').click();
-    await page.waitForSelector('.crm-pop [data-dcollection]');
-    assert.equal(await page.locator('.crm-pop [data-dcollection]').inputValue(), 'projects');
-    await page.locator('.crm-pop [data-dcollection]').selectOption('contacts');
-    await page.waitForSelector('.crm-pop .crm-dc-note');
-    assert.match(await page.locator('.crm-pop .crm-dc-note').innerText(), /dropped: Where it is/);
-    await settle(page);
-    assert.equal(await page.locator('.crm-savebar').isVisible(), true, 'changing what it lists is an unsaved change');
-    assert.equal((await page.evaluate(() => window.__mounted)) !== undefined, true);
-    await shot(page, '22-display-switched');
+    // A filter: the field, then its value, each from the same menu; the sentence says what it does.
+    await choose(page, 'add', 'Stage', '[data-scope="filter"]');
+    await page.waitForSelector('.crm-ev-rule.is-open [data-ev="values"]');
+    await page.locator('.crm-ev-rule.is-open [data-ev="values"]').click();
+    const value = await page.locator('.fmst-menu [role="option"]').first().innerText();
+    await page.locator('.fmst-menu [role="option"]').first().click();
     await page.keyboard.press('Escape');
-    await page.locator('.crm-savebar [data-save-menu]').click(); await page.locator('.crm-pop [data-sm="discard"]').click();
     await settle(page);
-    assert.equal(await page.locator('.crm-savebar').isVisible(), false);
-    const after = (await inject('GET', `/v1/crm/organizations/${orgId}/views`)).views.find((v) => v.id === made.id);
-    assert.equal(after.collection, 'projects', 'discarding keeps the saved collection');
+    assert.ok((await page.locator('.crm-ev-rule .crm-ev-say').first().innerText()).includes(value.trim()), 'the filter reads as a sentence');
+    await shot(page, '21-edit-view-filter');
+    // Undo takes back one change at a time, until the view is as it was saved.
+    for (let i = 0; i < 6 && await ev(page, 'undo').isEnabled(); i++) await ev(page, 'undo').click();
+    await settle(page);
+    assert.equal(await page.locator('.crm-ev-rule').count(), made.definition.filter.rules.length, 'undone');
+    assert.equal(await page.locator('.crm-ev [data-ev="save"]').count(), 0, 'nothing left to save');
 
-    // Nothing set at the start is final: start over from another suggestion, rename it, give it an icon and a
-    // description, move it to Outreach and back, all on the same view, which is never deleted.
-    const savedNow = async () => (await inject('GET', `/v1/crm/organizations/${orgId}/views`)).views.find((v) => v.id === made.id);
-    const saveIt = async () => { await page.locator('.crm-savebar [data-save]').click(); await page.waitForFunction(() => document.querySelector('.crm-savebar')?.hidden === true); await settle(page); };
-    await page.locator('[data-view-pop]').click();
-    await page.locator('.crm-pop [data-vp="start_over"]').click();
-    await page.waitForSelector('.crm-pop [data-so-pick]');
-    assert.equal(await page.locator('.crm-pop [data-so-pick="production"]').getAttribute('aria-current'), 'true', 'it shows the suggestion it started from');
-    await shot(page, '23-start-over');
-    await page.locator('.crm-pop [data-so-pick="customers"]').click();
-    await settle(page);
-    assert.equal(await page.locator('.crm-savebar').isVisible(), true, 'starting over is an unsaved change');
-    assert.equal(await page.locator('.crm-pick-name').innerText(), 'Jobs under way', 'it keeps its name');
-    await page.locator('.crm-savebar [data-save-menu]').click(); await page.locator('.crm-pop [data-sm="discard"]').click();
-    await settle(page);
-    assert.equal((await savedNow()).definition.suggestion, 'production', 'Discard undoes starting over');
-    await page.locator('[data-view-pop]').click();
-    await page.locator('.crm-pop [data-vp="start_over"]').click();
-    await page.locator('.crm-pop [data-so-pick="customers"]').click();
-    await settle(page);
-    await saveIt();
+    // Icon, a one-tap filter and who it is for are all here, and are saved together.
+    await ev(page, 'icon').click();
+    await page.locator('.crm-ev [data-ev="icon-set"][data-id="fa-star"]').click();
+    await choose(page, 'quick-add', 'Named filter');
+    await page.locator('.crm-ev [data-ev-segment-name]').fill('Mine first');
+    await choose(page, 'who', 'Everyone');
+    await ev(page, 'save').click();
+    await page.waitForFunction(() => !document.querySelector('.crm-ev [data-ev="save"]'));
     let now = await savedNow();
-    assert.equal(now.collection, 'contacts'); assert.equal(now.definition.suggestion, 'customers'); assert.equal(now.definition.icon, 'fa-user-check', 'the icon follows the suggestion');
-    assert.ok(now.definition.filter.rules.length > 0, 'the suggestion\'s filters');
+    assert.equal(now.definition.icon, 'fa-star'); assert.equal(now.visibility, 'everyone');
+    assert.deepEqual(now.definition.segments.map((s) => s.name), [...(made.definition.segments || []).map((s) => s.name), 'Mine first']);
 
-    await page.locator('[data-view-pop]').click();
-    await page.locator('.crm-pop [data-vp="details"]').click();
-    await page.waitForSelector('.crm-pop [data-vd-name]');
-    await page.waitForFunction(() => /Customers \(current and past\)/.test(document.querySelector('.crm-pop [data-vd-from]')?.textContent || ''));
-    await page.locator('.crm-pop [data-vd-name]').fill('Our customers');
-    await page.locator('.crm-pop .crm-vd-icon:has(input[value="fa-star"])').click();
-    await page.locator('.crm-pop [data-vd-description]').fill('Everyone we have done work for');
-    await shot(page, '24-view-details');
-    await page.locator('.crm-pop [data-vd-apply]').click();
-    assert.equal(await page.locator('.crm-pick-name').innerText(), 'Our customers');
-    await saveIt();
+    // What it shows changes too, on the same view: unsaved until Save, and Discard puts it back.
+    await choose(page, 'kind', 'Contacts');
+    await page.waitForSelector('.crm-ev [data-ev="save"]');
+    await settle(page);
+    await shot(page, '22-edit-view-kind');
+    await ev(page, 'discard').click();
+    await settle(page);
+    assert.equal(await page.locator('.crm-ev [data-ev="save"]').count(), 0);
+    assert.equal((await savedNow()).collection, 'projects', 'discarding keeps what it showed');
+    await choose(page, 'kind', 'Contacts');
+    await page.waitForSelector('.crm-ev [data-ev="save"]');
+    await ev(page, 'save').click();
+    await page.waitForFunction(() => !document.querySelector('.crm-ev [data-ev="save"]'));
     now = await savedNow();
-    assert.equal(now.name, 'Our customers'); assert.equal(now.definition.icon, 'fa-star'); assert.equal(now.definition.description, 'Everyone we have done work for');
-    assert.equal(now.definition.suggestion, 'customers', 'saving keeps the suggestion it started from');
-
-    for (const next of ['outreach', 'projects']) {
-      await page.locator('[data-view-pop]').click();
-      await page.locator('.crm-pop [data-vp="display"]').click();
-      await page.locator('.crm-pop [data-dcollection]').selectOption(next);
-      await page.waitForSelector('.crm-pop .crm-dc-note');
-      await page.keyboard.press('Escape');
-      await settle(page);
-      await saveIt();
-      now = await savedNow();
-      assert.equal(now.collection, next, `it now lists ${next}`);
-      if (next === 'outreach') assert.equal(now.definition.layout, 'overview', 'outreach shows its overview');
-    }
-    assert.equal(now.id, made.id); assert.equal(now.name, 'Our customers'); assert.equal(now.definition.icon, 'fa-star');
+    assert.equal(now.collection, 'contacts'); assert.equal(now.id, made.id, 'the same view'); assert.equal(now.definition.icon, 'fa-star');
     assert.deepEqual(errors, []);
   } catch (error) {
-    if (current && SHOTS) await current.screenshot({ path: path.join(SHOTS, 'failure-suggestions.png') }).catch(() => {});
+    if (current && SHOTS) await current.screenshot({ path: path.join(SHOTS, 'failure-new-view.png') }).catch(() => {});
     throw error;
   } finally { await browser.close(); }
 });

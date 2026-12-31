@@ -16,8 +16,8 @@ export const workHailStorm: HowToEntry = {
     },
     {
       title: "Show it",
-      detail: "Where a storm fell is a picture: add the widget weather.storm_map, with day for one storm and territory_id, project_id or lat and lng for a place (without a place it opens on the last storm that hit the company). For one house, or each house of a contact, add weather.house_storms with project_id, contact_id or address. Do not list in words what the widget shows.",
-      refs: { data: ["weather.storms", "weather.house_history"] }
+      detail: "Where a storm fell is a picture: platform_show_widget weather.storm_map with day for one storm and territory_id, project_id or lat and lng for a place (without a place it opens on the last storm that hit the company). For one house, or each house of a contact, weather.house_storms with project_id, contact_id or address. Do not list in words what the widget shows.",
+      refs: { data: ["weather.storms", "weather.house_history"], tools: ["platform_show_widget"] }
     },
     {
       title: "Whose houses it hit",

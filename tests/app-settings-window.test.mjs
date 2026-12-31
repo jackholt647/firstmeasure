@@ -16,10 +16,9 @@ test('Checklist settings open in the shared settings window, not as a view of th
   assert.doesNotMatch(app, /checklistView:'settings'/, 'opening the settings does not push a route');
 });
 
-test('Operations settings open in the shared settings window wherever AppChrome is loaded', () => {
-  const settings = read('apps/materials/settings.js');
-  assert.match(settings, /if \(typeof root\.AppChrome\?\.settingsModal === 'function'\) return openInWindow\(options\);/);
-  assert.match(settings, /root\.AppChrome\.settingsModal\(\{\s*id:'materials-settings'/);
+test('Operations settings are a settings kit app, which opens in the shared settings window', () => {
+  assert.match(read('apps/materials/settings.js'), /FirstMateSettingsKit\.app\('materials'\)\.open\(/);
+  assert.match(read('apps/materials/settings-pages.js'), /K\.create\(\{ id:'materials'/);
 });
 
 test('the project Financials tab opens its settings in the shared settings window', () => {

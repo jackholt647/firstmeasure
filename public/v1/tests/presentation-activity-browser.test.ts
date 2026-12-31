@@ -63,11 +63,12 @@ test("a project says who is looking now, and its visits say what was looked at a
 });
 
 test("the switch stops it, and the page says so and turns it on again", async () => {
-  await openActivity({ view: "setting" }, async ({ page, org }) => {
-    const box = page.locator(".fmpa-setting input"); await box.waitFor({ state: "attached" }); assert.equal(await box.isChecked(), true);
-    const saved = page.waitForResponse((answer) => answer.request().method() === "PUT"); await page.locator(".fmpa-setting").click(); assert.equal((await saved).status(), 200);
-    assert.deepEqual((await org.inject("GET", `organizations/${org.ctx.orgId}/presentation-activity/settings`)).settings, { on: false });
-    await org.inject("PUT", `organizations/${org.ctx.orgId}/presentation-activity/settings`, { on: true });
+  const { ctx, inject } = await activityCompany(), path = `organizations/${ctx.orgId}/presentation-activity/settings`;
+  await inject("PUT", path, { on: false });
+  await openActivity({ view: "page" }, async ({ page }) => {
+    const on = page.locator("[data-turn-on]"); await on.waitFor(); assert.match(await page.locator("body").innerText(), /Presentation activity is off/);
+    await on.click(); await page.locator(".fmpa-figures, .fmpa-figure").first().waitFor();
+    assert.deepEqual((await inject("GET", path)).settings, { on: true });
   });
 });
 
