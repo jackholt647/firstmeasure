@@ -30,6 +30,8 @@
     { type: 'link', name: 'Open a link', icon: 'fa-link', fields: { url: { kind: 'url', required: true } } },
     { type: 'file', name: 'Open a file', icon: 'fa-file', fields: { file: { kind: 'file', required: true } } },
     { type: 'play', name: 'Play or pause', icon: 'fa-play', fields: { node: { kind: 'nodes', required: true } } },
+    /** Another presentation, over this one; closing it comes back to this slide. */
+    { type: 'presentation', name: 'Play a presentation', icon: 'fa-display', fields: { module: { kind: 'presentation', required: true } } },
     /** The host's own (sign, send). */
     { type: 'custom', name: 'Custom', icon: 'fa-bolt', fields: { name: { kind: 'text', required: true } } }
   ];

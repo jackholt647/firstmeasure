@@ -1794,6 +1794,29 @@ revision, as they are online). The times are those of the sync.
   online; it merges by item when it is sent.
 - An edit to a document whose record is not on the device is not queued.
 
+### Presentations
+
+A project saved for offline carries its presentations. The contract is `contracts/presentations.js`; the page side is
+`apps/documents/project.js`.
+
+A draft's project saves the presentation it is shown with, the published deck behind it, its pictures and the library assets
+its 3D is made of. **Get ready for offline** on the Present card does it on purpose: it works the presentation out once more,
+saves the project (`PlatformOffline.pinProject`), keeps the slides' videos (`PlatformOffline.keepFiles`) and then says when it
+was made ready.
+
+| Change | Route | Kind |
+|---|---|---|
+| what the customer chooses | `PATCH .../presentations/:id/inputs` | `patch`; conflicts merge by input |
+| slides left out for this customer | `PATCH .../presentations/:id/slides` | `patch` |
+| a drawing kept as a photo | `POST .../presentations/:id/drawings` | `action` |
+
+A choice made without a connection shows as chosen, and **the prices stay the server's last ones, marked as such**
+(`prices_waiting`): a device never works out a total. They are worked out when the choice is sent. Sending a link, signing and
+a showroom screen need a connection.
+
+A file a page names itself (`keepFiles`) may be up to `limits.maxNamedBytes` (120 MB), so a video can be kept; what is saved by
+itself keeps the lower limit.
+
 ## Not built yet
 
 - A read the server answers with `404` is not saved, so an app sees "no

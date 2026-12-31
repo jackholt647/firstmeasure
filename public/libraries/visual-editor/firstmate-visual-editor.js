@@ -2143,7 +2143,7 @@
    *   templates: { groups(helpers) -> [{id,label,description,entries}] },   // default: built-in section registry
    *   elements: { widgets(helpers) -> [items] },                            // host-specific items appended to the shared Widgets tab/group
    *   pages: 'document' | { list(), current(), select(id), add?(afterId, { anchor }), grid?(),
-   *            move?(id, targetId, after), decorate?(cardEl, page) } | null,
+   *            move?(id, targetId, after), decorate?(cardEl, page), items?(id) } | null,
    *                                             // move enables drag-to-reorder in the strip; decorate lets a host add to a card
    *   collection: { singular, plural },         // what the pages are called (default Page/Pages, Section/Sections for web)
    *   device: true|false,                       // enables handle.setDevice/getDevice (mobile 390pt / desktop)
@@ -4918,6 +4918,8 @@
       const canDuplicate = typeof pagesApi?.duplicate === 'function';
       const canRemoveStyling = typeof pagesApi?.removeStyling === 'function' && cleanText(page.masterRef) !== 'none';
       const canRemove = typeof pagesApi?.remove === 'function' && pages.length > 1;
+      // What the host's own pages can be told besides (a slide: hidden, locked, a section): [{ id, icon, label, run }].
+      const more = typeof pagesApi?.items === 'function' ? arrayValue(pagesApi.items(pageId)) : [];
       const menu = doc.createElement('div');
       menu.className = 'fmwe-page-menu';
       menu.setAttribute('role', 'menu');
@@ -4933,6 +4935,7 @@
         ${String(pageMenuRow('add', collectionIsSections ? 'fa-square-plus' : 'fa-file-medical', `Add ${collectionNoun.toLowerCase()}`, 'Ctrl+Enter', !canAdd))}
         ${String(pageMenuRow('duplicate', 'fa-clone', `Duplicate ${collectionNoun.toLowerCase()}`, 'Ctrl+D', !canDuplicate))}
         ${String(pageMenuRow('remove-styling', 'fa-eraser', 'Remove styling', '', !canRemoveStyling))}
+        ${more.length ? `<div class="fmwe-page-menu-sep"></div>${more.map((item) => pageMenuRow(`more:${item.id}`, item.icon, item.label, '', item.disabled === true)).join('')}<div class="fmwe-page-menu-sep"></div>` : ''}
         ${String(pageMenuRow('delete', 'fa-trash-can', `Delete ${collectionNoun.toLowerCase()}`, 'Delete', !canRemove, true))}
         ${String(notesOpts ? `<div class="fmwe-page-menu-sep"></div>${pageMenuRow('notes', 'fa-pen-to-square', 'Notes')}` : '')}`;
       menu.style.visibility = 'hidden';
@@ -4979,6 +4982,9 @@
           });
           if (!confirmed) return;
           pagesApi.remove(pageId);
+        } else if (action.startsWith('more:')) {
+          closePageMenu();
+          more.find((item) => `more:${item.id}` === action)?.run?.();
         } else if (action === 'notes') {
           closePageMenu();
           root.querySelector('[data-ch-notes]')?.click();

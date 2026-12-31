@@ -96,6 +96,21 @@
 .fmpe-play{position:fixed;z-index:2147483155;overflow:hidden;border-radius:4px;box-shadow:0 0 0 2px var(--fmde-accent,#2563eb)}
 .fmpe-play .fmdp{min-height:0}
 .fmpe-present{position:fixed;inset:0;z-index:2147483250;background:#0b0d12}
+.fmpe-present-on{position:absolute;inset:0}
+.fmpe-present[data-phone] .fmpe-present-on{inset:auto;left:50%;top:50%;width:min(390px,100%);height:min(844px,calc(100% - 32px));translate:-50% -50%;border-radius:34px;overflow:hidden;box-shadow:0 0 0 9px #1d222c,0 0 0 10px #3a414f}
+.fmpe-present-phone{position:absolute;right:14px;bottom:14px;z-index:60;width:42px;height:42px;border:0;border-radius:12px;background:rgba(29,34,44,.86);color:#e7eaf0;font-size:16px;cursor:pointer;opacity:.4;transition:opacity .15s}
+.fmpe-present-phone:hover,.fmpe-present-phone:focus-visible,.fmpe-present[data-phone] .fmpe-present-phone{opacity:1}
+.fmpe-present-phone:focus-visible{outline:2.5px solid #fff;outline-offset:2px}
+.fmwe-ch-pagecard[data-fmpe-kept] .stage{opacity:.35}
+.fmpe-marks{position:absolute;left:5px;top:5px;z-index:3;display:flex;gap:3px;pointer-events:auto}
+.fmpe-marks span{display:grid;place-items:center;width:19px;height:19px;border-radius:6px;background:rgba(17,24,39,.78);color:#fff;font-size:9px}
+.fmpe-section{position:absolute;left:0;bottom:100%;max-width:100%;margin-bottom:1px;font-size:10px;font-weight:700;line-height:12px;color:var(--fm-text-3,#667085);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fmpe-ask{position:fixed;z-index:2147483200;width:248px;padding:12px;border-radius:12px;border:1px solid var(--fm-border,#e4e7ec);background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:0 14px 40px rgba(16,24,40,.2);animation:fmpe-stage .16s ease both}
+.fmpe-ask.is-leaving{animation:fmpe-stage-out .14s ease both}
+.fmpe-ask label{display:grid;gap:6px;font-size:12px;font-weight:700}
+.fmpe-ask input{width:100%;height:36px;box-sizing:border-box;padding:0 10px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:9px;background:var(--fm-surface,var(--fm-surface,#fff));color:inherit;font:inherit;font-size:13px;font-weight:500}
+.fmpe-ask input:focus{outline:2px solid var(--primary-readable,#2563eb);outline-offset:0}
+.fmpe-ask p{margin:8px 0 0;font-size:11.5px;color:var(--fm-text-3,#667085)}
 /* shared panel vocabulary (Animate, Interactive, Layers) */
 .fmpe-pane{display:flex;flex-direction:column;gap:14px;padding:12px;color:var(--fm-text,#111827);font-size:12.5px}
 .fmpe-pane h4{margin:0;display:flex;align-items:center;gap:6px;font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--fm-text-3,#6b7280)}
@@ -210,7 +225,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
 .fmpe :is(.fmpe-tile,.fmpe-chip,.fmpe-preset,.fmpe-ibtn,.fmpe-layer,.fmpe-seg button,.fmpe-sizeseg button):focus-visible{outline:2px solid var(--primary-readable,var(--fmde-accent,#2563eb));outline-offset:1px}
 .fmpe-banner:not([hidden]){animation:fmpe-in .2s cubic-bezier(.2,.8,.25,1)}@keyframes fmpe-in{from{opacity:0;transform:translate(-50%,-6px)}}
 .fmpe-present{animation:fmpe-stage .24s ease both}.fmpe-present.is-leaving{animation:fmpe-stage-out .18s ease both}@keyframes fmpe-stage{from{opacity:0;transform:scale(.985)}}@keyframes fmpe-stage-out{to{opacity:0;transform:scale(.985)}}
-@media (prefers-reduced-motion:reduce){.fmpe-banner:not([hidden]),.fmpe-present,.fmpe-present.is-leaving{animation:none}.fmpe *{transition:none!important}}
+@media (prefers-reduced-motion:reduce){.fmpe-banner:not([hidden]),.fmpe-present,.fmpe-present.is-leaving,.fmpe-ask,.fmpe-ask.is-leaving{animation:none}.fmpe *{transition:none!important}}
 `;
   function ensureStyles() {
     if (document.getElementById(STYLE_ID)) return;
@@ -512,6 +527,26 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
       overlay.className = 'fmpe-present';
       overlay.setAttribute('data-fmpe-present', '');
       document.body.appendChild(overlay);
+      // The same slides on a phone: the player lays them out by the room it is given (GP-808).
+      const place = document.createElement('div');
+      place.className = 'fmpe-present-on';
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'fmpe-present-phone';
+      const onPhone = (on) => {
+        overlay.toggleAttribute('data-phone', on);
+        toggle.setAttribute('aria-pressed', String(on));
+        toggle.title = on ? 'Show it full screen' : 'Show it on a phone';
+        toggle.setAttribute('aria-label', toggle.title);
+        toggle.innerHTML = icon(on ? 'fa-desktop' : 'fa-mobile-screen');
+      };
+      onPhone(false);
+      toggle.addEventListener('click', () => {
+        onPhone(!overlay.hasAttribute('data-phone'));
+        if (!global.matchMedia?.('(prefers-reduced-motion: reduce)').matches) place.animate?.([{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out' });
+        player?.instance.element.focus({ preventScroll: true });
+      });
+      overlay.append(place, toggle);
       let wentFull = false;
       const close = () => {
         if (!player) return;
@@ -523,14 +558,14 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
         setTimeout(() => overlay.remove(), 180);
         player = null;
         // Back in the editor on the slide that was showing.
-        const page = pagesOf(getDoc())[at.page];
-        if (page && page.id !== currentId()) visual.showPage(page.id);
+        if (at.page_id && at.page_id !== currentId() && M.findPage(getDoc(), at.page_id)) visual.showPage(at.page_id);
         visual.root.querySelector('.fmde-root')?.focus({ preventScroll: true });
       };
       const onFull = () => { if (document.fullscreenElement === overlay) wentFull = true; else if (wentFull) close(); };
-      const instance = Present.mount(overlay, {
+      const instance = Present.mount(place, {
         document: resolved(doc), theme: opts.theme, themeContext: opts.themeContext, mediaUrl: obj(opts.media).url,
-        start: { page: pageIndex(doc), step: 0 },
+        start: { page: currentId(), step: 0 },
+        presenter: true, fullscreenEl: overlay, openPresentation: opts.openPresentation,
         live: sample ? { state: clone(sample), onInput: () => (price ? price(clone(instance.state())) : undefined) } : undefined,
         onAction: (name) => { if (typeof opts.onAction === 'function') opts.onAction(name); },
         onExit: close
@@ -582,7 +617,50 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
       visual.showPage(copy.page.id);
     }
 
+    // ------------------------------------------------ what a slide is, beside what is on it (GP-808)
+    // Kept back for everybody, kept as it is, where a section starts, and when it is shown. The fields are the page's own
+    // (docs/architecture/presentation-visuals.md, "Slides kept back").
+    const setSlide = (id, prop, value) => { const result = apply([{ type: 'page.set', page_id: id, prop, value }]); if (result && result.ok === false) toast('That could not be changed.', false); };
+    const slideRule = (page) => { const when = obj(page.when), rule = obj(arr(when.rules)[0]); return !Object.keys(when).length ? null : arr(when.rules).length === 1 && rule.field === 'estimate.text' && rule.operator === 'contains' ? { words: text(rule.value) } : { words: '', own: true }; };
+    let asking = null;
+    /** One field in a small panel at the slide's card. Empty takes it away. */
+    function askFor(id, { label, value, hint, note, save }) {
+      asking?.close();
+      const card = Array.from(visual.root.querySelectorAll('[data-ch-page-card]')).find((entry) => entry.dataset.chPageCard === id) || visual.root;
+      const box = document.createElement('form');
+      box.className = 'fmpe-ask';
+      box.innerHTML = `<label>${esc(label)}<input type="text" maxlength="80" value="${esc(value)}" placeholder="${esc(hint)}"></label>${note ? `<p>${esc(note)}</p>` : ''}`;
+      document.body.appendChild(box);
+      const at = card.getBoundingClientRect(), input = box.querySelector('input');
+      box.style.left = `${Math.max(12, Math.min(global.innerWidth - box.offsetWidth - 12, at.left))}px`;
+      box.style.top = `${Math.max(12, at.top - box.offsetHeight - 8 > 12 ? at.top - box.offsetHeight - 8 : Math.min(at.bottom + 8, global.innerHeight - box.offsetHeight - 12))}px`;
+      const outside = (event) => { if (!box.contains(event.target)) close(true); };
+      const close = (keep) => {
+        if (asking?.box !== box) return;
+        asking = null;
+        document.removeEventListener('pointerdown', outside, true);
+        box.classList.add('is-leaving');
+        setTimeout(() => box.remove(), 140);
+        if (keep && text(input.value) !== text(value)) save(text(input.value));
+      };
+      asking = { box, close };
+      box.addEventListener('submit', (event) => { event.preventDefault(); close(true); });
+      box.addEventListener('keydown', (event) => { event.stopPropagation(); if (event.key === 'Escape') close(false); });
+      setTimeout(() => { if (asking?.box === box) document.addEventListener('pointerdown', outside, true); }, 0);
+      input.focus(); input.select();
+    }
+    function slideItems(id) {
+      const page = obj(obj(M.findPage(getDoc(), id)).page), rule = slideRule(page), hidden = page.hidden === true, locked = page.locked === true;
+      return [
+        { id: 'hidden', icon: hidden ? 'fa-eye' : 'fa-eye-slash', label: hidden ? 'Show slide' : 'Hide slide', run: () => setSlide(id, 'hidden', hidden ? undefined : true) },
+        { id: 'locked', icon: locked ? 'fa-lock-open' : 'fa-lock', label: locked ? 'Unlock slide' : 'Lock slide', run: () => setSlide(id, 'locked', locked ? undefined : true) },
+        { id: 'section', icon: 'fa-bookmark', label: page.section ? 'Rename section' : 'Start a section', run: () => askFor(id, { label: 'Section', value: text(page.section), hint: 'Why us', save: (value) => setSlide(id, 'section', value || undefined) }) },
+        { id: 'when', icon: 'fa-filter', label: rule ? 'Shown only when\u2026 (on)' : 'Shown only when\u2026', run: () => askFor(id, { label: 'Only when the estimate has', value: obj(rule).words, hint: 'gutters', note: obj(rule).own ? 'This slide has a rule of its own. Words here replace it.' : '', save: (value) => setSlide(id, 'when', value ? { match: 'all', rules: [{ field: 'estimate.text', operator: 'contains', value }] } : undefined) }) }
+      ];
+    }
+
     const pages = {
+      items: slideItems,
       list() {
         const doc = getDoc();
         return pagesOf(doc).map((page, index) => ({ id: text(page.id) || String(index), title: text(page.name) || `Slide ${index + 1}`, definition: Object.assign({}, doc, { pages: [page] }) }));
@@ -626,6 +704,10 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
         const index = pageIndex(getDocCached(), entry.id);
         const label = card.querySelector('.label');
         if (label) label.innerHTML = `<b>${index + 1}</b><span>${esc(entry.title)}</span>`;
+        card.toggleAttribute('data-fmpe-kept', page.hidden === true);
+        const marks = [page.hidden === true && ['fa-eye-slash', 'Hidden'], page.locked === true && ['fa-lock', 'Locked'], slideRule(page) && ['fa-filter', slideRule(page).words ? `Only when the estimate has ${slideRule(page).words}` : 'Shown by a rule']].filter(Boolean);
+        if (marks.length) { const row = document.createElement('span'); row.className = 'fmpe-marks'; row.innerHTML = marks.map(([name, title]) => `<span title="${esc(title)}">${icon(name)}</span>`).join(''); card.appendChild(row); }
+        if (text(page.section)) { const part = document.createElement('span'); part.className = 'fmpe-section'; part.textContent = page.section; part.title = page.section; card.appendChild(part); }
         const transition = Present.pageTransition(page);
         if (transition.type !== 'none' && index > 0) {
           const mark = document.createElement('span');

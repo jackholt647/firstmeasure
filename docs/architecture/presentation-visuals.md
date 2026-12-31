@@ -82,6 +82,78 @@ It is never one of the slides (`FMPresentActions.slides(doc)`): not counted, not
 Anything that walks `pages` to mean slides uses that function. It opens over the slide with `{ type: "open", page }`, grows
 out of what was tapped, and closes the way it came. On a phone it uses the screen, not the small slide.
 
+## On a phone, and held upright
+
+There is one presentation. On anything held upright (up to 1,100 px wide) the player shows a slide as **one column as wide as
+the screen**, made from the slide itself and never saved: `FMDocModel.slidePhonePlan` puts what is on it in reading order and
+finds cards that belong side by side, the renderer's `layoutSlides({ width, minHeight, zoom })` lays them out, and
+`layoutSlides(null)` is the slide again. Turned sideways it is the slide. A tablet's column is a phone's drawn larger.
+
+- A slide taller than the screen scrolls, down only; sideways turns it. Next is a bar under the thumb, so the slide's own
+  Next, Back and page number are left out there (`[data-fmdp-off]`).
+- Choices, prices and 3D (`NARROW_WIDGETS`) and pictures take the whole width; a backdrop that touches an edge stays one.
+- Steps play by themselves, each as what it brings in comes into view. What waits for a tap still waits.
+- The editor shows it with the phone button in Present. `opts.layout` (`slide`, `column`) has one of the two on any screen.
+
+Never save a second layout for phones, and never fix one slide: change the plan or the renderer, for every deck.
+
+## Presenting
+
+`FMDocPresent.mount` draws the slide that is shown, then its neighbours, then the rest when nothing else is going on; each is
+its own renderer, drawn again only when what it is made of changed. `first()` answers when the first can be seen. A slide
+follows the finger; two fingers zoom.
+
+`opts.presenter` says one of ours presents: the slide menu, drawing, a pointer, notes with the next slide in a window of their
+own for a second screen, a black screen and Send come from `firstmate-present-tools.js`, loaded once the first slide is up.
+Clickers and keys: arrows, space and Page Up/Down turn; `G` slides, `D` draw, `L` pointer, `N` notes, `B` or `.` black, `F` full screen, a number and
+Enter goes there.
+
+| `presenter` | |
+| --- | --- |
+| `onKeepBack(ids, id)` | A slide is left out, or back, for this customer. Answers the ids kept back now |
+| `onSaveDrawing(drawing)` | What was drawn, as strokes in the slide's own measure |
+| `send` | What the Send sheet needs: `create({ way, to, message, days, access, slide })`, `phones`, `emails` |
+| `mayUnlock` | May leave out a locked slide |
+
+`player.sync(presentation)` takes the server's answer after any write: a choice can bring a slide or take one away.
+
+A step can move a visualization: `{ node, effect: 'visual', command: { do: 'layers', show: 'ice_water' } }`. The last command
+up to where the slide is holds, so Back undoes it.
+
+**Drawing on a slide** belongs to the sitting and never changes the presentation. Saved, it is a photo of the project: the
+server draws the slide again with the strokes over it (`presentation-presenting.ts`, `saveSlideDrawing`).
+
+## Slides kept back
+
+Optional fields of a page. Whoever walks pages leaves them as they are; a copy keeps them.
+
+| Field | |
+| --- | --- |
+| `hidden: true` | Nobody is shown it |
+| `when` | Shown only when it holds: the one condition contract (`work/conditions.ts`) over `estimate` (`text`, `items`, `count`, `total_cents`, `payments`, `choices`), `customer`, `project`, `measurements` and `inputs` |
+| `locked: true` | Stays as it is: changing or unlocking it, and leaving it out for a customer, need `manage_company_settings` |
+| `section: 'Why us'` | A section starts here, in the slide menu |
+
+A presentation's own `hidden_slides` are left out for its customer (`PATCH .../presentations/:id/slides`, action
+`document-modules.presentation.slides.hide`). `presentation-visibility.ts` works out what is kept back each time a presentation
+is read. We get every slide with `kept_back: [{ id, why }]`; **a customer's page never gets those slides**, the rules or the
+notes. A button that led to one goes on to the next (`metadata.slides_instead`).
+
+`estimate.text` is every line the customer is getting, in one lower-case text, so "only when the estimate has gutters" is
+`{ field: 'estimate.text', operator: 'contains', value: 'gutters' }`.
+
+## Showing it elsewhere
+
+- **A link** opens at a slide (`slide` when it is shared; `...#<token>?slide=<id>`), ends when it is meant to (`expiresAt`), and
+  goes by email, by text (always the company's own words, through `sendProjectSms`) or as a code to scan.
+- **A showroom screen** is a link to a published presentation (`POST .../presentation-modules/:id/showroom`), filled in with
+  the company alone: slides about an estimate and lines that name a customer stay out. The page gets `kiosk: { idle_s, slide_s }`:
+  left alone it starts over and goes round by itself, reads what is published by then, and has no way out.
+- **One plays another** with the action `{ type: 'presentation', module }`. The host gives `opts.openPresentation(id)`; a
+  customer's link opens only presentations its own names (`linkedPresentation`). Closing it comes back to the slide.
+
+Without a connection: [offline](offline.md#presentations).
+
 ## Finding things
 
 `libraries/visuals/find.js` is the one search, for the person's box and the assistant's tool alike. The company's own trades

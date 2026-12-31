@@ -668,7 +668,9 @@ async function share_(ctx: PublicationContext, instance: ModuleInstance, definit
     const { sendProjectSms } = await import("../../comms/service.js");
     const result = await sendProjectSms(ctx.organizationId, ctx.branchId || "default", instance.projectId, { to: recipient.phone, text: `${text(input.message)} ${link.url}`, source: { type: "user", id: "presentation_share", user_id: auth.userId }, idempotency_key: `presentation_share_sms:${share.id}:${recipient.phone}` }, auth)
       .catch(error => ({ ok: false, error: error instanceof Error ? error.message : "sms_failed" }));
-    texted.push({ phone: recipient.phone, ...object(result) });
+    // The message carries the link, so only how it went is answered.
+    const sent = object(result), wrong = text(sent.error) || text(object(sent.message).error);
+    texted.push({ phone: recipient.phone, ok: sent.ok !== false && !wrong, ...(wrong ? { error: wrong } : {}) });
   }
   if (input.deliver) {
     const { sendOrganizationTransactionalEmail } = await import("../../email/organization_outbound.js");

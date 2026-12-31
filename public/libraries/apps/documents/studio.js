@@ -1392,7 +1392,7 @@
         orgId: orgId(), api: api(), menu: openFloatingMenu, modal: openModal, rename: openNameModal, open: openPresentation,
         restore: (row) => restoreItem('presentation', row),
         confirm: (words) => window.Portal?.ui?.confirm ? window.Portal.ui.confirm(words) : Promise.resolve(window.confirm(words)),
-        failed: (error, words) => showToast(toastTitle(), errorMessage(error, words), false),
+        failed: (error, words) => showToast(toastTitle(), errorMessage(error, words), false), toast: (words, good) => showToast(toastTitle(), words, good),
         reload: async () => { await Promise.all([readPresentations(), filterOf('presentation').archived && loadArchived('presentation')]); if (!state.destroyed) render(); }
       }) };
     }

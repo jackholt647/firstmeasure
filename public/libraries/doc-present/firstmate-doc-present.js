@@ -129,13 +129,13 @@
 
   /**
    * What each animated node looks like after `stepCount` steps of a page:
-   * { [nodeId]: { visible, highlight, dim, command } }. Pure — the editor uses it to
+   * { [nodeId]: { visible, highlight, dim, command? } }. Pure — the editor uses it to
    * preview a step and the player to jump to one without playing the rest.
    */
   function stateAtStep(page, stepCount) {
     const steps = pageSteps(page);
     const state = {};
-    const entry = (id) => (state[id] || (state[id] = { visible: true, highlight: false, dim: false, command: null, seen: false }));
+    const entry = (id) => (state[id] || (state[id] = { visible: true, highlight: false, dim: false, seen: false }));
     for (const step of steps) for (const action of step.actions) {
       const node = entry(action.node);
       if (!node.seen) { node.seen = true; if (EFFECT[action.effect].kind === 'enter') node.visible = false; }
@@ -533,7 +533,7 @@
         node.toggleAttribute('data-fmdp-dim', !whole && value.dim);
         node.toggleAttribute('data-fmdp-highlight', !whole && value.highlight);
         // Going back over the first command puts it as it was.
-        const ask = value.command || (slide.asked.has(id) ? { do: 'reset' } : null), key = JSON.stringify(value.command);
+        const ask = value.command || (slide.asked.has(id) ? { do: 'reset' } : null), key = JSON.stringify(value.command || null);
         if (ask && slide.asked.get(id) !== key) { value.command ? slide.asked.set(id, key) : slide.asked.delete(id); (node.querySelector('[data-fmdp-commands]') || node).dispatchEvent(new CustomEvent('fmdp:command', { detail: ask })); }
       }
       // What waits for a tap takes no room until it is asked for.
