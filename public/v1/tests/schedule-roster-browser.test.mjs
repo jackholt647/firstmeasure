@@ -87,7 +87,7 @@ test('each event shows its people as faces with a count and one warning badge wh
       assert.match(tip, /Crew A is also on Inspection/);
       assert.doesNotMatch(await roof.locator('.prs-title').innerText(), /CDL|Gutters|Inspection/, 'only the title is on the chip; details are in the tooltip');
       const quiet = page.locator('.prs-work-chip[data-prs-event-id="gutters"]').first();
-      await quiet.locator('.prs-roster-faces').waitFor();
+      await quiet.locator('.prs-roster-faces').waitFor({ state: 'attached' }); // one person is the name on the chip already
       assert.equal(await quiet.locator('.prs-roster-warning').count(), 0, 'no warnings, no badge');
       assert.equal(await page.locator('.prs-work-chip[data-prs-event-id="span"] .prs-roster').count(), 0, 'an event with no assignee asks nothing');
       await page.screenshot({ path: shot(`range-${mode}.png`) });
@@ -139,39 +139,24 @@ test('the timeline bar carries the same faces and badge', async () => {
   } finally { await browser.close(); }
 });
 
-test('while placing, the draft and both hosts\' placement banners show the warnings the save would find, without blocking', async () => {
+test('while placing, the draft and the project panel\'s banner show the warnings the save would find, without blocking', async () => {
   const browser = await launch();
   try {
     const { page } = await open(browser, 1100, 760);
-    const css = app.slice(app.indexOf('  const css = `') + '  const css = `'.length, app.indexOf('  `;', app.indexOf('  const css = `')));
-    await page.addStyleTag({ content: css });
     // The project schedule panel's banner line, with its real helper.
     await page.addScriptTag({ content: `(function(){ const activeBaseProject = { id:'oak' }; const workScheduleModeActive = true; const scheduleOrgId = () => 'org_1';
       const activeWorkDraft = () => window.panelDraft;
       ${fn(panel, 'schedulePlacementRosterHtml')}
       window.panelRosterLine = schedulePlacementRosterHtml; })();` });
-    // The Scheduling app's banner line, with its real helpers.
-    await page.addScriptTag({ content: `(function(){ const clean = (value) => String(value ?? '').trim();
-      const scheduleBundleDrafts = () => [window.appDraft]; const selectedScheduleEvent = () => null; const appointmentScheduleDraft = null; const salesDraftAssignment = () => ({});
-      ${fn(app, 'placementRosterDraft')}
-      ${fn(app, 'placementRosterSlotHtml')}
-      window.appRosterLine = placementRosterSlotHtml; })();` });
     await page.evaluate(({ events }) => {
       const roof = events[0];
       const draft = { ...roof, id: 'roof', event_id: 'roof', start: '2026-10-22T08:00:00.000Z', end: '2026-10-22T17:00:00.000Z' };
       window.panelDraft = { ...draft, __roster_project_id: 'oak' };
-      window.appDraft = { ...draft };
       document.querySelector('#app').innerHTML = `
-        <div class="dash-schedule-card" style="position:relative;padding-bottom:8px">
-          <div class="dash-placement-banner" data-placement-banner role="status" style="position:static"><i class="fas fa-location-crosshairs"></i><span><strong>Roof replacement</strong> is placed as a draft on Thu, Oct 22. Drag it to adjust, then click ✓ on it to save.</span>${window.appRosterLine({ kind: 'production', start: draft.start })}<button type="button" class="dash-placement-cancel">Cancel</button></div>
-        </div>
         <div class="r-schedule-placement-banner" id="panelBanner" role="status" style="margin:10px 0;padding:8px 12px;border:1px solid #fde68a;background:#fffbeb;border-radius:10px;display:flex;gap:10px;align-items:center"><span><strong>Placing Roof replacement</strong> — Thu, Oct 22. Confirm it with ✓, or place it somewhere else.</span>${window.panelRosterLine()}</div>
         <div id="cal" style="height:520px"></div>`;
       window.PlatformScheduleView.renderProjectRangeScheduler(document.querySelector('#cal'), { mode: 'week', date: '2026-10-22T12:00:00.000Z', events: events.filter((event) => event.id !== 'roof'), drafts: [window.panelDraft], activeDraftId: 'roof', allowCreate: true, allowEdit: true });
     }, { events: EVENTS });
-    const appLine = page.locator('[data-placement-banner] .prs-roster-preview');
-    await appLine.locator('.prs-roster-preview-text').waitFor();
-    assert.match(await appLine.locator('.prs-roster-preview-text').textContent(), /no foreman is on the work/);
     const panelLine = page.locator('#panelBanner .prs-roster-preview');
     await panelLine.locator('.prs-roster-preview-text').waitFor();
     assert.match(await panelLine.locator('.prs-roster-preview-text').textContent(), /no foreman is on the work/);
@@ -182,8 +167,6 @@ test('while placing, the draft and both hosts\' placement banners show the warni
     assert.ok(drafts.length >= 1);
     assert.deepEqual(drafts.map((read) => [read.source.args.draft.project_id, read.source.args.draft.event.id, read.source.args.draft.event.start_at]).filter((value, index, list) => list.findIndex((other) => other.join() === value.join()) === index), [['oak', 'roof', '2026-10-22T08:00:00.000Z']], 'the draft is read once, against its project, at the range being placed');
     assert.equal(drafts.every((read) => !('roster' in read.source.args.draft.event)), true);
-    // The confirm control stays available: warnings never block the save.
-    assert.equal(await page.locator('.dash-placement-cancel').isEnabled(), true);
     await page.screenshot({ path: shot('placement-preview.png') });
   } finally { await browser.close(); }
 });

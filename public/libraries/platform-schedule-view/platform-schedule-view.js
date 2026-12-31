@@ -320,8 +320,9 @@
       const rect = scroller.getBoundingClientRect();
       const raw = zoneSteps(pointer, rect);
       if (origin) {
-        // Leaving the zone a drag started in re-arms it normally.
-        if (!raw.dy) { delete origin.startedIn['y-']; delete origin.startedIn['y+']; }
+        // Leaving the zone a drag started in re-arms it normally. One that came from above the hours (the all-day
+        // row) has to have been down in them first, however slowly it crosses the top of them.
+        if (!raw.dy && !(origin.fromAbove && pointer.clientY <= zoneBounds(rect).top + DRAG_AUTO_SCROLL_EDGE_PX)) { delete origin.startedIn['y-']; delete origin.startedIn['y+']; }
         if (!raw.dx) { delete origin.startedIn['x-']; delete origin.startedIn['x+']; }
       }
       const bounds = zoneBounds(rect);
@@ -345,8 +346,9 @@
         pointer = { clientX:Number(event.clientX), clientY:Number(event.clientY), target:event.target, pointerId:event.pointerId, synthetic:true, preventDefault(){} };
         if (!origin && scroller?.isConnected) {
           const start = { clientX:Number(event.dragStartX ?? event.clientX), clientY:Number(event.dragStartY ?? event.clientY) };
-          const steps = zoneSteps(start, scroller.getBoundingClientRect());
-          origin = { x:start.clientX, y:start.clientY, startedIn:{} };
+          const rect = scroller.getBoundingClientRect(), steps = zoneSteps(start, rect);
+          origin = { x:start.clientX, y:start.clientY, startedIn:{}, fromAbove:start.clientY < zoneBounds(rect).top };
+          if (origin.fromAbove) origin.startedIn['y-'] = true;
           if (steps.dy) origin.startedIn[`y${steps.dy < 0 ? '-' : '+'}`] = true;
           if (steps.dx) origin.startedIn[`x${steps.dx < 0 ? '-' : '+'}`] = true;
         }
