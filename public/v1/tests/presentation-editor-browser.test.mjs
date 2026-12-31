@@ -9,8 +9,8 @@ import {chromium} from 'playwright-core';
 const libraries=new URL('../../libraries/',import.meta.url);
 const shots=new URL('../../../output/presentation-editor-20261007/',import.meta.url);
 const launch=()=>chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
-// The deck is a config library entry: the checked-in snapshot is what /v1/config-library/read/presentation_deck serves.
-const decks=new URL('../config-library/snapshot/presentation_deck/',import.meta.url);
+// The editor is driven on a fixed deck, so the library's decks can change without it (presentation-library.test.ts checks those).
+const decks=new URL('./fixtures/presentation-decks/',import.meta.url);
 const readDecks=async()=>JSON.stringify({ok:true,kind:'presentation_deck',entries:await Promise.all(['roofing_gutters','roofing_itemized','roofing_options'].map(async id=>{const entry=JSON.parse(await readFile(new URL(id+'.json',decks),'utf8'));return {id:entry.id,revision:entry.revision,title:entry.title,data:entry.data};}))});
 const types={js:'application/javascript; charset=utf-8',html:'text/html; charset=utf-8',css:'text/css; charset=utf-8',svg:'image/svg+xml'};
 

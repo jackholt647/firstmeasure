@@ -53,6 +53,12 @@ node tools/config-library/cli.mjs put visual_material gaf_timberline_hdz m.json 
 node tools/config-library/cli.mjs upload shingle.webp     # prints asset:<sha256>
 ```
 
+**Pictures we draw.** What needs more than a pattern (a shingle's blend of granules, a printed underlayment, a door) is drawn
+with `tools/visuals/textures.py` from a small spec: one repeat at its real size that meets itself on all sides, and a second
+picture of its relief. `palette.py` reads the blend of a maker's color from a sample of it. They are uploaded like any
+picture (`cli.mjs upload`) and carry `permission: "ours"`; the names and colors in them are the maker's own, checked on the
+maker's pages. A color nobody could confirm is left out, not guessed.
+
 ## How it is drawn
 
 | File (`public/libraries/visuals/`) | |
@@ -120,6 +126,15 @@ It is never one of the slides (`FMPresentActions.slides(doc)`): not counted, not
 Anything that walks `pages` to mean slides uses that function. It opens over the slide with `{ type: "open", page }`, grows
 out of what was tapped, and closes the way it came. On a phone it uses the screen, not the small slide.
 
+## The finished presentations
+
+One `presentation_deck` per trade: roofing (`roofing_options`, `roofing_itemized`), `roofing_gutters`, `siding`,
+`windows_doors`, `painting`, `kitchen`, `bath`. They share one flow: who we are, what we found, how it is built, choose
+yours, extras, what it costs, what happens next, sign, then pop-ups after the last slide. The visual beside a priced choice
+follows it (`links`). Few words, about the work. **Nothing about the company is made up:** its name, logo, phone and website
+are bound (`org.*`), and years, license and reviews sit in a hidden group that asks for them. Prices before there is an
+estimate are samples (`doc-present/templates/roofing-presentation.js`), never part of a deck.
+
 ## Finding things
 
 `libraries/visuals/find.js` is the one search, for the person's box and the assistant's tool alike. The company's own trades
@@ -145,6 +160,9 @@ typed, or a slide's text; a preview from the editor is not recorded.
 
 ## Checking a change
 
+`tests/presentation-library.test.ts` checks the library itself: every entry resolves, every set draws, every deck's taps and
+steps lead somewhere, no filler words, every maker's picture has a credit. `LIBRARY_ENTRIES=<folder>` lays entries that are
+not saved yet (`<kind>/<id>.json`, pictures in `_assets`) over the snapshot, so they can be checked first.
 `tests/visuals.test.ts`, `tests/visual-geometry.test.ts`, `tests/visuals-browser.test.mjs` (with `CHROME_PATH`),
 `tests/visuals-print-browser.test.ts`, `tests/doc-present-popups-browser.test.mjs` and `tests/presentation-edit-flow.test.ts` (the
 assistant) in `public/v1`. To look at one set by itself:

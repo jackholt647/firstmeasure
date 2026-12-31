@@ -2,15 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {readFile} from 'node:fs/promises';
-import {readdirSync,readFileSync} from 'node:fs';
 import path from 'node:path';
 import {chromium} from 'playwright-core';
+import {libraryAnswer,libraryEntries} from './helpers/library-entries.mjs';
 const require=createRequire(import.meta.url);
 const libraries=path.resolve(import.meta.dirname,'../../libraries');
 // The decks are config library entries; the checked-in snapshot is what /v1/config-library/read/presentation_deck serves.
-const snapshot=path.resolve(import.meta.dirname,'../config-library/snapshot/presentation_deck');
-const libraryDeck=id=>JSON.parse(readFileSync(path.join(snapshot,id+'.json'),'utf8')).data.layout;
-const READ_DECKS=JSON.stringify({ok:true,kind:'presentation_deck',entries:readdirSync(snapshot).map(file=>JSON.parse(readFileSync(path.join(snapshot,file),'utf8'))).map(entry=>({id:entry.id,revision:entry.revision,title:entry.title,data:entry.data}))});
+const libraryDeck=id=>libraryEntries('presentation_deck')[id].layout;
+const READ_DECKS=libraryAnswer('presentation_deck');
+/** Where a slide is, by its id. */
+const at=(deck,id)=>libraryDeck(deck).pages.findIndex(page=>page.id===id);
+const ITEMIZED=id=>at('roofing_itemized',id),OPTIONS=id=>at('roofing_options',id);
 const launch=()=>chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
 
 test('the roofing presentation is a valid document made of slides, steps and assemblies',()=>{
@@ -21,14 +23,16 @@ test('the roofing presentation is a valid document made of slides, steps and ass
  const result=M.validateDocument(doc);
  assert.deepEqual(result.errors,[]);
  assert.deepEqual(M.paperDimensions(doc),{w_pt:960,h_pt:540});
- assert.deepEqual(doc.pages.map(page=>page.id),['cover','about','good_roof','anatomy','choose_shingles','choose_underlayment','choose_leak_barrier','addons','estimate','sign']);
+ assert.deepEqual(doc.pages.filter(page=>!page.popup).map(page=>page.id),['cover','about','found','built','choose_shingles','choose_underlayment','choose_leak_barrier','addons','estimate','next','sign']);
+ // Pop-ups come after the slides, so a slide's place is its number.
+ assert.ok(doc.pages.slice(11).every(page=>page.popup)&&doc.pages.length>11);
  // Every step acts on a node of its own slide.
  for(const page of doc.pages){const ids=new Set();M.walkNodes({kind:'document',pages:[page]},node=>{ids.add(node.id);});
   for(const step of present.pageSteps(page))for(const action of step.actions)assert.ok(ids.has(action.node),`${page.id}: ${action.node}`);}
- // The layer slides share layer names so "Match & move" can carry the diagram.
- const layers=page=>page.children.map(node=>node.props?.morph_key).filter(Boolean);
- assert.deepEqual(layers(doc.pages[4]),layers(doc.pages[3]));
- assert.equal(doc.pages[4].transition.type,'morph');
+ // The visual beside a choice follows that choice.
+ for(const [id,assembly] of [['choose_shingles','asm_shingles'],['choose_underlayment','asm_underlayment'],['choose_leak_barrier','asm_leak_barrier']]){
+  const links=doc.pages.find(page=>page.id===id).children.find(node=>node.id===id+'_visual').props.config.links;
+  assert.deepEqual(Object.values(links).map(link=>link.group),[doc.assemblies[assembly].config.source.id],id);}
  // A selection cannot lose an option's price.
  const price=M.assemblyParts(doc,'asm_shingles').find(part=>part.role==='option.price');
  assert.equal(M.partRemovalBlock(doc,[price.node.id]).assembly,'asm_shingles');
@@ -47,7 +51,7 @@ test('choosing options on the slides changes the price, and the review leads bac
   const total=()=>page.evaluate(()=>player.state().totals.total_cents);
   const shown=selector=>page.locator(`.fmdoc-page[data-fmdp-on] ${selector}`);
   const before=await total();
-  await page.evaluate(()=>player.goTo(4,'end',{animate:false}));
+  await page.evaluate(page=>player.goTo(page,'end',{animate:false}),ITEMIZED('choose_shingles'));
   const options=shown('[data-part-assembly="asm_shingles"][data-part-role="option"]');
   assert.equal(await options.count(),3);
   assert.equal(await options.nth(1).getAttribute('aria-checked'),'true');
@@ -58,23 +62,23 @@ test('choosing options on the slides changes the price, and the review leads bac
   assert.equal(await options.nth(1).getAttribute('aria-checked'),'false','choosing one deselects the others');
   assert.equal(await total(),before+1302000-1089200);
   // Add-ons toggle independently.
-  await page.evaluate(()=>player.goTo(7,'end',{animate:false}));
+  await page.evaluate(page=>player.goTo(page,'end',{animate:false}),ITEMIZED('addons'));
   const addons=shown('[data-part-assembly="asm_addons"][data-part-role="option"]');
   await addons.nth(0).click();await addons.nth(1).click();
   await page.waitForFunction(()=>player.state().addons.filter(a=>a.selected).length===2);
   assert.equal(await total(),before+1302000-1089200+248000+96000);
   // The estimate shows what was chosen and the same total; "Change" returns to that slide.
-  await page.evaluate(()=>player.goTo(8,'end',{animate:false}));
+  await page.evaluate(page=>player.goTo(page,'end',{animate:false}),ITEMIZED('estimate'));
   await page.waitForTimeout(500);
   // The total has cents and still fits its box.
   assert.ok(await shown('[data-part-assembly="asm_total"][data-part-role="value"]').evaluate(el=>{const run=el.querySelector('span');return run.getBoundingClientRect().right<=el.getBoundingClientRect().right+1;}),'the amount is not cut off');
   // Slides step on with the mouse: Next on a choice slide, and a drag.
-  await page.evaluate(()=>player.goTo(4,'end',{animate:false}));
+  await page.evaluate(page=>player.goTo(page,'end',{animate:false}),ITEMIZED('choose_shingles'));
   await shown('[data-node-id="choose_shingles_next"]').click();
   await page.waitForFunction(()=>player.position().page_id==='choose_underlayment');
   await page.mouse.move(300,300);await page.mouse.down();await page.mouse.move(520,310,{steps:6});await page.mouse.up();
   await page.waitForFunction(()=>player.position().page_id==='choose_shingles');
-  await page.evaluate(()=>player.goTo(8,'end',{animate:false}));
+  await page.evaluate(page=>player.goTo(page,'end',{animate:false}),ITEMIZED('estimate'));
   await page.waitForTimeout(300);
   // Every selection sits beside its alternatives; clicking one switches it on the spot.
   const chips=shown('[data-part-assembly="asm_compare"][data-part-role="row.option"]');
@@ -95,14 +99,14 @@ test('choosing options on the slides changes the price, and the review leads bac
   await page.waitForTimeout(350);
   assert.equal((await shown('[data-part-assembly="asm_total"][data-part-role="value"]').innerText()).trim(),'$'+((await total())/100).toLocaleString('en-US',{minimumFractionDigits:2}));
   // On a choice slide, Details opens beside the options without leaving the slide; a hidden slide's panel never shows through.
-  await page.evaluate(()=>player.goTo(5,'end',{animate:false}));
+  await page.evaluate(page=>player.goTo(page,'end',{animate:false}),ITEMIZED('choose_underlayment'));
   await shown('[data-part-assembly="asm_underlayment"][data-part-role="option.more"]').nth(1).click();
   assert.equal(await shown('[data-part-assembly="asm_underlayment_detail"][data-part-role="detail"]').getAttribute('data-part-open'),'');
   assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('[data-part-assembly="asm_estimate_detail"][data-part-role="detail"]')).visibility),'hidden');
   assert.equal(await page.evaluate(()=>player.position().page_id),'choose_underlayment');
   await page.keyboard.press('Escape');
   // Buttons on slides are nodes with an action.
-  await page.evaluate(()=>player.goTo(8,'end',{animate:false}));
+  await page.evaluate(page=>player.goTo(page,'end',{animate:false}),ITEMIZED('estimate'));
   // From the estimate: send it and skip the signature, or go and sign.
   await shown('[data-node-id="est_send"]').click();
   assert.equal(await page.evaluate(()=>window.lastAction),'send');
@@ -127,15 +131,15 @@ test('quick successive picks keep the last one on screen, and Details works when
   await page.goto('http://deck.test/libraries/doc-present/dev-present.html');
   await page.waitForFunction(()=>window.player);await page.evaluate(()=>player.ready());
   // The same deck on a slow server whose group ids carry a scope-piece prefix.
-  await page.evaluate(async(layout)=>{
+  await page.evaluate(async({layout,start})=>{
    const state=FMRoofingPresentation.priceSample(FMRoofingPresentation.sampleState());
    state.groups.forEach(group=>{group.id='piece_1:'+group.id;});
    window.server=JSON.parse(JSON.stringify(state));window.seen=[];
    document.querySelector('#host').replaceChildren();
-   window.slow=FMDocPresent.mount(document.querySelector('#host'),{document:layout,start:{page:5},live:{state,
+   window.slow=FMDocPresent.mount(document.querySelector('#host'),{document:layout,start:{page:start},live:{state,
     onInput:input=>new Promise(resolve=>setTimeout(()=>{seen.push(input.option);const group=server.groups.find(g=>g.id===input.group_id);group.options.forEach(o=>{o.selected=o.id===input.option;});resolve(JSON.parse(JSON.stringify(FMRoofingPresentation.priceSample(server))));},400))}});
    await slow.ready();
-  },libraryDeck('roofing_itemized'));
+  },{layout:libraryDeck('roofing_itemized'),start:ITEMIZED('choose_underlayment')});
   const options=page.locator('.fmdoc-page[data-fmdp-on] [data-part-assembly="asm_underlayment"][data-part-role="option"]');
   const checked=()=>options.evaluateAll(list=>list.map(el=>el.getAttribute('aria-checked')).join());
   const started=await page.evaluate(()=>slow.state().totals.total_cents);
@@ -165,8 +169,8 @@ test('the Good / Better / Best deck compares three options in columns; picking o
  const P=require('../../libraries/doc-parts/firstmate-doc-parts.js');
  const doc=libraryDeck('roofing_options');
  assert.deepEqual(M.validateDocument(doc).errors,[]);
- assert.deepEqual(doc.pages.map(page=>page.id),['cover','about','good_roof','anatomy','compare','addons','estimate','sign']);
- assert.deepEqual(libraryDeck('roofing_gutters').pages.map(page=>page.id),['cover','about','gutter_job','addons','estimate','sign']);
+ assert.deepEqual(doc.pages.filter(page=>!page.popup).map(page=>page.id),['cover','about','found','built','compare','colors','addons','estimate','next','sign']);
+ assert.deepEqual(libraryDeck('roofing_gutters').pages.filter(page=>!page.popup).map(page=>page.id),['cover','about','found','built','choose_gutter','choose_guard','addons','estimate','next','sign']);
  // The comparison is an assembly: its columns cannot lose a name or a price, and a review's Change leads to it.
  assert.equal(doc.assemblies.asm_packages.type,'option_compare');
  const price=M.assemblyParts(doc,'asm_packages').find(part=>part.role==='column.price');
@@ -179,7 +183,7 @@ test('the Good / Better / Best deck compares three options in columns; picking o
    try{return route.fulfill({contentType:p.endsWith('.html')?'text/html; charset=utf-8':'application/javascript; charset=utf-8',body:await readFile(path.join(libraries,p.replace(/^\/libraries\//,'')))});}catch{return route.fulfill({status:404,body:''});}});
   await page.goto('http://deck.test/libraries/doc-present/dev-present.html?deck=options');
   await page.waitForFunction(()=>window.player);await page.evaluate(()=>player.ready());
-  await page.evaluate(()=>player.goTo(4,'end',{animate:false}));
+  await page.evaluate(page=>player.goTo(page,'end',{animate:false}),OPTIONS('compare'));
   const columns=page.locator('.fmdoc-page[data-fmdp-on] [data-part-role="column"]:not([data-part-empty])');
   assert.equal(await columns.count(),3);
   const read=()=>page.evaluate(()=>Array.from(document.querySelectorAll('.fmdoc-page[data-fmdp-on] [data-part-role="column"]')).map(column=>{
@@ -191,7 +195,7 @@ test('the Good / Better / Best deck compares three options in columns; picking o
   await page.waitForTimeout(600);
   let shown=await read();
   assert.deepEqual(shown.map(column=>[column.title,column.price,column.selected,column.pick]),[['Good','$20,305',false,'Choose Good'],['Better','$22,706',true,'✓ Selected'],['Best','$26,563',false,'Choose Best']]);
-  assert.deepEqual(shown[2].features,['GAF Timberline UHDZ','GAF Tiger Paw','GAF WeatherWatch','Lifetime pipe boots','GAF Silver Pledge warranty']);
+  assert.deepEqual(shown[2].features,['GAF Timberline UHDZ','GAF Tiger Paw','GAF WeatherWatch','New ridge vent','New pipe boots']);
   assert.equal(new Set(shown.map(column=>column.band)).size,3,'each column has its own color');
   assert.ok(shown[0].left<shown[1].left&&shown[1].left<shown[2].left&&shown[2].left+shown[2].width-shown[0].left>1100,'the columns fill the slide side by side');
   assert.ok(shown.every(column=>!column.clipped&&/deposit at signing/.test(column.deposit)),'nothing is cut off and every column states its deposit');
@@ -201,7 +205,7 @@ test('the Good / Better / Best deck compares three options in columns; picking o
   assert.deepEqual(shown.map(column=>column.selected),[false,false,true]);
   assert.equal(shown[2].pick,'✓ Selected');
   assert.equal(await page.evaluate(()=>player.state().totals.total_cents),2656300);
-  await page.evaluate(()=>player.goTo(6,'end',{animate:false}));await page.waitForTimeout(600);
+  await page.evaluate(page=>player.goTo(page,'end',{animate:false}),OPTIONS('estimate'));await page.waitForTimeout(600);
   assert.equal((await page.locator('.fmdoc-page[data-fmdp-on] [data-part-assembly="asm_total"][data-part-role="value"]').textContent()).trim(),'$26,563');
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
