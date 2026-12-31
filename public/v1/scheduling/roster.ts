@@ -274,7 +274,7 @@ export async function readEventRosters(orgId: string, auth: PlatformAuthContext 
     }
     for (const conflict of conflicts.filter((entry) => entry.reason !== "person")) {
       const name = conflict.assignee.name || conflict.assignee.id;
-      const where = conflict.conflicts.map((other) => `${other.title || other.project_title || "other work"} ${describeInterval({ from: other.start_at, until: other.end_at }, timezone)}`).join("; ");
+      const where = conflict.conflicts.map((other) => `${other.title && other.project_title && other.project_title !== other.title ? `${other.title} (${other.project_title})` : other.title || other.project_title || "other work"} ${describeInterval({ from: other.start_at, until: other.end_at }, timezone)}`).join("; ");
       const warningId = `assignee_overlap:${contentHash([conflict.assignee.kind, conflict.assignee.id, conflict.reason, conflict.conflicts.map((other) => [other.project_id, other.event_id, other.start_at, other.end_at])]).slice(0, 24)}`;
       warnings.push({
         id: warningId, kind: "assignee_overlap", accepted: accepted.has(warningId), mode: conflict.mode, assignee_id: `${conflict.assignee.kind}:${conflict.assignee.id}`,

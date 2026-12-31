@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { MAX_PANELS_PER_TURN, panelEnvelope, panelsFrom } from "./panels.js";
-import { listWidgets, authorizeWidget, widgetSources, widgetVersion, widgetMatchesQuery, widgetSelection, widgetTypes, validateWidgetType } from '../platform/widgets/catalog.js';
+import { listWidgets, authorizeWidget, widgetDefinition, widgetSources, widgetVersion, widgetMatchesQuery, widgetSelection, widgetTypes, validateWidgetType } from '../platform/widgets/catalog.js';
 /** Shared, permission-filtered publication tools for every human-initiated agent. */
 import type { AgentRun, AgentTool } from "./types.js";
 import { asObject, cleanText, type JsonObject } from "./util.js";
@@ -11,6 +11,7 @@ import { authorizePublication, authorizePublicationDiscovery, userPublicationCon
 import type { AccessPolicy, DataBinding, SourceRef, TargetRef } from "../platform/publication/contracts.js";
 import { listActions, describeAction, invokeAction } from "../platform/publication/actions.js";
 import { listDataProviders, describeDataProvider, readPublishedData, listPublishedData } from "../platform/publication/providers.js";
+import { schemaProblem } from "../platform/publication/validation.js";
 import { resolveDataBinding } from "../platform/publication/bindings.js";
 import { agentDefinition } from "./registry.js";
 import { leanForModel } from "./lean.js";
@@ -171,6 +172,11 @@ export async function authorizePanelWidget(run: AgentRun, args: JsonObject): Pro
   const destination = target(args.target, run.orgId);
   let config = asObject(args.config);
   if(args.type&&!args.id){const permitted=await listWidgets(await context(run),destination);const resolved=widgetTypes.resolve(permitted.filter(def=>widgetSources(def).every(source=>allowedByAgent(run,`${source.provider}.${source.export}`))),{type:cleanText(args.type),surface:'assistant',target:destination,config});if(resolved.status!=='ready')throw badRequest('widget_resolution_'+resolved.status,'Choose a concrete widget from platform_widgets.');args={...args,...resolved.widget};config=asObject(args.config);}
+  // One name where the widget takes a list is a list of one; anything else that does not fit is said field by field.
+  const declared = widgetDefinition(cleanText(args.id), widgetVersion(cleanText(args.id), cleanText(args.version))).configSchema, fields = asObject(asObject(declared).properties);
+  config = Object.fromEntries(Object.entries(config).map(([key, value]) => [key, asObject(fields[key]).type === "array" && ["string", "number"].includes(typeof value) ? [value] : value]));
+  const wrong = schemaProblem(declared, config);
+  if (wrong) throw badRequest("publication_schema_invalid", `This widget's config does not fit: ${wrong}. Show it again with that put right.`.slice(0, 1200));
   const def = await authorizeWidget(await context(run), cleanText(args.id), widgetVersion(cleanText(args.id), cleanText(args.version)), destination, config);
   if(args.type)config=validateWidgetType(def,cleanText(args.type),config);
   if (!def.surfaces.includes('assistant') || !widgetSources(def).every(source => allowedByAgent(run, `${source.provider}.${source.export}`))) {

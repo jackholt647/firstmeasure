@@ -284,8 +284,9 @@
       html:`<div class="dash-wait-pile ${selected ? 'selected' : ''}">${itemHtml({
         waiting:`event:${event.id || ''}`, attrs:`data-schedule-event-id="${escapeHtml(event.id || '')}" data-schedule-project-id="${escapeHtml(project.id || '')}"`,
         icon:'fa-handshake', title, tip:address && address !== title ? `${title} · ${address}` : title, selected,
-        sub:subLine(project, event, item.scheduled ? fmtDayTime(eventStart(event)) : railItemTitle(event, project)),
-        tag:item.scheduled ? T('sch_unassigned_tag', 'Unassigned') : ''
+        sub:item.scheduled
+          ? `<em class="dash-wait-missing">${escapeHtml(T('sch_unassigned_tag', 'Unassigned'))}</em> · ${escapeHtml(fmtDayTime(eventStart(event)))}`
+          : subLine(project, event, railItemTitle(event, project))
       })}</div>`
     };
   }

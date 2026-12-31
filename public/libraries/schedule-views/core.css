@@ -19,6 +19,8 @@
 .fsv *{box-sizing:border-box}
 .fsv :is(button,input,select){font:inherit;color:inherit}
 .fsv :focus-visible{outline:2px solid var(--fsv-brand);outline-offset:-2px}
+/* The forecast on a schedule (forecast.js): weather draws it, this is where work meets a day it should not be done on. */
+.fsv-sky-stop{flex:none;font-size:11px;color:var(--fm-warning,#b54708)}
 /* What follows the pointer while something is dragged. */
 .fsv-ghost{position:fixed!important;left:0!important;top:0!important;z-index:5000;pointer-events:none;margin:0!important;transform:translate(-50%,-100%) rotate(-1.5deg);max-width:240px;padding:6px 10px;border-radius:9px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:0 10px 28px rgba(15,23,42,.24);font-size:12.5px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fsv-dragging,.fsv-dragging *{cursor:grabbing!important;user-select:none!important}

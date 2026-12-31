@@ -2,12 +2,11 @@
  * The schedule's day window (docs/architecture/dashboards.md "The day window"): one day drawn as a dashboard on the
  * one renderer (FirstMateDashboard), with platform widgets registered in libraries/platform-widgets/catalog.json:
  *
- *   schedule.day_timeline      everything on the day, tall, by time (the host supplies the items)
+ *   schedule.view              the day's schedule, by time (the published schedule, schedule-views/widgets.js)
  *   schedule.day_availability  who is on and off that day; block, unblock, set availability for any target
  *   schedule.day_stats         the day's numbers (Sales by default; the host supplies the figures)
  *
  * The layout is the person's own (`dashboard_layouts["schedule.day"]` in /me/preferences), saved on every change.
- * An Agent button docks the shared assistant on the left inside the window with the day as its context.
  *
  *   FirstMateDayView.open({ orgId, date: 'YYYY-MM-DD', host: { items(date), openItem(item), stats(date),
  *                           statChoices() }, onClose, onDate(date) })
@@ -28,7 +27,7 @@
   const LAYOUT_KEY = 'schedule_day';
   // Platform widgets on the dashboard; each takes its day from the window's period (its catalog entry's scopeConfig).
   const DEFAULT_WIDGETS = () => [
-    { id: 'timeline', kind: 'platform_widget', span: 7, options: { widget: 'schedule.day_timeline@1' } },
+    { id: 'timeline', kind: 'platform_widget', span: 7, options: { widget: 'schedule.view@1', config: { layout: 'calendar' } } },
     { id: 'availability', kind: 'platform_widget', span: 5, options: { widget: 'schedule.day_availability@1' } },
     { id: 'stats', kind: 'platform_widget', span: 12, options: { widget: 'schedule.day_stats@1' } }
   ];
@@ -40,13 +39,13 @@
   const fmtTime = (date) => date.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
 
   const css = `
-    .fdv-back{position:fixed;inset:0;z-index:1200;background:rgba(15,23,42,.38);display:flex;align-items:stretch;justify-content:center;padding:24px}
-    .fdv{--fdv-line:var(--fm-border,rgba(15,23,42,.1));--fdv-text:var(--fm-text,#101828);--fdv-muted:var(--fm-text-muted,#667085);--fdv-panel:var(--fm-surface,#fff);--fdv-soft:var(--fm-surface-muted,#f8fafc);
-      width:min(1320px,100%);background:var(--fdv-soft);color:var(--fdv-text);border-radius:16px;box-shadow:0 24px 64px rgba(15,23,42,.28);display:flex;flex-direction:column;overflow:hidden;container-type:inline-size}
+    .fdv-back{position:fixed;inset:0;z-index:1200;background:var(--fm-scrim,rgba(15,23,42,.42));display:flex;align-items:stretch;justify-content:center;padding:24px}
+    .fdv{--fdv-line:var(--fm-border,#e4e7ec);--fdv-text:var(--fm-text,#101828);--fdv-muted:var(--fm-text-3,#667085);--fdv-panel:var(--fm-surface,#fff);--fdv-soft:var(--fm-surface-2,#f8fafc);
+      width:min(1320px,100%);background:var(--fdv-soft);color:var(--fdv-text);border-radius:16px;box-shadow:var(--fm-shadow-lg,0 18px 44px rgba(15,23,42,.16));display:flex;flex-direction:column;overflow:hidden;container-type:inline-size}
     .fdv-head{display:flex;align-items:center;gap:8px;padding:10px 12px 10px 16px;background:var(--fdv-panel);border-bottom:1px solid var(--fdv-line)}
-    .fdv-title{flex:1 1 auto;min-width:0;font-size:17px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .fdv-title{flex:1 1 auto;min-width:0;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .fdv-title small{display:block;font-size:12px;font-weight:600;color:var(--fdv-muted)}
-    .fdv-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;min-width:32px;padding:0 10px;border:1px solid var(--fdv-line);border-radius:9px;background:var(--fdv-panel);color:var(--fdv-text);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+    .fdv-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;min-width:32px;padding:0 10px;border:1px solid var(--fdv-line);border-radius:9px;background:var(--fdv-panel);color:var(--fdv-text);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
     .fdv-btn:hover{background:var(--fdv-soft)}
     .fdv-btn:focus-visible{outline:2px solid var(--primary-readable,#d93025);outline-offset:1px}
     .fdv-btn.icon{padding:0;width:32px}
@@ -58,57 +57,43 @@
     .fdv-dash>.fmd.fdv-dashboard{padding:12px}
     @container (max-width:640px){.fdv-btn .fdv-label{display:none}.fdv-title{font-size:15px}}
     @media (max-width:720px){.fdv-back{padding:0}.fdv{border-radius:0}}
-    /* Timeline */
-    .fdv-tl{height:100%;display:flex;flex-direction:column;min-height:0}
-    .fdv-tl-all{flex:0 1 auto;max-height:45%;overflow:auto;display:flex;flex-direction:column;gap:4px;padding:0 0 8px;border-bottom:1px solid var(--fdv-line,rgba(15,23,42,.1));margin-bottom:6px}
-    .fdv-tl-scroll{flex:1 1 auto;min-height:0;overflow:auto;position:relative}
-    .fdv-tl-grid{position:relative;margin-left:52px}
-    .fdv-tl-hour{position:absolute;left:-52px;right:0;border-top:1px solid var(--fm-border,rgba(15,23,42,.08));font-size:11px;color:var(--fm-text-muted,#667085)}
-    .fdv-tl-hour span{display:inline-block;width:46px;text-align:right;transform:translateY(-50%);background:var(--fm-surface,#fff);padding-right:4px}
-    .fdv-tl-item{position:absolute;box-sizing:border-box;display:flex;flex-direction:column;gap:1px;min-width:0;overflow:hidden;padding:4px 7px;border:0;border-left:3px solid var(--fdv-c,#2563eb);border-radius:7px;background:color-mix(in srgb,var(--fdv-c,#2563eb) 12%,var(--fm-surface,#fff));color:var(--fm-text,#101828);font:inherit;font-size:12px;text-align:left;cursor:pointer}
-    .fdv-tl-item.flat{position:relative;inset:auto;width:100%;flex:none}
-    .fdv-tl-item:hover,.fdv-tl-item:focus-visible{filter:brightness(.97);outline:2px solid color-mix(in srgb,var(--fdv-c,#2563eb) 45%,transparent);outline-offset:0}
-    .fdv-tl-item strong{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .fdv-tl-item small{color:var(--fm-text-muted,#667085);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .fdv-tl-now{position:absolute;left:-6px;right:0;border-top:2px solid var(--primary,#d93025);z-index:3;pointer-events:none}
-    .fdv-tl-now:before{content:'';position:absolute;left:-4px;top:-5px;width:8px;height:8px;border-radius:50%;background:var(--primary,#d93025)}
-    .fdv-empty{display:flex;align-items:center;justify-content:center;gap:8px;height:100%;min-height:80px;color:var(--fm-text-muted,#98a2b3);font-size:22px}
+    .fdv-empty{display:flex;align-items:center;justify-content:center;gap:8px;height:100%;min-height:80px;color:var(--fm-text-4,#98a2b3);font-size:22px}
     /* Who's on */
     .fdv-av{display:flex;flex-direction:column;gap:6px;height:100%;min-height:0}
     .fdv-av-sum{display:flex;gap:6px;flex-wrap:wrap}
-    .fdv-av-chip{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;border:1px solid var(--fm-border,rgba(15,23,42,.1));border-radius:999px;background:var(--fm-surface,#fff);color:var(--fm-text,#344054);font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+    .fdv-av-chip{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;border:1px solid var(--fm-border,#e4e7ec);border-radius:999px;background:var(--fm-surface,#fff);color:var(--fm-text-2,#344054);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
     .fdv-av-chip[aria-pressed=true]{border-color:var(--fm-text,#101828)}
-    .fdv-av-chip i{font-size:8px}
+    
     .fdv-av-list{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column}
-    .fdv-av-row{display:grid;grid-template-columns:10px minmax(0,1fr) auto;align-items:center;gap:8px;padding:6px 2px;border-bottom:1px solid var(--fm-border,rgba(15,23,42,.06))}
+    .fdv-av-row{display:grid;grid-template-columns:10px minmax(0,1fr) auto;align-items:center;gap:8px;padding:6px 2px;border-bottom:1px solid var(--fm-border,#e4e7ec)}
     .fdv-av-row:last-child{border-bottom:0}
-    .fdv-dot{width:8px;height:8px;border-radius:50%;background:#12b76a}
-    .fdv-dot.partial{background:#f79009}.fdv-dot.off{background:#f04438}
+    .fdv-dot{width:8px;height:8px;border-radius:50%;background:var(--fm-success,#067647)}
+    .fdv-dot.partial{background:var(--fm-warning,#b54708)}.fdv-dot.off{background:var(--fm-danger,#b42318)}
     .fdv-av-who{min-width:0;display:flex;flex-direction:column;background:none;border:0;padding:0;text-align:left;font:inherit;color:inherit;cursor:pointer}
-    .fdv-av-who strong{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .fdv-av-who small{font-size:11px;color:var(--fm-text-muted,#667085);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .fdv-av-who strong{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .fdv-av-who small{font-size:11px;color:var(--fm-text-3,#667085);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .fdv-av-who:hover strong{text-decoration:underline}
     .fdv-av-row .fdv-btn{height:28px;font-size:12px}
-    .fdv-av-row .fdv-btn.is-blocked{border-color:color-mix(in srgb,#f04438 40%,transparent);color:#b42318}
+    .fdv-av-row .fdv-btn.is-blocked{border-color:var(--fm-danger-line,#fecdca);color:var(--fm-danger,#b42318)}
     /* Block popover (drawn in the dashboard's layer, outside the window) */
-    .fdv-pop{box-sizing:border-box;display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--fm-border,rgba(15,23,42,.12));border-radius:12px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:0 12px 32px rgba(15,23,42,.18);font-size:13px}
-    .fdv-pop-all{display:flex;align-items:center;gap:8px;font-weight:700;cursor:pointer}
+    .fdv-pop{box-sizing:border-box;display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--fm-border,#e4e7ec);border-radius:12px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:var(--fm-shadow-lg,0 18px 44px rgba(15,23,42,.16));font-size:13px}
+    .fdv-pop-all{display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer}
     .fdv-pop-all input{width:16px;height:16px;margin:0;accent-color:var(--primary,#d93025)}
     .fdv-pop-times{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-    .fdv-pop-times label{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px;font-weight:700;color:var(--fm-text-muted,#667085)}
-    .fdv-pop-times input{box-sizing:border-box;width:100%;min-width:0;height:34px;padding:0 8px;border:1px solid var(--fm-border,rgba(15,23,42,.14));border-radius:8px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:13px}
-    .fdv-pop-times input[aria-invalid=true]{border-color:#f04438}
+    .fdv-pop-times label{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px;font-weight:600;color:var(--fm-text-3,#667085)}
+    .fdv-pop-times input{box-sizing:border-box;width:100%;min-width:0;height:34px;padding:0 8px;border:1px solid var(--fm-border,#e4e7ec);border-radius:8px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:13px}
+    .fdv-pop-times input[aria-invalid=true]{border-color:var(--fm-danger,#b42318)}
     .fdv-pop-foot{display:flex;justify-content:flex-end;gap:6px}
-    .fdv-pop .fdv-btn{display:inline-flex;align-items:center;justify-content:center;height:32px;padding:0 12px;border:1px solid var(--fm-border,rgba(15,23,42,.14));border-radius:9px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+    .fdv-pop .fdv-btn{display:inline-flex;align-items:center;justify-content:center;height:32px;padding:0 12px;border:1px solid var(--fm-border,#e4e7ec);border-radius:9px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
     .fdv-pop .fdv-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
     .fdv-pop .fdv-btn:disabled{opacity:.5;cursor:default}
     .fdv-pop [data-remove]{margin-right:auto}
     /* Stats */
     .fdv-st{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
-    .fdv-st-cell{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--fm-border,rgba(15,23,42,.08));border-radius:10px;background:var(--fm-surface,#fff)}
+    .fdv-st-cell{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--fm-border,#e4e7ec);border-radius:10px;background:var(--fm-surface,#fff)}
     .fdv-st-cell i{width:30px;height:30px;display:grid;place-items:center;border-radius:9px;background:color-mix(in srgb,var(--primary,#d93025) 10%,transparent);color:var(--primary-readable,#d93025)}
-    .fdv-st-cell strong{display:block;font-size:20px;font-weight:800;line-height:1.1}
-    .fdv-st-cell small{font-size:12px;color:var(--fm-text-muted,#667085)}
+    .fdv-st-cell strong{display:block;font-size:20px;font-weight:600;line-height:1.1}
+    .fdv-st-cell small{font-size:12px;color:var(--fm-text-3,#667085)}
   `;
   function ensureStyles() {
     if (document.getElementById('fm-day-view-css')) return;
@@ -119,31 +104,6 @@
   }
 
   // ── Platform widget renderers (catalog.json: schedule.day_*) ─────────────────────────────────────────────
-
-  /** Lays out timed items in columns so overlapping ones sit side by side. */
-  function columns(items) {
-    const sorted = items.slice().sort((a, b) => a.start - b.start || b.end - a.end);
-    const out = [];
-    let cluster = [], clusterEnd = -Infinity;
-    const flush = () => {
-      const lanes = [];
-      for (const item of cluster) {
-        let lane = lanes.findIndex((end) => end <= item.start);
-        if (lane < 0) { lane = lanes.length; lanes.push(0); }
-        lanes[lane] = item.end;
-        out.push({ item, lane });
-      }
-      for (const entry of out.slice(out.length - cluster.length)) entry.lanes = lanes.length;
-      cluster = []; clusterEnd = -Infinity;
-    };
-    for (const item of sorted) {
-      if (item.start >= clusterEnd && cluster.length) flush();
-      cluster.push(item);
-      clusterEnd = Math.max(clusterEnd, item.end);
-    }
-    if (cluster.length) flush();
-    return out;
-  }
 
   /**
    * Tells the host what the content can use and the least it needs, worked out from the content alone (never from
@@ -156,82 +116,6 @@
       if (key === last) return;
       last = key;
       context.onSize?.({ preferred: Math.ceil(preferred), min: Math.ceil(min) });
-    };
-  }
-
-  function renderTimeline(root, { config, context }) {
-    let host = context.day || {};
-    let date = clean(context.date || config.date);
-    const HOUR = 52;
-    let scrolled = false, drawn = null;
-    let report = sizeReporter(context);
-    const draw = () => {
-      const day = dateOf(date), next = dateOf(shift(date, 1));
-      const items = (typeof host.items === 'function' ? host.items(date) : []) || [];
-      // A refresh that changed nothing on this day draws nothing (incremental-refresh.md).
-      const signature = JSON.stringify(items.map((item) => [item.id, +new Date(item.start), +new Date(item.end), item.title, item.color, item.time, item.meta, !!item.allDay]));
-      if (signature === drawn) return;
-      drawn = signature;
-      const allDay = [], timed = [];
-      for (const item of items) {
-        const start = item.start instanceof Date ? item.start : new Date(item.start);
-        const end = item.end instanceof Date ? item.end : new Date(item.end || item.start);
-        if (item.allDay || !(start >= day) || !(end <= next) || !Number.isFinite(start.getTime())) allDay.push(item);
-        else timed.push({ ...item, start: start.getTime(), end: Math.max(end.getTime(), start.getTime() + 15 * 60000) });
-      }
-      if (!items.length) {
-        root.innerHTML = `<div class="fdv-empty" role="img" aria-label="${esc(T('nothing', 'Nothing on this day'))}"><i class="fas fa-calendar-day" aria-hidden="true"></i></div>`;
-        report(120, 120);
-        return;
-      }
-      const hourOf = (ms) => (ms - day.getTime()) / 3600000;
-      const first = Math.min(7, ...timed.map((item) => Math.floor(hourOf(item.start))));
-      const last = Math.max(19, ...timed.map((item) => Math.ceil(hourOf(item.end))));
-      const top = (ms) => (hourOf(ms) - first) * HOUR;
-      const button = (item, style, flat) => `<button type="button" class="fdv-tl-item ${flat ? 'flat' : ''}" style="--fdv-c:${esc(item.color || '#2563eb')};${style}" data-fdv-item="${esc(item.id)}"><strong>${esc(item.title || T('untitled', 'Untitled'))}</strong>${item.time ? `<small>${esc(item.time)}</small>` : ''}${item.meta ? `<small>${esc(item.meta)}</small>` : ''}</button>`;
-      const hours = [];
-      for (let h = first; h <= last; h++) {
-        const label = new Date(day.getTime() + h * 3600000);
-        hours.push(`<div class="fdv-tl-hour" style="top:${(h - first) * HOUR}px"><span>${h < last ? esc(label.toLocaleTimeString(locale(), { hour: 'numeric' })) : ''}</span></div>`);
-      }
-      const placed = columns(timed).map(({ item, lane, lanes }) => button(item, `top:${top(item.start)}px;height:${Math.max(22, top(item.end) - top(item.start) - 2)}px;left:calc(${(lane / lanes) * 100}% + 2px);width:calc(${100 / lanes}% - 4px)`, false));
-      const now = Date.now();
-      const nowLine = now >= day.getTime() && now < next.getTime() ? `<div class="fdv-tl-now" style="top:${top(now)}px"></div>` : '';
-      root.innerHTML = `<div class="fdv-tl">${allDay.length ? `<div class="fdv-tl-all">${allDay.map((item) => button(item, '', true)).join('')}</div>` : ''}<div class="fdv-tl-scroll"><div class="fdv-tl-grid" style="height:${(last - first) * HOUR}px">${hours.join('')}${placed.join('')}${nowLine}</div></div></div>`;
-      root.querySelectorAll('[data-fdv-item]').forEach((node) => node.addEventListener('click', () => {
-        const item = items.find((entry) => String(entry.id) === node.dataset.fdvItem);
-        if (item) host.openItem?.(item);
-      }));
-      // The all-day list's own height (it does not depend on the widget's), then the hours.
-      const allDayHeight = allDay.length ? (root.querySelector('.fdv-tl-all')?.scrollHeight || 0) + 6 : 0;
-      report(allDayHeight + (last - first) * HOUR + 12, Math.min(allDayHeight, 130) + 4 * HOUR);
-      if (!scrolled) {
-        // The first draw shows the first timed item, once the widget has its height.
-        const firstItem = timed.slice().sort((a, b) => a.start - b.start)[0];
-        const scroller = root.querySelector('.fdv-tl-scroll');
-        const place = (tries) => {
-          if (!scroller?.isConnected || !firstItem) return;
-          if (!scroller.clientHeight && tries > 0) { requestAnimationFrame(() => place(tries - 1)); return; }
-          scrolled = true;
-          scroller.scrollTop = Math.max(0, top(firstItem.start) - HOUR / 2);
-        };
-        requestAnimationFrame(() => place(30));
-      }
-    };
-    draw();
-    const off = host.subscribe?.(draw);
-    return {
-      // Another day in the same widget: drawn again in place, scrolled to that day's first item.
-      refresh({ context: next } = {}) {
-        const nextDate = clean(next?.date || config.date);
-        if (next?.day) host = next.day;
-        if (next?.onSize && next.onSize !== context.onSize) { context = next; report = sizeReporter(next); }
-        if (nextDate === date) return draw();
-        date = nextDate; drawn = null; scrolled = false;
-        draw();
-      },
-      destroy() { off?.(); },
-      serialize: () => ({})
     };
   }
 
@@ -314,7 +198,7 @@
       rows.forEach((row) => { counts[row.status] = (counts[row.status] || 0) + 1; });
       const shown = rows.filter((row) => filter === 'all' || row.status === filter)
         .sort((a, b) => ({ off: 0, partial: 1, on: 2 }[a.status] - { off: 0, partial: 1, on: 2 }[b.status]) || a.name.localeCompare(b.name));
-      const chip = (id, text, count) => `<button type="button" class="fdv-av-chip" data-fdv-filter="${id}" aria-pressed="${filter === id}">${id === 'all' ? '' : `<i class="fas fa-circle" style="color:${{ on: '#12b76a', partial: '#f79009', off: '#f04438' }[id]}" aria-hidden="true"></i>`}${esc(text)} ${count}</button>`;
+      const chip = (id, text, count) => `<button type="button" class="fdv-av-chip" data-fdv-filter="${id}" aria-pressed="${filter === id}">${id === 'all' ? '' : `<i class="fdv-dot ${id === 'on' ? '' : id}" aria-hidden="true"></i>`}${esc(text)} ${count}</button>`;
       const scroll = root.querySelector('.fdv-av-list')?.scrollTop || 0;
       root.innerHTML = `<div class="fdv-av">
         <div class="fdv-av-sum" role="group" aria-label="${esc(T('filter', 'Show'))}">${chip('all', T('everyone', 'Everyone'), rows.length)}${chip('on', label.on, counts.on)}${chip('partial', label.partial, counts.partial)}${chip('off', label.off, counts.off)}</div>
@@ -398,7 +282,6 @@
   let renderersAttached = false;
   function attachRenderers() {
     if (renderersAttached || !window.FirstMateWidgets?.attachRenderer) return !!renderersAttached;
-    window.FirstMateWidgets.attachRenderer('schedule.day_timeline', '1', renderTimeline);
     window.FirstMateWidgets.attachRenderer('schedule.day_availability', '1', renderAvailability);
     window.FirstMateWidgets.attachRenderer('schedule.day_stats', '1', renderStats);
     renderersAttached = true;
@@ -408,13 +291,15 @@
 
   // ── Layout: the person's own, else the default ───────────────────────────────────────────────────────────
 
+  // A layout saved with the day's old timeline shows the schedule in its place.
+  const current = (widget) => (widget?.options?.widget === 'schedule.day_timeline@1' ? { ...widget, options: { widget: 'schedule.view@1', config: { layout: 'calendar' } } } : widget);
   let layoutCache = null;
   async function readLayout() {
     if (layoutCache) return layoutCache;
     try {
       const response = await window.PlatformAPI.preferences.get();
       const stored = (response?.preferences || response || {}).dashboard_layouts?.[LAYOUT_KEY];
-      layoutCache = Array.isArray(stored?.widgets) && stored.widgets.length ? stored.widgets : DEFAULT_WIDGETS();
+      layoutCache = Array.isArray(stored?.widgets) && stored.widgets.length ? stored.widgets.map(current) : DEFAULT_WIDGETS();
     } catch (_) { layoutCache = DEFAULT_WIDGETS(); }
     return layoutCache;
   }
@@ -448,7 +333,6 @@
       <header class="fdv-head">
         <div class="fdv-nav"><button type="button" class="fdv-btn icon" data-fdv="prev" aria-label="${esc(T('previous_day', 'Previous day'))}" title="${esc(T('previous_day', 'Previous day'))}"><i class="fas fa-chevron-left" aria-hidden="true"></i></button><button type="button" class="fdv-btn icon" data-fdv="next" aria-label="${esc(T('next_day', 'Next day'))}" title="${esc(T('next_day', 'Next day'))}"><i class="fas fa-chevron-right" aria-hidden="true"></i></button></div>
         <h2 class="fdv-title" data-fdv="title" tabindex="-1"></h2>
-        <button type="button" class="fdv-btn" data-fdv="agent" aria-pressed="false"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span class="fdv-label">${esc(T('agent', 'Agent'))}</span></button>
         <button type="button" class="fdv-btn" data-fdv="add"><i class="fas fa-plus" aria-hidden="true"></i><span class="fdv-label">${esc(T('add_widget', 'Widget'))}</span></button>
         <button type="button" class="fdv-btn icon" data-fdv="close" aria-label="${esc(T('close', 'Close'))}" title="${esc(T('close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
       </header>
@@ -465,6 +349,9 @@
     };
     setTitle();
     document.body.append(back);
+    const motion = window.FirstMateScheduleViews?.motion;
+    void motion?.enter(back, 'fade');
+    void motion?.run(dialog, [{ translate: '0 12px', scale: .985 }, { translate: '0 0', scale: 1 }], { duration: 220 });
 
     const dash = window.FirstMateDashboard.mount($('dash'), {
       widgets: () => widgets,
@@ -478,30 +365,13 @@
       className: 'fdv-dashboard'
     });
 
-    // The assistant, docked on the left inside the window, with the day as its context.
-    let workspace = null, chatOpen = false;
-    const assistantAllowed = () => {
-      const capabilities = window.Portal?.capabilities || window.PlatformAPI?.capabilities;
-      return typeof window.PlatformAssistant?.workspace === 'function' && (!capabilities?.current?.() || capabilities.can?.('apps.assistant') === true);
-    };
-    if (!assistantAllowed()) $('agent').remove();
-    const setAgent = (on) => {
-      chatOpen = !!on;
-      $('agent')?.setAttribute('aria-pressed', String(chatOpen));
-      if (chatOpen && !workspace) {
-        workspace = window.PlatformAssistant.workspace($('body'), { side: 'left', content: $('main'), chatWidth: 30, widthKey: 'schedule-day', className: 'fdv-ws', label: T('agent', 'Agent') });
-        workspace.mount({ orgId, conversations: false, intro: true, getContext: () => ({ surface: 'schedule_day', date: current, detail: `The schedule's day window for ${current}.` }) });
-      }
-      workspace?.setChatHidden(!chatOpen);
-      workspace?.showChat?.(chatOpen);
-      requestAnimationFrame(() => dash.relayout?.());
-    };
-    $('agent')?.addEventListener('click', () => setAgent(!chatOpen));
     $('add').addEventListener('click', () => dash.openLibrary({}));
     const go = (days) => {
       current = shift(current, days);
       setTitle();
       dash.update();
+      // The next day comes from the side it lies on.
+      void motion?.run($('dash'), [{ translate: `${days > 0 ? 24 : -24}px 0`, opacity: 0 }, { translate: '0 0', opacity: 1 }]);
       onDate?.(current);
     };
     $('prev').addEventListener('click', () => go(-1));
@@ -511,11 +381,13 @@
     const close = ({ quiet = false } = {}) => {
       if (!back.isConnected) return;
       modalHandle?.unregister?.();
-      try { workspace?.surface?.destroy?.(); } catch (_) {}
-      dash.destroy();
       lift.remove();
-      back.remove();
       if (active?.element === back) active = null;
+      if (motion && !quiet) {
+        back.setAttribute('inert', '');
+        void motion.run(dialog, [{ translate: '0 0', scale: 1 }, { translate: '0 12px', scale: .985 }], { duration: 160, fill: 'forwards' });
+        void motion.leave(back, 'fade').then(() => dash.destroy());
+      } else { dash.destroy(); back.remove(); }
       if (!quiet) { onClose?.(current); if (opener?.isConnected) opener.focus({ preventScroll: true }); }
     };
     $('close').addEventListener('click', () => close());
@@ -531,7 +403,7 @@
     lift.textContent = `.fmd-scrim{z-index:${z + 1}!important}.fmd-lib{z-index:${z + 2}!important}.fmd-layer{z-index:${z + 3}!important}`;
     document.head.append(lift);
     $('title').focus({ preventScroll: true });
-    active = { date: current, element: back, close, dashboard: dash, get current() { return current; }, refresh: () => dash.update(), setAgent };
+    active = { date: current, element: back, close, dashboard: dash, get current() { return current; }, refresh: () => dash.update() };
     return active;
   }
 
@@ -541,6 +413,7 @@
     active: () => active,
     defaults: DEFAULT_WIDGETS,
     attachRenderers,
-    renderers: { timeline: renderTimeline, availability: renderAvailability, stats: renderStats }
+    styles: ensureStyles,
+    renderers: { availability: renderAvailability, stats: renderStats }
   };
 })();

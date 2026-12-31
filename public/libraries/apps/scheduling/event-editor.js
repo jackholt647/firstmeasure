@@ -20,7 +20,7 @@
     mergeSavedCalendarEvent, norm, openDayModal, openPlacedCalendarEvent, openProjectFromEvent, orgId, outOfOrderNote,
     parseRouteDate, persistFloatingEvent, projectAddress, projectScheduleItems, projectTitle,
     refreshActiveScheduleSurface, render, requirementWarningsForEvent, resolveRelatedReschedule, routeDate, sameDay,
-    saveRelatedRescheduleChanges, scheduleReadOnlyMessage, scheduleSaveErrorLines, scheduleSaveErrorMessage,
+    saveRelatedRescheduleChanges, scheduleReadOnlyMessage, scheduleSky, scheduleSaveErrorLines, scheduleSaveErrorMessage,
     scheduleTypeRouteValue, scheduleTypesFromRoute, shouldAutoTitle, showToast, standaloneScheduleSurface, startOfDay,
     syncScheduleRoute, toggleScheduleEventLock, updateFloatingEvent, userDisplayName, validDate, visibleEvents,
     visibleProjects, withScheduleUndo, withTimeout
@@ -801,6 +801,25 @@
   const editorIsAllDay = (event = {}) => event.all_day === true || clean(event.schedule_granularity).toLowerCase() === 'date';
   const timeInputValue = (value) => dateTimeLocalValue(value).slice(11);
   const editorDayText = (date) => (date ? date.toLocaleDateString([], { weekday:'short', month:'short', day:'numeric', ...(date.getFullYear() === new Date().getFullYear() ? {} : { year:'numeric' }) }) : T('sch_pick_a_day', 'Pick a day'));
+  /* The forecast for the days picked, where the project is; nothing without the company's forecast (schedule-views/forecast.js). */
+  function editorSkyHtml(draft = {}){
+    const sky = scheduleSky(), start = eventStart(draft), project = clean(draft.project_id);
+    if (!sky?.on() || !start || !project) return '';
+    const end = editorDisplayEnd(draft) || start, shown = [];
+    for (let day = startOfDay(start); day <= end && shown.length < 7; day = addDays(day, 1)) { const found = sky.at({ project_id:project }, routeDate(day)); if (found) shown.push([day, found]); }
+    if (!shown.length) return '';
+    if (shown.length === 1 && sameDay(start, end)) return sky.html(shown[0][1], 'row');
+    return shown.map(([day, found]) => `<span class="dash-ev-sky-day"><small>${escapeHtml(day.toLocaleDateString([], { weekday:'short' }))}</small>${sky.html(found, 'chip')}</span>`).join('');
+  }
+  function refreshEditorSky(){
+    const holder = document.querySelector('[data-event-sky]'), draft = eventEditorContext()?.event;
+    if (!holder || !draft) return;
+    const html = editorSkyHtml(draft);
+    if (holder.__html === html) return;
+    const from = holder.offsetHeight;
+    holder.innerHTML = holder.__html = html;
+    if (holder.offsetHeight !== from) window.FirstMateScheduleViews?.motion.run(holder, [{ height:`${from}px`, opacity:from ? 1 : 0 }, { height:`${holder.offsetHeight}px`, opacity:1 }]);
+  }
   /** The When row: what it says is the field. The shared date and time picker opens from it; typing works too. */
   function editorWhenHtml(draft = {}, { locked = false, canLock = false, lockReason = '', allDayChoice = true } = {}){
     const allDay = editorIsAllDay(draft), start = eventStart(draft), end = editorDisplayEnd(draft);
@@ -812,7 +831,7 @@
         : `${dayField('data-event-date', start, startLabel)}<span class="dash-ev-times">${field('data-event-start', 'time', timeInputValue(start), fmtTime(start), startLabel)}${dash}${field('data-event-end', 'time', timeInputValue(end), fmtTime(end), endLabel)}</span>${end && !sameDay(start, end) ? dayField('data-event-end-date', end, endLabel) : ''}`;
     const lockLabel = locked ? T('sch_unlock_time', 'Unlock') : T('sch_lock_time', 'Lock');
     const side = canLock ? `<button type="button" class="dash-ev-icon-btn" data-event-lock-toggle aria-pressed="${locked ? 'true' : 'false'}" aria-label="${escapeHtml(lockLabel)}" title="${escapeHtml([lockLabel, locked ? lockReason : ''].filter(Boolean).join('. '))}"><i class="fas fa-${locked ? 'lock' : 'lock-open'}" aria-hidden="true"></i></button>` : '';
-    return editorRowHtml('fa-clock', `<div class="dash-ev-when-line">${line}</div>${start && allDayChoice ? `<label class="dash-ev-switch is-inline"><input type="checkbox" data-event-allday ${allDay ? 'checked' : ''} ${locked ? 'disabled' : ''}><i aria-hidden="true"></i><span>${escapeHtml(T('m_42b02bf1587e27', 'All day'))}</span></label>` : ''}`, { side, attrs:'data-event-when' });
+    return editorRowHtml('fa-clock', `<div class="dash-ev-when-line">${line}</div>${start && allDayChoice ? `<label class="dash-ev-switch is-inline"><input type="checkbox" data-event-allday ${allDay ? 'checked' : ''} ${locked ? 'disabled' : ''}><i aria-hidden="true"></i><span>${escapeHtml(T('m_42b02bf1587e27', 'All day'))}</span></label>` : ''}<div class="dash-ev-sky" data-event-sky>${editorSkyHtml(draft)}</div>`, { side, attrs:'data-event-when' });
   }
   /* Keep the When row and the equipment in step with the draft after an edit (the end can move with the start). */
   function syncEditorTimeFields(pop, focus = ''){
@@ -823,6 +842,7 @@
     holder.innerHTML = editorWhenHtml(current);
     line.replaceChildren(...holder.querySelector('.dash-ev-when-line').childNodes);
     bindEditorWhen(pop);
+    refreshEditorSky();
     if (focus) line.querySelector(`[${focus}]`)?.focus({ preventScroll:true });
     refreshEditorEquipmentSection(pop);
   }
@@ -1382,7 +1402,6 @@
     const id = String(ctx?.event?.id || '');
     const fromDepth = scheduleNavDepth;
     const arrivedDepth = currentNavDepth();
-    const label = clean(ctx?.event?.title) || 'this event';
     settleEditorAfterRouteChange.pending = true;
     let discard = true;
     try {
@@ -1438,7 +1457,6 @@
     if (settleEditorAfterRouteChange.pending) return;
     settleEditorAfterRouteChange.pending = true;
     try {
-      const label = clean(ctx.event?.title) || 'this event';
       const discard = window.PlatformUI?.confirm
         ? await window.PlatformUI.confirm(T('sch_discard', 'Discard your changes?'), { okLabel:T('sch_discard_ok', 'Discard'), cancelLabel:T('sch_keep_editing', 'Keep editing'), danger:true, defaultFocus:'cancel' })
         : true;
@@ -2661,7 +2679,7 @@
     confirmRouteLeavesEditor, deletedElsewhereToast, discardEventEditorDraft, editorAnchorFor,
     editorAssignmentUserList, eventEditorFlow, floatingEventIsDisposableDraft, formatEventDraftTime, groupMemberIds,
     isStaleSaveError, linkCreatedProject, normalizeScheduleRoute, openQueuedScheduleEvents, openScheduleEventEditor,
-    projectEventSavePayload, recurrencePayloadForEvent, reloadAfterStaleChange, rememberScheduleNavDepth,
+    projectEventSavePayload, recurrencePayloadForEvent, refreshEditorSky, reloadAfterStaleChange, rememberScheduleNavDepth,
     renderEventDraftPopover, scheduleItemExists, settleEditorAfterRouteChange, shownScheduleDate, staleScheduleError,
     updateLocalCalendarEvent
   };

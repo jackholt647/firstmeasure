@@ -85,3 +85,64 @@ test('a lane is one colour in every view: its own, else one of the shared ones, 
   once.slice(1, 21).forEach((entry) => assert.ok(1.05 / (light(entry.color) + .05) >= 4.5, `${entry.color} carries white numbers`));
   for (const file of ['apps/scheduling/app.js', 'schedule-views/source.js']) assert.match(read(file), /colored\(/, `${file} gives its lanes their colour`);
 });
+
+function forecastOf({ answer }) {
+  const Views = days('America/New_York'), asked = [];
+  let changes = 0;
+  const window = { FirstMateScheduleViews: Views, addEventListener() {}, removeEventListener() {},
+    FirstMateEmbeddableApps: { ensureFiles: async () => {} },
+    FirstMateWeather: { day() {}, limitReason: (limit) => limit.reason, forecast: async (org, body) => { asked.push(body); return answer(body, asked.length); } } };
+  vm.runInNewContext(read('schedule-views/forecast.js'), { window, Map, Set, WeakMap, Date, Math, JSON, Promise, String, setTimeout: (run, ms) => setTimeout(run, Math.min(ms, 5)), clearTimeout });
+  const reader = Views.skyReader({ orgId: () => 'org', changed: () => { changes += 1; } });
+  return { Views, reader, asked, changes: () => changes };
+}
+const settle = () => new Promise((done) => setTimeout(done, 40));
+
+test('the forecast: one question for everything shown, named work that is stopped, nothing for the past or too far ahead', async () => {
+  const stops = [{ id: 'wind', reason: 'Gusts 38 mph' }];
+  let today;
+  const { Views, reader, asked, changes } = forecastOf({ answer: (body) => ({ places: body.places.map((place) => ({ id: place.id, days: [{ date: today, condition: 'clear', limits: place.project_id === 'far' ? stops : [] }] })) }) });
+  today = Views.days.dayKey();
+  const start = Views.days.startOfDay(), at = (project_id, lat) => ({ id: `e-${project_id}`, project_id, project_title: `Job ${project_id}`, title: 'Roof', place: { lat, lng: -72 }, start, end: Views.days.addDays(start, 1) });
+  const items = [at('a', 42), at('b', 42.01), at('far', 44)];
+  assert.equal(reader.day(items, today), null, 'not read yet');
+  assert.equal(reader.at(items[0], Views.days.dayKey(Views.days.addDays(start, -1))), null);
+  assert.equal(reader.at(items[0], Views.days.dayKey(Views.days.addDays(start, 20))), null);
+  await settle();
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0].places.length, 3);
+  assert.equal(changes(), 1);
+  assert.equal(reader.at(items[0], today).limits.length, 0);
+  assert.deepEqual([...reader.day(items, today).limits].map((limit) => limit.reason), ['Job far: Gusts 38 mph']);
+  assert.equal(reader.day(items, today), reader.day(items, today), 'the same day is the same object: nothing is drawn again');
+  assert.match(reader.warning(items[2]), /Gusts 38 mph/);
+  assert.equal(reader.warning(items[0]), '');
+  assert.equal(reader.warning({ ...items[2], done: true }), '');
+  await settle();
+  assert.equal(asked.length, 1, 'kept');
+});
+
+test('the forecast: places that were still being read are asked for again, and a failed read is no forecast', async () => {
+  let today;
+  const slow = forecastOf({ answer: (body, turn) => (turn === 1 ? { partial: true, places: body.places.map((place) => ({ id: place.id, days: [] })) } : { places: body.places.map((place) => ({ id: place.id, days: [{ date: today, condition: 'rain', limits: [] }] })) }) });
+  today = slow.Views.days.dayKey();
+  const item = { id: 'e', project_id: 'p', start: slow.Views.days.startOfDay(), place: null };
+  slow.reader.at(item, today);
+  await settle();
+  assert.equal(slow.asked.length, 2);
+  assert.equal(slow.reader.at(item, today).condition, 'rain');
+  const down = forecastOf({ answer: () => { throw new Error('down'); } });
+  down.reader.at(item, today);
+  await settle();
+  assert.equal(down.reader.at(item, today), null);
+  assert.equal(down.asked.length, 1, 'not asked over and over');
+});
+
+test('without the switch nothing of the forecast is loaded or asked', () => {
+  const Views = days('America/New_York'), sky = Views.sky({ orgId: () => 'org', changed() { assert.fail('nothing changes'); } });
+  const item = { id: 'e', project_id: 'p', start: Views.days.startOfDay() };
+  assert.equal(sky.on(), false);
+  assert.equal(sky.at(item, Views.days.dayKey()), null);
+  assert.equal(sky.html(null, 'icon') + sky.warning(item), '');
+  for (const file of ['team.js', 'jobs.js']) assert.doesNotMatch(read(`schedule-views/${file}`), /FirstMateWeather/, `${file} asks its source`);
+});

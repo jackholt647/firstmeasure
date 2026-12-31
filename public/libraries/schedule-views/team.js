@@ -165,7 +165,10 @@
       return !change ? '' : entry.out ? T('team_leaves', 'Moves to {name}', { name:nameOf(change.to) }) : change.from ? T('team_comes', 'From {name}', { name:nameOf(change.from) }) : T('team_comes_new', 'Had nobody');
     }
     const nameOf = (key) => model?.lanes.find((lane) => lane.key === key)?.name || source.lanes({ equipment:true }).find((lane) => lane.key === key)?.name || '';
-    const marks = (entry) => `${entry.item.locked ? '<i class="fas fa-lock fst-mark" aria-hidden="true"></i>' : ''}${entry.clash ? '<i class="fas fa-triangle-exclamation fst-mark bad" aria-hidden="true"></i>' : ''}`;
+    const marks = (entry) => `${entry.item.locked ? '<i class="fas fa-lock fst-mark" aria-hidden="true"></i>' : ''}${entry.clash ? '<i class="fas fa-triangle-exclamation fst-mark bad" aria-hidden="true"></i>' : ''}${sky(entry.item)}`;
+    /* The forecast (source.sky): '' without one. A plan being tried and somebody else's things say nothing about it. */
+    const sky = (item) => (source.sky?.warning(item) || '').replace('fsv-sky-stop', 'fst-mark fsv-sky-stop');
+    const dayIcon = (day, density = 'icon') => source.sky?.html(source.sky.day(model.items, day.key), density) || '';
     const off = (entry, lane) => (lane.kind === 'equipment' && editable() && !entry.item.locked ? `<button type="button" class="fst-off-btn" data-take="${esc(entry.item.id)}" aria-label="${esc(T('team_take_off', 'Take off'))}" title="${esc(T('team_take_off', 'Take off'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : '');
     const stopAttrs = (entry, lane) => `role="button" tabindex="0" data-item="${esc(entry.item.id)}" data-key="${esc(`item:${entry.item.id}@${entry.ghost ? 'plan' : lane.key}`)}" title="${esc(tip(entry, lane))}" aria-label="${esc(tip(entry, lane).replace(/\n/g, ', '))}"`;
     const canSize = (entry) => editable() && !entry.item.locked && !entry.ghost && !entry.out && entry.item.kind !== 'delivery';
@@ -206,7 +209,7 @@
     function dayHtml(){
       const day = model.days[0], count = Math.round((day.end - day.start) / HOUR), now = Date.now();
       const ticks = Array.from({ length:count }, (_, index) => `<span style="--x:${index}">${esc(days.date(+day.start + index * HOUR).toLocaleTimeString(globalThis.PlatformLanguage?.formatLocale?.() || undefined, { hour:'numeric' }))}</span>`).join('');
-      return `<div class="fst-head"><div class="fst-corner"></div><div class="fst-ticks">${ticks}</div></div>${model.lanes.map((lane) => dayRow(lane, day)).join('')}${nobodyHtml()}`
+      return `<div class="fst-head"><div class="fst-corner">${dayIcon(day, 'chip')}</div><div class="fst-ticks">${ticks}</div></div>${model.lanes.map((lane) => dayRow(lane, day)).join('')}${nobodyHtml()}`
         + (day.today ? `<div class="fst-now" style="--x:${round((now - day.start) / HOUR)}"></div>` : '');
     }
     const nobodyHtml = () => (model.lanes.length > 1 ? '' : `<div class="fst-empty"><i class="fas fa-users" aria-hidden="true"></i>${esc(T('team_nobody', 'Nobody to schedule yet'))}</div>`);
@@ -240,7 +243,7 @@
     }
     function weekHtml(){
       const at = columns();
-      const head = model.days.map((day, index) => `<button type="button" class="fst-day${day.today ? ' today' : ''}" data-open-day="${day.key}" style="left:${percent(at[index].left)};width:${percent(at[index].width)}"><span>${esc(days.format(day.start, { weekday:at[index].small ? 'narrow' : 'short' }))}</span> <b>${day.start.getDate()}</b></button>`).join('');
+      const head = model.days.map((day, index) => `<button type="button" class="fst-day${day.today ? ' today' : ''}" data-open-day="${day.key}" style="left:${percent(at[index].left)};width:${percent(at[index].width)}"><span>${esc(days.format(day.start, { weekday:at[index].small ? 'narrow' : 'short' }))}</span> <b>${day.start.getDate()}</b>${at[index].small ? '' : dayIcon(day)}</button>`).join('');
       return `<div class="fst-head"><div class="fst-corner"></div><div class="fst-ticks">${head}</div></div>${model.lanes.map((lane) => weekRow(lane, at)).join('')}${nobodyHtml()}`;
     }
 
@@ -264,13 +267,13 @@
     function oneHtml(){
       const lane = personShown();
       const faces = `<div class="fst-faces" role="tablist">${model.lanes.map((other) => `<button type="button" role="tab" class="fst-pick${other.key === lane.key ? ' on' : ''}" aria-selected="${other.key === lane.key}" data-pick="${esc(other.key)}" data-lane="${esc(other.key)}" style="--c:${other.color}">${face(other)}${worked(other) ? `<em>${worked(other)}</em>` : ''}<span>${esc(other.kind === 'person' ? other.name.split(/\s+/)[0] : other.name)}</span></button>`).join('')}</div>`;
-      const head = `<div class="fst-one-head"><b>${esc(lane.name)}</b>${isDay() ? dayMeter(lane) : weekMeter(lane)}${isDay() && ctx.phone() ? phoneButtons() : ''}</div>`;
+      const head = `<div class="fst-one-head"><b>${esc(lane.name)}</b>${isDay() ? dayIcon(model.days[0], 'chip') : ''}${isDay() ? dayMeter(lane) : weekMeter(lane)}${isDay() && ctx.phone() ? phoneButtons() : ''}</div>`;
       let list = '';
       if (isDay()) {
         list = [...lane.whole, ...lane.timed].map((entry) => `${entry.leg ? `<div class="fst-li-leg${entry.leg.short ? ' short' : ''}" data-key="${esc(`leg:${entry.leg.after.id}>${entry.item.id}`)}"><i class="fas fa-car" aria-hidden="true"></i> ${esc(span(entry.leg.minutes))}${entry.leg.short ? ` · ${esc(T('team_short', '{n} min short', { n:entry.leg.short }))}` : ''}</div>` : ''}${pieceHtml(entry, lane)}`).join('')
           || `<div class="fst-free">${esc(lane.work.off ? T('team_off', 'Off') : lane.key ? T('team_free', 'Free') : T('team_all_given', 'Everything has somebody'))}</div>`;
       } else {
-        list = lane.cells.map((cell, index) => `<div class="fst-pday${cell.off ? ' off' : ''}${cell.clash ? ' clash' : ''}${cell.day.today ? ' today' : ''}" data-drop-day="${cell.day.key}" data-key="day:${cell.day.key}"><button type="button" class="fst-pday-name" data-open-day="${cell.day.key}"><span>${esc(days.format(cell.day.start, { weekday:'short' }))}</span><b>${cell.day.start.getDate()}</b></button><div class="fst-pday-list">${lane.bars.filter((bar) => bar.from <= index && bar.until > index).map((bar) => pieceHtml(bar, lane).replace(/data-key="[^"]*"/, `data-key="${esc(`item:${bar.item.id}@${lane.key}/${index}`)}"`)).join('') || `<span class="fst-free">${esc(cell.off ? T('team_off', 'Off') : lane.key ? T('team_free', 'Free') : '')}</span>`}</div></div>`).join('');
+        list = lane.cells.map((cell, index) => `<div class="fst-pday${cell.off ? ' off' : ''}${cell.clash ? ' clash' : ''}${cell.day.today ? ' today' : ''}" data-drop-day="${cell.day.key}" data-key="day:${cell.day.key}"><button type="button" class="fst-pday-name" data-open-day="${cell.day.key}"><span>${esc(days.format(cell.day.start, { weekday:'short' }))}</span><b>${cell.day.start.getDate()}</b>${dayIcon(cell.day)}</button><div class="fst-pday-list">${lane.bars.filter((bar) => bar.from <= index && bar.until > index).map((bar) => pieceHtml(bar, lane).replace(/data-key="[^"]*"/, `data-key="${esc(`item:${bar.item.id}@${lane.key}/${index}`)}"`)).join('') || `<span class="fst-free">${esc(cell.off ? T('team_off', 'Off') : lane.key ? T('team_free', 'Free') : '')}</span>`}</div></div>`).join('');
       }
       return `<div class="fst-phone">${faces}<div class="fst-one" data-lane="${esc(lane.key)}" style="--c:${lane.color}">${head}<div class="fst-list">${list}</div></div></div>`;
     }
