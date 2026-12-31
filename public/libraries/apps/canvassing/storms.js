@@ -12,7 +12,7 @@
  */
 (function(){
   const NS = window.FirstMateCanvassing = window.FirstMateCanvassing || {};
-  const REV = '20261231-5';
+  const REV = '20261231-6';
   const FILES = ['weather', 'storm-layer', 'storm-marks', 'storm-strip', 'house-storms'].map((name) => `/libraries/platform-weather/${name}.js?v=${REV}`);
   const STORE_KEY = 'fm_canvassing_storms_v1';
   const TERRITORY_COLOR = '#db2777';
@@ -178,18 +178,22 @@
       action();
     }
 
-    /** Shows a storm; `fit` moves the map to the doors it hit (a link from an alert or the assistant). */
+    /** Shows a storm; `fit` moves the map to the doors it hit, or to the company's other places when it hit no door (a link from an alert or the assistant). */
     async function open(day, { fit = false } = {}){
       const wanted = /^\d{4}-\d{2}-\d{2}$/.test(String(day || '')) ? String(day) : 'all';
       if (S.on && S.day === wanted) return true;
       const ok = await turn(true, { day: wanted });
       if (!ok || !fit || wanted === 'all') return ok;
+      const here = () => S.on && S.day === wanted;
       try {
         const doors = (await ctx.allDoors()).filter((door) => !door.do_not_knock);
-        if (!doors.length) return ok;
-        const answers = await W().history(ctx.orgId, doors.map((door) => ({ id: door.id, lat: door.lat, lng: door.lng })), { from: wanted, until: wanted });
+        const answers = doors.length ? await W().history(ctx.orgId, doors.map((door) => ({ id: door.id, lat: door.lat, lng: door.lng })), { from: wanted, until: wanted }) : new Map();
         const hit = doors.filter((door) => (answers.get(String(door.id))?.worst?.hail_in || 0) >= from());
-        if (hit.length && S.on && S.day === wanted) ctx.map().fitPoints(hit, { maxZoom: 16 });
+        if (hit.length) { if (here()) ctx.map().fitPoints(hit, { maxZoom: 16 }); return ok; }
+        // No door was hit: the storm was over the company's territories or its past customers' houses, maybe far from here.
+        const found = await window.PlatformAPI.publication.read(ctx.orgId, { provider: 'weather', export: 'storms', args: { from: wanted, until: wanted }, target: { scope: 'organization', organizationId: ctx.orgId } });
+        const area = found?.status === 'ready' ? found.value?.storms?.find((storm) => storm.day === wanted)?.area : null;
+        if (area && here()) ctx.map().fitPoints([{ lat: area.south, lng: area.west }, { lat: area.north, lng: area.east }], { maxZoom: 14 });
       } catch {}
       return ok;
     }
