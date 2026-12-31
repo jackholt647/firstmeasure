@@ -182,7 +182,7 @@ still being read, and keeps an answer for half an hour. Work limits changed in S
 | `sky.at(item, 'YYYY-MM-DD')` | that day where the item is, or `null` (past, more than 14 days ahead, not read yet) |
 | `sky.day(items, day)` | one day for a column: where most of its work is, and by name the work elsewhere that the weather stops |
 | `sky.html(day, 'icon' \| 'chip' \| 'row')` | weather's own piece as markup |
-| `sky.stops(item)` | the item's days that reach a work limit: `[{ key, day, reasons, says, icon }]` |
+| `sky.stops(item)` | the item's days that reach a work limit (never a visit's: limits are about work): `[{ key, day, reasons, says, icon }]` |
 | `sky.warning(item)` | the amber mark on an item with a day that reaches a work limit: which day, and why |
 
 It stands on day headers and on the work itself. It never moves, blocks or hides anything.

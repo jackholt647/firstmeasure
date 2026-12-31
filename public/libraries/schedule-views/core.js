@@ -13,7 +13,7 @@
   'use strict';
   if (window.FirstMateScheduleViews) return;
   const BASE = '/libraries/schedule-views/';
-  const VERSION = '20261231-gp787';
+  const VERSION = '20261231-gp775c';
   // Each view's own files. A view loads when it is first shown.
   const FILES = {
     team:['team.css', 'team.js'],

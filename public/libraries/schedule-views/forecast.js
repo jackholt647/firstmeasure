@@ -111,7 +111,7 @@
       const { days } = Views, own = items.filter((item) => item.start && days.dayKey(item.start) <= key && days.dayKey(item.end && item.end > item.start ? new Date(+item.end - 1) : item.start) >= key);
       const found = own.map((item) => [item, at(item, key)]).filter(([, one]) => one), base = at(middle(own.length ? own : items), key) || found[0]?.[1] || null;
       if (!base) return null;
-      const stopped = found.filter(([, one]) => one !== base && one.limits?.length);
+      const stopped = found.filter(([, one]) => one !== base && one.limits?.length).filter(([item]) => item.kind !== 'visit');
       if (!stopped.length || base.limits?.length) return base;
       // Work elsewhere that this weather stops, by name.
       const id = `${key}|${stopped.map(([item]) => item.id).join()}`, kept = columns.get(id);
@@ -121,9 +121,9 @@
       columns.set(id, { base, day:made });
       return made;
     }
-    /** The item's own days from today on, and only while it is not finished. */
+    /** The item's own days from today on, and only while it is not finished. A work limit is about work: a visit has none. */
     function stops(item){
-      if (!item?.start || item.done) return [];
+      if (!item?.start || item.done || item.kind === 'visit') return [];
       const { days } = Views, first = days.startOfDay(Math.max(+item.start, +days.startOfDay())), end = item.end && item.end > item.start ? item.end : null, found = [];
       for (let day = first, count = 0; count < AHEAD && (end ? day < end : count < 1); day = days.addDays(day, 1), count += 1) {
         const key = days.dayKey(day), one = at(item, key), why = reasons(one);
