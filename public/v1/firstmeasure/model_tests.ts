@@ -267,7 +267,8 @@ const complete = (photos: Photos) => sides.every(side => photos[side]?.length);
 function combine(photos: Photos, tiles: Json = {}): Json {
   const images = { ...record(tiles.images) };
   for (const side of sides) if (photos[side]?.length) images[side] = photos[side];
-  return Object.keys(images).length ? { images } : tiles;
+  // photos: which of them are real, since the model is told so. The rest are drawn from the mesh.
+  return Object.keys(images).length ? { images, photos: sides.filter(side => photos[side]?.length) } : tiles;
 }
 async function centerPhotos(projectId: string): Promise<Photos> {
   const { lat, lng } = await readManifest(projectId);
