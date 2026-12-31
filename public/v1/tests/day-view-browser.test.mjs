@@ -173,7 +173,7 @@ test('the numbers show the schedule\'s stats, or the standard placeholder when i
 });
 
 test('a window saved with the old timeline opens with the schedule, and an item opens in the schedule behind it', async () => {
-  const page = await open(1280, 800, HARNESS.replace("preferences: {} })", "preferences: { dashboard_layouts: { 'schedule.day': { widgets: [{ id: 'old', kind: 'platform_widget', span: 7, options: { widget: 'schedule.day_timeline@1' } }, { id: 'who', kind: 'platform_widget', span: 5, options: { widget: 'schedule.day_availability@1' } }] } } } })"));
+  const page = await open(1280, 800, HARNESS.replace("preferences: {} })", "preferences: { dashboard_layouts: { schedule_day: { widgets: [{ id: 'old', kind: 'platform_widget', span: 7, options: { widget: 'schedule.day_timeline@1' } }, { id: 'who', kind: 'platform_widget', span: 5, options: { widget: 'schedule.day_availability@1' } }] } } } })"));
   await page.evaluate(() => window.FirstMateDayView.active().close({ quiet: true }));
   await page.evaluate(() => window.FirstMateDayView.open({ orgId: 'org_1', date: '2026-12-12', host: window.host }));
   await page.waitForSelector('.fdv .fsw-body');
