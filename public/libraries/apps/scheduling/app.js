@@ -3819,11 +3819,11 @@
             return { id:String(id), project_id:clean(event.project_id), floating:event.floating_event === true, event, fields:{ ...heldFields(event), ...reassignedPatch(event, heldByKeys(event)[0] || null, to || null) } };
           };
           try {
-            for (const round of routeSteps(plan.changes)) await restoreScheduleItems(round.map(rowOf));
+            for (const round of routeSteps(plan.changes)) await restoreScheduleItems(round.map(rowOf), { reload:false });
           } catch (error) {
             showToast((globalThis.PlatformLanguage?.text("scheduling","m_d916f201614a78","Assignment failed") ?? "Assignment failed"), scheduleSaveErrorMessage(error, ''), false);
             return { ok:false, reason:'failed' };
-          }
+          } finally { void loadData({ force:true, background:true }).catch(() => null); }
           showToast((globalThis.PlatformLanguage?.text("scheduling","m_route_applied","Route planned") ?? "Route planned"), '', true);
           return { ok:true };
         });
@@ -3951,7 +3951,8 @@
     recordScheduleUndo(label, () => restoreScheduleItems(past), () => restoreScheduleItems(next));
     return result;
   }
-  async function restoreScheduleItems(list){
+  /* `reload:false`: the caller has more to save and reads the schedule again itself. */
+  async function restoreScheduleItems(list, { reload = true } = {}){
     const Scheduling = window.PlatformScheduling;
     const shown = new Map(list.map((entry) => [entry.id, scheduleEventById(entry.id)]));
     const put = (entry, event) => {
@@ -3980,7 +3981,7 @@
       const failed = (await Promise.allSettled([...byProject.values()].map(async (entries) => { for (const entry of entries) await save(entry); }))).find((entry) => entry.status === 'rejected');
       if (failed) throw failed.reason;
     } finally {
-      await loadData({ force:true, background:true }).catch(() => null);
+      if (reload) await loadData({ force:true, background:true }).catch(() => null);
       render();
     }
   }
