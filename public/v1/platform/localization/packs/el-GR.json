@@ -588,7 +588,11 @@
       "format": "icu"
     },
     "app_title": "Επικοινωνίες",
-    "set_follow_ups": "Επακόλουθες ενέργειες"
+    "set_follow_ups": "Επακόλουθες ενέργειες",
+    "set_call_next": "Η επόμενη κλήση",
+    "set_next_call_time": "Ώρα",
+    "set_next_call_time_tip": "Αφήστε το κενό για οποιαδήποτε ώρα εκείνη την ημέρα.",
+    "set_next_call_name": "Όνομα στη λίστα εργασιών"
   },
   "contacts": {
     "m_bdd2018a2c9640": {

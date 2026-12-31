@@ -10,8 +10,8 @@ import { chromium } from 'playwright-core';
 
 const LIBRARIES = new URL('../../libraries/', import.meta.url);
 const read = (file) => readFile(new URL(file, LIBRARIES), 'utf8');
-const files = await Promise.all(['comms-api/comms-api.js', 'editor-frame/editor-frame.js', 'message-editor/message-format.js', 'message-editor/message-editor.js', 'communications-templates/communications-templates.js', 'settings-kit/kit.js', 'apps/comms/resubscribe.js', 'apps/comms/settings.js', 'apps/comms/settings-phone.js', 'apps/comms/settings-messages.js'].map(read));
-const css = await read('settings-kit/kit.css') + await read('apps/comms/settings.css');
+const files = await Promise.all(['comms-api/comms-api.js', 'editor-frame/editor-frame.js', 'message-editor/message-format.js', 'message-editor/message-editor.js', 'communications-templates/communications-templates.js', 'settings-kit/kit.js', 'settings-kit/apps.js', 'apps/comms/resubscribe.js', 'apps/comms/settings.js', 'apps/comms/settings-phone.js', 'apps/comms/settings-messages.js'].map(read));
+const css = await read('settings-kit/kit.css') + await read('settings-kit/apps.css') + await read('apps/comms/settings.css');
 const WEEK = [1, 2, 3, 4, 5].map((day) => ({ day, open:'08:00', close:'17:00' }));
 let browser;
 before(async () => { browser = await chromium.launch({ executablePath:process.env.CHROME_PATH || undefined, headless:true }); });
@@ -48,7 +48,7 @@ async function openPage({ width = 1100, height = 860, off = [], options = {}, st
     if (pathname.endsWith('/projects/p1/settings')) { if (body) state.project = body.overrides; return json({ ok:true, overrides:state.project }); }
     if (pathname.endsWith('/projects/p1/overview')) return json({ ok:true, overview:{}, org_inbox_address:'office@firstmatemail.test' });
     if (pathname.endsWith('/comms/organizations/org/settings')) { if (body) state.comms = body.settings || body; return json({ ok:true, settings:state.comms }); }
-    if (pathname.endsWith('/call-lists')) { if (body) { const at = state.lists.findIndex((one) => one.key === body.key), list = { list_kind:'call', ...body }; if (at < 0) state.lists.push(list); else state.lists[at] = list; return json({ ok:true, call_list:list }, 201); } return json({ ok:true, call_lists:state.lists }); }
+    if (pathname.endsWith('/call-lists')) { if (body) { const at = state.lists.findIndex((one) => one.key === body.key), list = { list_kind:'call', ...state.lists[at], ...body }; if (at < 0) state.lists.push(list); else state.lists[at] = list; return json({ ok:true, call_list:list }, 201); } return json({ ok:true, call_lists:state.lists }); }
     if (pathname.endsWith('/sms/consents')) return json({ ok:true, consents:state.stopped || [] });
     if (pathname.endsWith('/sms/resubscribe')) {
       if (method === 'GET') return json({ ok:true, confirmation:{ hash:'b'.repeat(64), methods:['phone', 'written'], statements:[{ id:'permission', text:'They want texts again.' }], numbers:[{ phone_number:new URL(request.url()).searchParams.get('phone_numbers'), source:'inbound_stop', opted_out_at:'2026-12-20T10:00:00Z', carrier_block:false }] } });
@@ -64,7 +64,7 @@ async function openPage({ width = 1100, height = 860, off = [], options = {}, st
     const call = async (url, { method = 'GET', body } = {}) => { const answer = await fetch(url, { method, ...(body === undefined ? {} : { body:JSON.stringify(body), headers:{ 'content-type':'application/json' } }) }), data = await answer.json(); if (!answer.ok) throw Object.assign(new Error(data.message), { code:data.error, status:answer.status }); return data; };
     window.layout = { default:'inbox', members:[['inbox', 'Inbox', 'group'], ['lists', 'Call lists', 'group'], ['manager', 'Calls', 'hidden']].map(([id, title, placement]) => ({ id, title, icon:'fa-inbox', placement })) };
     window.AppChrome = { layout:() => window.layout, saveLayout:async (group, next) => { window.savedLayout = next; } };
-    window.PlatformAPI = { request:call, work:{ configuration:async () => ({ configuration:{ revision:1, follow_ups:{ retry_policy:{ enabled:false, steps:[60] }, quick_options:[60], outcomes:[{ id:'reached', label:'Reached', next:'done' }, { id:'no_answer', label:'No answer', next:'retry' }, { id:'later', label:'Later', next:'callback' }] } } }), saveConfiguration:async (org, branch, body) => ({ configuration:{ ...body, revision:2 } }) }, publication:{ invoke:async () => ({ result:{ email:{ on:true, address:'office@firstmatemail.test' } } }) }, workforce:{ users:async () => ({ users:[{ id:'alice', name:'Alice Hart' }, { id:'bob', name:'Bob Reyes' }] }), accessRoles:async () => ({ roles:[{ id:'office', name:'Office' }] }) } };
+    window.PlatformAPI = { request:call, work:{ configuration:async () => ({ configuration:{ revision:1, follow_ups:{ default_time:'', default_title:'Follow-up call', retry_policy:{ enabled:false, steps:[60] }, quick_options:[60], outcomes:[{ id:'reached', label:'Reached', next:'done' }, { id:'no_answer', label:'No answer', next:'retry' }, { id:'later', label:'Later', next:'callback' }] } } }), saveConfiguration:async (org, branch, body) => { window.savedWork = body.follow_ups; return { configuration:{ ...body, revision:2 } }; } }, publication:{ invoke:async () => ({ result:{ email:{ on:true, address:'office@firstmatemail.test' } } }) }, workforce:{ users:async () => ({ users:[{ id:'alice', name:'Alice Hart' }, { id:'bob', name:'Bob Reyes' }] }), accessRoles:async () => ({ roles:[{ id:'office', name:'Office' }] }) } };
   }, off);
   for (const content of files) await page.addScriptTag({ content });
   await page.evaluate((options) => { window.settings = FirstMateCommsSettings.mount(document.querySelector('#root'), { orgId:'org', onView:(...at) => { window.at = at; }, ...options }); }, options);
@@ -186,6 +186,26 @@ test('texts: an automatic reply is empty and off until somebody writes it, and t
   await reply.locator('xpath=..').click();
   for (let i = 0; i < 60 && state.phone.messaging.auto_reply_closed; i++) await page.waitForTimeout(50);
   assert.equal(state.phone.messaging.auto_reply_closed, '');
+  await done();
+});
+
+test('call lists are put in order, and the next call has a time and a name', async () => {
+  const state = start();
+  state.lists = ['new-leads', 'estimates', 'past'].map((key, index) => ({ key, title:key, list_kind:'call', status:'active', icon:'fa-phone', sort_order:index * 10, description:'Kept', assigned_user_ids:[], assigned_role_ids:[] }));
+  const { page, writes, go, done } = await openPage({ state }), order = () => page.locator('[data-call-lists] .fmas-open b').allTextContents();
+  await go('lists');
+  const grip = await page.locator('[data-grip]').nth(2).boundingBox(), first = await page.locator('[data-grip]').first().boundingBox();
+  await page.mouse.move(grip.x + 8, grip.y + 10); await page.mouse.down(); await page.mouse.move(first.x + 8, first.y - 4, { steps:8 }); await page.waitForTimeout(80); await page.mouse.up();
+  await page.waitForFunction(() => document.querySelector('[data-call-lists] .fmas-open b').textContent === 'past');
+  assert.deepEqual(await order(), ['past', 'new-leads', 'estimates']);
+  for (let i = 0; i < 60 && writes.length < 3; i++) await page.waitForTimeout(50);
+  assert.deepEqual(state.lists.slice().sort((a, b) => a.sort_order - b.sort_order).map((one) => one.key), ['past', 'new-leads', 'estimates']);
+  assert.ok(writes.every((one) => Object.keys(one.body).sort().join() === 'key,sort_order'), 'only the order is sent');
+  await page.locator('[data-path=default_time]').fill('09:30'); await page.locator('[data-path=default_time]').press('Tab');
+  await page.waitForFunction(() => window.savedWork?.default_time === '09:30');
+  await page.locator('[data-path=default_title]').fill('Call them back'); await page.locator('[data-path=default_title]').press('Tab');
+  await page.waitForFunction(() => window.savedWork?.default_title === 'Call them back');
+  assert.ok(await fits(page));
   await done();
 });
 

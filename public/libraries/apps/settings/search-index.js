@@ -184,7 +184,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/comms/settings-messages.js",
-      "5f2a53d379af4cd44700dbba1698fd76539a73e618a0187ec559365e13572e95"
+      "beeacaafe06c0576efe0e65cb54ce5162bed27b58a98be210cefb973e8b7caba"
     ],
     [
       "libraries/apps/comms/settings-phone.js",
@@ -2732,6 +2732,21 @@ window.FirstMateSettingsIndex = {
     {
       "section": "comms",
       "tab": "Communications",
+      "view": "lists",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "Name on the to-do list",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_next_call_name",
+        "Name on the to-do list"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
       "view": "numbers",
       "source": "libraries/apps/comms/settings-phone.js",
       "title": "New team",
@@ -3019,6 +3034,21 @@ window.FirstMateSettingsIndex = {
     {
       "section": "comms",
       "tab": "Communications",
+      "view": "lists",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "The next call",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_call_next",
+        "The next call"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
       "view": "calls",
       "source": "libraries/apps/comms/settings-phone.js",
       "title": "Time before the next one rings",
@@ -3029,6 +3059,21 @@ window.FirstMateSettingsIndex = {
         "comms",
         "set_breather",
         "Time before the next one rings"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "lists",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "Time of day",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_next_call_time",
+        "Time of day"
       ]
     },
     {

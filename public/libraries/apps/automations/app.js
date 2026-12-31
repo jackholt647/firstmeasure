@@ -174,9 +174,9 @@
 .fmau-host .fmau-group-head:hover{background:var(--fm-hover,#f2f4f7)}
 .fmau-host .fmau-group-head .fmau-gi{color:var(--fmau-brand);width:15px;text-align:center}
 .fmau-n{margin-left:auto;color:var(--fmau-muted);font-weight:600;font-size:11.5px}
-.fmau-host .fmau-stage{padding:7px 14px 3px;font-size:10.5px;font-weight:750;letter-spacing:.05em;text-transform:uppercase;color:var(--fmau-muted)}
+.fmau-host .fmau-stage{padding:7px 14px 3px;font-size:12.5px;font-weight:600;color:var(--fmau-muted)}
 .fmau-host .fmau-stage.focus{color:var(--fmau-brand)}
-.fmau-host .fmau-stage .fmau-n{font-size:10.5px;letter-spacing:0;text-transform:none}
+.fmau-host .fmau-stage .fmau-n{font-size:11.5px}
 .fmau-host .fmau-fold-body{display:grid;grid-template-rows:1fr;transition:grid-template-rows .24s var(--fmau-ease)}
 .fmau-host .fmau-fold-body>div{min-height:0;overflow:hidden}
 .fmau-group:not(.folded)>.fmau-fold-body{border-top:1px solid var(--fmau-line)}
@@ -226,7 +226,7 @@
 .fmau-row.nocheck+.fmau-x .fmau-x-pad,.fmau[data-chat-off] .fmau-x-pad{padding-left:14px}
 .fmau-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px 18px;align-items:start}
 .fmau-sec{display:grid;gap:7px;min-width:0}
-.fmau-sec>h4{margin:0;font-size:10.5px;font-weight:750;letter-spacing:.05em;text-transform:uppercase;color:var(--fmau-muted)}
+.fmau-sec>h4{margin:0;font-size:12.5px;font-weight:600;color:var(--fmau-muted)}
 .fmau-say{display:grid;gap:5px;margin:0;line-height:1.45;font-size:13px}
 .fmau-say b{font-weight:650}
 .fmau-say ol{margin:0;padding-left:19px;display:grid;gap:2px}

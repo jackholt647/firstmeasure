@@ -3,6 +3,7 @@ import { z } from "zod";
 import { badRequest } from "../platform/errors.js";
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { readDocument, type JsonObject } from "../platform/storage.js";
+import { resolveOrganizationTimezone } from "../platform/timezone.js";
 import { readWorkConfiguration } from "../work/config.js";
 import { emitWorkEvent } from "../work/engine.js";
 import { crmViewStore } from "./views.js";
@@ -72,7 +73,7 @@ export async function recordResult(ctx: PlatformAuthContext, value: unknown) {
     if (outcome.action === "reschedule") {
       const { createFollowUpTodo, nextFollowUpPolicySchedule } = await import("../work/followups.js");
       const config = await readWorkConfiguration(ctx.orgId, branchId);
-      const policy = nextFollowUpPolicySchedule(object(config.follow_ups), null, retryTrigger);
+      const policy = nextFollowUpPolicySchedule(object(config.follow_ups), null, retryTrigger, new Date(), await resolveOrganizationTimezone(ctx.orgId, branchId));
       const dueAt = input.follow_up_at || text(policy?.due_at);
       if (!dueAt) throw badRequest("crm_result_follow_up_at", "Choose when to try again.");
       detail = object(await createFollowUpTodo(ctx.orgId, {

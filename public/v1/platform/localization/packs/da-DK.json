@@ -588,7 +588,11 @@
       "format": "icu"
     },
     "app_title": "Kommunikation",
-    "set_follow_ups": "Opfølgninger"
+    "set_follow_ups": "Opfølgninger",
+    "set_call_next": "Næste opkald",
+    "set_next_call_time": "Tidspunkt",
+    "set_next_call_time_tip": "Lad det stå tomt for når som helst den dag.",
+    "set_next_call_name": "Navn på to-do-listen"
   },
   "contacts": {
     "m_bdd2018a2c9640": {

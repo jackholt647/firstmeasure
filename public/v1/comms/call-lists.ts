@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 
 import { badRequest, conflict, notFound } from "../platform/errors.js";
 import { listDocuments, readDocument, type JsonObject } from "../platform/storage.js";
+import { resolveOrganizationTimezone } from "../platform/timezone.js";
 import { readWorkConfiguration } from "../work/config.js";
 import { emitWorkEvent } from "../work/engine.js";
 import { MADE_TODO_SOURCES, convertOldFollowUp, createFollowUpTodo, isCallTodo, nextFollowUpPolicySchedule, resolveFollowUpOutcome, todoCall } from "../work/followups.js";
@@ -624,7 +625,7 @@ export async function recordCallListDisposition(orgIdValue: unknown, entryIdValu
       : requestedOutcome;
   const policyTrigger = ["voicemail", "no_answer"].includes(disposition) ? disposition
     : normalizedOutcome === "follow_up" ? "manual_follow_up" : "";
-  const policySchedule = policyTrigger ? nextFollowUpPolicySchedule(configuration.follow_ups, linkedNode, policyTrigger) : null;
+  const policySchedule = policyTrigger ? nextFollowUpPolicySchedule(configuration.follow_ups, linkedNode, policyTrigger, new Date(), await resolveOrganizationTimezone(orgId, branchId)) : null;
   if (!normalizedOutcome && policySchedule && ["voicemail", "no_answer"].includes(disposition)) normalizedOutcome = "follow_up";
   const completedAt = cleanText(input.completed_at) || nowIso();
   const noteText = cleanText(input.note_text || input.note);

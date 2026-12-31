@@ -588,7 +588,11 @@
       "format": "icu"
     },
     "app_title": "Communications",
-    "set_follow_ups": "Suivis"
+    "set_follow_ups": "Suivis",
+    "set_call_next": "Appel suivant",
+    "set_next_call_time": "Heure",
+    "set_next_call_time_tip": "Laissez vide pour n’importe quelle heure ce jour-là.",
+    "set_next_call_name": "Nom dans la liste des tâches"
   },
   "contacts": {
     "m_bdd2018a2c9640": {

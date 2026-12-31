@@ -588,7 +588,11 @@
       "format": "icu"
     },
     "app_title": "Communicatie",
-    "set_follow_ups": "Opvolgingen"
+    "set_follow_ups": "Opvolgingen",
+    "set_call_next": "Het volgende gesprek",
+    "set_next_call_time": "Tijdstip",
+    "set_next_call_time_tip": "Laat leeg voor elk tijdstip die dag.",
+    "set_next_call_name": "Naam op de takenlijst"
   },
   "contacts": {
     "m_bdd2018a2c9640": {

@@ -588,7 +588,11 @@
       "format": "icu"
     },
     "app_title": "Ryšiai",
-    "set_follow_ups": "Tolesni veiksmai"
+    "set_follow_ups": "Tolesni veiksmai",
+    "set_call_next": "Kitas skambutis",
+    "set_next_call_time": "Laikas",
+    "set_next_call_time_tip": "Palikite tuščią, jei tinka bet kuris tos dienos laikas.",
+    "set_next_call_name": "Pavadinimas darbų sąraše"
   },
   "contacts": {
     "m_bdd2018a2c9640": {

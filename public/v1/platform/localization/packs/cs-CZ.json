@@ -584,7 +584,11 @@
       "format": "icu"
     },
     "app_title": "Komunikace",
-    "set_follow_ups": "Následné aktivity"
+    "set_follow_ups": "Následné aktivity",
+    "set_call_next": "Další hovor",
+    "set_next_call_time": "Čas",
+    "set_next_call_time_tip": "Nechte prázdné pro libovolný čas v daný den.",
+    "set_next_call_name": "Název v seznamu úkolů"
   },
   "contacts": {
     "m_bdd2018a2c9640": {

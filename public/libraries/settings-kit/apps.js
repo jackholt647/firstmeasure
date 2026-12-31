@@ -29,7 +29,7 @@
     if (!name) return Promise.reject(new Error(`No settings: ${id}`));
     if (!loads.has(id)) {
       const runtime = root.FirstMateEmbeddableApps;
-      loads.set(id, runtime.ensureFiles(['/libraries/settings-kit/kit.js']).then(() => Promise.all([root.FirstMateSettingsKit.styled(), runtime.stylesheet?.(STYLES, { id:'settings-apps-css' })]))
+      loads.set(id, runtime.ensureFiles(['/libraries/settings-kit/kit.js']).then(() => Promise.all([root.FirstMateSettingsKit.styled(), styled()]))
         .then(async () => { if (!root[name]) for (const file of files) await runtime.ensureFiles([file]); return root[name]; })
         .catch((error) => { loads.delete(id); throw error; }));
     }
@@ -99,5 +99,7 @@
   }
   const shift = (list, from, to) => { const next = list.slice(), [one] = next.splice(from, 1); next.splice(to, 0, one); return next; };
   const open = (id, page = '', options = {}) => load(id).then((app) => app.open(page, options));
-  root.FirstMateAppSettings = { load, open, t, term, may, save, adder, onAdd, swatches, grip, sortable, shift };
+  /** The styles of the helpers above, for settings that have a file of their own. */
+  const styled = () => Promise.resolve(root.FirstMateEmbeddableApps?.stylesheet?.(STYLES, { id:'settings-apps-css' }));
+  root.FirstMateAppSettings = { load, open, styled, t, term, may, save, adder, onAdd, swatches, grip, sortable, shift };
 })(window);
