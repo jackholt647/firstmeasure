@@ -43,7 +43,17 @@ export async function findForSlide(orgId: string, options: { query?: string; kin
     ...parts().list().map((part) => ({ id: part.id, kind: "choices", name: part.title, about: part.description, trades: part.trades, tags: part.tags, terms: part.terms }))
   ];
   const kinds = options.kinds?.length ? options.kinds : ["visual", "widget", "choices"];
-  return { ...findVisuals(rows, { query: options.query, kinds, trades, names }), trade_names: names };
+  const look = (query: string) => findVisuals(rows, { query, kinds, trades, names }), exact = look(options.query || "");
+  if (exact.items.length || !options.query) return { ...exact, trade_names: names };
+  // An assistant asks in sentences: when no thing has every word, the ones with the most of them, the rarer words counting more.
+  const points = new Map<Found, number>(), words = [...new Set(options.query.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 2 && !["and", "the", "with", "for", "that", "our", "their", "from"].includes(word)))], others = new Set<Found>();
+  for (const word of words) {
+    const hit = look(word), all = [...hit.items, ...hit.others];
+    hit.others.forEach((row) => others.add(row));
+    for (const row of all) points.set(row, (points.get(row) || 0) + 1 / all.length);
+  }
+  const near = [...points].sort((a, b) => b[1] - a[1]).map(([row]) => row);
+  return { items: near.filter((row) => !others.has(row)).slice(0, 12), others: [...exact.others, ...near.filter((row) => others.has(row) && !exact.others.includes(row))].slice(0, 12), trade_names: names, near: true };
 }
 
 const materialChoices = (bundle: VisualBundle, refs: string[], limit = 40) => refs.slice(0, limit).map((ref) => {
