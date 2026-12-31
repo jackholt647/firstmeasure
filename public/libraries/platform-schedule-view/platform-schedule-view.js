@@ -1019,6 +1019,7 @@
       .prs-confirm-marker.warn { color: var(--fm-warning,#b54708); }
       .prs-confirm-marker.bad { color: var(--fm-danger,#b42318); }
       .prs-requirement-warning { position: static; flex: 0 0 auto; display: inline-flex; align-items: center; margin-right: 1px; color: var(--fm-warning,#b54708); font-size: 11px; font-style: normal; cursor: help; }
+      .prs-requirement-warning.block { color: var(--fm-danger,#b42318); }
       .prs-lock-badge { flex: 0 0 auto; font-size: 11px; color: var(--fm-text-3,#667085); font-style: normal; }
       .prs-continuation-mark { flex: 0 0 auto; color: var(--fm-text-3,#667085); font-weight: 600; font-style: normal; }
       .prs-work-chip.is-done { opacity: .62; }
@@ -2854,7 +2855,7 @@
     const requirementLabel = requirementWarnings.map((warning) => clean(warning?.label || warning)).filter(Boolean).join('; ');
     // Inline in the title row so it never covers the first letters.
     const requirementMarker = requirementLabel && !titleOnly && !preview && showDetails && (!continuation || !timed)
-      ? `<span class="prs-requirement-warning" title="${esc(requirementLabel)}" aria-label="${esc(requirementLabel)}"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i></span>`
+      ? `<span class="prs-requirement-warning${requirementWarnings.some((warning) => warning?.mode === 'block') ? ' block' : ''}" title="${esc(requirementLabel)}" aria-label="${esc(requirementLabel)}"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i></span>`
       : '';
     const showLockControl = !titleOnly && !draft && !preview && materialDelivery && item.lock_toggle_visible !== false;
     const lockBadge = locked && !titleOnly && !showLockControl && !preview && showDetails

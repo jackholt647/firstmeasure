@@ -8,7 +8,6 @@
   const { esc, days, motion, drag, T } = Views;
   const HOUR = 3600000, MINUTE = 60000, SNAP = 15, WORKDAY = 480;
   const NARROW = 560, MAP_BESIDE = 860, MAP_FROM = 1040, MIN_HOUR = 64, MIN_DAY = 76, LEVELS = 5;
-  const KIND_COLOR = { visit:'#16a34a', job:'#53709e', equipment:'#9a6b2f', delivery:'#0f766e', other:'#64748b' };
 
   /* ---- Words and numbers ---- */
   const span = (minutes) => {
@@ -152,7 +151,7 @@
     const place = (from, until, day) => `--x:${round((Math.max(+from, +day.start) - day.start) / HOUR)};--w:${round((Math.min(+until, +day.end) - Math.max(+from, +day.start)) / HOUR)}`;
     const clock = (item) => (item.all_day ? '' : `${days.time(item.start)} – ${days.time(item.end)}`);
     const flags = (entry, lane) => `${entry.clash ? ' clash' : ''}${entry.out ? ' out' : ''}${entry.ghost ? ' ghost' : ''}${entry.leg?.short ? ' late' : ''}${entry.item.locked ? ' locked' : ''}${entry.item.done ? ' done' : ''}${sky(entry.item) ? ' marked' : ''}${lane.key ? '' : ' nobody'}`;
-    const kindColor = (item) => esc(/^#[0-9a-f]{3,8}$/i.test(item.color) ? item.color : KIND_COLOR[item.kind] || KIND_COLOR.other);
+    const kindColor = (item) => esc(Views.colorOf(item));
     function tip(entry, lane){
       const { item, leg } = entry;
       return [...new Set([item.title, item.project_title, clock(item), item.address])].concat(

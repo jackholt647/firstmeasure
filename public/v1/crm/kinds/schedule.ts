@@ -15,8 +15,8 @@ import { cursorOf, kindMatcher, kindRules, readCursor, viewerOf } from "./rules.
 const DAY = 86_400_000, AHEAD = 90;
 const str = (value: unknown) => String(value ?? "").trim();
 const KINDS = { visit: "Visit", job: "Work", delivery: "Delivery", equipment: "Equipment", other: "Other" };
-export const SCHEDULE_VIEW_RANGES = ["day", "3day", "week", "2week", "month", "6week", "quarter"] as const;
-const RANGE_DAYS: Record<typeof SCHEDULE_VIEW_RANGES[number], number> = { day: 1, "3day": 3, week: 7, "2week": 14, month: 42, "6week": 42, quarter: 91 };
+export const SCHEDULE_VIEW_RANGES = ["day", "3day", "4day", "week", "2week", "month", "6week", "quarter"] as const;
+const RANGE_DAYS: Record<typeof SCHEDULE_VIEW_RANGES[number], number> = { day: 1, "3day": 3, "4day": 4, week: 7, "2week": 14, month: 42, "6week": 42, quarter: 91 };
 /** The days a range shows around today, as the schedule views lay them out: from today, or from this week's Sunday. */
 async function daysOf(range: typeof SCHEDULE_VIEW_RANGES[number], ctx: { orgId: string; branchId?: string }, now: number) {
   const { addDays, localDate, localInstant } = await import("../../assignees/availability.js"), timezone = await resolveOrganizationTimezone(ctx.orgId, ctx.branchId || "default");

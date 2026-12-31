@@ -7,7 +7,7 @@
   'use strict';
   const Kinds = window.FirstMateViewKinds;
   if (!Kinds || Kinds.has('schedule')) return;
-  const V = '20261231-gp775c', LAYOUT = { calendar:'calendar', team:'team', jobs:'timeline' };
+  const V = '20261231-gp775d', LAYOUT = { calendar:'calendar', team:'team', jobs:'timeline' };
   const text = (value) => String(value ?? '').trim();
   const list = (value) => (Array.isArray(value) ? value : []);
   let loading = null;
