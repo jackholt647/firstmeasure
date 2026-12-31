@@ -1,5 +1,4 @@
 import { createHash, randomUUID } from "node:crypto";
-import { createRequire } from "node:module";
 import { assetUrl, MAX_ASSET_BYTES } from "../config-library/assets.js";
 import { libraryEntries, libraryEntry } from "../config-library/library.js";
 import { readCompanyProfile } from "../company-profile/profile.js";
@@ -7,6 +6,7 @@ import type { PlatformAuthContext } from "../platform/auth.js";
 import { badRequest, conflict, notFound } from "../platform/errors.js";
 import { deleteDocument, listDocuments, readDocument, readMediaFile, upsertDocument, type JsonObject } from "../platform/storage.js";
 import { readGlb } from "./files.js";
+import { sharedLibrary } from "./shared.js";
 import { splitRef, VISUAL_SCHEMAS, visualProblems, type VisualBrand, type VisualData, type VisualKind, type VisualMaterial, type VisualScene, type VisualSet, type VisualTrade } from "./schemas.js";
 
 /**
@@ -15,11 +15,11 @@ import { splitRef, VISUAL_SCHEMAS, visualProblems, type VisualBrand, type Visual
  */
 export const VISUAL_COLLECTION = "visual_library";
 export type Found = { id: string; kind: string; name: string; about?: string; trades?: string[]; tags?: string[]; terms?: string[]; brand?: string; own?: boolean; recent?: boolean; /** What it lets the customer choose, by name, and their ids in the same order. */ choices?: string[]; choice_ids?: string[];
-  /** Changes when anything drawn in it does: a kept picture of it is good until then. */ stamp?: string; revision?: number; scene?: string; source?: string; shape?: string; sort?: string; /** A material as a swatch: its first color, picture and how wide one repeat is. */ hex?: string; image?: string; w?: number; h?: number; colors?: Array<{ id: string; name: string; hex: string }> };
+  /** Changes when anything drawn in it does: a kept picture of it is good until then. */ stamp?: string; revision?: number; scene?: string; source?: string; shape?: string; sort?: string; /** A material as a swatch: its first color, picture and how wide one repeat is. */ hex?: string; image?: string; w?: number; h?: number; /** How a drawn one is drawn. */ look?: VisualMaterial["look"]; colors?: Array<{ id: string; name: string; hex: string; blend?: string[]; image?: string }> };
 /** What it is wanted for: the slide's words, what the estimate lets the customer choose, what is on the slide already. */
 export type Slide = { text?: string; estimate?: string[]; here?: string[] };
 type FindOptions = { query?: string; trades?: string[]; kinds?: string[]; tags?: string[]; names?: Record<string, string>; slide?: Slide | null; recent?: string[] };
-const { find } = createRequire(import.meta.url)("../../libraries/visuals/find.js") as { find<T extends Found>(items: T[], options: FindOptions): { items: T[]; others: T[] } };
+const { find } = sharedLibrary<{ find<T extends Found>(items: T[], options: FindOptions): { items: T[]; others: T[] } }>("visuals/find.js");
 export { find as findVisuals };
 
 type Row<K extends VisualKind = VisualKind> = { kind: K; id: string; data: VisualData[K]; own: boolean; revision: number };
@@ -62,13 +62,13 @@ export function visualRows(visuals: Visuals, kinds: VisualKind[] = ["visual_set"
     const base: Found = { id: row.id, kind, name: data.name, about: data.about, trades: data.trades, tags: [...(data.tags || []), ...(data.sort ? [data.sort] : [])], terms: [...(data.terms || []), ...(data.colors || []).map((color) => color.name)], revision: row.revision, ...(brand ? { brand } : {}), ...(row.own ? { own: true } : {}) };
     if (kind === "visual_set") {
       const set = row.data as VisualSet, used = [...set.layers.flatMap((layer) => layer.material ? [layer.material] : []), ...set.choices.flatMap((choice) => [...choice.options, ...choice.sorts.flatMap((sort) => sorts.get(sort) || [])])].map((ref) => splitRef(ref).id);
-      const stamp = [`visual_set:${row.id}`, `visual_scene:${set.scene}`, ...new Set(used.map((id) => `visual_material:${id}`))].map((id) => `${id}@${revisions.get(id) || 0}`).join(" ");
+      const stamp = ([`visual_set:${row.id}`, `visual_scene:${set.scene}`, ...new Set(used.map((id) => `visual_material:${id}`))] as const).map((id) => `${id}@${revisions.get(id) || 0}`).join(" ");
       return { ...base, scene: set.scene, source: set.source, shape: visuals.get("visual_scene", set.scene)?.shape.type, choices: set.choices.map((choice) => choice.name), choice_ids: set.choices.map((choice) => choice.id), stamp: createHash("sha1").update(stamp).digest("hex").slice(0, 12) };
     }
     if (kind === "visual_scene") return { ...base, shape: (row.data as VisualScene).shape.type, stamp: String(row.revision) };
     if (kind === "visual_material") {
       const entry = drawn(row.data as VisualMaterial, pictures), first = entry.colors[0], look = first?.look || entry.look;
-      return { ...base, sort: entry.sort, stamp: String(row.revision), ...(first ? { hex: first.hex } : look.type === "pattern" && /^#[0-9a-f]{6}$/i.test(String(look.options.color)) ? { hex: String(look.options.color) } : {}), ...(look.type === "image" && !look.tint ? { image: look.image } : {}), ...(look.type !== "color" ? { w: look.w, h: look.h } : {}), colors: entry.colors.map(({ id, name, hex }) => ({ id, name, hex })) };
+      return { ...base, sort: entry.sort, stamp: String(row.revision), ...(first ? { hex: first.hex } : look.type === "pattern" && /^#[0-9a-f]{6}$/i.test(String(look.options.color)) ? { hex: String(look.options.color) } : {}), ...(look.type === "image" && !look.tint ? { image: look.image } : {}), ...(look.type !== "color" ? { w: look.w, h: look.h } : {}), ...(look.type === "pattern" ? { look } : {}), colors: entry.colors.map(({ id, name, hex, blend, look: own }) => ({ id, name, hex, ...(blend?.length ? { blend } : {}), ...(own?.type === "image" && !own.tint ? { image: own.image } : {}) })) };
     }
     return base;
   }));
@@ -125,8 +125,9 @@ async function fileProblems(orgId: string, scene: VisualScene): Promise<string[]
   if (scene.shape.type !== "file" || !scene.shape.file.startsWith("media:")) return [];
   const file = await readMediaFile(orgId, scene.shape.file.slice(6)).catch(() => null);
   if (!file) return ["The 3D file is no longer there."];
-  const found = file.bytes.length > MAX_ASSET_BYTES ? { problem: `A 3D file is at most ${MAX_ASSET_BYTES / 1024 / 1024} MB.` } : readGlb(file.bytes);
-  if (found.problem !== "" || !("names" in found)) return [found.problem];
+  if (file.bytes.length > MAX_ASSET_BYTES) return [`A 3D file is at most ${MAX_ASSET_BYTES / 1024 / 1024} MB.`];
+  const found = readGlb(file.bytes);
+  if (found.problem !== "") return [found.problem];
   const names = new Set(found.names);
   return Object.entries(scene.shape.parts).filter(([, meshes]) => !meshes.some((name) => names.has(name))).map(([part]) => `Nothing in the 3D file is the part ${part}.`);
 }

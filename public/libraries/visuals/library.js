@@ -50,6 +50,27 @@
     drawing = false;
     root.requestIdleCallback ? root.requestIdleCallback(next, { timeout: 200 }) : setTimeout(next, 16);
   }
+  /** The patterns are drawn flat by the engine's own painter, which needs nothing else of it. */
+  const here_ = document.currentScript?.src || '';
+  let painter = null;
+  const patterns = () => (root.FMVisualPatterns ? Promise.resolve(root.FMVisualPatterns) : painter ||= new Promise((resolve, reject) => {
+    const src = new URL('visual-patterns.js', here_ || root.location.href).href, there = [...document.scripts].find((node) => node.src === src), tag = there || document.createElement('script');
+    tag.addEventListener('load', () => resolve(root.FMVisualPatterns)); tag.addEventListener('error', () => { painter = null; reject(new Error('')); });
+    if (!there) { tag.src = src; document.head.appendChild(tag); }
+  }));
+  const linear = (value) => (value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4), shown = (value) => Math.round(255 * Math.min(1, value <= .0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - .055));
+  /** A flat piece of a drawn material, `feet` wide, in one of its colors. */
+  async function pieceOf(look, color, feet) {
+    const P = await patterns(), made = P.render(look, arr(color?.blend), 256), c = document.createElement('canvas').getContext('2d'), size = 160, wide = Math.max(feet || Math.min(4, Math.max(2, made.w)), made.fit ? made.w : 0), W = made.w * size / wide, H = made.h * size / wide;
+    c.canvas.width = c.canvas.height = size;
+    for (let y = size; y > -H; y -= H) for (let x = 0; x < size; x += W) c.drawImage(made.color, x, y - H, W + .5, H + .5);
+    if (made.tint && /^#[0-9a-f]{6}$/i.test(color?.hex || '')) {
+      // The drawing is gray where it takes a color: made as light on average as the color asked for.
+      const base = [1, 3, 5].map((at) => linear(parseInt(color.hex.slice(at, at + 2), 16) / 255)), light = Math.max(.15, Math.min(1, .2126 * made.mean[0] + .7152 * made.mean[1] + .0722 * made.mean[2])), more = Math.min(1 / light, 1 / Math.max(...base, .01));
+      c.globalCompositeOperation = 'multiply'; c.fillStyle = `rgb(${base.map((value) => shown(value * more)).join()})`; c.fillRect(0, 0, size, size);
+    }
+    return c.canvas.toDataURL('image/webp', .8);
+  }
   /** Drawn off the page by the widget itself, when there is no quicker way (FMVisuals.still). */
   async function drawn(visual, config, w, h) {
     if (root.FMVisuals?.still) return root.FMVisuals.still(visual, config, w, h);
@@ -141,11 +162,12 @@
           return queue(async () => { const url = await drawn(row.kind === 'visual_scene' ? await bare(row.id) : await bundle(row.id), config, w, h); if (url) keep(key, url).catch(() => {}); return url; });
         });
       },
-      /** How a material looks on a small tile: at once with what the list knows, then as it is drawn. */
+      /** How a material looks on a small tile: at once by its color or picture, then as it is drawn. `row`: a row of the list. */
       paintSwatch(el, row, color, feet = 0) {
-        const shade = arr(row?.colors).find((entry) => entry.id === color)?.hex || row?.hex || '#d5dae1';
-        el.style.background = !color && row?.image ? `${shade} url("${String(row.image).replace(/["\\]/g, '\\$&')}") center/cover` : shade;
-        if (root.FMVisuals?.swatch && row?.id && !(row.image && !color)) once(pictures, `swatch|${row.id}|${row.stamp || ''}|${color || ''}|${feet}`, () => entry('visual_material', row.id).then((answer) => root.FMVisuals.swatch({ material: answer.drawn, color, w: 160, h: 160, feet: feet || undefined }))).then((url) => { if (url && el.isConnected) el.style.background = `${shade} url("${url}") center/cover`; }).catch(() => {});
+        const option = arr(row?.colors).find((entry) => entry.id === color) || arr(row?.colors)[0], shade = option?.hex || row?.hex || '#d5dae1', look = obj(row?.look), mark = `${row?.id}#${option?.id || ''}`;
+        const own = option?.image || (obj(option?.look).type === 'image' && !option.look.tint ? option.look.image : '') || (color ? '' : row?.image);
+        el.style.background = own ? `${shade} url("${String(own).replace(/["\\]/g, '\\$&')}") center/cover` : shade; el.dataset.swatch = mark;
+        if (look.type === 'pattern') once(pictures, `swatch|${JSON.stringify([look, option?.hex, option?.blend, feet])}`, () => queue(() => pieceOf(look, option, feet))).then((url) => { if (url && el.dataset.swatch === mark) el.style.background = `${shade} url("${url}") center/cover`; }).catch(() => {});
       }
     };
   }
@@ -157,9 +179,10 @@
   function lookOf(option, choice, materials, link) {
     const named = obj(obj(link).options)[option.id];
     if (named) return named;
-    const title = plain(option.title);
-    const found = title && arr(choice.options).find((ref) => { const material = obj(obj(materials)[splitRef(ref).id]); return [material.name, ...arr(material.matches)].map(plain).some((name) => name && (title.includes(name) || name.includes(title))); });
-    return found || '';
+    // Whole words, and the longest name that fits: "Timberline UHDZ" is not Timberline HDZ, nor just any Timberline.
+    const title = ` ${plain(option.title)} `, fits = (name) => (name && title.trim() && (title.includes(` ${name} `) || ` ${name} `.includes(title)) ? Math.min(name.length, title.length - 2) : 0);
+    const best = arr(choice.options).map((ref) => { const material = obj(obj(materials)[splitRef(ref).id]); return { ref, points: Math.max(0, ...[material.name, ...arr(material.matches)].map(plain).map(fits)) }; }).reduce((most, one) => (one.points > most.points ? one : most), { ref: '', points: 0 });
+    return best.ref;
   }
   /** Which selection of the estimate a choice follows: the one whose options it can show, else the one named like it. */
   function groupFor(choice, groups, materials) {

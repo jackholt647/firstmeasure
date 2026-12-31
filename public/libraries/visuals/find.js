@@ -5,7 +5,7 @@
  * order. An item is { id, kind, name, about?, trades?, tags?, terms?, choices?, brand?, own? }. The company's own trades
  * come first; what belongs only to other trades is returned apart, for the closed "Other trades" part of the list.
  * `slide` is what it is for: { text, estimate: [names of what the estimate lets the customer choose], here: [ids on it] }.
- * No DOM, no network: also required by the server.
+ * `things` makes that list from what the platform has, so there is one of it. No DOM, no network: also required by the server.
  */
 (function (root, factory) {
   const api = factory();
@@ -97,5 +97,50 @@
     const used = arr(opts.recent).map((id) => all.items.find((item) => item.id === id) || all.others.find((item) => item.id === id)).filter((item) => item && !fits.includes(item)).slice(0, few);
     return { fits, recent: used, items: all.items, others: all.others };
   }
-  return { find, arrange, fit, score };
+  /** Words people look a widget up by, beside its name and what its definition says. */
+  const WIDGET_TERMS = {
+    'doc.line_items': ['prices', 'estimate', 'scope', 'total', 'table'], 'doc.payment_schedule': ['payments', 'deposit', 'terms'], 'doc.pay_now': ['payment', 'card', 'checkout', 'deposit'],
+    'doc.signature': ['sign', 'accept', 'approve', 'contract', 'agreement'], 'doc.choice_group': ['options', 'pick'], 'doc.qr': ['code', 'scan', 'link'], 'doc.photo_grid': ['photos', 'pictures', 'gallery', 'before', 'after'],
+    'doc.photo_carousel': ['photos', 'pictures', 'gallery', 'slideshow'], 'doc.media_popup': ['photo', 'video', 'zoom'], 'doc.audio': ['sound', 'voice', 'recording'], 'doc.measurement_report': ['measurements', 'roof', 'report', 'area'],
+    'doc.layers_diagram': ['layers', 'diagram'], 'doc.financing': ['monthly', 'loan', 'payments'], 'doc.money_metrics': ['money', 'totals'], 'doc.form_field': ['form', 'question', 'input']
+  };
+  // A photo or a video is media, and a visualization is offered set by set.
+  const APART = new Set(['doc.photo', 'doc.video', 'doc.visual']);
+  const offered = (widget) => !!widget && String(widget.id || '').startsWith('doc.') && !APART.has(widget.id) && widget.offer !== false;
+  const drop = (row) => Object.fromEntries(Object.entries(row).filter(([, value]) => value !== undefined && value !== null && value !== ''));
+  const widgetThing = (widget) => drop({ id: widget.id, kind: 'widget', name: widget.title || widget.id, about: widget.about || widget.description, icon: widget.icon, trades: widget.trades, tags: widget.tags, terms: [...arr(widget.terms), ...arr(WIDGET_TERMS[widget.id])], widget: widget.id });
+  function partThings(part) {
+    return arr(part.presets).map((preset) => {
+      const title = String(part.title || ''), label = String(preset.label || preset.title || preset.id);
+      return drop({
+        id: `${part.id}:${preset.id}`, kind: 'choice', name: !label || title === label || part.presets.length < 2 ? title || label : `${title}: ${label.charAt(0).toLowerCase()}${label.slice(1)}`, about: part.description, icon: part.icon,
+        trades: part.trades, tags: [...arr(part.tags), 'choices', 'prices'], terms: [...arr(part.terms), 'options', 'price', 'upgrade', 'good better best'], part: part.id, preset: preset.id
+      });
+    });
+  }
+  /** Every slide of the library's decks. One that only titles or closes a deck is offered once, not per deck. */
+  function slideThings(decks) {
+    const seen = new Set();
+    return arr(decks).flatMap((deck) => arr(deck.data && deck.data.layout && deck.data.layout.pages).map((page, index) => {
+      const name = String(page.name || '').trim() || `${deck.data.name} ${index + 1}`;
+      if (page.popup || seen.has(plain(name))) return null;
+      seen.add(plain(name));
+      return drop({ id: `slide:${deck.id}:${page.id}`, kind: 'slide', name, detail: deck.data.name, icon: 'fa-desktop', trades: deck.data.trades, tags: deck.data.tags, terms: deck.data.terms, deck: deck.id, page: page.id });
+    }).filter(Boolean));
+  }
+  /**
+   * Everything that can be added to a slide, as one list: the picker draws it and the assistant's search reads it.
+   * things({ visuals: rows of the library, parts: FMDocParts.list(), decks: presentation_deck entries,
+   *          widgets: FMDocWidgets.list(), buttons: { next, back } names or false }) -> items for find() and arrange()
+   * kinds: visual_set (visual_material, visual_scene as given) | choice { part, preset } | slide { deck, page } | button { button } | widget { widget }
+   */
+  function things(sources) {
+    const { visuals, parts, decks, widgets, buttons } = sources || {}, names = Object.assign({ next: 'Next button', back: 'Back button' }, buttons);
+    return [
+      ...arr(visuals), ...arr(parts).flatMap(partThings), ...slideThings(decks),
+      ...(buttons === false ? [] : ['next', 'back'].map((button) => ({ id: `button:${button}`, kind: 'button', name: names[button], icon: 'fa-arrow-pointer', terms: ['click', 'link'], button }))),
+      ...arr(widgets).filter(offered).map(widgetThing)
+    ];
+  }
+  return { find, arrange, fit, score, things, offered, widgetThing };
 });

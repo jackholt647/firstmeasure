@@ -3347,13 +3347,6 @@
       });
     }
 
-    /** Words people look a widget up by, beside its name. */
-    const WIDGET_TERMS = {
-      'doc.line_items': ['prices', 'estimate', 'scope', 'total', 'table'], 'doc.payment_schedule': ['payments', 'deposit', 'terms'], 'doc.pay_now': ['payment', 'card', 'checkout', 'deposit'],
-      'doc.signature': ['sign', 'accept', 'approve', 'contract', 'agreement'], 'doc.choice_group': ['options', 'pick'], 'doc.qr': ['code', 'scan', 'link'], 'doc.photo_grid': ['photos', 'pictures', 'gallery', 'before', 'after'],
-      'doc.photo_carousel': ['photos', 'pictures', 'gallery', 'slideshow'], 'doc.media_popup': ['photo', 'video', 'zoom'], 'doc.audio': ['sound', 'voice', 'recording'], 'doc.measurement_report': ['measurements', 'roof', 'report', 'area'],
-      'doc.layers_diagram': ['layers', 'diagram'], 'doc.financing': ['monthly', 'loan', 'payments'], 'doc.money_metrics': ['money', 'totals'], 'doc.form_field': ['form', 'question', 'input']
-    };
     /**
      * Everything the picker offers here (FMPicker, docs/architecture/presentation-visuals.md): this editor's widgets,
      * each visualization set as a thing of its own, and what the host adds (chrome.picker.items: ready slides, buttons).
@@ -3362,12 +3355,12 @@
       const widgets = arrayValue(objectValue(elementCategories().find((entry) => entry.id === 'widgets')).items);
       const visualAt = widgets.findIndex((item) => cleanText(item.widget) === 'doc.visual');
       const own = widgets.filter((item, index) => index !== visualAt).map((item) => ({
-        ...item, kind: 'widget', terms: arrayValue(item.terms).concat(WIDGET_TERMS[item.widget] || []),
+        ...item, ...(item.widget ? global.FMFind.widgetThing({ ...item, id: item.widget, title: item.name }) : { kind: 'widget' }),
         paint: (stage) => paintPicked(stage, item)
       }));
       const library = global.FMVisualLibrary?.of(orgId());
       const shown = visualAt < 0 ? [] : arrayValue(sets).map((row) => ({
-        ...row, icon: 'fa-cube',
+        ...row, icon: 'fa-cube', detail: row.own ? (globalThis.PlatformLanguage?.text("visuals","picker_yours","Yours") ?? "Yours") : '',
         build: () => boundTplWidget('doc.visual', {}, { name: row.name, config: { set: row.id, ...objectValue(chromePicker.visual?.(row)) } }),
         async paint(stage){ const url = await library.still(row); if (!url || !stage.isConnected) return; const img = doc.createElement('img'); img.alt = ''; img.draggable = false; img.src = url; stage.replaceChildren(img); }
       }));

@@ -152,13 +152,13 @@ const websiteWidgets = await page.evaluate(() => {
   const schedulingIds = new Set(appointmentForms.map((form) => `el_web_form_${String(form.id || '').replace(/[^a-z0-9]+/gi, '_')}`));
   const schedulingItems = items.filter((item) => schedulingIds.has(item.dataset.fmpkItem));
   return {
-    tiled: getComputedStyle(document.querySelector('#tab_web_editor .fmpk-grid')).gridTemplateColumns.split(' ').length === 4,
+    tiled: getComputedStyle(document.querySelector('#tab_web_editor .fmpk-grid')).gridTemplateColumns.split(' ').length >= 2,
     embed: items.some((item) => item.dataset.fmpkItem === 'el_web_page_embed'),
     appointmentForms: appointmentForms.length,
     schedulingItems: schedulingItems.length
   };
 });
-check("website Widgets uses the shared four-column tiled panel", websiteWidgets.tiled, websiteWidgets);
+check("website Widgets uses the shared picker's tiles", websiteWidgets.tiled, websiteWidgets);
 check("website Widgets offers embedded pages as a functional section", websiteWidgets.embed, websiteWidgets);
 check("configured appointment forms appear as customer scheduling widgets",
   websiteWidgets.schedulingItems === websiteWidgets.appointmentForms, websiteWidgets);

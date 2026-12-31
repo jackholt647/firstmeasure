@@ -15,7 +15,7 @@ const saved = (page: Page) => page.waitForFunction(() => document.querySelector<
 const visuals = (page: Page) => page.locator('.fmpeh .fmde-stage [data-node-id]').filter({ has: page.locator("[data-fmdp-commands]") });
 /** Taps on the photo, as shares of it. */
 async function outline(page: Page, points: number[][]) {
-  const box = (await page.locator(".fmpt img").boundingBox())!;
+  const box = (await page.locator(".fmpt-photo").boundingBox())!;
   for (const [x, y] of [...points, points[0]!]) await page.mouse.click(box.x + box.width * x!, box.y + box.height * y!);
 }
 
@@ -57,7 +57,7 @@ test("finding, adding, linking, and a visualization of one's own from a photo th
     await page.evaluate(() => { (window as any).made = null; void (window as any).FMSetBuilder.open({}).then((made: unknown) => { (window as any).made = made; }); });
     const [photo] = await Promise.all([page.waitForEvent("filechooser"), page.locator('[data-fmsb-way="photo"]').click()]);
     await photo.setFiles({ name: "Alvarez house.jpg", mimeType: "image/jpeg", buffer: await readFile(PHOTO) });
-    await page.locator(".fmpt img").waitFor();
+    await page.locator(".fmpt-photo").waitFor();
     await page.waitForTimeout(500);
     await outline(page, [[.421, .42], [.62, .293], [.658, .358], [.569, .42], [.633, .648]]);
     await page.locator("[data-fmsb-area-name]").fill("Right slope");

@@ -79,3 +79,16 @@ test("a photo with one area, a house and a room each start as something that can
   assert.equal(room.data.layers[0].on.surface, "parts");
   await call("POST", "/start", { start: { from: "photo", scene: { ...photo, shape: { ...photo.shape, parts: [] } } } }, 400);
 });
+
+test("the picker and the assistant read one list of everything that can be added", async () => {
+  await organization(); await useVisualLibrary(); await does(["roof_replacement"]);
+  const { sharedLibrary } = await import("../visuals/shared.js"), { libraryEntries } = await import("../config-library/library.js"), { readVisuals, visualRows } = await import("../visuals/library.js");
+  const { things, find } = sharedLibrary<Json>("visuals/find.js"), org = await organization();
+  const all = things({ visuals: visualRows(await readVisuals(org.ctx.orgId), ["visual_set"]), parts: sharedLibrary<Json>("doc-parts/firstmate-doc-parts.js").list(), widgets: sharedLibrary<Json>("doc-widgets/firstmate-doc-widgets.js").list(), decks: libraryEntries("presentation_deck") }) as Json[];
+  assert.deepEqual([...new Set(all.map((item) => item.kind))].sort(), ["button", "choice", "slide", "visual_set", "widget"]);
+  assert.equal(new Set(ids(all)).size, all.length, "every id once");
+  assert.ok(all.every((item) => item.id && item.name));
+  assert.ok(!ids(all).includes("doc.photo") && !ids(all).includes("doc.visual"), "media and the bare visualization are not things to add");
+  const first = (query: string) => find(all, { query, trades: ["roofing"] }).items[0]?.kind;
+  assert.deepEqual([first("shingle colors"), first("scan code"), first("next button"), first("option comparison")], ["visual_set", "widget", "button", "choice"]);
+});

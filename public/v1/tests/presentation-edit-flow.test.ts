@@ -139,6 +139,79 @@ test("the assistant changes the open presentation, only in its workspace", async
   assert.equal((await editing.readPresentationForEditing(orgId, "deck_b")).has_draft, false);
 });
 
+test("the assistant finds things for a slide, puts them on it and decides what a tap does", async () => {
+  const flow = await import("../documents/modules/presentation-flow.js"), editing = await import("../documents/modules/presentation-editing.js");
+  await publishDeck("deck_v");
+  const subject = `${flow.PRESENTATION_EDIT_SUBJECT}deck_v`, here = { ctx, orgId, subjectId: subject, scratch: { threadSubjectId: subject }, settings: {}, changeLog: [], renders: [], actions: [] } as any;
+  const use = (name: string, args: Json = {}) => flow.presentationEditTools.find((entry) => entry.name === name)!.execute(here, args) as Promise<Json>;
+  const now = async () => (await editing.readPresentationForEditing(orgId, "deck_v")).layout as Json, pages = async () => (await now()).pages as Json[];
+
+  const own = async (kind: string, change: Json, more: Json = {}) => { const made = await use("presentation_make", { kind, change, ...more }); assert.equal(made.ok, true, JSON.stringify(made)); return made.id as string; };
+  const shingle = await own("material", { name: "Test shingle", sort: "shingle", look: { type: "color" }, colors: [{ id: "gray", name: "Gray", hex: "#777777" }, { id: "brown", name: "Brown", hex: "#775533" }] }), wood = await own("material", { name: "Boards", sort: "deck", look: { type: "color" }, colors: [{ id: "wood", name: "Wood", hex: "#c9a26b" }] });
+  const scene = await own("scene", { name: "Small house", shape: { type: "house", house: { faces: [{ id: "a", ring: [[0, 0, 10], [10, 0, 10], [10, 10, 15], [0, 10, 15]] }] } } });
+  const roofId = await own("visual", { name: "Test roof layers", scene, choices: [{ id: "shingle", name: "Shingle", options: [shingle] }], layers: [{ id: "old", name: "Old roof", on: { surface: "roof" }, material: shingle, old: true }, { id: "deck", name: "Deck", on: { surface: "roof" }, material: wood }, { id: "shingles", name: "Shingles", on: { surface: "roof" }, choice: "shingle" }] });
+  assert.match(JSON.stringify(await use("presentation_make", { kind: "visual", copy_of: roofId, change: { name: "Broken", layers: [{ id: "x", name: "X", on: { surface: "roof" }, material: "gone" }] } })), /no material gone/);
+  const renamed = await own("visual", { name: "Storm roof" }, { copy_of: roofId });
+  assert.notEqual(renamed, roofId);
+  assert.equal((await use("presentation_make", { kind: "visual", id: renamed, remove: true })).deleted, true);
+
+  const found = await use("presentation_find", { query: "roof layers" });
+  assert.deepEqual([found.found[0].kind, found.found[0].id], ["visual", roofId]);
+  assert.equal((await use("presentation_find", { query: "our roof system shown layer by layer with ice and water shield" })).found[0].id, roofId, "asked in a sentence");
+  assert.ok((await use("presentation_find", { query: "zzz" })).all.some((entry: Json) => entry.id === roofId));
+  assert.ok((await use("presentation_find", { kind: "choices" })).found.some((entry: Json) => entry.id === "choice_selection"));
+  const about = await use("presentation_find", { kind: "visual", id: roofId });
+  assert.deepEqual([about.layers.map((layer: Json) => layer.id), about.choices[0].options[0].colors.map((color: Json) => color.id)], [["old", "deck", "shingles"], ["gray", "brown"]]);
+
+  const made = await use("presentation_interact", { changes: [
+    { do: "add", in: "one", kind: "visual", id: roofId, frame: { x: 200, y: 60, w: 500, h: 300 }, config: { start: { choices: { shingle: `${shingle}#brown` } } }, as: "roof" },
+    { do: "tap", node: "hello", action: { type: "open", page: "$Warranty" } },
+    { do: "popup", name: "Warranty", style: "side", title: "Our warranty", text: "Ten years on labor.\nAsk us anything.", as: "more" },
+    { do: "button", in: "one", text: "Show the deck", action: { type: "visual", node: "$roof", command: { do: "layers", show: "deck" } }, as: "show" },
+    { do: "config", node: "$roof", config: { taps: [{ layer: "deck", action: { type: "open", page: "$more" } }] } }
+  ] });
+  assert.equal(made.ok, true, JSON.stringify(made));
+  assert.match(made.to_fix[0], /overlaps the box of hello/);
+  let all = await pages();
+  assert.deepEqual(all.map((page) => page.name), ["Welcome", "Choices", "Warranty"]);
+  const roof = all[0]!.children.find((node: Json) => node.id === made.names.roof), more = made.names.more;
+  assert.deepEqual([roof.props.widget, roof.props.config.set, roof.props.config.taps[0].action.page], ["doc.visual@1", roofId, more]);
+  assert.equal(all[0]!.children.find((node: Json) => node.id === "hello").props.action.page, more);
+  assert.ok(all[2]!.children[0].frame.w < 960, "its background is the pop-up's size");
+  assert.deepEqual(all[2]!.children.slice(1).map((node: Json) => [node.name, node.props.blocks.length]), [["Title", 1], ["Text", 2]]);
+  const pictures = await (await import("../documents/modules/presentation-picture.js")).presentationPagesInput(orgId, await now() as any);
+  assert.equal((pictures.input.widgetData as Json)[roof.id].set.name, "Test roof layers");
+
+  // A pop-up is not a slide.
+  const read = await use("presentation_read", { slides: ["one"] });
+  assert.deepEqual([read.order.length, read.popups[0].popup, read.popups[0].opened_from], [2, more, ["one"]]);
+  assert.equal(read.slides[0].taps.length, 2);
+  assert.deepEqual(read.slides[0].visuals[0].people_can_pick[0].options, ["Test shingle (2 colors)"]);
+  assert.match((await flow.presentationRecord(ctx as any, "deck_v"))!.context, /2 slide\(s\).*pop-ups.*Warranty/s);
+
+  // What is wrong is said, and nothing is saved.
+  for (const [change, expected] of [
+    [{ do: "tap", node: "hello", action: { type: "open", page: "two" } }, /There is no pop-up two/],
+    [{ do: "tap", node: "hello", action: { type: "show", nodes: ["title"] } }, /not on the same slide/],
+    [{ do: "tap", node: "hello", action: { type: "visual", node: made.names.roof, command: { do: "layers", show: "gold" } } }, /show is finished.*deck/],
+    [{ do: "add", in: "one", kind: "visual", id: "nothing" }, /no visualization nothing/],
+    [{ do: "config", node: made.names.roof, config: { start: { choices: { shingle: `${shingle}#pink` } } } }, /no color pink/]
+  ] as Array<[Json, RegExp]>) assert.match(JSON.stringify(await use("presentation_interact", { changes: [change] })), expected);
+
+  // A copy has pop-ups and taps of its own; taking the first away takes only its own.
+  const copy = await use("presentation_slides", { changes: [{ do: "copy", slide: "one", name: "Again" }] });
+  all = await pages();
+  const twin = all.find((page) => page.id === copy.new_slides[0])!, twinRoof = twin.children.find((node: Json) => node.type === "widget"), button = twin.children.find((node: Json) => node.name === "Show the deck button");
+  assert.deepEqual(all.map((page) => page.name), ["Welcome", "Again", "Choices", "Warranty", "Warranty"]);
+  assert.equal(button.props.action.node, twinRoof.id);
+  assert.equal(twinRoof.props.config.taps[0].action.page, all[4]!.id);
+  await use("presentation_slides", { changes: [{ do: "remove", slide: "one" }] });
+  assert.deepEqual((await pages()).map((page) => page.name), ["Again", "Choices", "Warranty"]);
+  await use("presentation_slides", { changes: [{ do: "remove", slide: all[4]!.id }] });
+  all = await pages();
+  assert.deepEqual([all.length, JSON.stringify(all).includes('"open"')], [2, false], "a tap that opened it goes with it");
+});
+
 test("a marketing piece's conversation is about that piece, for those who may change it", async () => {
   const flow = await import("../documents/marketing/piece-flow.js"), { createPiece, listDesigns } = await import("../documents/marketing/pieces.js");
   const { agenticSubject, agenticAbout, agenticOpeningLines } = await import("../flows/agentic.js"), { agentSchema } = await import("../flows/contracts.js") as Json;

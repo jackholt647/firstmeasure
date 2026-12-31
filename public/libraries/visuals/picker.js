@@ -21,7 +21,7 @@
   const arr = (value) => (Array.isArray(value) ? value : []);
   const obj = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? value : {});
   const text = (value) => String(value ?? '').trim();
-  const lt = (key, fallback) => root.PlatformLanguage?.text?.('visuals', key, fallback) ?? fallback;
+  const lt = (key, fallback, values) => { const said = root.PlatformLanguage?.text?.('visuals', key, fallback, values) ?? fallback; return values ? said.replace(/\{(\w+)\}/g, (all, name) => values[name] ?? all) : said; };
   const el = (tag, cls, label) => { const node = document.createElement(tag); if (cls) node.className = cls; if (label !== undefined) node.textContent = label; if (tag === 'button') node.type = 'button'; return node; };
   const icon = (name) => { const node = el('i', `fas ${name}`); node.setAttribute('aria-hidden', 'true'); return node; };
   const FEW = 6, MORE = 40;
@@ -172,12 +172,12 @@
       more();
       return node;
     }
-    function group(name, items, place, all) {
+    function group(name, items, place, all, count = items.length) {
       const node = el('section', 'fmpk-group'), head = el('div', 'fmpk-head');
       node.dataset.fmpkGroup = place;
       head.append(el('span', '', name));
       const few = all ? 0 : Math.max(FEW, 0);
-      if (few && items.length > few) { const more = el('button', '', lt('picker_all', 'All {count}').replace('{count}', items.length)); more.addEventListener('click', () => { chip = place; whole = place; draw(); box.scrollIntoView({ block: 'start' }); }); head.append(more); }
+      if (few && count > few) { const more = el('button', '', lt('picker_all', 'All {count}', { count })); more.addEventListener('click', () => { chip = place; whole = place; draw(); box.scrollIntoView({ block: 'start' }); }); head.append(more); }
       node.append(head, grid(items, place, few));
       return node;
     }
@@ -212,7 +212,11 @@
           if (seen.fits.length) parts.push(group(opts.fitsName || lt('picker_fits', 'Fits this slide'), seen.fits, 'fits', true));
           if (seen.recent.length) parts.push(group(lt('picker_recent', 'Recently used'), seen.recent, 'recent', true));
           if (have.length < 2) { if (seen.items.length) parts.push(grid(seen.items, 'all')); }
-          else have.forEach((entry) => { const items = seen.items.filter(inGroup(entry)); if (items.length) parts.push(group(entry.name, items, entry.id)); });
+          else {
+            // What is already shown above is not repeated right below it: its kind's chip, or "All", has everything.
+            const above = new Set([...seen.fits, ...seen.recent]);
+            have.forEach((entry) => { const items = seen.items.filter(inGroup(entry)), rest = items.filter((item) => !above.has(item)); if (rest.length) parts.push(group(entry.name, rest, entry.id, false, items.length)); });
+          }
         }
       }
       if (others.length) {

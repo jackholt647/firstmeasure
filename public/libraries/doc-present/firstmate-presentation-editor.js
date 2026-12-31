@@ -1062,33 +1062,28 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
     /** Ready slides: every slide of the library's decks, read once when the tab is first opened. */
     let decks = null, deckRows = [];
     const readDecks = () => (decks ||= (global.PlatformAPI?.fetch || global.fetch)('/v1/config-library/read/presentation_deck', { credentials: 'same-origin' }).then((response) => (response.ok ? response.json() : null)).then((answer) => { deckRows = arr(obj(answer).entries); }).catch(() => { decks = null; }));
-    /** Slides that only title or close a deck say nothing on their own shelf: one of each name is enough. */
-    function slideItems(picker) {
-      const seen = new Set();
-      return deckRows.flatMap((deck) => pagesOf(obj(obj(deck.data).layout)).map((page, index) => {
-        const name = text(page.name) || `${text(deck.data.name)} ${index + 1}`;
-        if (seen.has(name.toLowerCase())) return null;
-        seen.add(name.toLowerCase());
-        const document_ = deck.data.layout, paper = M.paperDimensions(document_);
-        return {
-          id: `slide:${deck.id}:${page.id}`, kind: 'slide', name, detail: text(deck.data.name), icon: 'fa-desktop', trades: arr(deck.data.trades), tags: arr(deck.data.tags), terms: arr(deck.data.terms),
-          size: () => ({ w: paper.w_pt * .3, h: paper.h_pt * .3 }), insert: () => insertSlide({ document: document_, page }),
-          paint: (stage) => global.FMPicker.paintNodes(stage, { page: true, document: resolved(Object.assign({}, document_, { pages: [page] })), w: paper.w_pt, h: paper.h_pt, theme: opts.theme, themeContext: opts.themeContext, orgId: obj(opts.chrome).orgId, after: (holder, doc) => showLive(holder, doc) })
-        };
-      }).filter(Boolean));
-    }
     const showLive = (holder, doc, focus) => { if (sample && Parts()) Parts().attach(holder, { document: doc, state: sample, readonly: true, focus }); };
+    /** What each thing of FMFind's list does here: its size, its picture and how it lands on the slide. */
     function pickerItems() {
-      const choices = (Parts() ? Parts().list() : []).flatMap((type) => arr(type.presets).map((preset) => ({
-        id: `${type.id}:${preset.id}`, kind: 'choice', name: text(type.title) === text(preset.label) || arr(type.presets).length < 2 ? text(type.title) || preset.label : `${text(type.title)}: ${text(preset.label).charAt(0).toLowerCase()}${text(preset.label).slice(1)}`,
-        about: text(type.description), icon: type.icon, tags: ['choices', 'prices'], terms: ['options', 'price', 'upgrade', 'good better best'], size: () => preset.size, insert: (point) => insertAssembly(type.id, preset.id, point),
-        paint: (stage) => paintPreset(stage, type.id, preset)
-      })));
-      const buttons = [['next', 'Next button'], ['back', 'Back button']].map(([kind, name]) => ({
-        id: `button:${kind}`, kind: 'button', name, icon: 'fa-arrow-pointer', terms: ['click', 'link'], size: () => ({ w: kind === 'next' ? 110 : 92, h: 40 }), insert: (point) => insertButton(kind, point),
-        paint(stage) { stage.innerHTML = `<span class="fmpe-btnsample ${kind === 'next' ? 'primary' : 'plain'}">${kind === 'next' ? 'Next' : 'Back'}</span>`; }
-      }));
-      return [...choices, ...slideItems(), ...buttons];
+      const word = (key, fallback) => global.PlatformLanguage?.text('visuals', key, fallback) ?? fallback;
+      return global.FMFind.things({ parts: Parts() ? Parts().list() : [], decks: deckRows, buttons: { next: word('picker_next', 'Next button'), back: word('picker_back', 'Back button') } }).map((item) => {
+        if (item.kind === 'choice') {
+          const preset = arr(Parts().get(item.part).presets).find((entry) => entry.id === item.preset);
+          return Object.assign(item, { size: () => preset.size, insert: (point) => insertAssembly(item.part, item.preset, point), paint: (stage) => paintPreset(stage, item.part, preset) });
+        }
+        if (item.kind === 'slide') {
+          const document_ = deckRows.find((deck) => deck.id === item.deck).data.layout, page = pagesOf(document_).find((entry) => entry.id === item.page), paper = M.paperDimensions(document_);
+          return Object.assign(item, {
+            size: () => ({ w: paper.w_pt * .3, h: paper.h_pt * .3 }), insert: () => insertSlide({ document: document_, page }),
+            paint: (stage) => global.FMPicker.paintNodes(stage, { page: true, document: resolved(Object.assign({}, document_, { pages: [page] })), w: paper.w_pt, h: paper.h_pt, theme: opts.theme, themeContext: opts.themeContext, orgId: obj(opts.chrome).orgId, after: (holder, doc) => showLive(holder, doc) })
+          });
+        }
+        const next = item.button === 'next';
+        return Object.assign(item, {
+          size: () => ({ w: next ? 110 : 92, h: 40 }), insert: (point) => insertButton(item.button, point),
+          paint(stage) { stage.innerHTML = `<span class="fmpe-btnsample ${next ? 'primary' : 'plain'}">${next ? 'Next' : 'Back'}</span>`; }
+        });
+      });
     }
     /** A preset as it would be inserted, with this presentation's sample choices; details are shown open. */
     function paintPreset(stage, type, preset) {

@@ -156,7 +156,8 @@ test('a widget is inserted with its assembly and pieces; a required piece is mar
   const before=await page.evaluate(()=>Object.keys(editor.getDocument().assemblies).length);
   await page.locator('[data-ch-tab="widgets"]').click();
   const listed=await page.evaluate(()=>FMDocParts.list().reduce((sum,type)=>sum+type.presets.length,0));
-  assert.equal(await page.locator('[data-fmpe-preset]').count(),listed,'every preset of every assembly type is offered');
+  await page.locator('[data-fmpk-chip="choices"]').click();
+  await page.waitForFunction(count=>document.querySelectorAll('.fmpk-tile[data-fmpk-kind="choice"]').length===count,listed,{timeout:10000});// every preset of every assembly type
   await page.waitForFunction(()=>document.querySelector('[data-fmpk-item="choice_selection:list"] .fmdoc-page'));
   await page.locator('[data-fmpk-item="choice_selection:list"]').click();
   await frame(page);
@@ -371,7 +372,7 @@ test('screenshots for review',async()=>{
   await page.screenshot({path:fileURLToPath(new URL('animate-shingle-choice.png',shots))});
   await page.evaluate(()=>editor.select([]));
   await page.locator('[data-ch-tab="widgets"]').click();
-  await page.waitForFunction(()=>document.querySelectorAll('[data-fmpe-preset] .fmdoc-page').length===document.querySelectorAll('[data-fmpe-preset]').length);
+  await page.waitForFunction(()=>document.querySelectorAll('.fmpk-tile .fmdoc-page').length>3);
   await settle();
   await page.screenshot({path:fileURLToPath(new URL('widget-insert-panel.png',shots))});
   await page.locator('[data-ch-tab="layers"]').click();
