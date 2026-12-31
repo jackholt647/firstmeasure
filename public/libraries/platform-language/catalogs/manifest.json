@@ -114,7 +114,8 @@
     "app-screens",
     "settings-kit",
     "product-requests",
-    "feed_views"
+    "feed_views",
+    "settings-scopes"
   ],
   "namespaces": {
     "assignee-tracking": "assignee-tracking.e1c75af7b7d2bf21.json",
@@ -256,6 +257,7 @@
     "app-screens": "app-screens.e19ec5810ee97fce.json",
     "settings-kit": "settings-kit.68791be74635504a.json",
     "product-requests": "product-requests.979fdf17bb46859a.json",
-    "feed_views": "feed_views.977881062280ca2f.json"
+    "feed_views": "feed_views.977881062280ca2f.json",
+    "settings-scopes": "settings-scopes.9235e5ad30a3cb82.json"
   }
 }

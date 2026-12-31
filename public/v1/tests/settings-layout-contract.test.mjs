@@ -5,6 +5,7 @@ import test from 'node:test';
 
 const publicRoot = path.resolve(import.meta.dirname, '..', '..');
 const company = await readFile(path.join(publicRoot, 'libraries/apps/settings/company.js'), 'utf8');
+const scopes = await readFile(path.join(publicRoot, 'libraries/apps/settings/scopes.js'), 'utf8');
 const financeSettings = await readFile(path.join(publicRoot, 'libraries/apps/finance/settings.js'), 'utf8');
 const kitCss = await readFile(path.join(publicRoot, 'libraries/settings-kit/kit.css'), 'utf8');
 const appManifest = await readFile(path.join(publicRoot, 'libraries/apps/firstmate-apps-manifest.js'), 'utf8');
@@ -80,23 +81,18 @@ test('Project Scopes owns scope selection, availability, and per-scope automatio
   const catalog = company.match(/const settingsSections = \[([\s\S]*?)\n    \];/)?.[1] || '';
   assert.match(catalog, /\{ id:'project_scopes',[\s\S]*?title:[^\n]*?['"]Project Scopes['"][\s\S]*?paneId:'csPaneScopeTemplates'/);
   assert.doesNotMatch(catalog, /id:'(?:scope_templates|scope_flags)'/);
-  assert.match(company, /data-scope-add/);
-  assert.match(company, /data-library-template/);
-  assert.match(company, /data-library-scratch/);
-  assert.match(company, /settingsView:'create'/);
-  assert.match(company, /data-new-scope-submit/);
-  assert.match(company, /based_on_preset/);
-  assert.match(company, /Use any template as a base, whether or not you already have a version enabled/);
-  assert.match(company, /data-scope-disable/);
-  assert.match(company, /data-scope-advanced/);
-  assert.match(company, /data-routing-default/);
-  assert.match(company, /data-routing-mode="formula"/);
-  assert.match(company, /data-scope-assignment/);
-  assert.match(company, /PlatformAPI\.scopes\.saveRouting/);
-  assert.match(company, /settingsView:'library'/);
-  assert.match(company, /backOrClose\?\.\(\['settingsView'\]/);
-  assert.match(company, /\['automations','Automations','fa-bolt'\]/);
-  assert.match(company, /FirstMateAutomationsSettings\?\.mount/);
+  // Its own entry in the Work list for every company, drawn by a kit app in its own file (GP-788).
+  assert.match(catalog, /\{ id:'project_scopes', group:'work'/);
+  assert.doesNotMatch(catalog.split('\n').find((line) => line.includes("id:'project_scopes'")), /parent:/);
+  assert.match(company, /project_scopes:'settings\/scopes\.js'/);
+  assert.doesNotMatch(company, /renderScopeTemplates|renderScopeFlags|paneScopeTemplates/);
+  assert.match(scopes, /K\.create\(\{ id:'project_scopes'/);
+  for (const page of ['scopes', 'start']) assert.match(scopes, new RegExp(`S\\.define\\(\\{\\s*id:'${page}'`));
+  // What older links call its pages (normalizeScopeLocation), and every part a link names.
+  assert.match(scopes, /old:\{ editor:'scopes', library:'scopes', create:'scopes', advanced:'start' \}/);
+  for (const part of ['boards', 'todos', 'checklists', 'documents', 'events', 'scheduling', 'automations', 'developer']) assert.match(scopes, new RegExp(`\\['${part}', t\\('part_`));
+  assert.match(scopes, /api\(\)\.saveRouting\(/);
+  assert.match(scopes, /api\(\)\.saveFlags\(/);
 });
 
 test('Forms and Workflows is Templates › Forms, not a Settings category, and Lead Import is its own category (GP-588, GP-728)', () => {

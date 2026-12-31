@@ -149,6 +149,7 @@ a.fmst-row{color:inherit;text-decoration:none}
 .fmst-input>input[type=number]{appearance:textfield;text-align:right}
 .fmst-input>input::-webkit-inner-spin-button{display:none}
 .fmst-input:focus-within,.fmst .fmst-words:focus{border-color:var(--fmst-ink);box-shadow:0 0 0 3px color-mix(in srgb,var(--fmst-brand) 14%,transparent);outline:0}
+.fmst .fmst-input>input:focus-visible{outline:0}
 .fmst ::placeholder{color:var(--fmst-faint);opacity:1}
 .fmst .fmst-words{display:block;width:100%;min-height:58px;padding:8px 10px;border:1px solid var(--fmst-line-2);border-radius:9px;background:var(--fmst-surface);line-height:1.45;resize:none;overflow:hidden auto;transition:border-color .14s,box-shadow .14s}
 .fmst .fmst-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:none;min-height:34px;padding:0 12px;border:1px solid var(--fmst-line-2);border-radius:9px;background:var(--fmst-surface);color:var(--fmst-text-2);font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer;transition:background .14s,color .14s,border-color .14s}
