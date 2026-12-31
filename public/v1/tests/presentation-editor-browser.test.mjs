@@ -60,6 +60,7 @@ test('the canvas shows one slide, the strip switches and reorders slides, and Pr
   assert.deepEqual(await shown(page),[pages[4].id],'the copy opens');
   const copied=await page.evaluate(()=>{const d=editor.getDocument(),p=d.pages[4],ids=new Set();FMDocModel.walkNodes({...d,pages:[p]},n=>{ids.add(n.id);});return p.steps.every(step=>step.actions.every(action=>ids.has(action.node)));});
   assert.equal(copied,true,'its steps animate its own elements');
+  await page.waitForTimeout(500);
   // Drag the copy in front of the slide it came from.
   await page.locator(`[data-ch-page-card="${pages[4].id}"]`).dragTo(page.locator('[data-ch-page-card="anatomy"]'),{targetPosition:{x:8,y:30}});
   await frame(page);
