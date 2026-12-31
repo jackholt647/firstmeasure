@@ -145,7 +145,8 @@
       const all = [...list.querySelectorAll('button')], here = all.indexOf(doc.activeElement);
       event.preventDefault(); all[(here + (event.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus();
     };
-    const moved = (event) => { if (!box.contains(event.target)) close(); };
+    // Only a scroll that carries its button away closes it: rows arriving elsewhere on the page scroll too.
+    const moved = (event) => { if (!event.target.contains?.(anchor)) return; const now = anchor.getBoundingClientRect(); if (Math.abs(now.top - at.top) > 2 || Math.abs(now.left - at.left) > 2) close(); };
     function close(focus = false){
       if (openMenu?.box !== box) return;
       openMenu = null;

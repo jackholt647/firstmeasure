@@ -439,7 +439,7 @@
         const fieldsChanged = state.result?.fields?.length !== result.fields?.length || state.resultCollection !== draft.collection;
         state.result = result; state.resultCollection = draft.collection; state.resultKey = key; state.resultShape = shape; state.resultByGroup = !!body.per_group && !state.plainQueries; state.error = ''; state.moreFailed.clear();
         // Filter chips name fields by label, which arrive with the first result of a collection.
-        renderTaps();
+        renderTaps(); if (fieldsChanged) editPanel()?.refresh();
         if (draft.id && !state.search && result.total != null && segmentNow() === text(definition.segment) && !Object.keys(state.picks).length && same(normalizedDefinition(state.saved?.definition), definition)) { state.counts[draft.id] = result.total; showCount(draft.id); }
       } catch (error) {
         if (ticket !== state.sequence) return;
@@ -2080,6 +2080,13 @@
         def.sort = arr(def.sort).filter((s) => keys.has(s.key));
         if (def.group_by && !keys.has(def.group_by)) def.group_by = '';
         def.columns = arr(def.columns).filter((k) => keys.has(k));
+        // A quick filter stays only when the new kind has every field it asks about: half of one would match other things.
+        const asks = (group) => arr(group?.rules).every((r) => Array.isArray(r.rules) ? asks(r) : keys.has(r.field));
+        const segments = arr(def.segments).filter((segment) => asks(segment.filter));
+        if (segments.length) def.segments = segments; else delete def.segments;
+        if (!segments.some((segment) => segment.id === (state.segment ?? text(def.segment)))) { state.segment = null; delete def.segment; }
+        if (Array.isArray(def.quick)) { const quick = def.quick.filter((k) => keys.has(k)); if (quick.length) def.quick = quick; else delete def.quick; }
+        delete def.tiles; delete def.options; state.picks = {};
         if (next === 'outreach') { def.layout = 'overview'; def.overview = blankDraft('outreach').definition.overview; }
         else {
           if (from === 'outreach') delete def.overview;
@@ -2089,6 +2096,8 @@
         // The layouts it offers that the new collection cannot be drawn in go (GP-715). A view that offered the old
         // collection's usual ones, or has none left, offers the new one's (GP-735).
         const own = arr(def.layouts), usual = !own.length || same(own, defaultLayouts(from, own[0]));
+        // Drawn the way the old kind usually is, it is drawn the way the new one usually is: photos as photos, people as tiles.
+        if (usual && def.layout === collectionInfo(from).usual_layouts?.[0] && collectionInfo(next).usual_layouts?.[0]) def.layout = collectionInfo(next).usual_layouts[0];
         const kept = usual ? [] : own.filter((id) => collectionLayouts(next).includes(id));
         if (!(kept.length ? kept : collectionLayouts(next)).includes(def.layout)) def.layout = kept[0] || (collectionLayouts(next).includes('list') ? 'list' : 'overview');
         def.layouts = kept.length ? kept : defaultLayouts(next, def.layout);
