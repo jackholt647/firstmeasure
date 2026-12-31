@@ -24,6 +24,9 @@ function server({ modules }){
   window.Portal = { can:() => true, util:{ mayUse:() => true, hasPerm:() => true } };
   window.FirstMateEmbeddableApps = { ensureFiles:async () => {}, stylesheet:async () => {} };
   window.FirstMateProjectTrays = { definitions:() => [{ id:'notes', label:'Notes', icon:'fa-note-sticky' }, { id:'details', label:'Details', icon:'fa-circle-info' }] };
+  // What the server says on the page's stream when the person's assistant changed something.
+  window.heard = []; window.PlatformRealtime = { subscribe:(org, topic, run) => { const one = { topic, run }; window.heard.push(one); return () => window.heard.splice(window.heard.indexOf(one), 1); } };
+  window.assistant = (id, change) => { Object.assign(window.kept[id], change); window.heard.forEach((one) => one.run({ topic:'published.configuration' })); };
   window.PlatformAPI = {
     branchModules:{
       get:async (org, branch, id) => { if (!kept[id]) throw missing(); return { data:copy(kept[id]) }; },
@@ -133,4 +136,35 @@ test('every page fits a phone', async () => {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.fmst-view')].every((view) => view.scrollWidth <= view.clientWidth)), true, `${section} ${at}`);
     await done();
   }
+});
+
+test('what the assistant changes shows on the open page, never under someone’s hands, and nothing is drawn when nothing differs', async () => {
+  const { page, saved, choose, done } = await open('projects');
+  const name = page.locator('[data-path-of=title_mode] button');
+  await page.evaluate(() => { document.querySelector('.fmst-view').mine = true; window.assistant('project_configuration', {}); });
+  await page.waitForTimeout(900);
+  assert.equal(await page.evaluate(() => document.querySelector('.fmst-view').mine), true, 'the same answer leaves the page alone');
+  await page.evaluate(() => window.assistant('project_configuration', { title_mode:'address' }));
+  await page.waitForFunction(() => document.querySelector('[data-path-of=title_mode] button').textContent.includes('Address'));
+  // An open menu waits; what the person then chooses is what is saved.
+  await name.click(); await page.locator('.fmst-menu').first().waitFor();
+  await page.evaluate(() => window.assistant('project_configuration', { title_mode:'manual' }));
+  await page.waitForTimeout(900);
+  assert.equal(await page.locator('.fmst-menu').count() > 0, true, 'the menu stays open');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('[data-path-of=title_mode] button').textContent.includes('Address'));
+  await choose(name, 'All contacts');
+  assert.equal((await saved('project_configuration')).title_mode, 'all_contacts');
+  await page.evaluate(() => window.settings.destroy());
+  assert.equal(await page.evaluate(() => window.heard.length), 0);
+  await done();
+});
+
+test('a word half typed in a search is kept while the assistant changes others', async () => {
+  const { page, done } = await open('terminology');
+  await page.locator('[data-find]').fill('project'); await page.locator('[data-title]').click();
+  await page.evaluate(() => window.assistant('variable_mappings', { labels:{ projects:{ project:'Job' } } }));
+  await page.waitForTimeout(1200);
+  assert.equal(await page.locator('[data-find]').inputValue(), 'project');
+  await done();
 });

@@ -106,7 +106,7 @@
   // What older links and buttons called these pages.
   const OLD = { setup:'me', personal:'me', general:'inbox', email:'inbox', call_workflows:'lists', numbers:'numbers', groups:'numbers', ports:'numbers', messaging:'texts', registration:'texts', service:'calls', sms:'texts', live_chat:'chat', widget:'chat', hours:'chat', routing:'chat', team:'chat', ai:'chat' };
   const S = root.FirstMateCommsSettings = K.create({
-    id:'communications', title:() => t('app_title', 'Communications'), icon:'fa-tower-broadcast', old:OLD, parts:PARTS,
+    id:'communications', title:() => t('app_title', 'Communications'), icon:'fa-tower-broadcast', old:OLD, kept:['comms', 'project', 'chat', 'work'], parts:PARTS,
     context(ctx){
       ctx.request = (path, body, method) => root.CommsAPI.customer(ctx.org, path, body, method);
       ctx.phone = (path = '', body, method) => ctx.request(`phone${path}`, body, method);
