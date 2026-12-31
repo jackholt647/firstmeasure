@@ -128,7 +128,8 @@ entries in order with each one's switches and whether they are on, a status (`co
 `available`, `off`) and the accounts or connections that are that source (names and states, never credentials).
 The page shows connected sources first ("Your sources"), then the rest ("Add a source"). A tile opens its source
 on its own (`FirstMateLeadSources.mountSource`); a source whose switch is off says so and turns it on in place
-(`Portal.capabilities.update`, as the person; with Connections on, the page draws again with its assistant).
+(`Portal.capabilities.update`, as the person). "Set up with the assistant" asks the page's own assistant: the page has no
+conversation of its own.
 Recent deliveries name the account or connection each lead came through.
 
 The same view is the platform widget `leads.source` (`platform-widgets/catalog.json`, renderer

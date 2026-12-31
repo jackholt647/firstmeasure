@@ -6,6 +6,7 @@ import test from 'node:test';
 const publicRoot = path.resolve(import.meta.dirname, '..', '..');
 const company = await readFile(path.join(publicRoot, 'libraries/apps/settings/company.js'), 'utf8');
 const scopes = await readFile(path.join(publicRoot, 'libraries/apps/settings/scopes.js'), 'utf8');
+const configuration = await readFile(path.join(publicRoot, 'libraries/apps/settings/configuration.js'), 'utf8');
 const financeSettings = await readFile(path.join(publicRoot, 'libraries/apps/finance/settings.js'), 'utf8');
 const kitCss = await readFile(path.join(publicRoot, 'libraries/settings-kit/kit.css'), 'utf8');
 const appManifest = await readFile(path.join(publicRoot, 'libraries/apps/firstmate-apps-manifest.js'), 'utf8');
@@ -60,20 +61,17 @@ test('the shared settings shell automatically persists legacy button-backed sett
   assert.match(company, /FirstMateSettingsPages\?\.installAutosave\?\.\(panel, \{ source:'company-settings', inputDelay:350 \}\)/);
 });
 
-test('Calls and Configuration own the consolidated settings views', () => {
-  assert.match(company, /\{ id:'calls',[\s\S]*?title:[^\n]*?['"]Call Lists['"][\s\S]*?paneId:'csPaneCalls'/);
-  assert.match(company, /const configurationViewIds = \['custom_fields', 'terminology', 'projects', 'celebrations', 'insights', 'apps'\]/);
-  const appsRenderer = company.slice(
-    company.indexOf('function renderConfigurationApps(host)'),
-    company.indexOf('function renderConfiguration(options = {})')
-  );
-  assert.match(appsRenderer, /appCatalog\?\.list\?\.\(\)/);
-  assert.match(appsRenderer, /data-configuration-app-search/);
-  assert.match(appsRenderer, /source:'configuration-apps'/);
-  assert.match(appsRenderer, /navigation\?\.navigate\?\.\(\{ tab:entry\.tabId/);
-  assert.match(company, /fixedView:'calls'[\s\S]*?routeSub:'calls'/);
+test('Configuration, follow-ups and texts are kit pages: none has its own row of tabs or a second screen', () => {
+  // Configuration's pages are apps/settings/configuration.js; what each saves is in configuration-settings-browser.test.mjs.
+  assert.match(company, /const APP_SETTINGS = new Set\(\[[^\]]*'configuration'/);
+  for (const page of ['custom_fields', 'terminology', 'projects', 'extras']) assert.match(configuration, new RegExp(`id:'${page}'`));
+  // The old names of pages still open them.
+  assert.match(configuration, /old:\{ celebrations:'extras', insights:'extras', misc:'extras' \}/);
+  // A company without Communications has two of its pages, the same ones.
+  assert.match(company, /commsPage\('calls', paneCalls, 'lists'\)/);
+  assert.match(company, /commsPage\('sms', paneSms, 'texts'\)/);
+  assert.doesNotMatch(company, /FirstMateCrmSettings|PlatformTerminologyEditor|data-configuration-pane/);
   assert.match(company, /setSubTab\(next, \{ updateRoute:false, settingsView:location\.settingsView \}\)/);
-  assert.match(company, /renderConfiguration\(\{ view:button\.dataset\.configurationView \}\);[\s\S]*?writeSettingsRoute\(\{ sub:'configuration'/);
   assert.doesNotMatch(company.match(/const settingsSections = \[([\s\S]*?)\n    \];/)?.[1] || '', /id:'(?:crm|custom_fields|terminology|call_workflows)'/);
 });
 

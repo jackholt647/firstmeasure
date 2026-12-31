@@ -56,3 +56,19 @@
 /* A card's rows that share a record, or an order, are wrapped: they still are the card's rows. */
 .fmst-card>:is([data-items],[data-outcomes],[data-doc]):not(.fmst-row)>*+*{border-top:1px solid var(--fmst-line)}
 .fmst-card>:is([data-items],[data-outcomes],[data-doc]):empty,.fmst-card>:is([data-items],[data-outcomes],[data-doc]):empty+*{border-top:0}
+/* A row that is typed in place keeps its switch at the edge. */
+.fmst .fmas-item.fmst-row>.fmst-input{flex:1 1 0;width:auto}
+.fmst .fmas-find{width:100%;margin-bottom:18px}
+/* An editor of its own inside a page: its fields in the kit's look. */
+.fmst .fmas-embed{justify-items:stretch}
+.fmst .fmas-embed :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]),select,textarea){width:100%;min-height:36px;padding:7px 10px;border:1px solid var(--fmst-line-2);border-radius:9px;background-color:var(--fmst-surface);color:var(--fmst-text);font:inherit}
+.fmst .fmas-embed :is(.fm-priority-calc,.fm-priority-row){padding:0;border:0;border-radius:0}
+.fmst .fmas-embed .fm-priority-row+.fm-priority-row{margin-top:12px;padding-top:12px;border-top:1px solid var(--fmst-line)}
+.fmst .fmas-embed label{display:grid;gap:5px;color:var(--fmst-muted);font-size:12.5px;font-weight:500}
+.fmst .fmas-embed .fm-priority-help{display:none}
+.fmst .fmas-embed .fm-priority-actions{align-items:end;gap:10px}
+.fmst .fmas-embed :is(.fm-priority-row,.fm-priority-actions) button,.fmst .fmas-embed .cf-btn{min-height:36px;padding:0 13px;border:1px solid var(--fmst-line-2);border-radius:9px;background:var(--fmst-surface);color:var(--fmst-text);font:inherit;font-weight:550}
+.fmst .fmas-look{gap:7px}.fmst .fmas-look b{color:var(--fmst-text);font-size:13.5px;font-weight:550}
+/* Rows that come and go among others like them, not under one of them. */
+.fmst [data-flat]>.fmst-card>.fmst-fold>div>.fmst-row>.fmst-row-text:first-child{margin-left:0}
+.fmst-value>i{margin-right:4px}

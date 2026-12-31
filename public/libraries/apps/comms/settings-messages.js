@@ -14,7 +14,8 @@
   const Portal = root.Portal = root.Portal || {};
   const may = (permission) => { try { return Portal.util?.mayUse?.(permission) !== false; } catch (_) { return true; } };
   const manages = () => may('manage_communications|manage_company_settings'), company = () => may('manage_company_settings');
-  const hub = (ctx) => ctx.can('apps.comms'), email = (ctx) => ctx.can('comms.email'), sms = (ctx) => ctx.can('comms.sms');
+  // A company without the Communications app still registers for texts and has follow-ups: each is a page of its own in Settings.
+  const hub = (ctx) => ctx.can('apps.comms'), alone = (ctx, id) => ctx.options?.only === id, email = (ctx) => ctx.can('comms.email'), sms = (ctx) => ctx.can('comms.sms');
   const org = (ctx, path) => `organizations/${encodeURIComponent(ctx.org)}/${path}`;
   const publication = (ctx, action, value = {}) => root.PlatformAPI.publication.invoke(ctx.org, action, { scope:'organization', organizationId:ctx.org }, value).then((result) => object(result?.value ?? result?.result ?? result));
   /** Turns a channel on, as the Communications setup does ('phone' or 'email'), and has every open page know. */
@@ -141,13 +142,17 @@
   }
   const registration = (ctx) => clean(ctx.data.voice?.registration) || 'none';
   S.define({
-    id:'texts', icon:'fa-message', title:() => t('set_texts', 'Texts'), find:'sms texting 10dlc registration carrier opt out stop auto reply quiet hours', allowed:(ctx) => hub(ctx) && (sms(ctx) ? manages() : company()),
-    async load(ctx){ await S.phone(ctx); ctx.data.stopped = array((await ctx.read('stopped', () => ctx.v1(`messaging/${org(ctx, 'sms/consents?status=opted_out&limit=500')}`).catch(() => ({})))).consents); },
+    id:'texts', icon:'fa-message', title:() => t('set_texts', 'Texts'), find:'sms texting 10dlc registration carrier opt out stop auto reply quiet hours', allowed:(ctx) => (hub(ctx) || alone(ctx, 'texts')) && (sms(ctx) ? manages() : company()),
+    async load(ctx){
+      if (hub(ctx)) await S.phone(ctx);
+      else ctx.data.voice = { registration:(await ctx.read('voice', () => ctx.v1(`messaging/${org(ctx, 'sms/setup')}`).catch(() => ({})))).registration };
+      ctx.data.stopped = array((await ctx.read('stopped', () => ctx.v1(`messaging/${org(ctx, 'sms/consents?status=opted_out&limit=500')}`).catch(() => ({})))).consents);
+    },
     draw(ctx){
       const state = registration(ctx), at = { approved:['fa-circle-check', t('set_reg_ok', 'Approved by the carriers'), chip(t('set_reg_ready', 'Ready'), 'ok'), t('set_reg_view', 'View')], submitted:['fa-clock', t('set_reg_wait', 'The carriers are reviewing it'), chip(t('set_reg_pending', 'In review'), 'warn'), t('set_reg_view', 'View')], attention:['fa-triangle-exclamation', t('set_reg_fix', 'The carriers need a change'), chip(t('set_reg_act', 'Needs you'), 'bad'), t('set_reg_open', 'Fix it')] }[state] || ['fa-file-signature', t('set_reg_none', 'Register to text customers'), '', state === 'draft' ? t('set_reg_go_on', 'Continue') : t('set_reg_start', 'Register')];
       const registered = group(t('set_registration', 'Registration'), `<div data-registration>${row({ icon:at[0], label:at[1], control:`${at[2]}${company() ? button(at[3], 'data-act="register"', { tone:['none', 'draft', 'attention', ''].includes(state) ? 'primary' : '' }) : ''}` })}</div>`);
       // Nothing can be texted before the company registers, so there is nothing else to set yet.
-      if (!sms(ctx)) return registered;
+      if (!sms(ctx) || !hub(ctx)) return registered;
       textsDoc(ctx).shown = () => S.officeHours(ctx);
       const stopped = ctx.data.stopped;
       return { html:`<div data-doc="phone:messaging">
@@ -167,7 +172,7 @@
     async act(ctx, act, hit, view){
       if (act === 'register') {
         hit.disabled = true;
-        try { if (!sms(ctx)) await turnOn(ctx, 'phone');
+        try { if (!sms(ctx) && hub(ctx)) await turnOn(ctx, 'phone');
           const library = root.FirstMateSmsRegistration;
           // A company without a plan for texts takes one first, in this row's place.
           await library.register({ orgId:ctx.org, planHost:view.querySelector('[data-registration]'), onReady:() => ctx.refresh() });
@@ -359,9 +364,9 @@
   }
   const workConfiguration = async (ctx) => { const read = await root.PlatformAPI.work.configuration(ctx.org, ctx.branch); return object(read.configuration || read); };
   S.define({
-    id:'lists', icon:'fa-list-check', title:() => t('calls_lists', 'Call lists'), find:'call workflows follow up retry outcomes results', allowed:(ctx) => hub(ctx) && company(),
+    id:'lists', icon:'fa-list-check', title:() => t('calls_lists', 'Call lists'), find:'call workflows follow up retry outcomes results', allowed:(ctx) => (hub(ctx) || alone(ctx, 'lists')) && company(),
     async load(ctx){
-      const [lists, work] = await Promise.all([ctx.read('lists', () => ctx.v1(`call-lists/${org(ctx, 'call-lists')}`)), ctx.read('work', () => workConfiguration(ctx)), people(ctx)]);
+      const [lists, work] = await Promise.all([hub(ctx) ? ctx.read('lists', () => ctx.v1(`call-lists/${org(ctx, 'call-lists')}`)) : {}, ctx.read('work', () => workConfiguration(ctx)), people(ctx)]);
       ctx.data.lists = array(lists.call_lists).filter((one) => !clean(one.owner_user_id) && (clean(one.list_kind) || 'call') === 'call'); ctx.data.work ||= work;
     },
     draw(ctx, page){
@@ -369,8 +374,8 @@
       const all = ctx.data.lists, on = all.filter((one) => one.status === 'active'), off = all.filter((one) => one.status !== 'active');
       const line = (one) => { const who = [...array(one.assigned_role_ids).map(ctx.roleName), ...array(one.assigned_user_ids).map(ctx.personName)]; return row({ tag:'button', icon:one.icon || 'fa-phone', label:one.title, note:who.length ? who.slice(0, 3).join(', ') + (who.length > 3 ? ` +${who.length - 3}` : '') : t('set_everyone', 'Everyone'), attrs:`data-go="lists|${esc(one.key)}"`, control:Number(one.pending_count) ? chip(t('set_list_waiting', '{count} to call', { count:one.pending_count })) : '', chevron:true }); };
       followDoc(ctx);
-      return { tools:button(t('set_new_list', 'New list'), 'data-go="lists|new:"', { icon:'fa-plus', tone:'primary' }), html:`
-        ${on.length ? group('', on.map(line).join('')) : group('', `<p class="fmst-note fmst-block">${esc(t('set_no_lists', 'No call lists yet'))}</p>`)}
+      return { ...(hub(ctx) ? { tools:button(t('set_new_list', 'New list'), 'data-go="lists|new:"', { icon:'fa-plus', tone:'primary' }) } : { title:t('set_follow_ups', 'Follow-ups') }), html:`
+        ${!hub(ctx) ? '' : on.length ? group('', on.map(line).join('')) : group('', `<p class="fmst-note fmst-block">${esc(t('set_no_lists', 'No call lists yet'))}</p>`)}
         <div data-doc="work:follow">
         ${group(t('set_nobody_answers', 'When nobody answers'), `${toggle('retry_policy.enabled', t('set_try_again', 'Put them back on the list'), { icon:'fa-rotate-right' })}${fold('retry_policy.enabled', `<div class="fmst-block"><span class="fmst-label">${esc(t('set_wait', 'Wait before each try'))}</span>${part('waits', 'retry_policy.steps', { chain:true })}</div>${row({ label:t('set_after_last', 'After the last one'), control:seg('retry_policy.after_last', [['repeat_last', t('set_keep_trying', 'Keep trying')], ['stop', t('set_stop', 'Stop')]], t('set_after_last', 'After the last one')) })}`)}`)}
         ${group(t('set_call_back', 'Call back choices after a call'), `<div class="fmst-block">${part('waits', 'quick_options')}</div>`)}

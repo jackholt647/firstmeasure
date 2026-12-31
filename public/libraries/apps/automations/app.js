@@ -185,7 +185,7 @@
 .fmau-item{border-top:1px solid color-mix(in srgb,var(--fmau-line) 60%,transparent)}
 .fmau-host .fmau-stage+.fmau-item,.fmau-host .fmau-fold-body>div>.fmau-item:first-child,.fmau-host .fmau-stage-body>div>.fmau-item:first-child{border-top:0}
 .fmau-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:10px;padding:7px 14px;cursor:pointer;transition:background .12s;outline:none}
-.fmau-row.nocheck{grid-template-columns:minmax(0,1fr) auto}
+.fmau-row.nocheck,.fmau[data-chat-off] .fmau-row{grid-template-columns:minmax(0,1fr) auto}
 .fmau-row:hover{background:var(--fm-hover,#f8fafc)}
 .fmau-row:focus-visible{box-shadow:inset 0 0 0 2px var(--fmau-brand)}
 .fmau-item.open>.fmau-row{background:var(--fmau-soft);box-shadow:inset 3px 0 0 var(--primary,#d93025)}
@@ -212,6 +212,7 @@
 .fmau-switch input:checked+.fmau-switch-track::after{transform:translateX(14px)}
 .fmau-switch input:focus-visible+.fmau-switch-track{outline:2px solid var(--fmau-brand);outline-offset:2px}
 .fmau-check{position:relative;flex:0 0 auto;display:inline-grid;place-items:center;width:18px;height:18px;margin-top:1px;cursor:pointer}
+.fmau[data-chat-off] .fmau-check{display:none}
 .fmau-check input{position:absolute;z-index:1;inset:-4px;width:26px;height:26px;opacity:0;margin:0;cursor:pointer}
 .fmau-check span{width:16px;height:16px;border:1.5px solid var(--fm-border-strong,#c3c9d2);border-radius:5px;background:var(--fm-surface,#fff);display:grid;place-items:center;transition:background .12s,border-color .12s}
 .fmau-check input:checked+span{background:var(--primary,#d93025);border-color:var(--primary,#d93025)}
@@ -222,7 +223,7 @@
 .fmau-x>div{min-height:0;overflow:hidden}
 .fmau-x-pad{padding:4px 14px 14px 42px;opacity:0;transform:translateY(-4px);transition:opacity .2s ease,transform .26s var(--fmau-ease)}
 .fmau-item.open .fmau-x-pad{opacity:1;transform:none}
-.fmau-row.nocheck+.fmau-x .fmau-x-pad{padding-left:14px}
+.fmau-row.nocheck+.fmau-x .fmau-x-pad,.fmau[data-chat-off] .fmau-x-pad{padding-left:14px}
 .fmau-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px 18px;align-items:start}
 .fmau-sec{display:grid;gap:7px;min-width:0}
 .fmau-sec>h4{margin:0;font-size:10.5px;font-weight:750;letter-spacing:.05em;text-transform:uppercase;color:var(--fmau-muted)}
@@ -307,7 +308,7 @@
   .fmau-x-pad{padding-left:14px}
   .fmau-second{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 }
-@media(max-width:900px){.fmau-host .fmau-pane-switch{display:inline-flex}.fmau-wide-only{display:none!important}}
+@media(max-width:900px){.fmau-host .fmau-pane-switch{display:inline-flex}}
 @media(prefers-reduced-motion:reduce){.fmau-x,.fmau-x-pad,.fmau-fold-body,.fmau-fold .fmau-chev{transition:none}}
 `;
     document.head.appendChild(style);
@@ -485,8 +486,6 @@
         <button type="button" class="fmau-btn fmau-toggle fmau-missing" data-fmau-missing aria-pressed="false" title="${esc(L('missing_description', 'Missing a description'))}">${label('fa-circle-exclamation', L('missing_short', 'No description'))}<span class="fmau-count" data-fmau-missing-count>0</span></button>
         <button type="button" class="fmau-btn fmau-toggle" data-fmau-inactive aria-pressed="false" hidden title="${esc(L('inactive_hint', 'Automations for work your company does not run. They are left out unless you show them.'))}">${label('fa-eye-slash', L('inactive', 'Inactive'))}<span class="fmau-count" data-fmau-inactive-count>0</span></button>
         ${full ? `<span class="fmau-grow"></span>
-          ${assistantOn ? `<button type="button" class="fmau-btn fmau-pane-switch" data-fmau-chat-show>${label('fa-wand-magic-sparkles', L('ask_assistant', 'Ask the assistant'))}</button>
-          <button type="button" class="fmau-btn fmau-wide-only" data-fmau-chat-toggle aria-pressed="true" title="${esc(L('hide_conversation', 'Hide conversation'))}">${label('fa-comments', L('hide_conversation', 'Hide conversation'), 'fmau-chat-label')}</button>` : ''}
           <button type="button" class="fmau-btn primary" data-fmau-new aria-haspopup="menu" title="${esc(L('new', 'New automation'))}">${label('fa-plus', L('new', 'New automation'))}</button>` : ''}
       </div>
       <div class="fmau-body" data-fmau-body>
@@ -994,25 +993,21 @@
     $('[data-fmau-new]')?.addEventListener('click', (event) => newAutomation(event.currentTarget));
 
     // ---- The conversation: the page's assistant while the app is open ----
-    const chatOpen = () => !!workspace && workspace.element.dataset.chat !== 'hidden';
+    const chatOpen = () => !!workspace && workspace.element.dataset.chat !== 'hidden' && (!root.matchMedia?.('(max-width:900px)').matches || workspace.element.dataset.pane === 'chat');
     function setChatOpen(open, { remember = false } = {}){
       if (!workspace) return;
       workspace.setChatHidden(!open);
-      const button = $('[data-fmau-chat-toggle]');
-      if (button) {
-        button.setAttribute('aria-pressed', String(open));
-        const words = open ? L('hide_conversation', 'Hide conversation') : L('show_conversation', 'Show conversation');
-        button.title = words; const span = button.querySelector('.fmau-chat-label'); if (span) span.textContent = words;
-      }
+      // On a phone the conversation and the list take turns.
+      workspace.showChat(open && remember);
+      app.toggleAttribute('data-chat-off', !open && !options.selectable);
       if (remember) { try { localStorage.setItem('fmau:chat', open ? 'open' : 'closed'); } catch (_) {} }
       root.PlatformAssistant?.dock?.syncButton?.();
     }
-    $('[data-fmau-chat-toggle]')?.addEventListener('click', () => setChatOpen(!chatOpen(), { remember: true }));
-    $('[data-fmau-chat-show]')?.addEventListener('click', () => { setChatOpen(true); workspace.showChat(true); });
     function mountAssistant(){
       if (!workspace) return;
-      let closed = false; try { closed = localStorage.getItem('fmau:chat') === 'closed'; } catch (_) {}
-      setChatOpen(!closed);
+      // Closed until it is asked for, as everywhere else.
+      let open = false; try { open = localStorage.getItem('fmau:chat') === 'open'; } catch (_) {}
+      setChatOpen(open);
       // The top bar's assistant button is this conversation while the app is open (as in Stats and the price book).
       try { releaseDock = root.PlatformAssistant.dock?.host?.(app, { isOpen: chatOpen, toggle: () => setChatOpen(!chatOpen(), { remember: true }), setSide: () => {}, tray: true }) || null; } catch (_) { releaseDock = null; }
       // A back button above the conversation on a phone.
@@ -1020,7 +1015,7 @@
       back.type = 'button'; back.className = 'fmau-btn small fmau-pane-switch'; back.dataset.fmauChatBack = '';
       back.innerHTML = `<i class="fas fa-arrow-left" aria-hidden="true"></i>${esc(L('back_to_list', 'Automations'))}`;
       back.style.margin = '0 0 6px'; back.style.alignSelf = 'flex-start';
-      back.addEventListener('click', () => workspace.showChat(false));
+      back.addEventListener('click', () => setChatOpen(false, { remember: true }));
       workspace.chat.parentElement.insertBefore(back, workspace.chat);
       try {
         surface = workspace.mount({

@@ -4,7 +4,7 @@ window.FirstMateSettingsIndex = {
   "inputs": [
     [
       "libraries/apps/settings/company.js",
-      "2282f143c9ef216401ca3b6a8508b45c39d09818ac16bc5e6a5306f20775ab9f"
+      "a087543b1d25c71edab268408ee936546b0a314be71daf5f1d03b4999afe6df8"
     ],
     [
       "libraries/appointment-booking/settings.js",
@@ -111,24 +111,20 @@ window.FirstMateSettingsIndex = {
       "c219e6aaa5b36d838585b7fe8df7b8fc52d93939b9a4e8a0538708e40067d211"
     ],
     [
-      "libraries/apps/settings/automations.js",
-      "8fce3b4ef53d691033546ac7770ffbb4646af4a0fae49b620050614b2b3bafc2"
-    ],
-    [
       "libraries/apps/settings/channels.js",
       "b0120b6eebf595e90a5a799e12e6a96e3df7284cc6b7a8836d4c9f3a710a5143"
     ],
     [
+      "libraries/apps/settings/configuration.js",
+      "02af9502de68e2c0280f703645eec5f1dccc7c264114403a90f0f1870c12a3d0"
+    ],
+    [
       "libraries/apps/settings/connections.js",
-      "745ea21519431872063b9e9ab599fc2b2f8796c4f11005e42fae391970b41372"
+      "ea5cb5f01426b6b36a6884ef4ac7d69f46e91f8f3e34a45903cdca32a14ebd95"
     ],
     [
       "libraries/apps/settings/contacts.js",
       "7c689135026237ff955fcd5c5e2bad935aba4b95e8799c88e6ee1b884781a108"
-    ],
-    [
-      "libraries/apps/settings/crm.js",
-      "f8f554bed8c1707c5c61fb42efd7f309a87cf15986eedf97830bb3cba1e9211a"
     ],
     [
       "libraries/apps/settings/documents.js",
@@ -171,24 +167,12 @@ window.FirstMateSettingsIndex = {
       "951059f02186b17eccf5ea396fb42fa9c094bbf37ed96457d28104fc13c4235a"
     ],
     [
-      "libraries/custom-fields/firstmate-custom-fields.js",
-      "f9c71885489858ce537b4173f8b0a59f8d728b887e92f6df80f27bcc25703171"
-    ],
-    [
-      "libraries/insights/firstmate-insights.js",
-      "58326edc074b862d973f4d0dd12457651b520778f085bd5312a297a93edc5ddc"
-    ],
-    [
       "libraries/phone-features/app-download.js",
       "38d45a3d89451f45cbde7a1a9c2ad1ecfefcdf375e1e62c757cd8fef04d38e1e"
     ],
     [
       "libraries/platform-offline/offline-ui.js",
       "2da1e3057bb299f24e325510019344e33c67bd675ae54d705b1d74e02273a921"
-    ],
-    [
-      "libraries/platform-terminology/editor.js",
-      "ddb853b7713b2005bbffc6897f729e0270397809751485a30498a9e57016bf92"
     ],
     [
       "libraries/apps/canvassing/settings.js",
@@ -200,7 +184,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/comms/settings-messages.js",
-      "904126be66dd6d4b68fdb2111aa27c0ffb17b102f9b2048ebf8c95f7a7581606"
+      "5f2a53d379af4cd44700dbba1698fd76539a73e618a0187ec559365e13572e95"
     ],
     [
       "libraries/apps/comms/settings-phone.js",
@@ -324,16 +308,6 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": "[data-fmr-mask=\"\"]"
-    },
-    {
-      "section": "api_access",
-      "tab": "API & agents",
-      "view": "assistant",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Assistant",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-view=\"assistant\"]"
     },
     {
       "section": "api_access",
@@ -674,16 +648,6 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "heading",
       "selector": ""
-    },
-    {
-      "section": "api_access",
-      "tab": "API & agents",
-      "view": "sources",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Sources & deliveries",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-view=\"sources\"]"
     },
     {
       "section": "api_access",
@@ -1188,100 +1152,10 @@ window.FirstMateSettingsIndex = {
     {
       "section": "automations",
       "tab": "Automations",
-      "view": "",
-      "source": "libraries/apps/settings/automations.js",
-      "title": "Automation assistant Describe what should happen automatically — I'll set it up. Data & behavior New conversation",
-      "description": "Send",
-      "kind": "control",
-      "selector": "[data-au-input=\"\"]"
-    },
-    {
-      "section": "automations",
-      "tab": "Automations",
       "title": "Automations",
       "description": "Everything that happens automatically, in plain English, and the assistant to explain and change it.",
       "view": "",
       "kind": "section",
-      "selector": ""
-    },
-    {
-      "section": "automations",
-      "tab": "Automations",
-      "view": "",
-      "source": "libraries/apps/settings/automations.js",
-      "title": "Board color",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-au-create-color=\"\"]"
-    },
-    {
-      "section": "automations",
-      "tab": "Automations",
-      "view": "",
-      "source": "libraries/apps/settings/automations.js",
-      "title": "Board name",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-au-create-name=\"\"]"
-    },
-    {
-      "section": "automations",
-      "tab": "Automations",
-      "view": "",
-      "source": "libraries/apps/settings/automations.js",
-      "title": "Boards & automations",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "automations",
-      "tab": "Automations",
-      "view": "",
-      "source": "libraries/apps/settings/automations.js",
-      "title": "Create a board",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "automations",
-      "tab": "Automations",
-      "view": "",
-      "source": "libraries/apps/settings/automations.js",
-      "title": "Live preview",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "automations",
-      "tab": "Automations",
-      "view": "",
-      "source": "libraries/apps/settings/automations.js",
-      "title": "Short description",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-au-create-description=\"\"]"
-    },
-    {
-      "section": "automations",
-      "tab": "Automations",
-      "view": "",
-      "source": "libraries/apps/settings/automations.js",
-      "title": "Use",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-au-icon-input=\"\"]"
-    },
-    {
-      "section": "automations",
-      "tab": "Automations",
-      "view": "",
-      "source": "libraries/apps/settings/automations.js",
-      "title": "Which projects do you want to automate",
-      "description": "",
-      "kind": "heading",
       "selector": ""
     },
     {
@@ -1795,312 +1669,12 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "calls",
-      "tab": "Call Lists",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/crm.js",
-      "title": "After the final step",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-follow-policy-after=\"\"]"
-    },
-    {
-      "section": "calls",
-      "tab": "Call Lists",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/crm.js",
-      "title": "Amount",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-follow-quick-field=\"amount\"]"
-    },
-    {
-      "section": "calls",
-      "tab": "Call Lists",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/crm.js",
-      "title": "Attempt sequence",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "calls",
-      "tab": "Call Lists",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/crm.js",
-      "title": "Automatic contact cadence",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "calls",
-      "tab": "Call Lists",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/crm.js",
-      "title": "Behavior",
-      "description": "",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "calls",
-      "tab": "Call Lists",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/crm.js",
-      "title": "Button label",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-follow-quick-field=\"label\"]"
-    },
-    {
-      "section": "calls",
-      "tab": "Call Lists",
-      "title": "Call Lists",
-      "description": "Configure call lists, assignments, follow-ups, and outcomes.",
+      "tab": "Follow-ups",
+      "title": "Follow-ups",
+      "description": "When nobody answers, call back choices and how a call went.",
       "view": "",
       "kind": "section",
       "selector": ""
-    },
-    {
-      "section": "calls",
-      "tab": "Call Lists",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/crm.js",
-      "title": "Call type",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-call-field=\"kind\"]"
-    },
-    {
-      "section": "calls",
-      "tab": "Call Lists",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/crm.js",
-      "title": "Completion outcomes",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "calls",
-      "tab": "Call Lists",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/crm.js",
-      "title": "Confirming work orders",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "calls",
-      "tab": "Call Lists",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/crm.js",
-      "title": "Default time (optional)",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-follow-field=\"default_time\"]"
-    },
-    {
-      "section": "calls",
-      "tab": "Call Lists",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/crm.js",
-      "title": "Default to-do title",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-follow-field=\"default_title\"]"
-    },
-    {
-      "section": "calls",
-      "tab": "Call Lists",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/crm.js",
-      "title": "Description",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-call-field=\"description\"]"
-    },
-    {
-      "section": "calls",
-      "tab": "Call Lists",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/crm.js",
-      "title": "Enabled",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-follow-policy-enabled=\"\"]"
-    },
-    {
-      "section": "calls",
-      "tab": "Call Lists",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/crm.js",
-      "title": "Follow-up behavior",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "calls",
-      "tab": "Call Lists",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/crm.js",
-      "title": "Follow-up button",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-follow-policy-trigger=\"manual_follow_up\"]"
-    },
-    {
-      "section": "calls",
-      "tab": "Call Lists",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/crm.js",
-      "title": "List key",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-call-field=\"key\"]"
-    },
-    {
-      "section": "calls",
-      "tab": "Call Lists",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/crm.js",
-      "title": "List name",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-call-field=\"title\"]"
-    },
-    {
-      "section": "calls",
-      "tab": "Call Lists",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/crm.js",
-      "title": "New call list",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "calls",
-      "tab": "Call Lists",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/crm.js",
-      "title": "No answer",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-follow-policy-trigger=\"no_answer\"]"
-    },
-    {
-      "section": "calls",
-      "tab": "Call Lists",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/crm.js",
-      "title": "Off",
-      "description": "",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "calls",
-      "tab": "Call Lists",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/crm.js",
-      "title": "Outcome label",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-follow-outcome-field=\"label\"]"
-    },
-    {
-      "section": "calls",
-      "tab": "Call Lists",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/crm.js",
-      "title": "Quick reschedule options",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "calls",
-      "tab": "Call Lists",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/crm.js",
-      "title": "Sales pipeline",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "calls",
-      "tab": "Call Lists",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/crm.js",
-      "title": "Step label",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-follow-policy-field=\"label\"]"
-    },
-    {
-      "section": "calls",
-      "tab": "Call Lists",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/crm.js",
-      "title": "Terminology",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-follow-field=\"label\"]"
-    },
-    {
-      "section": "calls",
-      "tab": "Call Lists",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/crm.js",
-      "title": "The sales pipeline is now a scope template",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "calls",
-      "tab": "Call Lists",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/crm.js",
-      "title": "Toggle list status",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-call-active=\"\"]"
-    },
-    {
-      "section": "calls",
-      "tab": "Call Lists",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/crm.js",
-      "title": "Unit",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-follow-quick-field=\"unit\"]"
-    },
-    {
-      "section": "calls",
-      "tab": "Call Lists",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/crm.js",
-      "title": "Voicemail",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-follow-policy-trigger=\"voicemail\"]"
-    },
-    {
-      "section": "calls",
-      "tab": "Call Lists",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/crm.js",
-      "title": "Wait",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-follow-policy-field=\"amount\"]"
     },
     {
       "section": "canvassing",
@@ -3881,81 +3455,122 @@ window.FirstMateSettingsIndex = {
       "section": "configuration",
       "tab": "Configuration",
       "view": "terminology",
-      "source": "libraries/platform-terminology/editor.js",
-      "title": "↺",
-      "description": "Use inherited wording",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "configuration",
-      "tab": "Configuration",
-      "view": "insights",
-      "source": "libraries/insights/firstmate-insights.js",
-      "title": "Add the Insights agent",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "All words",
       "description": "",
-      "kind": "control",
-      "selector": "[data-insights-agent=\"\"]"
-    },
-    {
-      "section": "configuration",
-      "tab": "Configuration",
-      "view": "apps",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Apps",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-configuration-view=\"apps\"]"
-    },
-    {
-      "section": "configuration",
-      "tab": "Configuration",
-      "view": "terminology",
-      "source": "libraries/platform-terminology/editor.js",
-      "title": "Ask FirstMate about terminology",
-      "description": "",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "configuration",
-      "tab": "Configuration",
-      "view": "insights",
-      "source": "libraries/insights/firstmate-insights.js",
-      "title": "Ask the Insights agent",
-      "description": "",
-      "kind": "control",
-      "selector": ""
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_words_all",
+        "All words"
+      ]
     },
     {
       "section": "configuration",
       "tab": "Configuration",
       "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
-      "title": "Calculate from published variables",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "An answer is needed",
       "description": "",
       "kind": "control",
-      "selector": "[name=\"published_calculation\"]"
+      "selector": "[data-path=\"required\"]",
+      "translation": [
+        "app-settings",
+        "conf_required",
+        "An answer is needed"
+      ]
     },
     {
       "section": "configuration",
       "tab": "Configuration",
-      "view": "celebrations",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Celebrations",
+      "view": "custom_fields",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Answer",
       "description": "",
-      "kind": "view",
-      "selector": "[data-configuration-view=\"celebrations\"]"
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_type",
+        "Answer"
+      ]
     },
     {
       "section": "configuration",
       "tab": "Configuration",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "view": "custom_fields",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Can be used in formulas",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"formula_available\"]",
+      "translation": [
+        "app-settings",
+        "conf_in_sums",
+        "Can be used in formulas"
+      ]
+    },
+    {
+      "section": "configuration",
+      "tab": "Configuration",
+      "view": "extras",
+      "source": "libraries/apps/settings/configuration.js",
       "title": "Celebrations",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_party",
+        "Celebrations"
+      ]
+    },
+    {
+      "section": "configuration",
+      "tab": "Configuration",
+      "view": "extras",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Celebrations and insights",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "celebrations sounds confetti ding party insights recommendations tips",
+      "translation": [
+        "app-settings",
+        "conf_extras",
+        "Celebrations and insights"
+      ]
+    },
+    {
+      "section": "configuration",
+      "tab": "Configuration",
+      "view": "terminology",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Changed",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_words_changed",
+        "Changed"
+      ]
+    },
+    {
+      "section": "configuration",
+      "tab": "Configuration",
+      "view": "custom_fields",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Choices",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_choices",
+        "Choices"
+      ]
     },
     {
       "section": "configuration",
@@ -3969,422 +3584,680 @@ window.FirstMateSettingsIndex = {
     {
       "section": "configuration",
       "tab": "Configuration",
-      "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
-      "title": "Cover photo",
+      "view": "projects",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Confirmed",
       "description": "",
       "kind": "control",
-      "selector": "[data-key=\"cover_photo\"]"
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_confirm",
+        "Confirmed"
+      ]
     },
     {
       "section": "configuration",
       "tab": "Configuration",
       "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
+      "source": "libraries/apps/settings/configuration.js",
       "title": "Currency",
       "description": "",
       "kind": "control",
-      "selector": "[name=\"currency\"]"
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_currency",
+        "Currency"
+      ]
+    },
+    {
+      "section": "configuration",
+      "tab": "Configuration",
+      "view": "projects",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Currency",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_currency",
+        "Currency"
+      ]
     },
     {
       "section": "configuration",
       "tab": "Configuration",
       "view": "custom_fields",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Custom Fields",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Custom fields",
       "description": "",
       "kind": "view",
-      "selector": "[data-configuration-view=\"custom_fields\"]"
+      "selector": "",
+      "keywords": "custom fields extra information project contact user company organization dropdown choices formula calculated required",
+      "translation": [
+        "app-settings",
+        "conf_fields",
+        "Custom fields"
+      ]
     },
     {
       "section": "configuration",
       "tab": "Configuration",
       "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
-      "title": "Employer",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Example answer",
       "description": "",
       "kind": "control",
-      "selector": "[data-key=\"relationships.employer\"]"
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_example",
+        "Example answer"
+      ]
     },
     {
       "section": "configuration",
       "tab": "Configuration",
       "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
-      "title": "Field name",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Filled in from other data",
       "description": "",
       "kind": "control",
-      "selector": "[name=\"label\"]"
+      "selector": "[data-path=\"worked\"]",
+      "translation": [
+        "app-settings",
+        "conf_worked",
+        "Filled in from other data"
+      ]
     },
     {
       "section": "configuration",
       "tab": "Configuration",
-      "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
-      "title": "Field settings Name, type, and validation",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "configuration",
-      "tab": "Configuration",
-      "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
-      "title": "Field type",
+      "view": "",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Find a word",
       "description": "",
       "kind": "control",
-      "selector": "[name=\"type\"]"
+      "selector": "[data-find=\"\"]"
     },
     {
       "section": "configuration",
       "tab": "Configuration",
       "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
+      "source": "libraries/apps/settings/configuration.js",
       "title": "Formula",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_formula",
+        "Formula"
+      ]
     },
     {
       "section": "configuration",
       "tab": "Configuration",
       "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
-      "title": "Formula Use another numeric field’s key inside double braces. Basic arithmetic and parentheses are supported.",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Has to match",
       "description": "",
       "kind": "control",
-      "selector": "[name=\"formula\"]"
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_pattern",
+        "Has to match"
+      ]
     },
     {
       "section": "configuration",
       "tab": "Configuration",
       "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
-      "title": "Helpful description (optional)",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"description\"]"
-    },
-    {
-      "section": "configuration",
-      "tab": "Configuration",
-      "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
+      "source": "libraries/apps/settings/configuration.js",
       "title": "Hint",
       "description": "",
       "kind": "control",
-      "selector": "[name=\"description\"]"
-    },
-    {
-      "section": "configuration",
-      "tab": "Configuration",
-      "view": "insights",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Insights",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-configuration-view=\"insights\"]"
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_hint",
+        "Hint"
+      ]
     },
     {
       "section": "configuration",
       "tab": "Configuration",
       "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
-      "title": "JSON Schema",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "How it works",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_behaves",
+        "How it works"
+      ]
+    },
+    {
+      "section": "configuration",
+      "tab": "Configuration",
+      "view": "custom_fields",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "In use",
       "description": "",
       "kind": "control",
-      "selector": "[name=\"schema\"]"
+      "selector": "[data-path=\"enabled\"]",
+      "translation": [
+        "app-settings",
+        "conf_enabled",
+        "In use"
+      ]
+    },
+    {
+      "section": "configuration",
+      "tab": "Configuration",
+      "view": "extras",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Insights",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_insights",
+        "Insights"
+      ]
     },
     {
       "section": "configuration",
       "tab": "Configuration",
       "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Kept but never shown",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"background_only\"]",
+      "translation": [
+        "app-settings",
+        "conf_background",
+        "Kept but never shown"
+      ]
+    },
+    {
+      "section": "configuration",
+      "tab": "Configuration",
+      "view": "custom_fields",
+      "source": "libraries/apps/settings/configuration.js",
       "title": "Key",
       "description": "",
       "kind": "control",
-      "selector": "[name=\"path\"]"
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_key",
+        "Key"
+      ]
     },
     {
       "section": "configuration",
       "tab": "Configuration",
-      "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
-      "title": "Maximum",
+      "view": "",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Key",
       "description": "",
       "kind": "control",
-      "selector": "[name=\"max\"]"
+      "selector": "[data-key=\"\"]"
     },
     {
       "section": "configuration",
       "tab": "Configuration",
       "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
-      "title": "Media",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Limits",
       "description": "",
-      "kind": "control",
-      "selector": ""
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_limits",
+        "Limits"
+      ]
     },
     {
       "section": "configuration",
       "tab": "Configuration",
       "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
-      "title": "Minimum",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"min\"]"
-    },
-    {
-      "section": "configuration",
-      "tab": "Configuration",
-      "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
+      "source": "libraries/apps/settings/configuration.js",
       "title": "Name",
       "description": "",
       "kind": "control",
-      "selector": "[data-fm-cf-kv-key=\"\"]"
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_name",
+        "Name"
+      ]
+    },
+    {
+      "section": "configuration",
+      "tab": "Configuration",
+      "view": "projects",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Name",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_name",
+        "Name"
+      ]
+    },
+    {
+      "section": "configuration",
+      "tab": "Configuration",
+      "view": "projects",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Named after",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_title",
+        "Named after"
+      ]
+    },
+    {
+      "section": "configuration",
+      "tab": "Configuration",
+      "view": "custom_fields",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Nobody types in it",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"read_only\"]",
+      "translation": [
+        "app-settings",
+        "conf_read_only",
+        "Nobody types in it"
+      ]
     },
     {
       "section": "configuration",
       "tab": "Configuration",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Off",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "None",
       "description": "",
       "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "configuration",
-      "tab": "Configuration",
-      "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
-      "title": "Off / On",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-fm-cf-type=\"toggle\"]"
-    },
-    {
-      "section": "configuration",
-      "tab": "Configuration",
-      "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
-      "title": "Placeholder or toggle wording (optional)",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"placeholder\"]"
-    },
-    {
-      "section": "configuration",
-      "tab": "Configuration",
-      "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
-      "title": "Private",
-      "description": "Only people who manage company settings can see it",
-      "kind": "control",
-      "selector": "[name=\"private\"]"
-    },
-    {
-      "section": "configuration",
-      "tab": "Configuration",
-      "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
-      "title": "Profile photo",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-key=\"profile_photo\"]"
-    },
-    {
-      "section": "configuration",
-      "tab": "Configuration",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Project Titles",
-      "description": "",
-      "kind": "heading",
       "selector": ""
     },
     {
       "section": "configuration",
       "tab": "Configuration",
       "view": "projects",
-      "source": "libraries/apps/settings/company.js",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Open beside a project",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_tray",
+        "Open beside a project"
+      ]
+    },
+    {
+      "section": "configuration",
+      "tab": "Configuration",
+      "view": "custom_fields",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Permission to change",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_write",
+        "Permission to change"
+      ]
+    },
+    {
+      "section": "configuration",
+      "tab": "Configuration",
+      "view": "custom_fields",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Permission to read",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_read",
+        "Permission to read"
+      ]
+    },
+    {
+      "section": "configuration",
+      "tab": "Configuration",
+      "view": "custom_fields",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Preview",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_preview",
+        "Preview"
+      ]
+    },
+    {
+      "section": "configuration",
+      "tab": "Configuration",
+      "view": "custom_fields",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Private",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"private\"]",
+      "translation": [
+        "app-settings",
+        "conf_private",
+        "Private"
+      ]
+    },
+    {
+      "section": "configuration",
+      "tab": "Configuration",
+      "view": "custom_fields",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Project scopes",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_scopes",
+        "Project scopes"
+      ]
+    },
+    {
+      "section": "configuration",
+      "tab": "Configuration",
+      "view": "projects",
+      "source": "libraries/apps/settings/configuration.js",
       "title": "Projects",
       "description": "",
       "kind": "view",
-      "selector": "[data-configuration-view=\"projects\"]"
+      "selector": "",
+      "keywords": "project title name header details pills tray notes default work order confirm completion priority fields",
+      "translation": [
+        "app-settings",
+        "conf_projects",
+        "Projects"
+      ]
     },
     {
       "section": "configuration",
       "tab": "Configuration",
-      "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
-      "title": "Read only",
-      "description": "People can see the value and cannot change it",
+      "view": "extras",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Questions can be asked in one",
+      "description": "",
       "kind": "control",
-      "selector": "[name=\"read_only\"]"
+      "selector": "[data-path=\"agent_enabled\"]",
+      "translation": [
+        "app-settings",
+        "conf_insights_ask",
+        "Questions can be asked in one"
+      ]
+    },
+    {
+      "section": "configuration",
+      "tab": "Configuration",
+      "view": "extras",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Recommendations",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"enabled\"]",
+      "translation": [
+        "app-settings",
+        "conf_insights_on",
+        "Recommendations"
+      ]
     },
     {
       "section": "configuration",
       "tab": "Configuration",
       "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
-      "title": "Recording",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Shape",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_shape",
+        "Shape"
+      ]
     },
     {
       "section": "configuration",
       "tab": "Configuration",
       "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
-      "title": "Required",
-      "description": "A value must be entered when this record’s fields are saved",
-      "kind": "control",
-      "selector": "[name=\"required\"]"
-    },
-    {
-      "section": "configuration",
-      "tab": "Configuration",
-      "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
-      "title": "Retiring (0)",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "configuration",
-      "tab": "Configuration",
-      "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
-      "title": "Several",
-      "description": "Let people choose more than one",
-      "kind": "control",
-      "selector": "[name=\"many\"]"
-    },
-    {
-      "section": "configuration",
-      "tab": "Configuration",
-      "view": "insights",
-      "source": "libraries/insights/firstmate-insights.js",
-      "title": "Show Insights",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Show beside the measurements",
       "description": "",
       "kind": "control",
-      "selector": "[data-insights-enabled=\"\"]"
+      "selector": "[data-path=\"show_in_scope\"]",
+      "translation": [
+        "app-settings",
+        "conf_show_scope",
+        "Show beside the measurements"
+      ]
+    },
+    {
+      "section": "configuration",
+      "tab": "Configuration",
+      "view": "projects",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Shown as",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_as",
+        "Shown as"
+      ]
+    },
+    {
+      "section": "configuration",
+      "tab": "Configuration",
+      "view": "projects",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Shows",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_from",
+        "Shows"
+      ]
+    },
+    {
+      "section": "configuration",
+      "tab": "Configuration",
+      "view": "extras",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Sounds and effects",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_party_on",
+        "Sounds and effects"
+      ]
     },
     {
       "section": "configuration",
       "tab": "Configuration",
       "view": "terminology",
-      "source": "libraries/platform-terminology/editor.js",
-      "title": "Sort terminology",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Tabs, pages and buttons",
       "description": "",
-      "kind": "control",
-      "selector": "[data-sort=\"\"]"
-    },
-    {
-      "section": "configuration",
-      "tab": "Configuration",
-      "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
-      "title": "Spouse",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-key=\"relationships.spouse\"]"
-    },
-    {
-      "section": "configuration",
-      "tab": "Configuration",
-      "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
-      "title": "Step",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"step\"]"
-    },
-    {
-      "section": "configuration",
-      "tab": "Configuration",
-      "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
-      "title": "Structure",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"schema\"]"
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_words_places",
+        "Tabs, pages and buttons"
+      ]
     },
     {
       "section": "configuration",
       "tab": "Configuration",
       "view": "terminology",
-      "source": "libraries/apps/settings/company.js",
+      "source": "libraries/apps/settings/configuration.js",
       "title": "Terminology",
       "description": "",
       "kind": "view",
-      "selector": "[data-configuration-view=\"terminology\"]"
+      "selector": "",
+      "keywords": "terminology wording rename labels what things are called names translate language project customer crew",
+      "translation": [
+        "app-settings",
+        "conf_words",
+        "Terminology"
+      ]
     },
     {
       "section": "configuration",
       "tab": "Configuration",
-      "view": "terminology",
-      "source": "libraries/platform-terminology/editor.js",
-      "title": "Terminology language",
+      "view": "extras",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Try one",
       "description": "",
       "kind": "control",
-      "selector": "[data-locale=\"\"]"
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_party_try",
+        "Try one"
+      ]
     },
     {
       "section": "configuration",
       "tab": "Configuration",
-      "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
-      "title": "Title",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"label\"]"
-    },
-    {
-      "section": "configuration",
-      "tab": "Configuration",
-      "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
-      "title": "Type",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"type\"]"
-    },
-    {
-      "section": "configuration",
-      "tab": "Configuration",
-      "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
-      "title": "Untitled field *",
+      "view": "projects",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Under the name",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_quick",
+        "Under the name"
+      ]
     },
     {
       "section": "configuration",
       "tab": "Configuration",
       "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
+      "source": "libraries/apps/settings/configuration.js",
       "title": "Used on",
       "description": "",
       "kind": "control",
-      "selector": "[name=\"entity\"]"
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_used_on",
+        "Used on"
+      ]
     },
     {
       "section": "configuration",
       "tab": "Configuration",
       "view": "custom_fields",
-      "source": "libraries/custom-fields/firstmate-custom-fields.js",
+      "source": "libraries/apps/settings/configuration.js",
       "title": "Value",
       "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_value",
+        "Value"
+      ]
+    },
+    {
+      "section": "configuration",
+      "tab": "Configuration",
+      "view": "custom_fields",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Which ones",
+      "description": "",
       "kind": "control",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_scopes_which",
+        "Which ones"
+      ]
+    },
+    {
+      "section": "configuration",
+      "tab": "Configuration",
+      "view": "custom_fields",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Width",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_width",
+        "Width"
+      ]
+    },
+    {
+      "section": "configuration",
+      "tab": "Configuration",
+      "view": "projects",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "With no value",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_when_empty",
+        "With no value"
+      ]
+    },
+    {
+      "section": "configuration",
+      "tab": "Configuration",
+      "view": "projects",
+      "source": "libraries/apps/settings/configuration.js",
+      "title": "Work orders",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "conf_orders",
+        "Work orders"
+      ]
     },
     {
       "section": "connections",
@@ -10792,9 +10665,9 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "sms",
-      "tab": "Phone Settings",
-      "title": "Phone Settings",
-      "description": "Manage phone lines, voicemail, routing, messaging, and tracking numbers.",
+      "tab": "Texts",
+      "title": "Texts",
+      "description": "Registering the company's number with the carriers.",
       "view": "",
       "kind": "section",
       "selector": ""

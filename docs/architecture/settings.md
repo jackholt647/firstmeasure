@@ -24,6 +24,11 @@ A category gets its content in one of four ways:
   pages are in a file of their own is one line in `KIT_FILES` (category -> file): the file is read when the category is first
   opened and makes `FirstMateSettingsKit.create({ id:'<category>' })`; the shell needs nothing else, and settings search
   reads the pages from the file. My Settings and AI Agents are `apps/settings/personal.js`.
+  The settings of an app that has no code of its own for them (Channels, Contacts, Documents, Equipment, Reports, Checklists,
+  Canvassing, Configuration, …) are in the `APPS` table of `settings-kit/apps.js`: `FirstMateAppSettings.load(id)` reads them,
+  `.open(id, page)` is the gear, and `APP_SETTINGS` in `company.js` lists the ones Settings shows. It also has what those pages
+  share: `adder` (a line that adds one), `sortable`, `swatches` and `save` (a published action).
+  A company without the Communications app has two of its pages by themselves, with `mount({ only })`: Follow-ups and Texts.
 - **A kit-styled pane** (`.fmst.is-pane`): Company, Billing, Storage, Domains and App download keep their own code for reading
   and saving and draw the kit's groups and rows. Its `data-size` follows the width like a kit app's.
 - **A page that fills the space** and scrolls in its own parts (`FILL_SECTIONS`): the price book, material calculations,
@@ -72,10 +77,11 @@ screen and is not saved.
 Notification choices changed on another page or by the assistant arrive as the `notifications.settings` realtime event, sent by
 the writers themselves; an open page updates only the rows that differ.
 
-What a page saves is a published action the assistant has as well; settings never have an AI button of their own.
+What a page saves is a published action the assistant has as well; settings never have an AI button or a conversation of their
+own. Configuration's are `configuration.settings.*`, `configuration.words.*` and `configuration.field*.*`.
 [Settings search](settings-search.md) reads the source of the pages, so a new way of declaring them needs its reader in
 `public/v1/scripts/settings-search-index.mjs`.
 
-Run `tests/settings-layout-contract.test.mjs`, `tests/comms-settings-browser.test.mjs`,
+Run `tests/settings-layout-contract.test.mjs`, `tests/configuration-settings-browser.test.mjs`, `tests/app-settings-publication.test.ts`, `tests/comms-settings-browser.test.mjs`,
 `tests/finance-settings-browser.test.mjs`, `tests/crm-settings-browser.test.mjs`, `tests/personal-settings-browser.test.mjs`, `tests/scopes-settings-browser.test.mjs`, `tests/scopes-publication.test.ts` and `tests/settings-search-engine-browser.test.mjs` in `public/v1`, and
 `tests/app-settings-window.test.mjs`, for changes here.

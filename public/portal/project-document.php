@@ -25,7 +25,6 @@ const PORTAL_PROJECT_DOCUMENT_SKIPS = [
     'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js',
     // Editors and website tools no project tab opens in its own document. (web-widgets and portal-widgets stay: they
     // register document widget kinds the Docs tab's covers and the document editor draw.)
-    'libraries/platform-terminology/editor.js',
     'libraries/websites-api/',
     'libraries/domains-api/',
     'libraries/platform-widgets/forms-widgets.js',

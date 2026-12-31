@@ -2501,7 +2501,6 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/platform-scheduling/platform-scheduling.js?v=<?= portalAssetVersion('../libraries/platform-scheduling/platform-scheduling.js') ?>"></script>
   <script src="../libraries/platform-language/platform-language.js?v=<?= portalAssetVersion('../libraries/platform-language/platform-language.js') ?>"></script>
   <script src="../libraries/platform-terminology/platform-terminology.js?v=<?= portalAssetVersion('../libraries/platform-terminology/platform-terminology.js') ?>"></script>
-  <script src="../libraries/platform-terminology/editor.js?v=<?= portalAssetVersion('../libraries/platform-terminology/editor.js') ?>"></script>
   <script src="../libraries/platform-schedule-view/platform-schedule-view.js?v=<?= portalAssetVersion('../libraries/platform-schedule-view/platform-schedule-view.js') ?>"></script>
   <script src="../libraries/platform-schedule-view/schedule-header.js?v=<?= portalAssetVersion('../libraries/platform-schedule-view/schedule-header.js') ?>"></script>
   <script src="../libraries/firstmeasure-api/firstmeasure-api.js?v=<?= portalAssetVersion('../libraries/firstmeasure-api/firstmeasure-api.js') ?>"></script>
@@ -2695,7 +2694,6 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/apps/help/app.js?v=<?= portalAssetVersion('../libraries/apps/help/app.js') ?>"></script>
   <!--<script src="../libraries/apps/tutorial/app.js?v=<?= portalAssetVersion('../libraries/apps/tutorial/app.js') ?>"></script>-->
   <?php if ($platformExpandedAssets): ?>
-  <script src="../libraries/apps/settings/crm.js?v=<?= portalAssetVersion('../libraries/apps/settings/crm.js') ?>"></script>
   <script src="../libraries/apps/settings/automations.js?v=<?= portalAssetVersion('../libraries/apps/settings/automations.js') ?>"></script>
   <script src="../libraries/apps/automations/app.js?v=<?= portalAssetVersion('../libraries/apps/automations/app.js') ?>"></script>
   <script src="../libraries/apps/settings/scope-events.js?v=<?= portalAssetVersion('../libraries/apps/settings/scope-events.js') ?>"></script>

@@ -1983,10 +1983,13 @@ export const registerMessagingApi: FastifyPluginAsync = async (app) => {
     const orgId = param(request.params, "orgId");
     const ctx = await requireSmsSettingsAccess(request, orgId);
     const organization = await ensureMessagingOrganization(orgId);
-    const [profiles, contact] = await Promise.all([listSmsComplianceProfiles(organization.id), smsOrganizationContact(orgId, ctx.branchId || "default")]);
+    const { phoneRegistration } = await import("../comms/setup.js"), { developmentCallStatus } = await import("../comms/calls/development.js");
+    const [profiles, contact, development] = await Promise.all([listSmsComplianceProfiles(organization.id), smsOrganizationContact(orgId, ctx.branchId || "default"), developmentCallStatus(orgId)]);
     return {
       ok: true,
       organization: { ...publicMessagingOrganization(organization), contact },
+      // Where the registration stands, in one word (none, draft, submitted, approved, attention), as Communications says it.
+      registration: await phoneRegistration(orgId, development),
       profiles: profiles.map((profile) => publicSmsComplianceProfile({
         ...profile,
         validation: profileValidation(profile)

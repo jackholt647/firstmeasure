@@ -222,7 +222,7 @@ all (the default) or each line (`labor-completion.settings`, saved with
 `labor-completion.settings.save`, which needs `manage_company_settings`; kept in
 the default branch's `work_completion` module). Pay out and Closeout both use
 it as the widget's `method`. Its home is **Settings › Configuration ›
-Projects** (“Confirming work orders”, `apps/settings/crm.js`), shown with
+Projects** (“Work orders”, `apps/settings/configuration.js`), shown with
 Materials on and company settings access, and saved as soon as it is chosen;
 the **Confirm by** choice in Pay out changes the same setting.
 

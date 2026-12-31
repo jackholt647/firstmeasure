@@ -87,41 +87,35 @@ test('lead import is a grid of source tiles: sample data, turning a switch on in
 });
 
 
-test('lead workspace fits the settings shell with the real shared assistant',async()=>{
+test('lead sources fill the settings page with no conversation of their own; setting one up asks the page\'s assistant',async()=>{
  const browser=await chromium.launch({executablePath:CHROME,headless:true});
  try{
   const page=await browser.newPage({viewport:{width:1360,height:900}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
   const companySource=await readFile(new URL('../../libraries/apps/settings/company.js',import.meta.url),'utf8');
   const companyCss=companySource.match(/injectCSS\('company_settings', `([\s\S]*?)`\);/)[1];
   const kitCss=await readFile(new URL('../../libraries/settings-kit/kit.css',import.meta.url),'utf8');
-  const inboxTemplate=companySource.slice(companySource.indexOf('panelEmail.innerHTML = `',companySource.indexOf('const renderEmail = ()'))).split('`;')[0].replace('panelEmail.innerHTML = `','');
-  const inboxHtml=Function('flags','email','leadSettings','escapeHtml','globalThis','return `'+inboxTemplate+'`;')({email:true},'leads+example-branch@inbound.1m8.ai',{enabled:true},value=>String(value),{});
   await page.route('http://lead-layout.test/**',async route=>{
    const p=new URL(route.request().url()).pathname;
-   if(p==='/fonts.css'||p.startsWith('/fonts/')||p.startsWith('/images/'))return route.fulfill({contentType:p.endsWith('.css')?'text/css':p.endsWith('.png')?'image/png':'application/octet-stream',body:await readFile(new URL('../../'+p.slice(1),import.meta.url))});
+   if(p.startsWith('/images/'))return route.fulfill({contentType:'image/png',body:await readFile(new URL('../../'+p.slice(1),import.meta.url))});
    if(p.startsWith('/libraries/'))return route.fulfill({contentType:p.endsWith('.svg')?'image/svg+xml':'application/javascript',body:await readFile(new URL('../../libraries/'+p.slice(11),import.meta.url),'utf8')});
-   if(p.startsWith('/v1/'))return route.fulfill({contentType:'application/json',body:JSON.stringify(p.endsWith('/conversation')?{thread:{id:'lead-thread',subject_id:'connection:setup'}}:p.endsWith('/data/read')?{status:'ready',value:{sources:SOURCES}}:p.endsWith('/connections')?{connections:[]}:{items:[],next:null})});
-   return route.fulfill({contentType:'text/html',body:`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css"><link rel="stylesheet" href="/fonts.css"><style>body{margin:0;height:100dvh;font:14px Poppins,system-ui;--primary:#d93025;--primary-readable:#d93025}${kitCss}${companyCss}.cs-layout{display:block!important}.cs-main{height:100%}@media(max-width:820px){#tab_company_settings{box-sizing:border-box;padding:12px}}</style><main id="tab_company_settings" data-cs-tab="lead_import"><div class="cs-wrap" data-fill><div class="cs-layout"><div class="cs-main"><div class="cs-card"><section id="csPaneLeadImport" class="cs-pane active"><div id="liPanelEmail" class="li-panel active">${inboxHtml}</div></div></section></div></div></div></div></main>`});
+   if(p.startsWith('/v1/'))return route.fulfill({contentType:'application/json',body:JSON.stringify(p.endsWith('/data/read')?{status:'ready',value:{sources:SOURCES}}:p.endsWith('/connections')?{connections:[]}:{items:[],next:null})});
+   return route.fulfill({contentType:'text/html',body:`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>*{box-sizing:border-box}body{margin:0;height:100dvh;font:14px system-ui;--primary:#d93025;--primary-readable:#d93025}${kitCss}${companyCss}.cs-layout{display:block!important}.cs-main{height:100%}</style><main id="tab_company_settings" style="height:100dvh"><div class="cs-wrap" data-fill style="height:100%"><div class="cs-layout" style="height:100%"><div class="cs-main"><div class="cs-card" style="height:100%"><section id="csPaneLeadImport" class="cs-pane active"><div data-lead-sources-panel></div></section></div></div></div></div></main>`});
   });
   await page.goto('http://lead-layout.test/');
-  await page.evaluate(()=>{window.__APP={userOrgId:'org'};window.Portal={};window.PlatformAPI={appFlags:{has:()=>true}};window.AssistantAPI={thread:async()=>({thread:{id:'lead-thread',subject_id:'connection:setup'},messages:[]})};});
-  for(const name of ['window-manager/window-manager.js','platform-assistant/platform-assistant.js','platform-ui/platform-ui.js','apps/settings/connections.js'])await page.addScriptTag({url:'/libraries/'+name});
-  await page.evaluate(async()=>{window.controller=await FirstMateConnections.mountLeadSources(document.querySelector('[data-lead-sources-panel]'),{orgId:'org',inboxElement:document.querySelector('#liPanelEmail>.cs-row')});});
-  await page.locator('.ic-chat [data-fma=input]').waitFor();
-  await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(350);
-  await page.evaluate(async()=>{const reference=document.createElement('div');reference.id='reference-assistant';reference.style='position:absolute;left:-2000px;width:600px;height:800px';document.body.append(reference);window.referenceAssistant=PlatformAssistant.mountSurface(reference,{orgId:'org',loadContext:async()=>({main_thread:{id:'reference'},threads:[{id:'reference'}],agents:[],dashboard:[]})});await window.referenceAssistant.ready;});
-  const appearance=await page.evaluate(()=>{const props=['borderRadius','padding','width','height','fontSize','fontWeight','borderWidth','backgroundColor','textAlign','flexDirection'];return ['.fma-icon-btn','.fma-compose-icon','.fma-send','[data-fma=input]','.fma-welcome','.fma-suggests'].map(selector=>{const actual=getComputedStyle(document.querySelector('.ic-chat '+selector)),expected=getComputedStyle(document.querySelector('#reference-assistant '+selector));return {selector,actual:Object.fromEntries(props.filter(p=>p!=='width'&&p!=='height').map(p=>[p,actual[p]])),expected:Object.fromEntries(props.filter(p=>p!=='width'&&p!=='height').map(p=>[p,expected[p]]))};});});
-  for(const row of appearance)assert.deepEqual(row.actual,row.expected,'native assistant appearance: '+row.selector);
-  await page.evaluate(()=>{window.referenceAssistant.destroy();document.querySelector('#reference-assistant').remove();});
-  assert.equal(await page.locator('#liPanelEmail>.cs-row').count(),0,'the inbox address is the Lead inbox tile\'s own');
-  const geometry=await page.evaluate(()=>{const root=document.querySelector('.il-root').getBoundingClientRect(),chat=document.querySelector('.ic-chat').getBoundingClientRect(),input=document.querySelector('[data-fma=input]').getBoundingClientRect();document.querySelector('.il-main').insertAdjacentHTML('beforeend','<div style="height:1500px">Additional deliveries</div>');document.querySelector('.il-main').scrollTop=300;return {root,chat,input,after:document.querySelector('.ic-chat').getBoundingClientRect(),bodyScroll:document.scrollingElement.scrollTop};});
-  assert.equal(geometry.chat.top,geometry.root.top);assert.ok(Math.abs(geometry.chat.bottom-900)<2);assert.ok(geometry.input.bottom<=geometry.chat.bottom);assert.equal(geometry.after.top,geometry.chat.top);assert.equal(geometry.bodyScroll,0);
-  await page.evaluate(()=>{document.querySelector('.il-main').lastElementChild.remove();document.querySelector('.il-main').scrollTop=0;});
-  await page.screenshot({path:'../../output/lead-ui-css-20261006/screenshots/real-assistant-desktop.png'});
-  await page.setViewportSize({width:390,height:844});await page.screenshot({path:'../../output/lead-ui-css-20261006/screenshots/real-inbox-mobile.png'});
-  await page.getByRole('button',{name:'Assistant',exact:true}).click();await page.screenshot({path:'../../output/lead-ui-css-20261006/screenshots/real-assistant-mobile.png'});
-  assert.ok(await page.locator('.ic-chat [data-fma=input]').isVisible());assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
-  await page.evaluate(()=>document.querySelector('#csPaneLeadImport').classList.remove('active'));assert.equal(await page.locator('#csPaneLeadImport').isVisible(),false,'leaving Lead Import hides its workspace');
+  await page.evaluate(()=>{window.asked=[];window.__APP={userOrgId:'org'};window.Portal={};window.PlatformAPI={appFlags:{has:()=>true}};window.PlatformAssistant={open(){},sendWithFiles:text=>window.asked.push(text)};});
+  for(const name of ['platform-ui/platform-ui.js','apps/settings/connections.js'])await page.addScriptTag({url:'/libraries/'+name});
+  await page.evaluate(async()=>{window.controller=await FirstMateConnections.mountLeadSources(document.querySelector('[data-lead-sources-panel]'),{orgId:'org'});});
+  await page.locator('[data-ls-source]').first().waitFor();
+  assert.equal(await page.locator('.ic-chat,[data-fma=input],.il-mobile-nav').count(),0,'no conversation, and no buttons to reach one');
+  await page.evaluate(()=>{const main=document.querySelector('.il-main');main.insertAdjacentHTML('beforeend','<div style="height:1500px" data-more></div>');main.scrollTop=300;});
+  assert.deepEqual(await page.evaluate(()=>[document.querySelector('.il-main').scrollTop,document.scrollingElement.scrollTop]),[300,0],'the page scrolls in its own frame');
+  await page.evaluate(()=>{document.querySelector('[data-more]').remove();document.querySelector('.il-main').scrollTop=0;});
+  await page.locator('[data-ls-source=webhook]').click();
+  await page.getByRole('button',{name:'Add another with the assistant'}).click();
+  assert.match((await page.evaluate(()=>window.asked)).join(),/^Help me set up a lead webhook\./);
+  await page.getByRole('button',{name:'← All sources'}).click();
+  await page.setViewportSize({width:390,height:844});await page.evaluate(()=>{document.querySelector('.cs-wrap').dataset.size='small';});
+  assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('[data-lead-sources-panel] *')].filter(el=>el.getBoundingClientRect().right>document.querySelector('[data-lead-sources-panel]').getBoundingClientRect().right+1).slice(0,4).map(el=>el.className+' '+Math.round(el.getBoundingClientRect().right))),[],'it fits a phone');
   await page.evaluate(()=>window.controller.destroy());assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });

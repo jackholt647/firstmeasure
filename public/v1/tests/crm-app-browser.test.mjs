@@ -500,14 +500,14 @@ test('the CRM tab: no AI button of its own; a view the assistant made is an ordi
 
 // GP-508: a view pinned to the left column is its own tab (left-column-pins.js): opened from its pin the CRM shows it
 // alone (its icon and name, no settings; its title opens the menu of the other views, GP-720); otherwise the CRM leaves it out of its menu and default view.
-// Settings › CRM's styles (settings/crm.js, company.js) never reach the CRM's header: they hid its title.
+// Settings' styles (company.js) never reach the CRM's header: they hid its title.
 const PINNED_HARNESS = HARNESS
   .replace("window.FirstMateEmbeddableApps={registerApp(def){window.__crm=def;}};", `window.FirstMateEmbeddableApps={registerApp(def){window.__crm=def;},getApp(id){return id==='portal.crm'?{id:'portal.crm',portalTabId:'crm'}:null;},escapeHtml:(v)=>String(v??'').replace(/[&<>"']/g,(c)=>'&#'+c.charCodeAt(0)+';')};
 window.__route={tab:'crm',crmView:'view_pipeline',pinnedView:'portal.crm:view_pipeline'};
 window.Portal={currentUser:{identity:{preferences:{left_column_pins:['portal.crm:view_pipeline']}}},navigation:{read:()=>({...window.__route}),push(){},replace(){},registerHandler(){return ()=>{};}}};`)
-  .replace('<script src="/libraries/apps/crm/app.js?v=test"></script>', '<script src="/libraries/app-runtime/app-chrome.js"></script><script src="/libraries/left-column-pins/left-column-pins.js"></script><script src="/libraries/apps/settings/crm.js"></script><script src="/libraries/apps/crm/app.js?v=test"></script>');
+  .replace('<script src="/libraries/apps/crm/app.js?v=test"></script>', '<script src="/libraries/app-runtime/app-chrome.js"></script><script src="/libraries/left-column-pins/left-column-pins.js"></script><script src="/libraries/apps/crm/app.js?v=test"></script>');
 
-test('the CRM tab: a view pinned to the left column stands alone; Settings › CRM styles stay out of the header (GP-508)', async () => {
+test('the CRM tab: a view pinned to the left column stands alone; Settings\' styles stay out of the header (GP-508)', async () => {
   const company = await readFile(path.join(PUBLIC, 'libraries/apps/settings/company.js'), 'utf8');
   assert.equal(/[,{}]\s*\.crm-head\b/.test(company), false, 'company.js never styles the CRM header unscoped (it hid the view picker)');
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
@@ -552,10 +552,6 @@ test('the CRM tab: a view pinned to the left column stands alone; Settings › C
     assert.equal(await page.evaluate(() => window.FirstMateLeftColumnPins.isPinned('portal.crm:view_new_leads')), false, 'and takes it off');
     assert.equal(await page.locator('.crm-rail [data-open-view="view_new_leads"]').getAttribute('data-app-subview'), 'portal.crm:view_new_leads', 'menu views can be dragged onto the left column');
     assert.equal(await page.locator('.crm-head [data-open-panel="settings"]').isVisible(), true, 'settings is back, at the right');
-    // Settings › CRM injects its styles (fmCrmSettingsCss); they apply only inside .crm-settings.
-    await page.evaluate(() => { const div = document.createElement('div'); div.hidden = true; document.body.append(div); window.FirstMateCrmSettings.mount(div, { orgId: window.__APP.orgId }); });
-    await page.waitForSelector('#fmCrmSettingsCss', { state: 'attached' });
-    assert.deepEqual(await page.locator('.crm-head').evaluate((el) => ({ title: getComputedStyle(el.querySelector('.crm-title')).display, align: getComputedStyle(el).alignItems, margin: getComputedStyle(el).marginBottom })), { title: 'flex', align: 'center', margin: '0px' }, 'the CRM header keeps its own styles');
     assert.deepEqual(errors, [], 'no page errors');
   } catch (error) {
     if (current) await shot(current, 'failure-pinned').catch(() => null);

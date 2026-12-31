@@ -18,9 +18,10 @@
     reports:['FirstMateReportsSettings', ['/libraries/apps/settings/reports.js']],
     checklists:['FirstMateChecklistsSettings', ['/libraries/apps/checklists/settings.js']],
     canvassing:['FirstMateCanvassingSettings', ['/libraries/apps/canvassing/settings.js']],
+    configuration:['FirstMateConfigurationSettings', ['/libraries/apps/settings/configuration.js']],
     stats:['FirstMateStatsSettings', ['/libraries/apps/stats/settings.js']]
   };
-  const STYLES = '/libraries/settings-kit/apps.css?v=20261231-gp750';
+  const STYLES = '/libraries/settings-kit/apps.css?v=20261231-gp750b';
   const loads = new Map();
   function load(id){
     const [name, files] = APPS[id] || [];

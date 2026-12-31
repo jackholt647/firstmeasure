@@ -27,7 +27,8 @@ const scopeLibraryEntries = await Promise.all((await readdir(scopeLibraryDir)).f
 const scopePresetsSource = JSON.stringify(scopeLibraryEntries.map((entry) => entry.data));
 const companySettingsSource = await readSource('libraries/apps/settings/company.js');
 const appChromeSource = await readSource('libraries/app-runtime/app-chrome.js');
-const terminologyEditorSource = await readSource('libraries/platform-terminology/editor.js');
+const scopesSettingsSource = await readSource('libraries/apps/settings/scopes.js');
+const configurationSource = await readSource('libraries/apps/settings/configuration.js');
 const appsManifestSource = await readSource('libraries/apps/firstmate-apps-manifest.js');
 const capabilityDefsSource = await readSource('v1/platform/capability_defs.ts');
 const routingServiceSource = await readSource('v1/routing/service.ts');
@@ -325,9 +326,9 @@ test('project scheduling mode uses branch-configurable Routing terminology', asy
   assert.match(schedulingSource, /\['month', terminology\('scheduling\.month_view', 'Month'\), 'M'\]/);
   assert.match(schedulingSource, /viewMode === 'appointment_schedule'[\s\S]*?renderAppointmentSchedule\(\)/);
   assert.match(schedulingSource, /\['day','4day','week','month','appointment_schedule','gantt'\]\.includes\(routeNamed\)/);
-  assert.match(companySettingsSource, /data-configuration-pane="terminology"/);
-  assert.match(terminologyEditorSource, /data-term="\$\{escapeHtml\(row\.id\)\}"/);
-  assert.match(terminologyEditorSource, /branchModules\.save\(orgId,branchId,'variable_mappings'/);
+  assert.match(configurationSource, /id:'terminology'/);
+  assert.match(configurationSource, /data-word="\$\{esc\(`\$\{space\}\.\$\{term\.key\}`\)\}"/);
+  assert.match(configurationSource, /branchModules\.save\(ctx\.org, ctx\.branch, 'variable_mappings'/);
 });
 
 test('global Routing panes size to their rows and switch detail independently', () => {
@@ -1220,7 +1221,7 @@ test('customer rescheduling is feature gated and uses the canonical live-slot wo
   assert.match(schedulingSource, /data-event-self-schedule/);
   assert.match(schedulingSource, /Customer can reschedule/);
   assert.match(companySettingsSource, /Customers can reschedule online/);
-  assert.match(companySettingsSource, /data-scope-scheduling-enabled/);
+  assert.match(scopesSettingsSource, /const S = \(key\) => `rescheduling\.\$\{key\}`/);
   assert.match(customerPortalSource, /function openReschedule\(eventId\)/);
   assert.match(customerPortalSource, /publicAppointmentAvailability/);
   assert.match(customerPortalSource, /publicHoldAppointment/);
@@ -1246,8 +1247,8 @@ test('customer rescheduling is feature gated and uses the canonical live-slot wo
   assert.match(customerPortalCss, /\.cp-reschedule-picker\{display:grid;grid-template-columns:/);
   assert.match(customerPortalCss, /\.cp-reschedule-foot>button/);
   assert.match(customerPortalCss, /\.cp-reschedule-slots button\.selected/);
-  assert.match(companySettingsSource, /data-scope-scheduling-field="reschedule_approval"/);
-  assert.match(companySettingsSource, /data-scope-scheduling-field="reschedule_review_todo"/);
+  assert.match(scopesSettingsSource, /S\('reschedule_approval'\)/);
+  assert.match(scopesSettingsSource, /S\('reschedule_review_todo'\)/);
   assert.match(schedulingSource, /data-event-reschedule-review="approved"/);
   assert.match(schedulingSource, /reviewReschedule/);
   assert.match(platformApiSource, /customer-portals\/:portalUuid\/appointments\/:eventId\/availability/);
