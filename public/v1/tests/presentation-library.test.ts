@@ -95,6 +95,12 @@ test("every deck is a valid document whose taps, steps and 3D views lead somewhe
       for (const node of nodes.values()) {
         const where = `${id}/${page.id}/${node.id}`, action = node.props?.action, visual = node.props?.config?.set || node.config?.set;
         if (visual) assert.ok(sets[visual], `${where}: there is no set ${visual}`);
+        const linked = Object.entries((node.props?.config?.links || {}) as Record<string, Json>), priced = Samples.sampleState(id.replace(/^roofing_/, "")).groups as Json[];
+        for (const [choice, link] of linked) {
+          assert.ok(sets[visual]!.choices.some((entry) => entry.id === choice), `${where}: choice ${choice}`);
+          const offered = priced.find((group) => group.id === link.group)?.options.map((option: Json) => option.id) || [];
+          for (const [option, material] of Object.entries(link.options as Record<string, string>)) { assert.ok(offered.includes(option), `${where}: ${link.group} has ${option}`); assert.ok(find("visual_material", splitRef(material).id), `${where}: ${material}`); }
+        }
         if (!action) continue;
         if (action.type === "goto") assert.ok(slides.includes(action.page), `${where} goes to ${action.page}`);
         if (action.type === "popup") assert.ok(popups.includes(action.popup || action.page), `${where} opens ${action.popup || action.page}`);
