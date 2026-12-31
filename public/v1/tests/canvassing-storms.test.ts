@@ -41,7 +41,7 @@ before(async () => {
   // Two inches over Fort Worth, less by the mile, nothing a fifth of a degree out.
   const side = 300, packed = Buffer.alloc(side * side * 2);
   for (let y = 0; y < side; y += 1) for (let x = 0; x < side; x += 1) packed.writeUInt16LE(Math.round(Math.max(0, 2 * (1 - Math.hypot(34 - (y + 0.5) / 100 - 32.7, -99 + (x + 0.5) / 100 + 97.4) / 0.2)) * 254) + 30, (y * side + x) * 2);
-  const tiles = grid.tilesFromRaster(grid.rasterFromGrid({ product: "MESH_Max_1440min_00.50", key: "", observed_at: "", width: side, height: side, lat1: 33.995, lon1: -98.995, lat2: 0, lon2: 0, di: 0.01, dj: 0.01, scanMode: 0, referenceValue: -30, binaryScale: 0, decimalScale: 0, bitsPerValue: 16, data: packed } as never));
+  const tiles = grid.tilesFromRaster(grid.rasterFromGrid({ product: "MESH_Max_1440min_00.50", key: "", observed_at: "", width: side, height: side, lat1: 33.995, lon1: -98.995, lat2: 0, lon2: 0, di: 0.01, dj: 0.01, scanMode: 0, referenceValue: -30, binaryScale: 0, decimalScale: 1, bitsPerValue: 16, data: packed } as never));
   await store.saveHailDay({ day, state: "final", source: "test", at: new Date().toISOString(), tiles });
 });
 after(async () => {
@@ -71,7 +71,7 @@ test("the doors a storm hit, largest hail first, for the map and the assistant; 
   const page = await ask("POST", `/v1/weather/organizations/${orgId}/storms/history`, { points: [{ id: "middle", lat: 32.7, lng: -97.4 }], from: day, until: day });
   assert.equal(page.body.places[0].worst.hail_in, hit.body.doors[0].hail_in, "the door's own history says the same");
 
-  const read = await ask("POST", `/v1/publication/organizations/${orgId}/data/read`, { id: "canvassing.doors", target: { scope: "organization", organizationId: orgId }, args: { storm: day, min_in: 1.5 } });
+  const read = await ask("POST", `/v1/publication/organizations/${orgId}/data/read`, { provider: "canvassing", export: "doors", target: { scope: "organization", organizationId: orgId }, args: { storm: day, min_in: 1.5 } });
   assert.equal(read.status, 200, JSON.stringify(read.body).slice(0, 300));
   assert.deepEqual((read.body.value ?? read.body.result?.value).map((door: any) => [door.id, door.hail_day]), [[middle, day]], "the assistant asks the same thing");
 });
