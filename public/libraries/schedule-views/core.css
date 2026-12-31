@@ -3,7 +3,7 @@
 .fsv{
   --fsv-line:var(--fm-border,rgba(15,23,42,.1));
   --fsv-surface:var(--fm-surface,#fff);
-  --fsv-soft:var(--fm-surface-muted,#f8fafc);
+  --fsv-soft:var(--fm-surface-2,#f8fafc);
   --fsv-hover:var(--fm-hover,#f2f4f7);
   --fsv-text:var(--fm-text,#101828);
   --fsv-text-2:var(--fm-text-2,#475467);

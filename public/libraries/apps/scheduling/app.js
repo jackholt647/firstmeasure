@@ -2379,6 +2379,8 @@
             : {}),
           updated_at: new Date().toISOString()
         };
+    // Work that goes on past now is not finished.
+    if (payload.end > new Date() && ['completed', 'complete', 'done'].includes(clean(next.status).toLowerCase())) Object.assign(next, Scheduling.eventFinishedFields(false));
     const relatedChanges = related.changes;
     const changes = [next, ...relatedChanges];
     // The children show where the save will put them right away; only the
@@ -3619,7 +3621,7 @@
       equipment:eventEquipRefs(event).map((ref) => ({ key:laneKey('equipment', ref.id || ref.unit_id), id:clean(ref.id || ref.unit_id), name:clean(ref.name) })),
       color:look.color || (kind === 'delivery' ? '#0f766e' : ''), icon:look.icon || '',
       locked:eventIsLocked(event), floating,
-      done:['completed', 'complete', 'done'].includes(clean(event.status).toLowerCase()),
+      done:['completed', 'complete', 'done'].includes(clean(event.status).toLowerCase()), finished:window.PlatformScheduling?.eventFinished?.(event) ?? null,
       cancelled:['cancelled', 'canceled'].includes(clean(event.status).toLowerCase()),
       confirmation:window.PlatformScheduling?.visibleConfirmationState?.(event) || null,
       warnings:requirementWarningsForEvent(event),
@@ -3915,6 +3917,17 @@
       toggleAvailability:(key, day) => toggleSubjectAvailability(key, day),
       /** Links two items of one project: `id` starts after `afterId`; or takes the link off. */
       link:(id, afterId, on = true) => linkScheduleItems(id, afterId, on),
+      /** Says work is finished, or that it is not after all. One change, however many items. */
+      async finish(ids, on = true){
+        const list = ids.map(scheduleEventById).filter(Boolean);
+        if (!list.length || !canEditSchedule()) return;
+        await withScheduleUndo(T('sch_undo_finish', 'Finished'), ids, async () => {
+          try {
+            await restoreScheduleItems(list.map((event) => ({ id:String(event.id), project_id:clean(event.project_id), floating:event.floating_event === true, event, fields:{ ...heldFields(event), ...window.PlatformScheduling.eventFinishedFields(on) } })));
+            showToast(on ? T('sch_finished', 'Finished') : T('sch_not_finished', 'Not finished'), sourceItem(list[0]).project_title, true);
+          } catch (error) { showToast((globalThis.PlatformLanguage?.text("scheduling","m_84ef35ed03b1c5","Scheduling failed") ?? "Scheduling failed"), scheduleSaveErrorMessage(error, ''), false); }
+        });
+      },
       reload:() => loadData({ force:true, background:true })
     }
   };
@@ -3923,13 +3936,13 @@
   /* ---- Undo: every saved change to the schedule can be taken back (Ctrl+Z, or Undo in its message) ----
    * What an item held before is compared with what it holds after the save, for the items named and the ones that moved
    * with them; undoing writes the old values back through the same save, so a conflict is refused like any other. */
-  const UNDO_FIELDS = ['start', 'start_at', 'end', 'end_at', 'all_day', 'schedule_granularity', 'duration_minutes', 'status', 'resource_refs', 'assigned_user_ids', 'assigned_users', 'assigned_user_id', 'assigned_user_name', 'depends_on',
+  const UNDO_FIELDS = ['start', 'start_at', 'end', 'end_at', 'all_day', 'schedule_granularity', 'duration_minutes', 'status', 'completed_at', 'resource_refs', 'assigned_user_ids', 'assigned_users', 'assigned_user_id', 'assigned_user_name', 'depends_on',
     'title', 'title_is_custom', 'description', 'notes', 'project_id', 'project_title', 'project_address', 'event_type_id', 'type_id', 'event_type_default_id', 'appointment_preset_id', 'department_ids',
     'customer_visible', 'customer_show_title', 'customer_show_crew', 'customer_description', 'confirmation', 'customer_scheduling', 'locked', 'schedule_locked', 'schedule_lock'];
   const undoing = new Set(); // the changes under way, each with the items it named
   const heldKey = (event) => (event ? JSON.stringify([eventIsScheduled(event) ? [eventStart(event)?.getTime(), eventEnd(event)?.getTime(), event.all_day !== false] : [Number(event.duration_minutes || 0)],
     eventAssigneeIds(event).sort(), eventEquipRefs(event).map((ref) => clean(ref.id || ref.unit_id)).sort(), (window.PlatformScheduling?.eventDependencies?.(event) || []).map((link) => clean(link.event_id)).sort(),
-    clean(event.title), clean(event.description || event.notes), clean(event.project_id), eventIsLocked(event), event.customer_visible === true, clean(event.customer_description), clean(event.appointment_preset_id || eventTypeId(event))]) : '');
+    clean(event.completed_at), clean(event.title), clean(event.description || event.notes), clean(event.project_id), eventIsLocked(event), event.customer_visible === true, clean(event.customer_description), clean(event.appointment_preset_id || eventTypeId(event))]) : '');
   const heldFields = (event) => Object.fromEntries(UNDO_FIELDS.map((key) => [key, event[key] === undefined ? null : structuredClone(event[key])]));
   /** Puts a change on the undo list and Undo in the message on screen. A task that records its own undo (a whole series
    * moved) is not compared item by item as well. */

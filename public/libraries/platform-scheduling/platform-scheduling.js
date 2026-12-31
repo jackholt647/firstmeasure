@@ -1640,6 +1640,20 @@
     };
   }
 
+  /* What a person said about whether an item is finished: true, false, or null when nobody has. The platform marks an
+   * item completed by itself once its time is over (`completed_emitted_at`), so its status alone is no answer. */
+  function eventFinished(event = {}){
+    const visit = objectValue(event.visit_state), stamped = toDate(event.completed_emitted_at);
+    if (cleanText(event.completed_at) || cleanText(visit.completed_at) || cleanText(visit.status) === 'completed') return true;
+    if (['completed', 'complete', 'done'].includes(cleanText(event.status).toLowerCase())) return stamped ? null : true;
+    const end = eventEnd(event);
+    return stamped && end && stamped >= end ? false : null;
+  }
+  /* The fields that say so. */
+  function eventFinishedFields(on = true){
+    return { status:on ? 'completed' : 'scheduled', completed_at:on ? nowIso() : '' };
+  }
+
   function eventIsType(event, typeId){
     const target = cleanText(typeId);
     return !!target && eventTypeId(event) === target;
@@ -2453,6 +2467,8 @@
     materialListId,
     materialDeliveryName,
     eventPresentation,
+    eventFinished,
+    eventFinishedFields,
     eventIsType,
     projectEvents,
     projectSalesAppointmentEvents,
