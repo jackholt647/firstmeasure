@@ -459,3 +459,18 @@ test('a branch appointment catalog and its booking offer only that branch\'s dep
   const westVisit=planning.appointmentConfigurationSchema.parse({department_ids:['west-sales'],requirements:[{department_id:'west-sales'}]});
   await assert.rejects(planning.previewAppointment(ctx,{date:'2031-03-04',configuration:westVisit}),(e:any)=>e.code==='unknown_department');
 });
+
+test('a time offers only people the event type lets go, so what is offered can be saved (GP-775)',async()=>{
+  const client=createSessionClient();const {orgId,userId}=await registerOwner(client);
+  const storage=await import('../platform/storage.js'),planning=await import('../appointments/planning.js');
+  await storage.upsertDocument(orgId,'users',{id:'aaron_viewer',data:{name:'Aaron',status:'active',role_ids:[]}});
+  const policy=(role:string)=>({event_types:{sales_appointment:{assignment_policy:{allow_unassigned:true,rules:[{subject_types:['organization_user'],role_ids:[role]}]}}}});
+  await storage.saveBranchModule(orgId,'default','scheduling',{data:policy('sales_appointments')},{replace:true});
+  const ctx={orgId,userId,branchId:'default',role:'owner',user:{},applicationAccess:{management:{enabled:true,permissions:{}}},permissions:{'*':true,manage_schedule:true,view_schedule:true,view_projects:true}} as any;
+  const configuration=planning.appointmentConfigurationSchema.parse({title:'Visit',event_type_id:'sales_appointment',department_ids:[],duration_minutes:60,requirements:[{subject_type:'organization_user',mode:'count',count:1}]});
+  const date=new Date(Date.now()+96*3600000).toISOString().slice(0,10);
+  const slot=(await planning.previewAppointment(ctx,{date,configuration,timezone:'America/New_York'} as any,{unstaffed:'allow'})).slots.find((entry:any)=>entry.available) as any;
+  // Only the owner sells here: Aaron is free too, and is neither counted nor picked.
+  assert.equal(slot.free,1);
+  assert.deepEqual(slot.plan.resources.map((entry:any)=>entry.id),[userId]);
+});

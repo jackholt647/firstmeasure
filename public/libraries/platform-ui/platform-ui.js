@@ -87,14 +87,14 @@
       .fm-ui-help:hover,.fm-ui-help:focus{background:#111827;color:#fff;outline:none}
       .fm-dialog-backdrop{position:fixed;inset:0;z-index:2147483601;background:rgba(15,23,42,.42);display:flex;align-items:center;justify-content:center;padding:18px}
       .fm-dialog-backdrop[popover]{width:auto;height:auto;max-width:none;max-height:none;margin:0;border:0;overflow:auto;color:inherit;box-sizing:border-box}
-      .fm-dialog{width:min(430px,calc(100vw - 36px));background:#fff;border:1px solid rgba(15,23,42,.10);border-radius:18px;box-shadow:0 24px 70px rgba(15,23,42,.28);overflow:hidden}
+      .fm-dialog{width:min(430px,calc(100vw - 36px));background:var(--fm-surface,#fff);border:1px solid var(--fm-border,rgba(15,23,42,.10));border-radius:18px;box-shadow:0 24px 70px rgba(15,23,42,.28);overflow:hidden}
       .fm-dialog-body{padding:18px 18px 10px;display:grid;gap:8px}
-      .fm-dialog-title{font-size:16px;font-weight:1000;color:#101828}
-      .fm-dialog-message{font-size:13px;font-weight:800;color:#475467;line-height:1.45}
-      .fm-dialog-input{width:100%;box-sizing:border-box;border:1px solid rgba(15,23,42,.14);border-radius:12px;padding:11px 12px;font-size:13px;font-weight:850;color:#101828;outline:0;background:#fff}
+      .fm-dialog-title{font-size:16px;font-weight:1000;color:var(--fm-text,#101828)}
+      .fm-dialog-message{font-size:13px;font-weight:800;color:var(--fm-text-2,#475467);line-height:1.45}
+      .fm-dialog-input{width:100%;box-sizing:border-box;border:1px solid var(--fm-border,rgba(15,23,42,.14));border-radius:12px;padding:11px 12px;font-size:13px;font-weight:850;color:var(--fm-text,#101828);outline:0;background:var(--fm-surface,#fff)}
       .fm-dialog-input:focus{border-color:var(--primary-readable,var(--primary,#d93025));box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.14)}
       .fm-dialog-actions{padding:14px 18px 18px;display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
-      .fm-dialog-btn{border:1px solid rgba(15,23,42,.12);background:#fff;color:#344054;border-radius:12px;padding:10px 13px;font-size:12px;font-weight:1000;cursor:pointer}
+      .fm-dialog-btn{border:1px solid var(--fm-border,rgba(15,23,42,.12));background:var(--fm-surface,#fff);color:var(--fm-text-2,#344054);border-radius:12px;padding:10px 13px;font-size:12px;font-weight:1000;cursor:pointer}
       .fm-dialog-btn.primary{background:var(--primary-readable,var(--primary,#d93025));border-color:var(--primary-readable,var(--primary,#d93025));color:#fff}
       .fm-dialog-btn.danger{background:#b42318;border-color:#b42318;color:#fff}
       .fm-dialog-btn:focus-visible{outline:2px solid var(--primary-readable,var(--primary,#d93025));outline-offset:2px}
@@ -165,6 +165,8 @@
     };
     lift(); setTimeout(lift, 450);
   }
+  /** A panel with buttons has just opened: the message on screen moves clear of them. */
+  const liftToast = () => clearToastFoot(document.getElementById('fmToast'));
   function showToast(t1, t2, ok = true){
     if (window.FirstMateSettingsPages?.consumeAutosaveToast?.(t1, t2, ok)) return;
     if (storageLimitToast(t1, t2)) return;
@@ -818,6 +820,7 @@
     showTooltip,
     hideTooltip,
     showToast,
+    liftToast,
     hideToast,
     alert: alertUi,
     confirm: confirmUi,

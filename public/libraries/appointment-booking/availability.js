@@ -35,26 +35,26 @@
 
   function markup({submitLabel = ''} = {}) {
     return `<style>
-.fm-availability{--fmle-primary:#d93025;--fmle-text:#111827;container-type:inline-size;font-family:inherit;color:var(--fmle-text)}
+.fm-availability{--fmle-primary:#d93025;--fmle-text:var(--fm-text,#111827);container-type:inline-size;font-family:inherit;color:var(--fmle-text)}
 :is(.fm-availability,#fm-availability-picker) *{box-sizing:border-box}
 :is(.fm-availability,#fm-availability-picker) button{font:inherit;cursor:pointer}
         :is(.fm-availability,#fm-availability-picker) .fmle-booking{display:grid;grid-template-columns:minmax(300px,1.35fr) minmax(170px,.65fr);gap:18px;align-items:stretch}
-        :is(.fm-availability,#fm-availability-picker) .fmle-calendar,:is(.fm-availability,#fm-availability-picker) .fmle-time-panel{border:1px solid rgba(15,23,42,.12);border-radius:10px;background:#fff;padding:16px}
+        :is(.fm-availability,#fm-availability-picker) .fmle-calendar,:is(.fm-availability,#fm-availability-picker) .fmle-time-panel{border:1px solid var(--fm-border,rgba(15,23,42,.12));border-radius:10px;background:var(--fm-surface,#fff);padding:16px}
         :is(.fm-availability,#fm-availability-picker) .fmle-cal-head{display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:900;margin-bottom:14px}
         :is(.fm-availability,#fm-availability-picker) .fmle-cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
         :is(.fm-availability,#fm-availability-picker) .fmle-cal-dow{text-align:center;font-size:10px;font-weight:900;color:color-mix(in srgb,var(--fmle-text) 54%,#fff);padding:4px 0}
-        :is(.fm-availability,#fm-availability-picker) .fmle-cal-day{border:1px solid transparent;background:#fff;color:#111827;border-radius:8px;padding:9px 0;font-size:13px;font-weight:900;box-shadow:none}
-        :is(.fm-availability,#fm-availability-picker) .fmle-cal-day.muted{color:#a1a1aa}
+        :is(.fm-availability,#fm-availability-picker) .fmle-cal-day{border:1px solid transparent;background:var(--fm-surface,#fff);color:var(--fm-text,#111827);border-radius:8px;padding:9px 0;font-size:13px;font-weight:900;box-shadow:none}
+        :is(.fm-availability,#fm-availability-picker) .fmle-cal-day.muted{color:var(--fm-text-4,#a1a1aa)}
         :is(.fm-availability,#fm-availability-picker) .fmle-cal-day.active{background:var(--fmle-primary);border-color:var(--fmle-primary);color:#fff}
         :is(.fm-availability,#fm-availability-picker) .fmle-mobile-days{display:none;gap:8px;overflow-x:auto;padding:2px calc(50% - 35px) 8px;scroll-snap-type:x proximity;scroll-behavior:smooth;mask-image:linear-gradient(to right,transparent,#000 14%,#000 86%,transparent);-webkit-mask-image:linear-gradient(to right,transparent,#000 14%,#000 86%,transparent)}
-        :is(.fm-availability,#fm-availability-picker) .fmle-day-pill{min-width:70px;border:1px solid rgba(15,23,42,.14);background:#fff;color:#111827;border-radius:10px;padding:9px 10px;display:grid;gap:3px;scroll-snap-align:start;box-shadow:none}
+        :is(.fm-availability,#fm-availability-picker) .fmle-day-pill{min-width:70px;border:1px solid var(--fm-border,rgba(15,23,42,.14));background:var(--fm-surface,#fff);color:var(--fm-text,#111827);border-radius:10px;padding:9px 10px;display:grid;gap:3px;scroll-snap-align:start;box-shadow:none}
         :is(.fm-availability,#fm-availability-picker) .fmle-day-pill span{font-size:11px;font-weight:900;color:color-mix(in srgb,var(--fmle-text) 58%,#fff)}
         :is(.fm-availability,#fm-availability-picker) .fmle-day-pill b{font-size:18px;line-height:1}
         :is(.fm-availability,#fm-availability-picker) .fmle-day-pill.active{background:var(--fmle-primary);border-color:var(--fmle-primary);color:#fff}
         :is(.fm-availability,#fm-availability-picker) .fmle-day-pill.active span{color:#fff}
         :is(.fm-availability,#fm-availability-picker) .fmle-time-title{font-size:13px;font-weight:900;margin-bottom:13px;text-align:center}
         :is(.fm-availability,#fm-availability-picker) .fmle-slots{height:225px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:88px 6px;scroll-snap-type:y proximity;scroll-behavior:smooth;mask-image:linear-gradient(to bottom,transparent,#000 18%,#000 82%,transparent);-webkit-mask-image:linear-gradient(to bottom,transparent,#000 18%,#000 82%,transparent)}
-        :is(.fm-availability,#fm-availability-picker) .fmle-slot{border:1px solid rgba(15,23,42,.16);background:#fff;color:#111827;border-radius:8px;padding:12px 10px;font-size:14px;font-weight:900;box-shadow:none;scroll-snap-align:center}
+        :is(.fm-availability,#fm-availability-picker) .fmle-slot{border:1px solid var(--fm-border-strong,rgba(15,23,42,.16));background:var(--fm-surface,#fff);color:var(--fm-text,#111827);border-radius:8px;padding:12px 10px;font-size:14px;font-weight:900;box-shadow:none;scroll-snap-align:center}
         :is(.fm-availability,#fm-availability-picker) .fmle-slot:hover{border-color:var(--fmle-primary)}
         :is(.fm-availability,#fm-availability-picker) .fmle-slot.active{background:var(--fmle-primary);border-color:var(--fmle-primary);color:#fff}
         :is(.fm-availability,#fm-availability-picker) .fmle-free{display:block;margin-top:2px;font-size:11px;font-weight:500;opacity:.72}
