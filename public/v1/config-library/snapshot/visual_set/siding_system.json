@@ -1,10 +1,10 @@
 {
   "kind": "visual_set",
   "id": "siding_system",
-  "revision": 1,
-  "sha256": "1c78d8a658d93622917f8750c678e1e00cde181d75bd243fd5f7a9e34a4a529b",
+  "revision": 3,
+  "sha256": "45fc85818b00c4a53c4e8ed58bbc27ad26cd88911b169dbb3ce46cd51d99a2e5",
   "title": "Siding, layer by layer",
-  "updated_at": "2026-12-31T09:12:50.127Z",
+  "updated_at": "2026-12-31T11:03:32.424Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Siding, layer by layer",
@@ -22,7 +22,11 @@
       "sheathing",
       "rot",
       "re-side",
-      "fiber cement"
+      "fiber cement",
+      "opened",
+      "opened up",
+      "cutaway",
+      "what is under"
     ],
     "source": "property",
     "scene": "house_two_story",
@@ -68,6 +72,17 @@
       }
     ],
     "layers": [
+      {
+        "id": "old_sheathing",
+        "name": "Wet sheathing",
+        "about": "What damp does behind old boards",
+        "on": {
+          "surface": "walls",
+          "cover": "all"
+        },
+        "material": "sheathing_wet",
+        "old": true
+      },
       {
         "id": "old",
         "name": "Old siding",
@@ -142,7 +157,20 @@
         "choice": "trim"
       }
     ],
-    "views": [],
+    "views": [
+      {
+        "id": "close",
+        "name": "Up close",
+        "at": [
+          13,
+          0,
+          9
+        ],
+        "around": 14,
+        "above": 6,
+        "fill": 0.62
+      }
+    ],
     "start": {
       "show": "finished",
       "view": "front"

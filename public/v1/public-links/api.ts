@@ -72,7 +72,8 @@ export const registerPublicLinksApi: FastifyPluginAsync = async (app) => {
     return { ok: true, link: view(document as Record<string, unknown>) };
   });
 
-  app.get("/l/:token", async (request, reply) => {
+  // `/v1/l/` is where the web server hands over a `/l/` address (public/index.php); a proxy that passes `/l/` itself needs no hop.
+  for (const path of ["/l/:token", "/v1/l/:token"]) app.get(path, async (request, reply) => {
     const token = param(request.params, "token");
     const resolved = await recordPublicLinkAccess(token);
     reply.header("Cache-Control", "no-store");

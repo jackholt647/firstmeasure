@@ -1,0 +1,51 @@
+{
+  "kind": "visual_material",
+  "id": "glass_fogged",
+  "revision": 1,
+  "sha256": "caf8b75f2332fc4ba59bedd864a17d066aa3b5da9361248b3db2e9e805fbd193",
+  "title": "Fogged glass",
+  "updated_at": "2026-12-31T10:49:43.532Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Fogged glass",
+    "about": "Water between the panes: the seal is gone",
+    "trades": [
+      "windows_doors"
+    ],
+    "tags": [],
+    "terms": [
+      "before",
+      "failed seal",
+      "foggy"
+    ],
+    "sort": "old_glass",
+    "look": {
+      "type": "image",
+      "image": "asset:f28eb8e413ad8313f9f179474c1cce41874e62e6cf9a5917ce143566fb0848e7",
+      "w": 3.2,
+      "h": 4.6,
+      "tint": false,
+      "fit": true,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "worn",
+        "name": "Worn",
+        "hex": "#96a9b4"
+      }
+    ],
+    "finish": {
+      "roughness": 0.35,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0,
+    "matches": []
+  }
+}

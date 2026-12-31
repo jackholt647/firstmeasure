@@ -213,3 +213,54 @@ test('a presentation played from another comes back to the same slide',async()=>
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
+
+test('on a phone a view the steps speak to stays at the top, and the words tell it when they are reached',async()=>{
+ const browser=await launch();try{
+  const {page,errors}=await open(browser,PHONE);
+  await page.addScriptTag({url:'/libraries/doc-widgets/firstmate-doc-widgets.js'});
+  await page.evaluate(async()=>{
+   window.told=[];
+   FMDocWidgets.register({id:'doc.visual',version:1,title:'View',defaults:{config:{}},renderInteractive(el){const f=document.createElement('div');f.dataset.fmdpCommands='';f.style.cssText='width:100%;height:100%;background:#ccd';el.appendChild(f);f.addEventListener('fmdp:command',e=>told.push(e.detail.show||e.detail.do));},renderStatic(el){el.textContent='';}});
+   const M=FMDocModel,doc=M.createDocument({kind:'document'});doc.settings.paper={size:'slide'};
+   const words=(id,x,y,w,h,value)=>M.createNode('text',{id,frame:{x,y,w,h},props:{blocks:[{type:'paragraph',runs:[{text:value}]}]}});
+   const part=n=>M.createNode('frame',{id:'part_'+n,frame:{x:616,y:100+n*60,w:304,h:52},children:[words('n_'+n,14,12,24,22,String(n)),words('w_'+n,44,10,246,22,'Layer number '+n+' keeps the water out and holds the next one where it should be')]});
+   doc.pages=[M.createPage('custom',{id:'story',name:'Story',children:[M.createNode('shape',{id:'ground',frame:{x:0,y:0,w:960,h:540},props:{shape:'rect'},style:{fill:{type:'solid',color:'#eef1f6'}}}),M.createNode('widget',{id:'view',frame:{x:0,y:76,w:600,h:464},props:{widget:'doc.visual@1',config:{}}}),words('head',56,30,848,40,'How it is built'),...[1,2,3,4,5,6].map(part)],
+     steps:[1,2,3,4,5,6].map(n=>({id:'s'+n,auto:n===1,actions:[{node:'view',effect:'visual',command:{do:'layers',show:'l'+n}},{node:'part_'+n,effect:'fade_in'}]}))})];
+   player.destroy();window.player=FMDocPresent.mount(document.querySelector('#host'),{document:doc});await player.ready();
+  });
+  await page.waitForFunction(()=>document.querySelector('[data-node-id=part_6][data-fmdp-cue]'));
+  const slide='.fmdp-slide[data-on]',cues=()=>page.evaluate(()=>Array.from(document.querySelectorAll('[data-fmdp-cue=now]')).map(n=>n.dataset.nodeId));
+  const first=await cues();assert.ok(first.length>=1&&first.length<6,'what is further down waits: '+first);
+  assert.notEqual(await page.evaluate(()=>told.at(-1)),'l6','it does not start at the end');
+  const room=await page.evaluate(s=>{const e=document.querySelector(s);return e.scrollHeight-e.clientHeight},slide);
+  assert.ok(room>24,'there is something to scroll: '+room);
+  await page.evaluate(s=>{const e=document.querySelector(s);e.scrollTop=e.scrollHeight},slide);
+  await page.waitForFunction(()=>told.at(-1)==='l6');
+  assert.equal((await cues()).length,6);
+  const view=await box(page,'view');assert.ok(view.y>=-1&&view.bottom<430,'the view is still in sight: '+JSON.stringify(view));
+  const last=await box(page,'w_6');assert.ok(last.y>=view.bottom-1,'and not over the words');
+  const number=await box(page,'n_6');assert.ok(number.right<=last.x+1&&Math.abs(number.y-last.y)<16,'a number stands beside its words: '+JSON.stringify([number,last]));
+  await page.evaluate(s=>{document.querySelector(s).scrollTop=0},slide);
+  await page.waitForFunction(first=>document.querySelectorAll('[data-fmdp-cue=now]').length===first,first.length);
+  assert.notEqual(await page.evaluate(()=>told.at(-1)),'l6','going back up goes back');
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});
+
+test('Esc puts away one thing at a time, a number and Enter goes to that slide, and the keys come back after the menu',async()=>{
+ const browser=await launch();try{
+  const {page,errors}=await open(browser,LAPTOP,PRESENTER);
+  for(const [key,what] of [['g','.fmdp-sheet'],['d','.fmdp-draw']]){
+   await page.keyboard.press(key);await page.locator(what).waitFor();
+   assert.equal(await page.evaluate(()=>player.over()),true);
+   await page.keyboard.press('Escape');await page.locator(what).waitFor({state:'detached'});
+   assert.equal(await page.evaluate(()=>left),0,'still presenting after '+key);
+  }
+  await page.keyboard.press('g');await page.locator('.fmdp-card').first().waitFor();await page.locator('[data-go=p2]').click();await shown(page,'p2');
+  await page.keyboard.press('ArrowRight');await shown(page,'p3');
+  await page.keyboard.press('1');await page.keyboard.press('Enter');await shown(page,'p1');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(()=>left),1,'with nothing over the slide it leaves');
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});

@@ -2717,7 +2717,7 @@
     category: "layout",
     defaults: { config: { url: "", color: "#111111", caption: "" }, frame: { w: 96, h: 96 } },
     configPanel: [
-      { key: "url", label: (globalThis.PlatformLanguage?.text("doc-widgets","m_3c6be3393af8bd","URL / payload") ?? "URL / payload"), kind: "text" },
+      { key: "url", label: globalThis.PlatformLanguage?.text("doc-widgets","qr_address","Link") ?? "Link", kind: "text" },
       { key: "color", label: (globalThis.PlatformLanguage?.text("doc-widgets","m_db7002926d9977","Color") ?? "Color"), kind: "color" },
       { key: "caption", label: (globalThis.PlatformLanguage?.text("doc-widgets","m_8e5d22e5fc5931","Caption") ?? "Caption"), kind: "text" }
     ],

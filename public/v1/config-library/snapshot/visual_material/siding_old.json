@@ -1,10 +1,10 @@
 {
   "kind": "visual_material",
   "id": "siding_old",
-  "revision": 1,
-  "sha256": "bcf99c26b2e977fd447b14c2395990076f54c7fa2ff7ce232ce0b5912c0cf801",
+  "revision": 2,
+  "sha256": "0b1e41b73cd8c98e706a48164eda77eeccdf45bf576069623a1b95a834669d1d",
   "title": "Old siding",
-  "updated_at": "2026-12-31T07:10:16.977Z",
+  "updated_at": "2026-12-31T10:49:45.206Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Old siding",
@@ -20,10 +20,10 @@
     "sort": "old_siding",
     "look": {
       "type": "image",
-      "image": "asset:f428638eff9e43c9f8bc6a3c612be52bd4d4e785405e999362af86fb36c0bea8",
-      "w": 8,
-      "h": 3.5,
-      "tint": true,
+      "image": "asset:4d76cb162f211b19690c7dd7ac4bf66ba9a365b142344cb606d7e69f5f1968d9",
+      "w": 16,
+      "h": 14,
+      "tint": false,
       "credit": {
         "owner": "FirstMate",
         "permission": "ours"
@@ -33,7 +33,7 @@
       {
         "id": "worn",
         "name": "Worn",
-        "hex": "#a79f90"
+        "hex": "#999183"
       }
     ],
     "finish": {

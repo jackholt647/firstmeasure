@@ -1,10 +1,10 @@
 {
   "kind": "visual_set",
   "id": "valley_detail",
-  "revision": 1,
-  "sha256": "192977c348ab958f4de5f1103be538f2554e4067fc6071371a0cd18c2fd6ef94",
+  "revision": 2,
+  "sha256": "c4e2b9394095330db7273a975b0b12bd4aa7a1c53d797133b7951b12d65fe434",
   "title": "Valley",
-  "updated_at": "2026-12-31T07:54:47.649Z",
+  "updated_at": "2026-12-31T11:03:33.632Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Valley",
@@ -21,7 +21,11 @@
       "open valley",
       "closed valley",
       "leak",
-      "flashing"
+      "flashing",
+      "opened",
+      "opened up",
+      "cutaway",
+      "what is under"
     ],
     "source": "property",
     "scene": "house_gable",

@@ -57,7 +57,7 @@
 .fmsb-live{position:absolute;inset:0}
 .fmsb-wait{position:absolute;right:14px;top:14px;z-index:4;color:#475467;opacity:0;transition:opacity .2s;pointer-events:none}.busy>.fmsb-wait{opacity:1}
 .fmsb-say{position:absolute;left:50%;top:14px;z-index:5;translate:-50% 0;display:flex;align-items:center;gap:8px;max-width:calc(100% - 28px);min-height:38px;padding:0 8px 0 15px;border-radius:19px;background:rgba(16,24,40,.88);color:#fff;font-weight:700;white-space:nowrap;animation:fmsb-drop .22s cubic-bezier(.2,.8,.25,1) both}
-.fmsb-say.is-leaving{animation:fmsb-lift .16s ease both}.fmsb-say button{display:grid;place-items:center;min-width:28px;height:28px;padding:0 8px;border:0;border-radius:14px;background:rgba(255,255,255,.16);color:#fff;font-weight:700;font-size:12px;cursor:pointer}
+.fmsb-soon{height:15px;margin:17px 10px 22px;border-radius:8px;background:var(--fm-hover,#eceff4);animation:fmsb-soon 1s ease-in-out infinite alternate}@keyframes fmsb-soon{from{opacity:.45}}.fmsb-say.is-leaving{animation:fmsb-lift .16s ease both}.fmsb-say button{display:grid;place-items:center;min-width:28px;height:28px;padding:0 8px;border:0;border-radius:14px;background:rgba(255,255,255,.16);color:#fff;font-weight:700;font-size:12px;cursor:pointer}
 .fmsb-side{min-width:0;min-height:0;border-radius:18px;background:var(--fm-surface,#fff);box-shadow:0 1px 2px rgba(16,24,40,.06),0 6px 20px rgba(16,24,40,.07);display:flex;flex-direction:column;overflow:hidden}
 .fmsb-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:10px;display:flex;flex-direction:column;gap:2px}
 .fmsb-list.enter{animation:fmsb-in .22s ease both}
@@ -535,7 +535,7 @@
           out.disabled = !set || shape.length < 2 || (used && set.layers.every((entry) => same(entry.on.parts, [id]))); top.append(out);
           inner.append(chips([['outline', lt('area_outline', 'Outline')], ['flat', lt('area_flat', 'Perspective')]], areaMode, (next) => { areaMode = next; if (next === 'flat' && !part.quad) change(() => { part.quad = root.FMPhotoTools.squared(part.outlines[0]); }); areas?.set({ parts: scene.shape.parts, mode: next }); drawList(); }));
           if (areaMode === 'flat') inner.append(number(part.w, lt('area_wide', 'Really wide'), lt('unit_ft', 'ft'), (value) => change(() => { part.w = value; })), number(part.h, lt('area_tall', 'Really tall'), lt('unit_ft', 'ft'), (value) => change(() => { part.h = value; })));
-          else inner.append(button('fmsb-way2', lt('area_more', 'Outline another piece of it'), '', () => areas?.start(id)));
+          else { const front = toggle(lt('area_front', 'Keep what stands in front'), !part.whole, (on) => change(() => { if (on) delete part.whole; else part.whole = true; }), 'front'); front.title = lt('area_front_tip', 'A shrub or a railing stays as it is in the photo'); inner.append(front, button('fmsb-way2', lt('area_more', 'Outline another piece of it'), '', () => areas?.start(id))); }
         }
       }
       item.append(row, more); return item;
@@ -602,7 +602,7 @@
       const at = list.scrollTop;
       foot.replaceChildren(); let nodes = [];
       const adder = (name, press, id) => { const node = el('button', 'fmsb-add'); node.append(icon('fa-plus'), el('span', '', name)); node.dataset.fmsbAdd = id; node.addEventListener('click', () => press(node)); foot.append(node); return node; };
-      if (mode === 'parts') { nodes = partIds().map(partItem); if (isPhoto() && !finding) { if (!drawingNow) adder(lt('add_area', 'Another area'), () => areas?.start(), 'area'); if (!nodes.length) nodes = [el('div', 'fmsb-none', lt('area_first', 'Outline what can change: a roof, a wall, a floor.'))]; } }
+      if (mode === 'parts') { nodes = partIds().map(partItem); if (finding) nodes = [0, 1, 2, 3].map((at) => { const row = el('div', 'fmsb-soon'); row.style.animationDelay = `${at * 120}ms`; row.style.width = `${58 - at * 9}%`; return row; }); else if (isPhoto()) { if (!drawingNow) adder(lt('add_area', 'Another area'), () => areas?.start(), 'area'); if (!nodes.length) nodes = [el('div', 'fmsb-none', lt('area_first', 'Outline what can change: a roof, a wall, a floor.'))]; } }
       else if (!set) nodes = [];
       else if (mode === 'layers') { nodes = set.layers.slice().reverse().map(layerItem); adder(lt('add_layer', 'Layer'), addLayer, 'layer'); }
       else if (mode === 'choices') { nodes = set.choices.map(choiceItem); if (!nodes.length) nodes = [el('div', 'fmsb-none', lt('no_choices', 'Nothing for the customer to choose yet'))]; if (set.layers.some((entry) => !entry.choice)) adder(lt('add_choice', 'Choice'), addChoice, 'choice'); }

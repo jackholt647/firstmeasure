@@ -1,10 +1,10 @@
 {
   "kind": "visual_set",
   "id": "certainteed_roof",
-  "revision": 1,
-  "sha256": "6b37be588c1e48ab05b68d2b3b160eaeedcc2af1eb54b3c26c5e8d5f14c9692d",
+  "revision": 2,
+  "sha256": "a073e035f57806e437aa818e82c98605d5664fb5d4287104eb759e6a3fecb238",
   "title": "CertainTeed roof",
-  "updated_at": "2026-12-31T07:54:39.803Z",
+  "updated_at": "2026-12-31T11:03:22.423Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "CertainTeed roof",
@@ -23,7 +23,11 @@
       "ice and water",
       "replacement",
       "new roof",
-      "certainteed"
+      "certainteed",
+      "opened",
+      "opened up",
+      "cutaway",
+      "what is under"
     ],
     "source": "property",
     "scene": "house_gable",

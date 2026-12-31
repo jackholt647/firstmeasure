@@ -1,10 +1,10 @@
 {
   "kind": "visual_set",
   "id": "roof_before",
-  "revision": 1,
-  "sha256": "727b6ce215a600b6e4d86b3ef33b1e98165a163d527702686e9ffbbcd2b27c01",
+  "revision": 2,
+  "sha256": "33f0812d7f4ec6cb9f552b19daf8e48c433225fb314f915f10d202f22848a1b3",
   "title": "Under a bad roof",
-  "updated_at": "2026-12-31T07:54:45.730Z",
+  "updated_at": "2026-12-31T11:03:31.027Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Under a bad roof",
@@ -23,7 +23,11 @@
       "decking",
       "tear off",
       "damage",
-      "inspection"
+      "inspection",
+      "opened",
+      "opened up",
+      "cutaway",
+      "what is under"
     ],
     "source": "property",
     "scene": "house_gable",

@@ -6216,7 +6216,7 @@
       try { overlay.requestFullscreen?.().catch(() => {}); } catch (e) { /* not here */ }
       const flushed = flushAllWrites();
       flushed.catch(() => {});
-      let current, started = false;
+      let current, started = false, out = null; // `out`: the agreement, when it is already made out
       try {
         // Carry on with the presentation already started for this draft. What it last held is shown at once; its latest
         // lines and prices follow (below), before anybody has come to a price.
@@ -6224,7 +6224,14 @@
         const open = known || arrayValue((await presentationOptions(documentId)).presentations).map(objectValue).find((entry) => entry.frozen !== true);
         if (open) current = read(await request(`/presentations/${encodeURIComponent(open.id)}`));
         if (current && cleanText(objectValue(current.source).documentId) !== documentId) current = null;
-        if (!current || current.frozen === true) { await flushed; current = read(await request('/presentations', 'POST', { documentId })); started = true; }
+        // Made out to be signed here and then interrupted: the same presentation, ready to go on signing.
+        const agreement = current ? null : await freshDoc(documentId).catch(() => null);
+        if (agreement && cleanText(agreement.status) !== 'draft') {
+          out = agreement;
+          const sent = arrayValue((await presentationOptions(documentId)).presentations).map(objectValue).filter((entry) => entry.frozen === true).pop();
+          if (sent) current = read(await request(`/presentations/${encodeURIComponent(sent.id)}`));
+        }
+        if (!current || (current.frozen === true && !out)) { await flushed; current = read(await request('/presentations', 'POST', { documentId })); started = true; }
       } catch (error) { showToast('Present', isOffline(error) ? 'This presentation is not on this device. Get it ready while you have a connection.' : errorMessage(error, 'The presentation could not be opened.'), false); close(); return; }
       if (state.destroyed || !current.id || closed) { close(); return; }
       if (started && state.presentOptions) state.presentOptions = { ...state.presentOptions, presentations: [{ id: current.id, revision: current.revision, frozen: false }] };
@@ -6319,7 +6326,8 @@
        * documents engine's presenter route; the sealed executed copy is emailed
        * to them by the engine.
        */
-      let issued = null;
+      const first = objectValue(arrayValue(objectValue(objectValue(out).delivery).recipients).map(objectValue).find((entry) => cleanText(entry.role) === 'customer'));
+      let issued = out && current.frozen === true ? { documentId, title: firstText(out.title), signer: { name: firstText(first.name), email: firstText(first.email) } } : null;
       const openSigning = () => {
         const signing = window.FMPresentSigning;
         if (!signing) { rest('Thank you.', `Your agreement is ready. ${company} will send it to you to sign.`); return; }

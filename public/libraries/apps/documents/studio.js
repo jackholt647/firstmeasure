@@ -875,7 +875,7 @@
     function openSettings({ fromRoute = false } = {}){
       if (state.settingsWindow) return;
       if (!fromRoute) writeStudioRoute('settings', {}, { source:'documents-studio-settings' });
-      const open = state.settingsWindow = window.FirstMateAppSettings.open('documents', 'tags', {
+      const open = state.settingsWindow = window.FirstMateAppSettings.open('documents', { presentations: 'presentations', websites: 'domains' }[state.tab] || 'tags', {
         orgId: orgId(),
         openWebsite: (webSite) => window.Portal?.navigation?.navigate?.({ ...studioRouteForTab('websites'), webSite }, { source: 'templates-settings-domains' }),
         onClose: () => {

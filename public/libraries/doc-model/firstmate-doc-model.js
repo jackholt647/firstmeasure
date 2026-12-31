@@ -3036,13 +3036,22 @@
    * or fluid, or its style is switched off (metadata.theme_disabled). Pure: the
    * input is never changed; untouched nodes are shared, not copied.
    */
+  /**
+   * Pages cut to a size of their own (a postcard, a slide, a pop-up over one): from a theme they take colors, fonts and
+   * text styles only. Its page designs, margins and artwork are drawn for letter paper.
+   */
+  function ownPages(doc) {
+    const settings = (doc && doc.settings) || {};
+    if (settings.print) return true;
+    const size = settings.paper && settings.paper.size;
+    return size === "slide" || size === "slide_4_3" || (Array.isArray(doc && doc.pages) && doc.pages.some((page) => isObject(page) && isObject(page.popup)));
+  }
+
   function applyThemeLayout(doc, theme) {
     if (!doc || doc.kind === "view" || !Array.isArray(doc.pages) || !themeHasLayout(theme)) return doc;
     if (doc.metadata && doc.metadata.theme_disabled === true) return doc;
     if (paperDimensions(doc).fill) return doc;
-    // A piece cut to size (a postcard, a business card) keeps its own layout: a theme's margins and page designs are
-    // for letter paper, so from a theme it takes colors, fonts and text styles only.
-    if (doc.settings && doc.settings.print) return doc;
+    if (ownPages(doc)) return doc;
     const placeRegions = (nodes, layout) => {
       let changed = false;
       const out = (nodes || []).map((node) => {
@@ -3605,6 +3614,7 @@
     pageRegionBox,
     fitArtworkToPaper,
     applyThemeLayout,
+    ownPages,
     pagePaper,
     documentPaper,
 

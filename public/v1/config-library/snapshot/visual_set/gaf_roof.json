@@ -1,10 +1,10 @@
 {
   "kind": "visual_set",
   "id": "gaf_roof",
-  "revision": 1,
-  "sha256": "2dcc9c7cf5d3e66a27e79d2d8e8c1302009aca360577fc02854289b1b1f5ce34",
+  "revision": 2,
+  "sha256": "1a8fd051dd145ac3d38b6658f700dbbe14566f93de46219cfdc8e0617626993a",
   "title": "GAF roof",
-  "updated_at": "2026-12-31T07:54:42.507Z",
+  "updated_at": "2026-12-31T11:03:28.419Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "GAF roof",
@@ -23,7 +23,11 @@
       "ice and water",
       "replacement",
       "new roof",
-      "gaf"
+      "gaf",
+      "opened",
+      "opened up",
+      "cutaway",
+      "what is under"
     ],
     "source": "property",
     "scene": "house_gable",

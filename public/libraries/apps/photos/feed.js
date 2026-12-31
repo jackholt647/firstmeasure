@@ -948,8 +948,8 @@
             ` : `
               <div class="pf-empty">
                 <i class="fas fa-images"></i>
-                <strong>${imageOnly ? 'No photos available' : 'No media available'}</strong>
-                <span>${imageOnly ? 'Upload an image to use it here.' : 'Upload a photo or video to use it here.'}</span>
+                <strong>${imageOnly ? 'No photos available' : options.accept === '*/*' ? 'No files yet' : 'No media available'}</strong>
+                <span>${imageOnly ? 'Upload an image to use it here.' : options.accept === '*/*' ? 'Upload one to use it here.' : 'Upload a photo or video to use it here.'}</span>
               </div>
             `)}
           </div>

@@ -1,0 +1,50 @@
+{
+  "kind": "visual_material",
+  "id": "drywall_wet",
+  "revision": 1,
+  "sha256": "2f6b21bc9b713e27df9c3778f8768ac9a2491e6389b789da0c0f1018a570b11d",
+  "title": "Wet drywall",
+  "updated_at": "2026-12-31T10:49:42.703Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Wet drywall",
+    "about": "Paper and plaster that soften when they stay damp",
+    "trades": [
+      "bath"
+    ],
+    "tags": [],
+    "terms": [
+      "before",
+      "mold",
+      "water damage"
+    ],
+    "sort": "old_backer",
+    "look": {
+      "type": "image",
+      "image": "asset:b185665b7762b969095acb77624ecbdd90f94f2f927859e69c5847c79c3a3ffa",
+      "w": 8,
+      "h": 8,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "worn",
+        "name": "Worn",
+        "hex": "#b3a78f"
+      }
+    ],
+    "finish": {
+      "roughness": 0.9,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.42,
+    "matches": []
+  }
+}

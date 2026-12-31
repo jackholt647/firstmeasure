@@ -172,7 +172,7 @@
         shell: (extra) => head.shell(extra), palette: EF().palette('presentation'),
         ...(company.theme ? { theme: company.theme } : {}), themeContext: opts.themeContext || { branding, ...(company.theme_vars ? { overrides: company.theme_vars } : {}) },
         media: opts.media || (media ||= global.FMPresentationMedia?.create({ orgId, owner: { type: 'document_template', id: moduleId }, dropped: (id) => editor?.dropMedia(id) })),
-        scope: { org: company.org, customer: company.customer, ...obj(opts.scope) }, ...(sample ? { sampleState: sample.priceSample(sample.sampleState()), priceSample: sample.priceSample } : {}),
+        scope: { org: company.org, customer: company.customer, ...obj(opts.scope) }, ...(sample ? { sampleState: sample.priceSample(sample.sampleState(text(obj(obj(open.layout?.metadata).presentation).deck))), priceSample: sample.priceSample } : {}),
         chrome: { orgId },
         agent: place.frame.agent,
         // A slide that plays another presentation plays it here too, as it is published.

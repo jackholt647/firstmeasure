@@ -1,10 +1,10 @@
 {
   "kind": "visual_set",
   "id": "shower_layers",
-  "revision": 1,
-  "sha256": "8a5e482575db3d461ab2e8d906d9a9e6397a69205879f0be445ad71144131757",
+  "revision": 3,
+  "sha256": "2b346fbf357c1c4471ac010792d711456ab3cf0119ca96afc7db7f4854b2f032",
   "title": "Shower build-up",
-  "updated_at": "2026-12-31T07:54:46.618Z",
+  "updated_at": "2026-12-31T11:03:31.982Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Shower build-up",
@@ -22,7 +22,11 @@
       "kerdi",
       "membrane",
       "leak",
-      "behind the tile"
+      "behind the tile",
+      "opened",
+      "opened up",
+      "cutaway",
+      "what is under"
     ],
     "source": "scene",
     "scene": "shower_wall",
@@ -72,6 +76,72 @@
       }
     ],
     "layers": [
+      {
+        "id": "old_framing",
+        "name": "Framing",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "studs",
+            "subfloor"
+          ]
+        },
+        "material": "wood_framing",
+        "old": true
+      },
+      {
+        "id": "old_base",
+        "name": "Old floor",
+        "about": "",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "pan"
+          ]
+        },
+        "material": "mortar_bed",
+        "old": true
+      },
+      {
+        "id": "old_board",
+        "name": "Wet drywall",
+        "about": "Not made to stay damp",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "backer"
+          ]
+        },
+        "material": "drywall_wet",
+        "old": true
+      },
+      {
+        "id": "old_tile",
+        "name": "Old tile",
+        "about": "Water gets through the grout",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "tile"
+          ]
+        },
+        "material": "tile_worn",
+        "old": true
+      },
+      {
+        "id": "old_floor",
+        "name": "Old floor tile",
+        "about": "Flat, so water sits",
+        "on": {
+          "surface": "parts",
+          "parts": [
+            "floor_tile"
+          ]
+        },
+        "material": "tile_worn",
+        "old": true
+      },
       {
         "id": "framing",
         "name": "Framing",

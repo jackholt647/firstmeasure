@@ -1,10 +1,10 @@
 {
   "kind": "presentation_deck",
   "id": "roofing_gutters",
-  "revision": 2,
-  "sha256": "b4c1f01930ae42059a4b35fdb860e53fb60ffc5e5e4c91c29f7f5c8078e10bd2",
+  "revision": 4,
+  "sha256": "1cd4ac276b9ae7f48ebaab0f14027219f507df75a015eda70ade8f7ae26374d9",
   "title": "Gutters and guards",
-  "updated_at": "2026-12-31T09:12:53.205Z",
+  "updated_at": "2026-12-31T10:59:54.891Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Gutters and guards",
@@ -783,7 +783,7 @@
                         "align": "left",
                         "runs": [
                           {
-                            "text": "Plants, driveway and floors covered before we start.",
+                            "text": "Plants, walkways and driveway covered before we start.",
                             "size_pt": 13,
                             "color": "var(--fm-muted,#667085)",
                             "weight": 400
@@ -1616,7 +1616,7 @@
             {
               "id": "found_visual",
               "type": "widget",
-              "name": "Your roof edge",
+              "name": "A clogged gutter",
               "frame": {
                 "x": 0,
                 "y": 0,
@@ -2404,7 +2404,7 @@
             {
               "id": "built_1",
               "type": "frame",
-              "name": "Sound fascia",
+              "name": "Solid fascia",
               "frame": {
                 "x": 616,
                 "y": 150,
@@ -2452,13 +2452,13 @@
               },
               "children": [
                 {
-                  "id": "built_1_n",
+                  "id": "built_1_t",
                   "type": "text",
-                  "name": "Number",
+                  "name": "Heading",
                   "frame": {
-                    "x": 14,
-                    "y": 13,
-                    "w": 24,
+                    "x": 18,
+                    "y": 11,
+                    "w": 274,
                     "h": 22,
                     "rotation": 0,
                     "z": 0,
@@ -2480,50 +2480,13 @@
                         "align": "left",
                         "runs": [
                           {
-                            "text": "1",
-                            "size_pt": 14,
+                            "text": "1 ",
+                            "size_pt": 15.5,
                             "color": "var(--fm-primary)",
                             "weight": 800
-                          }
-                        ]
-                      }
-                    ],
-                    "valign": "top",
-                    "auto_fit": false,
-                    "line_height": 1.4,
-                    "letter_spacing": 0
-                  }
-                },
-                {
-                  "id": "built_1_t",
-                  "type": "text",
-                  "name": "Heading",
-                  "frame": {
-                    "x": 44,
-                    "y": 11,
-                    "w": 246,
-                    "h": 22,
-                    "rotation": 0,
-                    "z": 0,
-                    "layout": "absolute",
-                    "constraints": {
-                      "h": "left",
-                      "v": "top"
-                    }
-                  },
-                  "style": {},
-                  "locks": {},
-                  "bind": null,
-                  "visible": true,
-                  "props": {
-                    "blocks": [
-                      {
-                        "id": "roofing_gutters_28",
-                        "type": "paragraph",
-                        "align": "left",
-                        "runs": [
+                          },
                           {
-                            "text": "Sound fascia",
+                            "text": "Solid fascia",
                             "size_pt": 15.5,
                             "color": "var(--fm-text,#101828)",
                             "weight": 800
@@ -2542,9 +2505,9 @@
                   "type": "text",
                   "name": "Text",
                   "frame": {
-                    "x": 44,
+                    "x": 18,
                     "y": 32,
-                    "w": 246,
+                    "w": 274,
                     "h": 42,
                     "rotation": 0,
                     "z": 0,
@@ -2566,7 +2529,7 @@
                         "align": "left",
                         "runs": [
                           {
-                            "text": "Soft boards replaced before anything hangs on them.",
+                            "text": "We check the boards before anything hangs on them.",
                             "size_pt": 12,
                             "color": "var(--fm-muted,#667085)",
                             "weight": 400
@@ -2633,13 +2596,13 @@
               },
               "children": [
                 {
-                  "id": "built_2_n",
+                  "id": "built_2_t",
                   "type": "text",
-                  "name": "Number",
+                  "name": "Heading",
                   "frame": {
-                    "x": 14,
-                    "y": 13,
-                    "w": 24,
+                    "x": 18,
+                    "y": 11,
+                    "w": 274,
                     "h": 22,
                     "rotation": 0,
                     "z": 0,
@@ -2661,48 +2624,11 @@
                         "align": "left",
                         "runs": [
                           {
-                            "text": "2",
-                            "size_pt": 14,
+                            "text": "2 ",
+                            "size_pt": 15.5,
                             "color": "var(--fm-primary)",
                             "weight": 800
-                          }
-                        ]
-                      }
-                    ],
-                    "valign": "top",
-                    "auto_fit": false,
-                    "line_height": 1.4,
-                    "letter_spacing": 0
-                  }
-                },
-                {
-                  "id": "built_2_t",
-                  "type": "text",
-                  "name": "Heading",
-                  "frame": {
-                    "x": 44,
-                    "y": 11,
-                    "w": 246,
-                    "h": 22,
-                    "rotation": 0,
-                    "z": 0,
-                    "layout": "absolute",
-                    "constraints": {
-                      "h": "left",
-                      "v": "top"
-                    }
-                  },
-                  "style": {},
-                  "locks": {},
-                  "bind": null,
-                  "visible": true,
-                  "props": {
-                    "blocks": [
-                      {
-                        "id": "roofing_gutters_31",
-                        "type": "paragraph",
-                        "align": "left",
-                        "runs": [
+                          },
                           {
                             "text": "One long piece",
                             "size_pt": 15.5,
@@ -2723,9 +2649,9 @@
                   "type": "text",
                   "name": "Text",
                   "frame": {
-                    "x": 44,
+                    "x": 18,
                     "y": 32,
-                    "w": 246,
+                    "w": 274,
                     "h": 42,
                     "rotation": 0,
                     "z": 0,
@@ -2814,13 +2740,13 @@
               },
               "children": [
                 {
-                  "id": "built_3_n",
+                  "id": "built_3_t",
                   "type": "text",
-                  "name": "Number",
+                  "name": "Heading",
                   "frame": {
-                    "x": 14,
-                    "y": 13,
-                    "w": 24,
+                    "x": 18,
+                    "y": 11,
+                    "w": 274,
                     "h": 22,
                     "rotation": 0,
                     "z": 0,
@@ -2842,48 +2768,11 @@
                         "align": "left",
                         "runs": [
                           {
-                            "text": "3",
-                            "size_pt": 14,
+                            "text": "3 ",
+                            "size_pt": 15.5,
                             "color": "var(--fm-primary)",
                             "weight": 800
-                          }
-                        ]
-                      }
-                    ],
-                    "valign": "top",
-                    "auto_fit": false,
-                    "line_height": 1.4,
-                    "letter_spacing": 0
-                  }
-                },
-                {
-                  "id": "built_3_t",
-                  "type": "text",
-                  "name": "Heading",
-                  "frame": {
-                    "x": 44,
-                    "y": 11,
-                    "w": 246,
-                    "h": 22,
-                    "rotation": 0,
-                    "z": 0,
-                    "layout": "absolute",
-                    "constraints": {
-                      "h": "left",
-                      "v": "top"
-                    }
-                  },
-                  "style": {},
-                  "locks": {},
-                  "bind": null,
-                  "visible": true,
-                  "props": {
-                    "blocks": [
-                      {
-                        "id": "roofing_gutters_34",
-                        "type": "paragraph",
-                        "align": "left",
-                        "runs": [
+                          },
                           {
                             "text": "Downspouts",
                             "size_pt": 15.5,
@@ -2904,9 +2793,9 @@
                   "type": "text",
                   "name": "Text",
                   "frame": {
-                    "x": 44,
+                    "x": 18,
                     "y": 32,
-                    "w": 246,
+                    "w": 274,
                     "h": 42,
                     "rotation": 0,
                     "z": 0,
@@ -2995,13 +2884,13 @@
               },
               "children": [
                 {
-                  "id": "built_4_n",
+                  "id": "built_4_t",
                   "type": "text",
-                  "name": "Number",
+                  "name": "Heading",
                   "frame": {
-                    "x": 14,
-                    "y": 13,
-                    "w": 24,
+                    "x": 18,
+                    "y": 11,
+                    "w": 274,
                     "h": 22,
                     "rotation": 0,
                     "z": 0,
@@ -3023,48 +2912,11 @@
                         "align": "left",
                         "runs": [
                           {
-                            "text": "4",
-                            "size_pt": 14,
+                            "text": "4 ",
+                            "size_pt": 15.5,
                             "color": "var(--fm-primary)",
                             "weight": 800
-                          }
-                        ]
-                      }
-                    ],
-                    "valign": "top",
-                    "auto_fit": false,
-                    "line_height": 1.4,
-                    "letter_spacing": 0
-                  }
-                },
-                {
-                  "id": "built_4_t",
-                  "type": "text",
-                  "name": "Heading",
-                  "frame": {
-                    "x": 44,
-                    "y": 11,
-                    "w": 246,
-                    "h": 22,
-                    "rotation": 0,
-                    "z": 0,
-                    "layout": "absolute",
-                    "constraints": {
-                      "h": "left",
-                      "v": "top"
-                    }
-                  },
-                  "style": {},
-                  "locks": {},
-                  "bind": null,
-                  "visible": true,
-                  "props": {
-                    "blocks": [
-                      {
-                        "id": "roofing_gutters_37",
-                        "type": "paragraph",
-                        "align": "left",
-                        "runs": [
+                          },
                           {
                             "text": "Away from the house",
                             "size_pt": 15.5,
@@ -3085,9 +2937,9 @@
                   "type": "text",
                   "name": "Text",
                   "frame": {
-                    "x": 44,
+                    "x": 18,
                     "y": 32,
-                    "w": 246,
+                    "w": 274,
                     "h": 42,
                     "rotation": 0,
                     "z": 0,
@@ -3232,7 +3084,7 @@
           "steps": [
             {
               "id": "built_s1",
-              "name": "Sound fascia",
+              "name": "Solid fascia",
               "auto": true,
               "actions": [
                 {
@@ -3388,6 +3240,16 @@
                   "start": {
                     "show": "finished",
                     "view": "front"
+                  },
+                  "links": {
+                    "gutters": {
+                      "group": "gutter_size",
+                      "options": {
+                        "five_inch": "gutter_aluminum",
+                        "six_inch": "gutter_aluminum_6in",
+                        "copper": "gutter_copper"
+                      }
+                    }
                   }
                 }
               }
@@ -3436,7 +3298,7 @@
               }
             },
             {
-              "id": "nd_b318n5rivulph",
+              "id": "nd_gcck3dwopzbph",
               "type": "frame",
               "name": "Gutter size options",
               "frame": {
@@ -3476,7 +3338,7 @@
               },
               "children": [
                 {
-                  "id": "nd_b318nlrio3io4",
+                  "id": "nd_gcck2le1glmo4",
                   "type": "text",
                   "name": "Heading",
                   "frame": {
@@ -3499,7 +3361,7 @@
                   "props": {
                     "blocks": [
                       {
-                        "id": "blk_b318ndxmw7do2",
+                        "id": "blk_gcck2q12ngyo2",
                         "type": "paragraph",
                         "align": "left",
                         "runs": [
@@ -3523,7 +3385,7 @@
                   }
                 },
                 {
-                  "id": "nd_b318ndtwegxok",
+                  "id": "nd_gcck37tob1wok",
                   "type": "frame",
                   "name": "Option 1",
                   "frame": {
@@ -3584,7 +3446,7 @@
                   },
                   "children": [
                     {
-                      "id": "nd_b318n3us05lo5",
+                      "id": "nd_gcck2nka76ao5",
                       "type": "frame",
                       "name": "Photo",
                       "frame": {
@@ -3635,7 +3497,7 @@
                       "children": []
                     },
                     {
-                      "id": "nd_b318nt8cs91o8",
+                      "id": "nd_gcck36nunn6o8",
                       "type": "text",
                       "name": "Name",
                       "frame": {
@@ -3658,7 +3520,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318ngau9e2o6",
+                            "id": "blk_gcck2cnupt9o6",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -3683,7 +3545,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318n1qp4xkob",
+                      "id": "nd_gcck3esclvcob",
                       "type": "text",
                       "name": "Description",
                       "frame": {
@@ -3706,7 +3568,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318nxcodjlo9",
+                            "id": "blk_gcck3r5jff9o9",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -3730,7 +3592,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318nnd169ooe",
+                      "id": "nd_gcck3lba7htoe",
                       "type": "text",
                       "name": "Price",
                       "frame": {
@@ -3753,7 +3615,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318nsuqlm3oc",
+                            "id": "blk_gcck35ioi46oc",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -3778,7 +3640,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318ni228dbof",
+                      "id": "nd_gcck397vzaeof",
                       "type": "frame",
                       "name": "Selected mark",
                       "frame": {
@@ -3829,7 +3691,7 @@
                       "children": []
                     },
                     {
-                      "id": "nd_b318n7zmys0oj",
+                      "id": "nd_gcck3uu71nuoj",
                       "type": "frame",
                       "name": "Details",
                       "frame": {
@@ -3879,7 +3741,7 @@
                       },
                       "children": [
                         {
-                          "id": "nd_b318n86vak0oi",
+                          "id": "nd_gcck3gpc5r5oi",
                           "type": "text",
                           "name": "Details label",
                           "frame": {
@@ -3902,7 +3764,7 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318n72zgqgog",
+                                "id": "blk_gcck3d82kldog",
                                 "type": "paragraph",
                                 "align": "center",
                                 "runs": [
@@ -3926,7 +3788,7 @@
                   ]
                 },
                 {
-                  "id": "nd_b318nr696b5p0",
+                  "id": "nd_gcck3deobuop0",
                   "type": "frame",
                   "name": "Option 2",
                   "frame": {
@@ -3987,7 +3849,7 @@
                   },
                   "children": [
                     {
-                      "id": "nd_b318nc1ce8rol",
+                      "id": "nd_gcck3luajn1ol",
                       "type": "frame",
                       "name": "Photo",
                       "frame": {
@@ -4038,7 +3900,7 @@
                       "children": []
                     },
                     {
-                      "id": "nd_b318nca1geyoo",
+                      "id": "nd_gcck37d37i2oo",
                       "type": "text",
                       "name": "Name",
                       "frame": {
@@ -4061,7 +3923,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318nczgedkom",
+                            "id": "blk_gcck3xmdvphom",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -4086,7 +3948,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318nkn9l0hor",
+                      "id": "nd_gcck35mpfv5or",
                       "type": "text",
                       "name": "Description",
                       "frame": {
@@ -4109,7 +3971,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318nu6nmkbop",
+                            "id": "blk_gcck37h9qcxop",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -4133,7 +3995,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318ncoppvlou",
+                      "id": "nd_gcck3fio3beou",
                       "type": "text",
                       "name": "Price",
                       "frame": {
@@ -4156,7 +4018,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318nzgpmscos",
+                            "id": "blk_gcck3lz50iwos",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -4181,7 +4043,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318nswezofov",
+                      "id": "nd_gcck3sp8m5aov",
                       "type": "frame",
                       "name": "Selected mark",
                       "frame": {
@@ -4232,7 +4094,7 @@
                       "children": []
                     },
                     {
-                      "id": "nd_b318nkvcokwoz",
+                      "id": "nd_gcck3uuuiz0oz",
                       "type": "frame",
                       "name": "Details",
                       "frame": {
@@ -4282,7 +4144,7 @@
                       },
                       "children": [
                         {
-                          "id": "nd_b318ni3d0qvoy",
+                          "id": "nd_gcck31he0ufoy",
                           "type": "text",
                           "name": "Details label",
                           "frame": {
@@ -4305,7 +4167,7 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318nzqjinoow",
+                                "id": "blk_gcck31312s3ow",
                                 "type": "paragraph",
                                 "align": "center",
                                 "runs": [
@@ -4329,7 +4191,7 @@
                   ]
                 },
                 {
-                  "id": "nd_b318n9cwdgbpg",
+                  "id": "nd_gcck3kmvi7gpg",
                   "type": "frame",
                   "name": "Option 3",
                   "frame": {
@@ -4390,7 +4252,7 @@
                   },
                   "children": [
                     {
-                      "id": "nd_b318nkryegop1",
+                      "id": "nd_gcck3cfra9tp1",
                       "type": "frame",
                       "name": "Photo",
                       "frame": {
@@ -4441,7 +4303,7 @@
                       "children": []
                     },
                     {
-                      "id": "nd_b318nblfkyop4",
+                      "id": "nd_gcck3pi31i6p4",
                       "type": "text",
                       "name": "Name",
                       "frame": {
@@ -4464,7 +4326,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318nqnkqfcp2",
+                            "id": "blk_gcck3tqp114p2",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -4489,7 +4351,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318nvuc94dp7",
+                      "id": "nd_gcck3e0xlrkp7",
                       "type": "text",
                       "name": "Description",
                       "frame": {
@@ -4512,7 +4374,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318n79kng3p5",
+                            "id": "blk_gcck3g5q660p5",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -4536,7 +4398,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318nuarky0pa",
+                      "id": "nd_gcck380jvahpa",
                       "type": "text",
                       "name": "Price",
                       "frame": {
@@ -4559,7 +4421,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318na99s6sp8",
+                            "id": "blk_gcck3qtdt2tp8",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -4584,7 +4446,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318nrzotexpb",
+                      "id": "nd_gcck3y4turnpb",
                       "type": "frame",
                       "name": "Selected mark",
                       "frame": {
@@ -4635,7 +4497,7 @@
                       "children": []
                     },
                     {
-                      "id": "nd_b318nxe5zwypf",
+                      "id": "nd_gcck3dmrs86pf",
                       "type": "frame",
                       "name": "Details",
                       "frame": {
@@ -4685,7 +4547,7 @@
                       },
                       "children": [
                         {
-                          "id": "nd_b318nblmabspe",
+                          "id": "nd_gcck3bnqwkgpe",
                           "type": "text",
                           "name": "Details label",
                           "frame": {
@@ -4708,7 +4570,7 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318nuouj59pc",
+                                "id": "blk_gcck369qgjkpc",
                                 "type": "paragraph",
                                 "align": "center",
                                 "runs": [
@@ -4734,7 +4596,7 @@
               ]
             },
             {
-              "id": "nd_b318of4d1wgq0",
+              "id": "nd_gcck3uh7kjgq0",
               "type": "frame",
               "name": "Gutter size details",
               "frame": {
@@ -4774,7 +4636,7 @@
               },
               "children": [
                 {
-                  "id": "nd_b318nmpf99apz",
+                  "id": "nd_gcck3hoe090pz",
                   "type": "frame",
                   "name": "Panel",
                   "frame": {
@@ -4833,7 +4695,7 @@
                   },
                   "children": [
                     {
-                      "id": "nd_b318nv9985rpi",
+                      "id": "nd_gcck38zqrdxpi",
                       "type": "frame",
                       "name": "Photo",
                       "frame": {
@@ -4882,7 +4744,7 @@
                       "children": []
                     },
                     {
-                      "id": "nd_b318nvrdtfepl",
+                      "id": "nd_gcck3phu79mpl",
                       "type": "text",
                       "name": "Selection",
                       "frame": {
@@ -4905,7 +4767,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318nwjhs7xpj",
+                            "id": "blk_gcck3etoijcpj",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -4929,7 +4791,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318nxf3w98po",
+                      "id": "nd_gcck3361c95po",
                       "type": "text",
                       "name": "Name",
                       "frame": {
@@ -4952,7 +4814,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318nxdmwrppm",
+                            "id": "blk_gcck3lpapm8pm",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -4976,7 +4838,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318n6txwefpr",
+                      "id": "nd_gcck3ud3awzpr",
                       "type": "text",
                       "name": "Description",
                       "frame": {
@@ -4999,7 +4861,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318nlij2t3pp",
+                            "id": "blk_gcck3nzedmppp",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -5022,7 +4884,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318naw5hnnpu",
+                      "id": "nd_gcck33iv38epu",
                       "type": "text",
                       "name": "Price",
                       "frame": {
@@ -5045,7 +4907,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318n92hchvps",
+                            "id": "blk_gcck3cfpjpfps",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -5069,7 +4931,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318n8rq04npy",
+                      "id": "nd_gcck376ox5vpy",
                       "type": "frame",
                       "name": "Close",
                       "frame": {
@@ -5118,7 +4980,7 @@
                       },
                       "children": [
                         {
-                          "id": "nd_b318nlayqbmpx",
+                          "id": "nd_gcck3bqyinmpx",
                           "type": "text",
                           "name": "Close mark",
                           "frame": {
@@ -5141,7 +5003,7 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318n8xrolopv",
+                                "id": "blk_gcck3332cw5pv",
                                 "type": "paragraph",
                                 "align": "center",
                                 "runs": [
@@ -5344,6 +5206,14 @@
                     "view": "edge"
                   },
                   "links": {
+                    "gutter": {
+                      "group": "gutter_size",
+                      "options": {
+                        "five_inch": "gutter_aluminum",
+                        "six_inch": "gutter_aluminum_6in",
+                        "copper": "gutter_copper"
+                      }
+                    },
                     "guard": {
                       "group": "gutter_guard",
                       "options": {
@@ -5400,7 +5270,7 @@
               }
             },
             {
-              "id": "nd_b318pks817wrg",
+              "id": "nd_gcck6gz6feurg",
               "type": "frame",
               "name": "Guards options",
               "frame": {
@@ -5440,7 +5310,7 @@
               },
               "children": [
                 {
-                  "id": "nd_b318o5o68tjq3",
+                  "id": "nd_gcck4xmvvw4q3",
                   "type": "text",
                   "name": "Heading",
                   "frame": {
@@ -5463,7 +5333,7 @@
                   "props": {
                     "blocks": [
                       {
-                        "id": "blk_b318ozsw4g9q1",
+                        "id": "blk_gcck4ez07ubq1",
                         "type": "paragraph",
                         "align": "left",
                         "runs": [
@@ -5487,7 +5357,7 @@
                   }
                 },
                 {
-                  "id": "nd_b318p9w13j9qj",
+                  "id": "nd_gcck4zdslmkqj",
                   "type": "frame",
                   "name": "Option 1",
                   "frame": {
@@ -5548,7 +5418,7 @@
                   },
                   "children": [
                     {
-                      "id": "nd_b318oidakrcq4",
+                      "id": "nd_gcck4hq5ychq4",
                       "type": "frame",
                       "name": "Photo",
                       "frame": {
@@ -5599,7 +5469,7 @@
                       "children": []
                     },
                     {
-                      "id": "nd_b318org6u86q7",
+                      "id": "nd_gcck43hpl4yq7",
                       "type": "text",
                       "name": "Name",
                       "frame": {
@@ -5622,7 +5492,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318ouw3t32q5",
+                            "id": "blk_gcck4uaaerfq5",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -5647,7 +5517,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318ohqwg61qa",
+                      "id": "nd_gcck42p2a34qa",
                       "type": "text",
                       "name": "Description",
                       "frame": {
@@ -5670,7 +5540,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318oqtrk7xq8",
+                            "id": "blk_gcck4tp7p33q8",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -5694,7 +5564,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318ok3n47zqd",
+                      "id": "nd_gcck4qiudfhqd",
                       "type": "text",
                       "name": "Price",
                       "frame": {
@@ -5717,7 +5587,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318of8fpd9qb",
+                            "id": "blk_gcck4z4ao31qb",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -5742,7 +5612,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318oedeys6qe",
+                      "id": "nd_gcck4vk1jwgqe",
                       "type": "frame",
                       "name": "Selected mark",
                       "frame": {
@@ -5793,7 +5663,7 @@
                       "children": []
                     },
                     {
-                      "id": "nd_b318pvuk0x6qi",
+                      "id": "nd_gcck4r4msscqi",
                       "type": "frame",
                       "name": "Details",
                       "frame": {
@@ -5843,7 +5713,7 @@
                       },
                       "children": [
                         {
-                          "id": "nd_b318o7t9r12qh",
+                          "id": "nd_gcck4c5frqcqh",
                           "type": "text",
                           "name": "Details label",
                           "frame": {
@@ -5866,7 +5736,7 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318o9slc4oqf",
+                                "id": "blk_gcck4a084dgqf",
                                 "type": "paragraph",
                                 "align": "center",
                                 "runs": [
@@ -5890,7 +5760,7 @@
                   ]
                 },
                 {
-                  "id": "nd_b318pc8cjadqz",
+                  "id": "nd_gcck49ta3ldqz",
                   "type": "frame",
                   "name": "Option 2",
                   "frame": {
@@ -5951,7 +5821,7 @@
                   },
                   "children": [
                     {
-                      "id": "nd_b318pkgtyw2qk",
+                      "id": "nd_gcck4duxi66qk",
                       "type": "frame",
                       "name": "Photo",
                       "frame": {
@@ -6002,7 +5872,7 @@
                       "children": []
                     },
                     {
-                      "id": "nd_b318pxnraggqn",
+                      "id": "nd_gcck41j3rj2qn",
                       "type": "text",
                       "name": "Name",
                       "frame": {
@@ -6025,7 +5895,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318pe3cvcxql",
+                            "id": "blk_gcck4hyl5wzql",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -6050,7 +5920,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318p7x4i87qq",
+                      "id": "nd_gcck41w5oafqq",
                       "type": "text",
                       "name": "Description",
                       "frame": {
@@ -6073,7 +5943,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318pj78wmuqo",
+                            "id": "blk_gcck4kugfd6qo",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -6097,7 +5967,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318ped1q2sqt",
+                      "id": "nd_gcck4ql7e2nqt",
                       "type": "text",
                       "name": "Price",
                       "frame": {
@@ -6120,7 +5990,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318pxsteh0qr",
+                            "id": "blk_gcck4i0aj9iqr",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -6145,7 +6015,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318przwpcmqu",
+                      "id": "nd_gcck47nz5k4qu",
                       "type": "frame",
                       "name": "Selected mark",
                       "frame": {
@@ -6196,7 +6066,7 @@
                       "children": []
                     },
                     {
-                      "id": "nd_b318p4yjsfbqy",
+                      "id": "nd_gcck4lfy3r5qy",
                       "type": "frame",
                       "name": "Details",
                       "frame": {
@@ -6246,7 +6116,7 @@
                       },
                       "children": [
                         {
-                          "id": "nd_b318pfgt00yqx",
+                          "id": "nd_gcck45yczaxqx",
                           "type": "text",
                           "name": "Details label",
                           "frame": {
@@ -6269,7 +6139,7 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318poa853aqv",
+                                "id": "blk_gcck4olsa09qv",
                                 "type": "paragraph",
                                 "align": "center",
                                 "runs": [
@@ -6293,7 +6163,7 @@
                   ]
                 },
                 {
-                  "id": "nd_b318pc3hvxzrf",
+                  "id": "nd_gcck69ocvq9rf",
                   "type": "frame",
                   "name": "Option 3",
                   "frame": {
@@ -6354,7 +6224,7 @@
                   },
                   "children": [
                     {
-                      "id": "nd_b318pv3gh2or0",
+                      "id": "nd_gcck4jalbdcr0",
                       "type": "frame",
                       "name": "Photo",
                       "frame": {
@@ -6405,7 +6275,7 @@
                       "children": []
                     },
                     {
-                      "id": "nd_b318pr9rr0jr3",
+                      "id": "nd_gcck4tuq7jmr3",
                       "type": "text",
                       "name": "Name",
                       "frame": {
@@ -6428,7 +6298,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318pin7j4yr1",
+                            "id": "blk_gcck4f2zimor1",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -6453,7 +6323,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318ptlp91rr6",
+                      "id": "nd_gcck47injtkr6",
                       "type": "text",
                       "name": "Description",
                       "frame": {
@@ -6476,7 +6346,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318p93wxlwr4",
+                            "id": "blk_gcck4gkyte5r4",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -6500,7 +6370,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318pph5c69r9",
+                      "id": "nd_gcck6z80llzr9",
                       "type": "text",
                       "name": "Price",
                       "frame": {
@@ -6523,7 +6393,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318p4vvbvpr7",
+                            "id": "blk_gcck6j6gj9mr7",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -6548,7 +6418,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318pn2bl5qra",
+                      "id": "nd_gcck6qagxlwra",
                       "type": "frame",
                       "name": "Selected mark",
                       "frame": {
@@ -6599,7 +6469,7 @@
                       "children": []
                     },
                     {
-                      "id": "nd_b318pdfzvbyre",
+                      "id": "nd_gcck62cnf9vre",
                       "type": "frame",
                       "name": "Details",
                       "frame": {
@@ -6649,7 +6519,7 @@
                       },
                       "children": [
                         {
-                          "id": "nd_b318pv47ci2rd",
+                          "id": "nd_gcck6smsqskrd",
                           "type": "text",
                           "name": "Details label",
                           "frame": {
@@ -6672,7 +6542,7 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318p9mt6lyrb",
+                                "id": "blk_gcck6lxdx1grb",
                                 "type": "paragraph",
                                 "align": "center",
                                 "runs": [
@@ -6698,7 +6568,7 @@
               ]
             },
             {
-              "id": "nd_b318puezo0rrz",
+              "id": "nd_gcck669a5zprz",
               "type": "frame",
               "name": "Guards details",
               "frame": {
@@ -6738,7 +6608,7 @@
               },
               "children": [
                 {
-                  "id": "nd_b318p7igf9xry",
+                  "id": "nd_gcck6rv6eejry",
                   "type": "frame",
                   "name": "Panel",
                   "frame": {
@@ -6797,7 +6667,7 @@
                   },
                   "children": [
                     {
-                      "id": "nd_b318pczb2sorh",
+                      "id": "nd_gcck6a0qnefrh",
                       "type": "frame",
                       "name": "Photo",
                       "frame": {
@@ -6846,7 +6716,7 @@
                       "children": []
                     },
                     {
-                      "id": "nd_b318phq2f6nrk",
+                      "id": "nd_gcck61tzj34rk",
                       "type": "text",
                       "name": "Selection",
                       "frame": {
@@ -6869,7 +6739,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318pkejql0ri",
+                            "id": "blk_gcck65guzryri",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -6893,7 +6763,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318p2eomplrn",
+                      "id": "nd_gcck6vdchlvrn",
                       "type": "text",
                       "name": "Name",
                       "frame": {
@@ -6916,7 +6786,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318pkbi45vrl",
+                            "id": "blk_gcck6pkekxerl",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -6940,7 +6810,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318pjt4jmbrq",
+                      "id": "nd_gcck6o04nuurq",
                       "type": "text",
                       "name": "Description",
                       "frame": {
@@ -6963,7 +6833,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318p3tdbayro",
+                            "id": "blk_gcck6wps6gsro",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -6986,7 +6856,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318pojdxqsrt",
+                      "id": "nd_gcck6ec2nh2rt",
                       "type": "text",
                       "name": "Price",
                       "frame": {
@@ -7009,7 +6879,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318pbxwxherr",
+                            "id": "blk_gcck6clydkvrr",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -7033,7 +6903,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318pug5apyrx",
+                      "id": "nd_gcck6lm65avrx",
                       "type": "frame",
                       "name": "Close",
                       "frame": {
@@ -7082,7 +6952,7 @@
                       },
                       "children": [
                         {
-                          "id": "nd_b318pcvdc37rw",
+                          "id": "nd_gcck6h04cd7rw",
                           "type": "text",
                           "name": "Close mark",
                           "frame": {
@@ -7105,7 +6975,7 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318pb65k3gru",
+                                "id": "blk_gcck6o13473ru",
                                 "type": "paragraph",
                                 "align": "center",
                                 "runs": [
@@ -7317,7 +7187,7 @@
               }
             },
             {
-              "id": "nd_b318qnzb2dbsr",
+              "id": "nd_gcck63btvpjsr",
               "type": "frame",
               "name": "Add-ons",
               "frame": {
@@ -7357,7 +7227,7 @@
               },
               "children": [
                 {
-                  "id": "nd_b318qvo21zes2",
+                  "id": "nd_gcck66a1kcts2",
                   "type": "text",
                   "name": "Heading",
                   "frame": {
@@ -7380,7 +7250,7 @@
                   "props": {
                     "blocks": [
                       {
-                        "id": "blk_b318q3dj3fps0",
+                        "id": "blk_gcck6ub1ngks0",
                         "type": "paragraph",
                         "align": "left",
                         "runs": [
@@ -7404,7 +7274,7 @@
                   }
                 },
                 {
-                  "id": "nd_b318qm60t10se",
+                  "id": "nd_gcck610hfcrse",
                   "type": "frame",
                   "name": "Option 1",
                   "frame": {
@@ -7465,7 +7335,7 @@
                   },
                   "children": [
                     {
-                      "id": "nd_b318qw4lli6s3",
+                      "id": "nd_gcck6fac5nls3",
                       "type": "frame",
                       "name": "Photo",
                       "frame": {
@@ -7515,7 +7385,7 @@
                       "children": []
                     },
                     {
-                      "id": "nd_b318q46lndes6",
+                      "id": "nd_gcck6amjs63s6",
                       "type": "text",
                       "name": "Name",
                       "frame": {
@@ -7538,7 +7408,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318qhyjhris4",
+                            "id": "blk_gcck6bhihnps4",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -7563,7 +7433,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318qqe6rr5s9",
+                      "id": "nd_gcck6wxfk46s9",
                       "type": "text",
                       "name": "Description",
                       "frame": {
@@ -7586,7 +7456,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318q7ujwajs7",
+                            "id": "blk_gcck6juvbsas7",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -7610,7 +7480,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318qi8xjs5sc",
+                      "id": "nd_gcck6x0wem0sc",
                       "type": "text",
                       "name": "Price",
                       "frame": {
@@ -7633,7 +7503,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318qxymdbzsa",
+                            "id": "blk_gcck6o21wn5sa",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -7658,7 +7528,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318qp3k5jasd",
+                      "id": "nd_gcck6syugafsd",
                       "type": "frame",
                       "name": "Selected mark",
                       "frame": {
@@ -7711,7 +7581,7 @@
                   ]
                 },
                 {
-                  "id": "nd_b318qkd0ypusq",
+                  "id": "nd_gcck6jxtfllsq",
                   "type": "frame",
                   "name": "Option 2",
                   "frame": {
@@ -7772,7 +7642,7 @@
                   },
                   "children": [
                     {
-                      "id": "nd_b318q6l2bxasf",
+                      "id": "nd_gcck6yj59lasf",
                       "type": "frame",
                       "name": "Photo",
                       "frame": {
@@ -7822,7 +7692,7 @@
                       "children": []
                     },
                     {
-                      "id": "nd_b318q7bx4m8si",
+                      "id": "nd_gcck6elshg4si",
                       "type": "text",
                       "name": "Name",
                       "frame": {
@@ -7845,7 +7715,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318q7v8c40sg",
+                            "id": "blk_gcck6st509isg",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -7870,7 +7740,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318qpo4xvosl",
+                      "id": "nd_gcck6732tzlsl",
                       "type": "text",
                       "name": "Description",
                       "frame": {
@@ -7893,7 +7763,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318qw31ikrsj",
+                            "id": "blk_gcck6r9muzmsj",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -7917,7 +7787,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318qqm1yacso",
+                      "id": "nd_gcck6fdmunwso",
                       "type": "text",
                       "name": "Price",
                       "frame": {
@@ -7940,7 +7810,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318qa1pnn4sm",
+                            "id": "blk_gcck65jp55wsm",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -7965,7 +7835,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318q0oryfwsp",
+                      "id": "nd_gcck6csgbr7sp",
                       "type": "frame",
                       "name": "Selected mark",
                       "frame": {
@@ -8163,7 +8033,7 @@
                 "x": 600,
                 "y": 44,
                 "w": 304,
-                "h": 452,
+                "h": 396,
                 "rotation": 0,
                 "z": 0,
                 "layout": "absolute",
@@ -8202,49 +8072,12 @@
               },
               "children": [
                 {
-                  "id": "est_logo",
-                  "type": "image",
-                  "name": "Company logo",
-                  "frame": {
-                    "x": 32,
-                    "y": 30,
-                    "w": 130,
-                    "h": 42,
-                    "rotation": 0,
-                    "z": 5,
-                    "layout": "absolute",
-                    "constraints": {
-                      "h": "left",
-                      "v": "top"
-                    }
-                  },
-                  "style": {},
-                  "locks": {},
-                  "bind": {
-                    "props": {
-                      "props.media": "{{org.logo_url}}"
-                    },
-                    "if": "not_empty(org.logo_url)"
-                  },
-                  "visible": true,
-                  "props": {
-                    "media": null,
-                    "fit": "contain",
-                    "focal": {
-                      "x": 0,
-                      "y": 0.5
-                    },
-                    "crop": null,
-                    "alt": "Company logo"
-                  }
-                },
-                {
                   "id": "est_rule",
                   "type": "shape",
                   "name": "Rule",
                   "frame": {
                     "x": 32,
-                    "y": 232,
+                    "y": 152,
                     "w": 240,
                     "h": 1,
                     "rotation": 0,
@@ -8277,7 +8110,7 @@
                   "name": "Sign now",
                   "frame": {
                     "x": 32,
-                    "y": 338,
+                    "y": 272,
                     "w": 240,
                     "h": 42,
                     "rotation": 0,
@@ -8372,7 +8205,7 @@
                   "name": "Send me the estimate",
                   "frame": {
                     "x": 32,
-                    "y": 390,
+                    "y": 326,
                     "w": 240,
                     "h": 42,
                     "rotation": 0,
@@ -8466,12 +8299,12 @@
                   ]
                 },
                 {
-                  "id": "nd_b318sweevwiw2",
+                  "id": "nd_gcck89a6cbkw2",
                   "type": "frame",
                   "name": "Total",
                   "frame": {
                     "x": 32,
-                    "y": 112,
+                    "y": 32,
                     "w": 240,
                     "h": 92,
                     "rotation": 0,
@@ -8506,7 +8339,7 @@
                   },
                   "children": [
                     {
-                      "id": "nd_b318r9i5q3vvy",
+                      "id": "nd_gcck8gxzt36vy",
                       "type": "text",
                       "name": "Label",
                       "frame": {
@@ -8529,7 +8362,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318rzs2twlvw",
+                            "id": "blk_gcck8wz6qyovw",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -8553,7 +8386,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318sym7eunw1",
+                      "id": "nd_gcck88vv0x5w1",
                       "type": "text",
                       "name": "Amount",
                       "frame": {
@@ -8576,7 +8409,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318sd5o5v8vz",
+                            "id": "blk_gcck8z7y8fgvz",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -8602,12 +8435,12 @@
                   ]
                 },
                 {
-                  "id": "nd_b318snof8rmw9",
+                  "id": "nd_gcck8jwpln3w9",
                   "type": "frame",
                   "name": "Deposit",
                   "frame": {
                     "x": 32,
-                    "y": 250,
+                    "y": 176,
                     "w": 240,
                     "h": 26,
                     "rotation": 0,
@@ -8642,7 +8475,7 @@
                   },
                   "children": [
                     {
-                      "id": "nd_b318s7spyo2w5",
+                      "id": "nd_gcck8o20dz7w5",
                       "type": "text",
                       "name": "Label",
                       "frame": {
@@ -8665,7 +8498,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318sd0bp82w3",
+                            "id": "blk_gcck8tl2jkww3",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -8689,7 +8522,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318sft91ktw8",
+                      "id": "nd_gcck8dztnv8w8",
                       "type": "text",
                       "name": "Amount",
                       "frame": {
@@ -8712,7 +8545,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318s4e8122w6",
+                            "id": "blk_gcck8lq4i7sw6",
                             "type": "paragraph",
                             "align": "right",
                             "runs": [
@@ -8738,12 +8571,12 @@
                   ]
                 },
                 {
-                  "id": "nd_b318sylzhupwg",
+                  "id": "nd_gcck8kdu15kwg",
                   "type": "frame",
                   "name": "Balance",
                   "frame": {
                     "x": 32,
-                    "y": 286,
+                    "y": 214,
                     "w": 240,
                     "h": 26,
                     "rotation": 0,
@@ -8778,7 +8611,7 @@
                   },
                   "children": [
                     {
-                      "id": "nd_b318sqvswjnwc",
+                      "id": "nd_gcck8vj5h3ewc",
                       "type": "text",
                       "name": "Label",
                       "frame": {
@@ -8801,7 +8634,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318s4kikgzwa",
+                            "id": "blk_gcck8ejwhpkwa",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -8825,7 +8658,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318s8o43xuwf",
+                      "id": "nd_gcck8y9l9cnwf",
                       "type": "text",
                       "name": "Amount",
                       "frame": {
@@ -8848,7 +8681,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318so4coohwd",
+                            "id": "blk_gcck80evftmwd",
                             "type": "paragraph",
                             "align": "right",
                             "runs": [
@@ -8876,7 +8709,7 @@
               ]
             },
             {
-              "id": "nd_b318ro6pv7ovv",
+              "id": "nd_gcck8qv537ovv",
               "type": "frame",
               "name": "Your selections",
               "frame": {
@@ -8916,7 +8749,7 @@
               },
               "children": [
                 {
-                  "id": "nd_b318ql7u3luts",
+                  "id": "nd_gcck7lql4w9ts",
                   "type": "frame",
                   "name": "Row 1",
                   "frame": {
@@ -8961,7 +8794,7 @@
                   },
                   "children": [
                     {
-                      "id": "nd_b318qpcbnrzsu",
+                      "id": "nd_gcck75zp243su",
                       "type": "text",
                       "name": "Selection",
                       "frame": {
@@ -8984,7 +8817,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318qlq9mdyss",
+                            "id": "blk_gcck7acmbmuss",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -9009,7 +8842,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318qkwafe7t5",
+                      "id": "nd_gcck7vi2p86t5",
                       "type": "frame",
                       "name": "Alternative 1",
                       "frame": {
@@ -9064,7 +8897,7 @@
                       },
                       "children": [
                         {
-                          "id": "nd_b318q1fo5u7sx",
+                          "id": "nd_gcck7ejvgajsx",
                           "type": "text",
                           "name": "Name",
                           "frame": {
@@ -9087,7 +8920,7 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318qzjp6gksv",
+                                "id": "blk_gcck7syqrbusv",
                                 "type": "paragraph",
                                 "align": "left",
                                 "runs": [
@@ -9112,7 +8945,7 @@
                           }
                         },
                         {
-                          "id": "nd_b318qsrdq8ft0",
+                          "id": "nd_gcck7tbj9oat0",
                           "type": "text",
                           "name": "Difference",
                           "frame": {
@@ -9135,7 +8968,7 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318q67dil3sy",
+                                "id": "blk_gcck75bx06isy",
                                 "type": "paragraph",
                                 "align": "left",
                                 "runs": [
@@ -9160,7 +8993,7 @@
                           }
                         },
                         {
-                          "id": "nd_b318q8884irt4",
+                          "id": "nd_gcck7ksgtrot4",
                           "type": "frame",
                           "name": "Details",
                           "frame": {
@@ -9210,7 +9043,7 @@
                           },
                           "children": [
                             {
-                              "id": "nd_b318qf85pmit3",
+                              "id": "nd_gcck7w86eelt3",
                               "type": "text",
                               "name": "Details mark",
                               "frame": {
@@ -9233,7 +9066,7 @@
                               "props": {
                                 "blocks": [
                                   {
-                                    "id": "blk_b318qgn42o9t1",
+                                    "id": "blk_gcck7otpr7yt1",
                                     "type": "paragraph",
                                     "align": "center",
                                     "runs": [
@@ -9257,7 +9090,7 @@
                       ]
                     },
                     {
-                      "id": "nd_b318qz3y51rtg",
+                      "id": "nd_gcck756c1lstg",
                       "type": "frame",
                       "name": "Alternative 2",
                       "frame": {
@@ -9312,7 +9145,7 @@
                       },
                       "children": [
                         {
-                          "id": "nd_b318q75k42kt8",
+                          "id": "nd_gcck7mrn13ut8",
                           "type": "text",
                           "name": "Name",
                           "frame": {
@@ -9335,7 +9168,7 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318q042fokt6",
+                                "id": "blk_gcck7hjsvc1t6",
                                 "type": "paragraph",
                                 "align": "left",
                                 "runs": [
@@ -9360,7 +9193,7 @@
                           }
                         },
                         {
-                          "id": "nd_b318q6tbkj3tb",
+                          "id": "nd_gcck76zttgmtb",
                           "type": "text",
                           "name": "Difference",
                           "frame": {
@@ -9383,7 +9216,7 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318qvkfudqt9",
+                                "id": "blk_gcck78h5nx8t9",
                                 "type": "paragraph",
                                 "align": "left",
                                 "runs": [
@@ -9408,7 +9241,7 @@
                           }
                         },
                         {
-                          "id": "nd_b318qh40sp3tf",
+                          "id": "nd_gcck7whmnrttf",
                           "type": "frame",
                           "name": "Details",
                           "frame": {
@@ -9458,7 +9291,7 @@
                           },
                           "children": [
                             {
-                              "id": "nd_b318q014327te",
+                              "id": "nd_gcck7xn3h4tte",
                               "type": "text",
                               "name": "Details mark",
                               "frame": {
@@ -9481,7 +9314,7 @@
                               "props": {
                                 "blocks": [
                                   {
-                                    "id": "blk_b318qdr4rzhtc",
+                                    "id": "blk_gcck7mi542ntc",
                                     "type": "paragraph",
                                     "align": "center",
                                     "runs": [
@@ -9505,7 +9338,7 @@
                       ]
                     },
                     {
-                      "id": "nd_b318qzd6r7qtr",
+                      "id": "nd_gcck7w8tvcqtr",
                       "type": "frame",
                       "name": "Alternative 3",
                       "frame": {
@@ -9560,7 +9393,7 @@
                       },
                       "children": [
                         {
-                          "id": "nd_b318qrkwtj2tj",
+                          "id": "nd_gcck7pjluhttj",
                           "type": "text",
                           "name": "Name",
                           "frame": {
@@ -9583,7 +9416,7 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318qd3wts2th",
+                                "id": "blk_gcck7sd4r0xth",
                                 "type": "paragraph",
                                 "align": "left",
                                 "runs": [
@@ -9608,7 +9441,7 @@
                           }
                         },
                         {
-                          "id": "nd_b318qexok0btm",
+                          "id": "nd_gcck77xvu3htm",
                           "type": "text",
                           "name": "Difference",
                           "frame": {
@@ -9631,7 +9464,7 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318qdf9i5xtk",
+                                "id": "blk_gcck7f2sdrjtk",
                                 "type": "paragraph",
                                 "align": "left",
                                 "runs": [
@@ -9656,7 +9489,7 @@
                           }
                         },
                         {
-                          "id": "nd_b318q0hsd7wtq",
+                          "id": "nd_gcck7o1yuiptq",
                           "type": "frame",
                           "name": "Details",
                           "frame": {
@@ -9706,7 +9539,7 @@
                           },
                           "children": [
                             {
-                              "id": "nd_b318q7iidzptp",
+                              "id": "nd_gcck7w1izcftp",
                               "type": "text",
                               "name": "Details mark",
                               "frame": {
@@ -9729,7 +9562,7 @@
                               "props": {
                                 "blocks": [
                                   {
-                                    "id": "blk_b318qxs2wz8tn",
+                                    "id": "blk_gcck757dgc8tn",
                                     "type": "paragraph",
                                     "align": "center",
                                     "runs": [
@@ -9755,7 +9588,7 @@
                   ]
                 },
                 {
-                  "id": "nd_b318r3upuwyut",
+                  "id": "nd_gcck7iabqzsut",
                   "type": "frame",
                   "name": "Row 2",
                   "frame": {
@@ -9800,7 +9633,7 @@
                   },
                   "children": [
                     {
-                      "id": "nd_b318qjomygctv",
+                      "id": "nd_gcck7vsjopvtv",
                       "type": "text",
                       "name": "Selection",
                       "frame": {
@@ -9823,7 +9656,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318qfmtzwttt",
+                            "id": "blk_gcck72aandqtt",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -9848,7 +9681,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318qzu6whxu6",
+                      "id": "nd_gcck7v2v5mhu6",
                       "type": "frame",
                       "name": "Alternative 1",
                       "frame": {
@@ -9903,7 +9736,7 @@
                       },
                       "children": [
                         {
-                          "id": "nd_b318q98rv85ty",
+                          "id": "nd_gcck7pnbbi5ty",
                           "type": "text",
                           "name": "Name",
                           "frame": {
@@ -9926,7 +9759,7 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318qbehg8ztw",
+                                "id": "blk_gcck7mqnmw6tw",
                                 "type": "paragraph",
                                 "align": "left",
                                 "runs": [
@@ -9951,7 +9784,7 @@
                           }
                         },
                         {
-                          "id": "nd_b318qicf788u1",
+                          "id": "nd_gcck73apgjpu1",
                           "type": "text",
                           "name": "Difference",
                           "frame": {
@@ -9974,7 +9807,7 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318q0ct5sftz",
+                                "id": "blk_gcck7tpfxv9tz",
                                 "type": "paragraph",
                                 "align": "left",
                                 "runs": [
@@ -9999,7 +9832,7 @@
                           }
                         },
                         {
-                          "id": "nd_b318q0qqdlmu5",
+                          "id": "nd_gcck75lvmw6u5",
                           "type": "frame",
                           "name": "Details",
                           "frame": {
@@ -10049,7 +9882,7 @@
                           },
                           "children": [
                             {
-                              "id": "nd_b318q1ha3dsu4",
+                              "id": "nd_gcck79xajxnu4",
                               "type": "text",
                               "name": "Details mark",
                               "frame": {
@@ -10072,7 +9905,7 @@
                               "props": {
                                 "blocks": [
                                   {
-                                    "id": "blk_b318q3gfebvu2",
+                                    "id": "blk_gcck7hhxoauu2",
                                     "type": "paragraph",
                                     "align": "center",
                                     "runs": [
@@ -10096,7 +9929,7 @@
                       ]
                     },
                     {
-                      "id": "nd_b318r3aqt4juh",
+                      "id": "nd_gcck7s9gegtuh",
                       "type": "frame",
                       "name": "Alternative 2",
                       "frame": {
@@ -10151,7 +9984,7 @@
                       },
                       "children": [
                         {
-                          "id": "nd_b318q4vbsltu9",
+                          "id": "nd_gcck75qfov0u9",
                           "type": "text",
                           "name": "Name",
                           "frame": {
@@ -10174,7 +10007,7 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318qrv2tvku7",
+                                "id": "blk_gcck7zk9qt9u7",
                                 "type": "paragraph",
                                 "align": "left",
                                 "runs": [
@@ -10199,7 +10032,7 @@
                           }
                         },
                         {
-                          "id": "nd_b318r5j8y10uc",
+                          "id": "nd_gcck7vdas4nuc",
                           "type": "text",
                           "name": "Difference",
                           "frame": {
@@ -10222,7 +10055,7 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318qpv4zdlua",
+                                "id": "blk_gcck799jua9ua",
                                 "type": "paragraph",
                                 "align": "left",
                                 "runs": [
@@ -10247,7 +10080,7 @@
                           }
                         },
                         {
-                          "id": "nd_b318r5oaa5yug",
+                          "id": "nd_gcck7bzpoq1ug",
                           "type": "frame",
                           "name": "Details",
                           "frame": {
@@ -10297,7 +10130,7 @@
                           },
                           "children": [
                             {
-                              "id": "nd_b318rzdah2fuf",
+                              "id": "nd_gcck7ij1e66uf",
                               "type": "text",
                               "name": "Details mark",
                               "frame": {
@@ -10320,7 +10153,7 @@
                               "props": {
                                 "blocks": [
                                   {
-                                    "id": "blk_b318rmqpewwud",
+                                    "id": "blk_gcck7iffrinud",
                                     "type": "paragraph",
                                     "align": "center",
                                     "runs": [
@@ -10344,7 +10177,7 @@
                       ]
                     },
                     {
-                      "id": "nd_b318ru6y256us",
+                      "id": "nd_gcck7cgsjx4us",
                       "type": "frame",
                       "name": "Alternative 3",
                       "frame": {
@@ -10399,7 +10232,7 @@
                       },
                       "children": [
                         {
-                          "id": "nd_b318rfxslziuk",
+                          "id": "nd_gcck7r3o0dxuk",
                           "type": "text",
                           "name": "Name",
                           "frame": {
@@ -10422,7 +10255,7 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318rm9fym9ui",
+                                "id": "blk_gcck7290lxoui",
                                 "type": "paragraph",
                                 "align": "left",
                                 "runs": [
@@ -10447,7 +10280,7 @@
                           }
                         },
                         {
-                          "id": "nd_b318r8z9cb1un",
+                          "id": "nd_gcck7murx3lun",
                           "type": "text",
                           "name": "Difference",
                           "frame": {
@@ -10470,7 +10303,7 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318reujnwful",
+                                "id": "blk_gcck70ddm6yul",
                                 "type": "paragraph",
                                 "align": "left",
                                 "runs": [
@@ -10495,7 +10328,7 @@
                           }
                         },
                         {
-                          "id": "nd_b318rglo8fjur",
+                          "id": "nd_gcck7cqchnaur",
                           "type": "frame",
                           "name": "Details",
                           "frame": {
@@ -10545,7 +10378,7 @@
                           },
                           "children": [
                             {
-                              "id": "nd_b318r8ye193uq",
+                              "id": "nd_gcck7ji072muq",
                               "type": "text",
                               "name": "Details mark",
                               "frame": {
@@ -10568,7 +10401,7 @@
                               "props": {
                                 "blocks": [
                                   {
-                                    "id": "blk_b318rirs3twuo",
+                                    "id": "blk_gcck7nagzivuo",
                                     "type": "paragraph",
                                     "align": "center",
                                     "runs": [
@@ -10594,7 +10427,7 @@
                   ]
                 },
                 {
-                  "id": "nd_b318r84pg6cvu",
+                  "id": "nd_gcck89ho3gbvu",
                   "type": "frame",
                   "name": "Row 3",
                   "frame": {
@@ -10639,7 +10472,7 @@
                   },
                   "children": [
                     {
-                      "id": "nd_b318rfuvwn5uw",
+                      "id": "nd_gcck7fuzmazuw",
                       "type": "text",
                       "name": "Selection",
                       "frame": {
@@ -10662,7 +10495,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318rnaac89uu",
+                            "id": "blk_gcck7rxk2h2uu",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -10687,7 +10520,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318r5qk5hiv7",
+                      "id": "nd_gcck7ckf8t5v7",
                       "type": "frame",
                       "name": "Alternative 1",
                       "frame": {
@@ -10742,7 +10575,7 @@
                       },
                       "children": [
                         {
-                          "id": "nd_b318rf2d2rkuz",
+                          "id": "nd_gcck7dsnl9fuz",
                           "type": "text",
                           "name": "Name",
                           "frame": {
@@ -10765,7 +10598,7 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318ruaxv7gux",
+                                "id": "blk_gcck71e047dux",
                                 "type": "paragraph",
                                 "align": "left",
                                 "runs": [
@@ -10790,7 +10623,7 @@
                           }
                         },
                         {
-                          "id": "nd_b318r5ug4krv2",
+                          "id": "nd_gcck7fsez3yv2",
                           "type": "text",
                           "name": "Difference",
                           "frame": {
@@ -10813,7 +10646,7 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318r6xvn9cv0",
+                                "id": "blk_gcck7wbruf8v0",
                                 "type": "paragraph",
                                 "align": "left",
                                 "runs": [
@@ -10838,7 +10671,7 @@
                           }
                         },
                         {
-                          "id": "nd_b318rhabbr7v6",
+                          "id": "nd_gcck79jy1xvv6",
                           "type": "frame",
                           "name": "Details",
                           "frame": {
@@ -10888,7 +10721,7 @@
                           },
                           "children": [
                             {
-                              "id": "nd_b318rkejd4qv5",
+                              "id": "nd_gcck7ep0zr3v5",
                               "type": "text",
                               "name": "Details mark",
                               "frame": {
@@ -10911,7 +10744,7 @@
                               "props": {
                                 "blocks": [
                                   {
-                                    "id": "blk_b318rtyd3wuv3",
+                                    "id": "blk_gcck7w3ct97v3",
                                     "type": "paragraph",
                                     "align": "center",
                                     "runs": [
@@ -10935,7 +10768,7 @@
                       ]
                     },
                     {
-                      "id": "nd_b318ro96wnmvi",
+                      "id": "nd_gcck8o5tdkzvi",
                       "type": "frame",
                       "name": "Alternative 2",
                       "frame": {
@@ -10990,7 +10823,7 @@
                       },
                       "children": [
                         {
-                          "id": "nd_b318rqqm453va",
+                          "id": "nd_gcck7opug8vva",
                           "type": "text",
                           "name": "Name",
                           "frame": {
@@ -11013,7 +10846,7 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318rnjc25yv8",
+                                "id": "blk_gcck75i6sqvv8",
                                 "type": "paragraph",
                                 "align": "left",
                                 "runs": [
@@ -11038,7 +10871,7 @@
                           }
                         },
                         {
-                          "id": "nd_b318ryvp9tfvd",
+                          "id": "nd_gcck700sfkkvd",
                           "type": "text",
                           "name": "Difference",
                           "frame": {
@@ -11061,7 +10894,7 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318rezu0skvb",
+                                "id": "blk_gcck72vukiovb",
                                 "type": "paragraph",
                                 "align": "left",
                                 "runs": [
@@ -11086,7 +10919,7 @@
                           }
                         },
                         {
-                          "id": "nd_b318r9u4da8vh",
+                          "id": "nd_gcck7q6k7aavh",
                           "type": "frame",
                           "name": "Details",
                           "frame": {
@@ -11136,7 +10969,7 @@
                           },
                           "children": [
                             {
-                              "id": "nd_b318riykhy4vg",
+                              "id": "nd_gcck7o7n8jnvg",
                               "type": "text",
                               "name": "Details mark",
                               "frame": {
@@ -11159,7 +10992,7 @@
                               "props": {
                                 "blocks": [
                                   {
-                                    "id": "blk_b318r37ja99ve",
+                                    "id": "blk_gcck70cjh4tve",
                                     "type": "paragraph",
                                     "align": "center",
                                     "runs": [
@@ -11183,7 +11016,7 @@
                       ]
                     },
                     {
-                      "id": "nd_b318rum0l4zvt",
+                      "id": "nd_gcck8fpnwlsvt",
                       "type": "frame",
                       "name": "Alternative 3",
                       "frame": {
@@ -11238,7 +11071,7 @@
                       },
                       "children": [
                         {
-                          "id": "nd_b318rvfxrz4vl",
+                          "id": "nd_gcck8mg3y7ivl",
                           "type": "text",
                           "name": "Name",
                           "frame": {
@@ -11261,7 +11094,7 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318riscyqmvj",
+                                "id": "blk_gcck8vuwgukvj",
                                 "type": "paragraph",
                                 "align": "left",
                                 "runs": [
@@ -11286,7 +11119,7 @@
                           }
                         },
                         {
-                          "id": "nd_b318rpmi19fvo",
+                          "id": "nd_gcck852ew30vo",
                           "type": "text",
                           "name": "Difference",
                           "frame": {
@@ -11309,7 +11142,7 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318rimz5z4vm",
+                                "id": "blk_gcck84dpir9vm",
                                 "type": "paragraph",
                                 "align": "left",
                                 "runs": [
@@ -11334,7 +11167,7 @@
                           }
                         },
                         {
-                          "id": "nd_b318rgumupjvs",
+                          "id": "nd_gcck81pf3g0vs",
                           "type": "frame",
                           "name": "Details",
                           "frame": {
@@ -11384,7 +11217,7 @@
                           },
                           "children": [
                             {
-                              "id": "nd_b318rv7ceuovr",
+                              "id": "nd_gcck8nv4zarvr",
                               "type": "text",
                               "name": "Details mark",
                               "frame": {
@@ -11407,7 +11240,7 @@
                               "props": {
                                 "blocks": [
                                   {
-                                    "id": "blk_b318rjfeb5evp",
+                                    "id": "blk_gcck80pvauavp",
                                     "type": "paragraph",
                                     "align": "center",
                                     "runs": [
@@ -11435,7 +11268,7 @@
               ]
             },
             {
-              "id": "nd_b318szmw6rwwz",
+              "id": "nd_gcck83ks1h9wz",
               "type": "frame",
               "name": "Option details",
               "frame": {
@@ -11475,7 +11308,7 @@
               },
               "children": [
                 {
-                  "id": "nd_b318s5ursifwy",
+                  "id": "nd_gcck8cmang5wy",
                   "type": "frame",
                   "name": "Panel",
                   "frame": {
@@ -11534,7 +11367,7 @@
                   },
                   "children": [
                     {
-                      "id": "nd_b318sr8r2efwh",
+                      "id": "nd_gcck8o6bz5awh",
                       "type": "frame",
                       "name": "Photo",
                       "frame": {
@@ -11583,7 +11416,7 @@
                       "children": []
                     },
                     {
-                      "id": "nd_b318s0ap6j0wk",
+                      "id": "nd_gcck83rg0wrwk",
                       "type": "text",
                       "name": "Selection",
                       "frame": {
@@ -11606,7 +11439,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318smzu4zlwi",
+                            "id": "blk_gcck8au5vszwi",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -11630,7 +11463,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318smqcvbywn",
+                      "id": "nd_gcck8e0153cwn",
                       "type": "text",
                       "name": "Name",
                       "frame": {
@@ -11653,7 +11486,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318sz5iovowl",
+                            "id": "blk_gcck8za7pxcwl",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -11677,7 +11510,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318so812yewq",
+                      "id": "nd_gcck8y79jxowq",
                       "type": "text",
                       "name": "Description",
                       "frame": {
@@ -11700,7 +11533,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318s1txa1ewo",
+                            "id": "blk_gcck8s866owwo",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -11723,7 +11556,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318slminmfwt",
+                      "id": "nd_gcck8ojiq9xwt",
                       "type": "text",
                       "name": "Price",
                       "frame": {
@@ -11746,7 +11579,7 @@
                       "props": {
                         "blocks": [
                           {
-                            "id": "blk_b318suaevmpwr",
+                            "id": "blk_gcck84r6kg9wr",
                             "type": "paragraph",
                             "align": "left",
                             "runs": [
@@ -11770,7 +11603,7 @@
                       }
                     },
                     {
-                      "id": "nd_b318shnie5nwx",
+                      "id": "nd_gcck8g8ydnowx",
                       "type": "frame",
                       "name": "Close",
                       "frame": {
@@ -11819,7 +11652,7 @@
                       },
                       "children": [
                         {
-                          "id": "nd_b318sb3jfvcww",
+                          "id": "nd_gcck8ve487kww",
                           "type": "text",
                           "name": "Close mark",
                           "frame": {
@@ -11842,7 +11675,7 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318s6q2elfwu",
+                                "id": "blk_gcck821cvnowu",
                                 "type": "paragraph",
                                 "align": "center",
                                 "runs": [
@@ -12776,7 +12609,7 @@
                   "frame": {
                     "x": 0,
                     "y": 17,
-                    "w": 0.5,
+                    "w": 217,
                     "h": 2,
                     "rotation": 0,
                     "z": 0,
@@ -13535,7 +13368,7 @@
                   }
                 },
                 {
-                  "id": "nd_b318tc60o64yd",
+                  "id": "nd_gcck9okxqxmyd",
                   "type": "frame",
                   "name": "Your selections",
                   "frame": {
@@ -13575,7 +13408,7 @@
                   },
                   "children": [
                     {
-                      "id": "nd_b318t3mcr5pxk",
+                      "id": "nd_gcck9eynok4xk",
                       "type": "frame",
                       "name": "Row 1",
                       "frame": {
@@ -13630,14 +13463,14 @@
                       },
                       "children": [
                         {
-                          "id": "nd_b318s7jsvp0x9",
+                          "id": "nd_gcck9lkpysnx9",
                           "type": "text",
                           "name": "Selection",
                           "frame": {
                             "x": 14,
-                            "y": 13.333333333333332,
-                            "w": 120,
-                            "h": 14,
+                            "y": 9.333333333333332,
+                            "w": 200,
+                            "h": 17,
                             "rotation": 0,
                             "z": 0,
                             "layout": "absolute",
@@ -13653,13 +13486,13 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318s3vilgtx7",
+                                "id": "blk_gcck9a2920jx7",
                                 "type": "paragraph",
                                 "align": "left",
                                 "runs": [
                                   {
                                     "text": "Selection",
-                                    "size_pt": 8,
+                                    "size_pt": 11.5,
                                     "color": "#667085",
                                     "weight": 700
                                   }
@@ -13678,14 +13511,14 @@
                           }
                         },
                         {
-                          "id": "nd_b318sn0f61txc",
+                          "id": "nd_gcck90ekmnmxc",
                           "type": "text",
                           "name": "Chosen",
                           "frame": {
                             "x": 14,
-                            "y": 26.333333333333332,
-                            "w": 124,
-                            "h": 18,
+                            "y": 27.333333333333332,
+                            "w": 172,
+                            "h": 20,
                             "rotation": 0,
                             "z": 0,
                             "layout": "absolute",
@@ -13701,13 +13534,13 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318sx8ip6qxa",
+                                "id": "blk_gcck97uh7rcxa",
                                 "type": "paragraph",
                                 "align": "left",
                                 "runs": [
                                   {
                                     "text": "Chosen option",
-                                    "size_pt": 11.5,
+                                    "size_pt": 13.5,
                                     "color": "#101828",
                                     "weight": 700
                                   }
@@ -13726,14 +13559,14 @@
                           }
                         },
                         {
-                          "id": "nd_b318scsev78xf",
+                          "id": "nd_gcck9ehlwj4xf",
                           "type": "text",
                           "name": "Price",
                           "frame": {
-                            "x": 146,
-                            "y": 19.333333333333332,
-                            "w": 92,
-                            "h": 18,
+                            "x": 172,
+                            "y": 18.333333333333332,
+                            "w": 66,
+                            "h": 20,
                             "rotation": 0,
                             "z": 0,
                             "layout": "absolute",
@@ -13749,13 +13582,13 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318skfcs9jxd",
+                                "id": "blk_gcck9jf8me4xd",
                                 "type": "paragraph",
                                 "align": "right",
                                 "runs": [
                                   {
                                     "text": "$0",
-                                    "size_pt": 11.5,
+                                    "size_pt": 13.5,
                                     "color": "#101828",
                                     "weight": 700
                                   }
@@ -13774,7 +13607,7 @@
                           }
                         },
                         {
-                          "id": "nd_b318tl8umljxj",
+                          "id": "nd_gcck97n4p9dxj",
                           "type": "frame",
                           "name": "Change",
                           "frame": {
@@ -13824,14 +13657,14 @@
                           },
                           "children": [
                             {
-                              "id": "nd_b318slq9uhsxi",
+                              "id": "nd_gcck9o72o87xi",
                               "type": "text",
                               "name": "Change label",
                               "frame": {
                                 "x": 0,
-                                "y": 4,
+                                "y": 2.5,
                                 "w": 60,
-                                "h": 14,
+                                "h": 17,
                                 "rotation": 0,
                                 "z": 0,
                                 "layout": "absolute",
@@ -13847,13 +13680,13 @@
                               "props": {
                                 "blocks": [
                                   {
-                                    "id": "blk_b318sg73tx2xg",
+                                    "id": "blk_gcck9jjp9wjxg",
                                     "type": "paragraph",
                                     "align": "center",
                                     "runs": [
                                       {
                                         "text": "Change",
-                                        "size_pt": 8.5,
+                                        "size_pt": 11.5,
                                         "color": "#101828",
                                         "weight": 700
                                       }
@@ -13871,7 +13704,7 @@
                       ]
                     },
                     {
-                      "id": "nd_b318tg0d0eaxy",
+                      "id": "nd_gcck9uewkvfxy",
                       "type": "frame",
                       "name": "Row 2",
                       "frame": {
@@ -13926,14 +13759,14 @@
                       },
                       "children": [
                         {
-                          "id": "nd_b318thi98r0xn",
+                          "id": "nd_gcck9j5v786xn",
                           "type": "text",
                           "name": "Selection",
                           "frame": {
                             "x": 14,
-                            "y": 13.333333333333332,
-                            "w": 120,
-                            "h": 14,
+                            "y": 9.333333333333332,
+                            "w": 200,
+                            "h": 17,
                             "rotation": 0,
                             "z": 0,
                             "layout": "absolute",
@@ -13949,13 +13782,13 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318t7p8as2xl",
+                                "id": "blk_gcck98cy8l7xl",
                                 "type": "paragraph",
                                 "align": "left",
                                 "runs": [
                                   {
                                     "text": "Selection",
-                                    "size_pt": 8,
+                                    "size_pt": 11.5,
                                     "color": "#667085",
                                     "weight": 700
                                   }
@@ -13974,14 +13807,14 @@
                           }
                         },
                         {
-                          "id": "nd_b318tbsgckdxq",
+                          "id": "nd_gcck9r0s493xq",
                           "type": "text",
                           "name": "Chosen",
                           "frame": {
                             "x": 14,
-                            "y": 26.333333333333332,
-                            "w": 124,
-                            "h": 18,
+                            "y": 27.333333333333332,
+                            "w": 172,
+                            "h": 20,
                             "rotation": 0,
                             "z": 0,
                             "layout": "absolute",
@@ -13997,13 +13830,13 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318ten2nh5xo",
+                                "id": "blk_gcck9c5txuixo",
                                 "type": "paragraph",
                                 "align": "left",
                                 "runs": [
                                   {
                                     "text": "Chosen option",
-                                    "size_pt": 11.5,
+                                    "size_pt": 13.5,
                                     "color": "#101828",
                                     "weight": 700
                                   }
@@ -14022,14 +13855,14 @@
                           }
                         },
                         {
-                          "id": "nd_b318toqmqzjxt",
+                          "id": "nd_gcck97k786kxt",
                           "type": "text",
                           "name": "Price",
                           "frame": {
-                            "x": 146,
-                            "y": 19.333333333333332,
-                            "w": 92,
-                            "h": 18,
+                            "x": 172,
+                            "y": 18.333333333333332,
+                            "w": 66,
+                            "h": 20,
                             "rotation": 0,
                             "z": 0,
                             "layout": "absolute",
@@ -14045,13 +13878,13 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318tkam88jxr",
+                                "id": "blk_gcck9bzp04qxr",
                                 "type": "paragraph",
                                 "align": "right",
                                 "runs": [
                                   {
                                     "text": "$0",
-                                    "size_pt": 11.5,
+                                    "size_pt": 13.5,
                                     "color": "#101828",
                                     "weight": 700
                                   }
@@ -14070,7 +13903,7 @@
                           }
                         },
                         {
-                          "id": "nd_b318t9577j1xx",
+                          "id": "nd_gcck9eid7w0xx",
                           "type": "frame",
                           "name": "Change",
                           "frame": {
@@ -14120,14 +13953,14 @@
                           },
                           "children": [
                             {
-                              "id": "nd_b318tmr62tjxw",
+                              "id": "nd_gcck9nkebmyxw",
                               "type": "text",
                               "name": "Change label",
                               "frame": {
                                 "x": 0,
-                                "y": 4,
+                                "y": 2.5,
                                 "w": 60,
-                                "h": 14,
+                                "h": 17,
                                 "rotation": 0,
                                 "z": 0,
                                 "layout": "absolute",
@@ -14143,13 +13976,13 @@
                               "props": {
                                 "blocks": [
                                   {
-                                    "id": "blk_b318tygdxt2xu",
+                                    "id": "blk_gcck9arch7yxu",
                                     "type": "paragraph",
                                     "align": "center",
                                     "runs": [
                                       {
                                         "text": "Change",
-                                        "size_pt": 8.5,
+                                        "size_pt": 11.5,
                                         "color": "#101828",
                                         "weight": 700
                                       }
@@ -14167,7 +14000,7 @@
                       ]
                     },
                     {
-                      "id": "nd_b318td1wwxwyc",
+                      "id": "nd_gcck9v0ua8cyc",
                       "type": "frame",
                       "name": "Row 3",
                       "frame": {
@@ -14222,14 +14055,14 @@
                       },
                       "children": [
                         {
-                          "id": "nd_b318tr53anby1",
+                          "id": "nd_gcck96ge2fdy1",
                           "type": "text",
                           "name": "Selection",
                           "frame": {
                             "x": 14,
-                            "y": 13.333333333333332,
-                            "w": 120,
-                            "h": 14,
+                            "y": 9.333333333333332,
+                            "w": 200,
+                            "h": 17,
                             "rotation": 0,
                             "z": 0,
                             "layout": "absolute",
@@ -14245,13 +14078,13 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318tv2kxnaxz",
+                                "id": "blk_gcck9i8n8hixz",
                                 "type": "paragraph",
                                 "align": "left",
                                 "runs": [
                                   {
                                     "text": "Selection",
-                                    "size_pt": 8,
+                                    "size_pt": 11.5,
                                     "color": "#667085",
                                     "weight": 700
                                   }
@@ -14270,14 +14103,14 @@
                           }
                         },
                         {
-                          "id": "nd_b318t1kvl66y4",
+                          "id": "nd_gcck987bbnay4",
                           "type": "text",
                           "name": "Chosen",
                           "frame": {
                             "x": 14,
-                            "y": 26.333333333333332,
-                            "w": 124,
-                            "h": 18,
+                            "y": 27.333333333333332,
+                            "w": 172,
+                            "h": 20,
                             "rotation": 0,
                             "z": 0,
                             "layout": "absolute",
@@ -14293,13 +14126,13 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318tu3jtnzy2",
+                                "id": "blk_gcck9zh4n6gy2",
                                 "type": "paragraph",
                                 "align": "left",
                                 "runs": [
                                   {
                                     "text": "Chosen option",
-                                    "size_pt": 11.5,
+                                    "size_pt": 13.5,
                                     "color": "#101828",
                                     "weight": 700
                                   }
@@ -14318,14 +14151,14 @@
                           }
                         },
                         {
-                          "id": "nd_b318toojmksy7",
+                          "id": "nd_gcck920mryty7",
                           "type": "text",
                           "name": "Price",
                           "frame": {
-                            "x": 146,
-                            "y": 19.333333333333332,
-                            "w": 92,
-                            "h": 18,
+                            "x": 172,
+                            "y": 18.333333333333332,
+                            "w": 66,
+                            "h": 20,
                             "rotation": 0,
                             "z": 0,
                             "layout": "absolute",
@@ -14341,13 +14174,13 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_b318thyfgsyy5",
+                                "id": "blk_gcck96zl0l1y5",
                                 "type": "paragraph",
                                 "align": "right",
                                 "runs": [
                                   {
                                     "text": "$0",
-                                    "size_pt": 11.5,
+                                    "size_pt": 13.5,
                                     "color": "#101828",
                                     "weight": 700
                                   }
@@ -14366,7 +14199,7 @@
                           }
                         },
                         {
-                          "id": "nd_b318tjyjoqayb",
+                          "id": "nd_gcck9j5h2inyb",
                           "type": "frame",
                           "name": "Change",
                           "frame": {
@@ -14416,14 +14249,14 @@
                           },
                           "children": [
                             {
-                              "id": "nd_b318tkwk6suya",
+                              "id": "nd_gcck9rm3nszya",
                               "type": "text",
                               "name": "Change label",
                               "frame": {
                                 "x": 0,
-                                "y": 4,
+                                "y": 2.5,
                                 "w": 60,
-                                "h": 14,
+                                "h": 17,
                                 "rotation": 0,
                                 "z": 0,
                                 "layout": "absolute",
@@ -14439,13 +14272,13 @@
                               "props": {
                                 "blocks": [
                                   {
-                                    "id": "blk_b318tb2m0n3y8",
+                                    "id": "blk_gcck9k4przny8",
                                     "type": "paragraph",
                                     "align": "center",
                                     "runs": [
                                       {
                                         "text": "Change",
-                                        "size_pt": 8.5,
+                                        "size_pt": 11.5,
                                         "color": "#101828",
                                         "weight": 700
                                       }
@@ -14467,7 +14300,7 @@
               ]
             },
             {
-              "id": "nd_b318s9ieypfx6",
+              "id": "nd_gcck90lg6f5x6",
               "type": "frame",
               "name": "Total",
               "frame": {
@@ -14507,7 +14340,7 @@
               },
               "children": [
                 {
-                  "id": "nd_b318s9t5yiix2",
+                  "id": "nd_gcck9g5indnx2",
                   "type": "text",
                   "name": "Label",
                   "frame": {
@@ -14530,7 +14363,7 @@
                   "props": {
                     "blocks": [
                       {
-                        "id": "blk_b318sxx2sihx0",
+                        "id": "blk_gcck9m091ffx0",
                         "type": "paragraph",
                         "align": "left",
                         "runs": [
@@ -14554,7 +14387,7 @@
                   }
                 },
                 {
-                  "id": "nd_b318sxuaknrx5",
+                  "id": "nd_gcck9rbek6tx5",
                   "type": "text",
                   "name": "Amount",
                   "frame": {
@@ -14577,7 +14410,7 @@
                   "props": {
                     "blocks": [
                       {
-                        "id": "blk_b318sjj8wyzx3",
+                        "id": "blk_gcck9sheszwx3",
                         "type": "paragraph",
                         "align": "left",
                         "runs": [

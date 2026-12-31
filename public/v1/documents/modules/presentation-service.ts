@@ -369,6 +369,24 @@ export function namedPresentation(workflowDefinition: JsonObject, templateMetada
   const declared = workflowCompletionSchema.safeParse(workflowDefinition.completion);
   return declared.success && declared.data.presentation ? declared.data.presentation : object(templateMetadata.presentation);
 }
+const PRESET = "preset_presentation_";
+/** The selections of the estimate a deck has slides for, without the piece of work an estimate puts before them. */
+const deckGroups = (deck: PresentationDeckPreset["data"]) => new Set(Object.values(object(deck.layout.assemblies)).map(entry => object(object(object(entry).config).source)).filter(source => source.kind === "group").map(source => text(source.id)));
+/**
+ * The library deck for this estimate. A workflow names one deck, but whether the job is sold as whole packages or part
+ * by part is decided while the estimate is made: when the named deck has a slide for none of the estimate's
+ * selections and another deck of the same trade does, that one is shown.
+ */
+export function deckForEstimate(moduleId: string, items: unknown[], decks: Array<{ id: string; data: PresentationDeckPreset["data"] & { trades?: string[] } }>): string {
+  const named = decks.find(deck => `${PRESET}${deck.id}` === moduleId);
+  if (!named) return moduleId;
+  const groups = (offeredChoices(items, normalizeChoices({})).offered.groups as JsonObject[]).map(group => text(group.id).split(":").pop()!);
+  const covers = (deck: typeof named) => { const held = deckGroups(deck.data); return groups.filter(group => held.has(group)).length; };
+  if (!groups.length || covers(named)) return moduleId;
+  const best = decks.filter(deck => list(deck.data.trades).some(trade => list(named.data.trades).includes(trade))).map(deck => ({ deck, points: covers(deck) })).reduce((most, one) => one.points > most.points ? one : most, { deck: named, points: 0 });
+  return `${PRESET}${best.deck.id}`;
+}
+const libraryDecks = async () => (await import("../../config-library/library.js")).libraryEntries<PresentationDeckPreset["data"] & { trades?: string[] }>("presentation_deck");
 /** What a draft's final step offers. Skipping the presentation is always possible. */
 export async function documentCompletion(organizationId: string, document: JsonObject) {
   const store = await documentStore();
@@ -378,7 +396,8 @@ export async function documentCompletion(organizationId: string, document: JsonO
   const template = text(templateRef.template_id) ? await store.readDocumentTemplate(organizationId, text(templateRef.template_id)).catch(() => null) : null;
   const named = object(object(document.metadata).presentation).module_id ? object(object(document.metadata).presentation)
     : namedPresentation(definition, object(object(template).metadata));
-  const presentation = text(named.module_id) ? { moduleId: text(named.module_id), ...(text(named.version) ? { version: text(named.version) } : {}) } : null;
+  const chosen = object(object(document.metadata).presentation).module_id || text(named.version) || !text(named.module_id) ? text(named.module_id) : deckForEstimate(text(named.module_id), list(object(document.params).scope_items), await libraryDecks());
+  const presentation = chosen ? { moduleId: chosen, ...(text(named.version) ? { version: text(named.version) } : {}) } : null;
   const offers = declared.success ? declared.data.offers : presentation ? ["present", "send_estimate", "send_presentation"] : ["send_estimate"];
   return { offers, default: declared.success && declared.data.default || offers[0], presentation, sharePresentationWithEstimate: declared.success ? declared.data.share_presentation_with_estimate : "ask" };
 }
@@ -423,6 +442,8 @@ export async function createPresentation(ctx: PublicationContext, input: { proje
   if (document && text(document.status) !== "draft") throw conflict("presentation_source_not_draft", "Present a draft; this document has already been issued.");
   const named = input.moduleId ? { moduleId: input.moduleId, version: input.version } : document ? (await documentCompletion(ctx.organizationId, document)).presentation : null;
   if (!named) throw badRequest("presentation_module_required", "This workflow does not name a presentation; choose a presentation module.");
+  // The deck that suits this estimate may be one the organization has not used yet.
+  if (!input.moduleId && named.moduleId.startsWith(PRESET) && !(await presentationPresetRecord(ctx.organizationId, named.moduleId.slice(PRESET.length)))) await (await import("../library-copies.js")).ensureLibraryDeck(ctx.organizationId, named.moduleId.slice(PRESET.length));
   const module = await getRecord(ctx.organizationId, MODULES, named.moduleId);
   const version = text(named.version || module.version), definition = await definitionFor(ctx.organizationId, named.moduleId, version);
   const captured = document ? await capture(ctx, definition, { kind: "document", documentId: document.id }, projectId)

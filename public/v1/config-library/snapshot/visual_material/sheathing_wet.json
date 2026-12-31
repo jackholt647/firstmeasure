@@ -1,0 +1,50 @@
+{
+  "kind": "visual_material",
+  "id": "sheathing_wet",
+  "revision": 1,
+  "sha256": "ed2dca8231c759067e8542e9ad8d8f46278394a8ae7610a546be5c7cedf7f35a",
+  "title": "Wet sheathing",
+  "updated_at": "2026-12-31T10:49:44.791Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Wet sheathing",
+    "about": "Dark where water got in",
+    "trades": [
+      "siding"
+    ],
+    "tags": [],
+    "terms": [
+      "rot",
+      "before",
+      "soft wall"
+    ],
+    "sort": "old_sheathing",
+    "look": {
+      "type": "image",
+      "image": "asset:7dec94a067e19278669b3045158ed77e059bf5c10bf4ea84e9b0ddf9d1e9179b",
+      "w": 16,
+      "h": 16,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "worn",
+        "name": "Worn",
+        "hex": "#a4845d"
+      }
+    ],
+    "finish": {
+      "roughness": 0.9,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 0.45,
+    "matches": []
+  }
+}

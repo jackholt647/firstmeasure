@@ -155,9 +155,11 @@ export function offeredChoices(items: unknown[], choices: ScopeChoices) {
     return text(object(values.find(value => text(value.id) === chosen) || values[0]).hex);
   };
   const line = (item: JsonObject) => ({ id: text(item.id), ...(colorHex(item) ? { color_hex: colorHex(item) } : {}), name: text(item.display_name || item.name), title: text(item.display_name || item.name), description: text(item.external_description || item.description), quantity: item.quantity ?? 1, unit: text(item.unit),
-    // A whole-option alternative says what sets it apart; a slide compares options by these.
+    // A whole-option alternative says what sets it apart; a slide compares options by these. `includes` is everything in it.
     ...(list(item.highlights).length ? { highlights: list(item.highlights).map(text).filter(Boolean) } : {}),
+    ...(linesIn(item).length ? { includes: linesIn(item) } : {}),
     price_cents: scopeItemPriceResult({ ...item, selection: { ...object(item.selection), selected: true } }).amount_cents, media_refs: list(item.media_refs).map(object), ...(text(item.image_url) ? { image_url: text(item.image_url) } : {}), offered: true });
+  const linesIn = (item: JsonObject) => list(item.children).map(object).filter(child => text(object(child.selection).mode) !== "optional" || object(child.selection).selected === true).map(child => text(child.display_name || child.name)).filter(Boolean);
   const withSelection = (patch: Record<string, string | boolean>): ScopeChoices => ({ selections: { ...choices.selections, ...patch }, variants: choices.variants });
   // Returns whether the lines under this one are open to choice: a line that is not chosen takes its lines with it.
   const offer = (item: JsonObject): boolean => {
@@ -191,5 +193,11 @@ export function offeredChoices(items: unknown[], choices: ScopeChoices) {
   };
   const visit = (rows: unknown) => { for (const value of list(rows)) { const item = object(value); if (offer(item)) visit(item.children); } };
   visit(items);
+  // Nobody wrote what sets a whole option apart: it is the lines the others do not have.
+  for (const group of groups.values()) {
+    const options = group.options as JsonObject[];
+    if (options.some(option => option.highlights) || !options.every(option => option.includes)) continue;
+    for (const option of options) option.highlights = (option.includes as string[]).filter(name => !options.every(other => (other.includes as string[]).includes(name)));
+  }
   return { offered: { groups: [...groups.values()].filter(group => (group.options as unknown[]).length > 1), optional, variants }, alternatives };
 }

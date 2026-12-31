@@ -1,10 +1,10 @@
 {
   "kind": "visual_set",
   "id": "windows_doors",
-  "revision": 1,
-  "sha256": "a7c34dbd83dbfff691cec229f33a1f352c20743db6471a0b6af861f1665468a5",
+  "revision": 2,
+  "sha256": "8798a257bd0fcdc2b1fc143805263b2e2a83dd6a956f2a15557ed2e12e4a3ac1",
   "title": "Windows and doors",
-  "updated_at": "2026-12-31T09:12:50.544Z",
+  "updated_at": "2026-12-31T10:49:52.345Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Windows and doors",
@@ -76,6 +76,75 @@
     ],
     "layers": [
       {
+        "id": "old_house",
+        "name": "House",
+        "about": "",
+        "on": {
+          "surface": "walls",
+          "cover": "all"
+        },
+        "material": "siding_plain#warm_white",
+        "old": true
+      },
+      {
+        "id": "old_trim",
+        "name": "Old trim",
+        "about": "",
+        "on": {
+          "surface": "openings",
+          "types": [
+            "window",
+            "door",
+            "garage"
+          ],
+          "piece": "trim"
+        },
+        "material": "trim_plain#white",
+        "old": true
+      },
+      {
+        "id": "old_door",
+        "name": "Front door",
+        "about": "",
+        "on": {
+          "surface": "openings",
+          "types": [
+            "door"
+          ],
+          "piece": "panel"
+        },
+        "material": "front_door_plain#white",
+        "old": true
+      },
+      {
+        "id": "old_windows",
+        "name": "Old windows",
+        "about": "Worn frames that stick",
+        "on": {
+          "surface": "openings",
+          "types": [
+            "window"
+          ],
+          "piece": "frame"
+        },
+        "material": "frame_worn",
+        "old": true
+      },
+      {
+        "id": "old_glass",
+        "name": "Fogged glass",
+        "about": "The seal between the panes is gone",
+        "on": {
+          "surface": "openings",
+          "types": [
+            "window"
+          ],
+          "piece": "glass"
+        },
+        "material": "glass_fogged",
+        "old": true
+      },
+      {
         "id": "siding",
         "name": "House",
         "about": "",
@@ -140,7 +209,20 @@
         "choice": "door"
       }
     ],
-    "views": [],
+    "views": [
+      {
+        "id": "close",
+        "name": "Up close",
+        "at": [
+          27,
+          1,
+          14.4
+        ],
+        "around": 10,
+        "above": 4,
+        "fill": 0.95
+      }
+    ],
     "start": {
       "show": "finished",
       "view": "front"

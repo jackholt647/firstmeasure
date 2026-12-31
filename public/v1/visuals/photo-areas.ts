@@ -84,7 +84,7 @@ export function areasOf(seen: Seen[], width: number, height: number): PhotoAreas
     const quad = flat.length === 4 && hull(flat).length === 4 && Math.abs(area(flat)) > SMALLEST, sized = entry.wide_ft >= .5 && entry.tall_ft >= .5 && entry.wide_ft <= 300 && entry.tall_ft <= 300;
     // Of a window it is the frame that gets another color: its glass stays the photo's.
     if (entry.what === "window") { const mid = [0, 1].map((axis) => entry.ring.reduce((sum, p) => sum + p[axis]!, 0) / entry.ring.length); holes.push(entry.ring.map((p): Point => [mid[0]! + (p[0] - mid[0]!) * .84, mid[1]! + (p[1] - mid[1]!) * .84])); }
-    out.areas.push({ id, outlines: [entry.ring, ...holes].map((ring) => ring.map(round)), ...(quad ? { quad: flat.map(round) } : {}), ...(quad && sized ? { w: Math.round(entry.wide_ft * 10) / 10, h: Math.round(entry.tall_ft * 10) / 10 } : {}) });
+    out.areas.push({ id, outlines: [entry.ring, ...holes].map((ring) => ring.map(round)), ...(quad ? { quad: flat.map(round) } : {}), ...(quad && sized ? { w: Math.round(entry.wide_ft * 10) / 10, h: Math.round(entry.tall_ft * 10) / 10 } : {}), ...(entry.what === "door" || entry.what === "garage" ? { whole: true } : {}) });
     out.parts.push({ id, name: at > 1 ? `${NAMES[entry.what]} ${at}` : NAMES[entry.what]! });
     out.kinds[id] = entry.what;
   }

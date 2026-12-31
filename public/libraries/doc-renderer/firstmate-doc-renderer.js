@@ -1372,6 +1372,8 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
     elm.classList.add("fmdoc-image-frame");
     elm.style.overflow = "hidden";
     if (!src) {
+      // A picture nobody has chosen yet is the author's to fill in: a presentation shows nothing there.
+      if (rctx.authoring !== true && m.ownPages(rctx.doc)) return;
       elm.classList.add("fmdoc-image-frame--empty");
       const hint = document.createElement("span");
       hint.className = "fmdoc-image-empty-hint";
@@ -2607,22 +2609,49 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
     }
   }
 
-  /** One column of a slide (`page`: { minHeight }) or of a panel on it, `widthPx` wide. */
+  /** The number or icon at the left of a panel's words: it stays beside them, since alone on a line it says nothing. */
+  function leadOf(node) {
+    const all = (node.children || []).filter((child) => child && child.visible !== false && child.frame && typeof child.frame.x === "number" && typeof child.frame.w === "number");
+    if (all.length < 2 || (node.frame && node.frame.layout === "flow")) return null;
+    const found = all.find((child) => child.type !== "frame" && child.type !== "widget" && child.frame.w <= 64 && child.frame.h <= 72 && all.every((other) => other === child || other.frame.x >= child.frame.x + child.frame.w - 4));
+    if (!found) return null;
+    const others = all.filter((child) => child !== found), top = Math.min.apply(null, others.map((child) => child.frame.y));
+    return found.frame.y > top + 60 ? null : { node: found, top, down: Math.max(0, found.frame.y - top), indent: Math.min.apply(null, others.map((child) => child.frame.x)) - found.frame.x };
+  }
+
+  /** The plain color of a backdrop, drawn or styled; "" when it is a picture or see-through. */
+  function backdropColor(elm) {
+    const drawn = elm.querySelector("svg path,svg rect,svg polygon"), color = drawn ? getComputedStyle(drawn).fill : getComputedStyle(elm).backgroundColor;
+    return /^rgb/.test(color) && !/,\s*0(\.\d+)?\)$/.test(color) ? color : "";
+  }
+
+  /** One column of a slide (`page`: { minHeight, stay }) or of a panel on it, `widthPx` wide. */
   function stackSlideFrame(state, frameEl, node, widthPx, page) {
-    const plan = model().slidePhonePlan(node, 0, { page: !!page });
-    const elements = childElements(frameEl), nodes = new Map((node.children || []).map((child) => [String(child && child.id), child]));
+    const stay = page && page.stay && page.stay.length ? new Set(page.stay.map(String)) : null;
+    const lead = page ? null : leadOf(node), elements = childElements(frameEl), leadEl = lead && elements.get(String(lead.node.id));
+    const plan = model().slidePhonePlan(leadEl ? Object.assign({}, node, { children: node.children.filter((child) => child !== lead.node) }) : node, 0, { page: !!page });
+    const nodes = new Map((node.children || []).map((child) => [String(child && child.id), child]));
     const authoredWidth = Number(node.frame && node.frame.w) || 960;
     // A frame that only holds things together adds no room of its own.
     const look = page ? null : getComputedStyle(frameEl);
     const seen = !page && (!/^rgba\(.*, 0\)$|^transparent$/.test(look.backgroundColor) || look.backgroundImage !== "none" || look.boxShadow !== "none" || parseFloat(look.borderTopWidth) > 0);
     const gutter = page ? PHONE_GUTTER_PX - 2 : seen ? 16 : 0;
+    if (leadEl) {
+      const indent = lead.indent * PT_TO_PX;
+      widthPx -= indent;
+      overlayStyle(state, frameEl, { boxSizing: "border-box", paddingLeft: indent + "px" });
+      overlayStyle(state, leadEl, { position: "absolute", left: gutter + "px", top: (seen ? clampPx(lead.top * PT_TO_PX, 10, 20) : 0) + lead.down * PT_TO_PX + "px", translate: "none", zIndex: "1" });
+      if (lead.node.type === "text") sizeSlideText(leadEl);
+      else if (lead.node.type === "shape" && lead.node.frame.h > lead.node.frame.w * 3) overlayStyle(state, leadEl, { top: seen ? "10px" : "0", bottom: seen ? "10px" : "0", height: "auto" });
+    }
     frameEl.setAttribute("data-view-stacked", "true");
     // Room left over on a tall screen goes where the slide has its own room; with none, below everything.
     const grows = new Map();
     for (const item of plan.items) if (item.grow) grows.set(item.row, Math.max(grows.get(item.row) || 0, item.grow));
     const tracks = Array.from({ length: plan.rows }, (_, index) => grows.has(index + 1) ? "minmax(max-content, " + grows.get(index + 1) + "fr)" : "max-content");
     if (page) tracks.push(grows.size ? "0px" : "minmax(0px, 1fr)");
-    overlayStyle(state, frameEl, { position: page ? "relative" : frameEl.style.position, inset: page ? "auto" : frameEl.style.inset, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gridTemplateRows: tracks.join(" "), height: "auto", minHeight: page ? page.minHeight + "px" : "0", overflow: page ? "hidden" : frameEl.style.overflow });
+    overlayStyle(state, frameEl, { position: page ? "relative" : frameEl.style.position, inset: page ? "auto" : frameEl.style.inset, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gridTemplateRows: tracks.join(" "), height: "auto", minHeight: page ? page.minHeight + "px" : "0", overflow: page ? "clip" : frameEl.style.overflow });
+    let ground = "";
     const placed = { position: "relative", left: "auto", top: "auto", translate: "none", minWidth: "0", maxWidth: "none", gridColumn: "1" };
     const holders = [], shapes = [];
     for (const item of plan.items) {
@@ -2645,7 +2674,8 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
       const x = Number(child.frame && child.frame.x) || 0, touches = page && item.role === "backdrop" && (x <= 2 || x + item.w >= authoredWidth - 2);
       const wide = item.bleed || touches || (!item.depth && item.role === "media" && item.w >= authoredWidth * 0.97);
       const flushTop = item.first && !holder && (item.bleed_top || (wide && item.gap <= 4));
-      const side = wide ? 0 : gutter + Math.min(1, item.depth) * (page ? 0 : 6);
+      // What stands on a card of the slide keeps an edge of it; the slide's own background gives none.
+      const side = wide ? 0 : gutter + (page ? (holders.some((entry) => entry.card) ? 14 : 0) : Math.min(1, item.depth) * 6);
       const room = Math.max(40, widthPx - side * 2);
       const edge = page ? (px) => clampPx(px * 0.55, 24, 44) : seen ? (px) => clampPx(px, 10, 20) : () => 0;
       let above = item.first ? (flushTop ? 0 : edge(item.gap * PT_TO_PX)) : clampPx(item.gap * PT_TO_PX * 0.9, 6, item.role === "card" ? 12 : 28);
@@ -2653,10 +2683,11 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
       let below = item.last ? (item.bleed_bottom && !holder ? 0 : edge(item.pad * PT_TO_PX)) : 0;
       if (item.first && holder) above += holder.above;
       if (item.last && holder) below += holder.below;
-      if (item.role === "backdrop") holders.push({ row: item.row, end: item.end, above, below });
+      if (item.role === "backdrop") holders.push({ row: item.row, end: item.end, above, below, card: !wide && item.w < authoredWidth * 0.97 });
       const heightPx = item.h * PT_TO_PX, natural = item.w * PT_TO_PX, across = Math.min(room, natural), ratio = item.h / Math.max(1, item.w);
       const own = item.align === "center" ? "center" : "start";
       const full = page && item.role === "backdrop" && item.end > plan.rows;
+      if (item.role === "backdrop" && stay) ground = backdropColor(elm) || ground;
       const style = Object.assign({}, placed, { gridRow: item.row + " / " + (full ? item.end + 1 : item.end), alignSelf: item.grow ? "end" : "start", justifySelf: "stretch", margin: above + "px " + side + "px " + below + "px", width: "auto", height: "auto", minHeight: "0" });
       const type = String((child.props && child.props.widget) || "").split("@")[0];
       if (item.role === "backdrop") { style.alignSelf = "stretch"; if (child.type === "image" && !full) style.minHeight = Math.min(320, room * ratio) + "px"; }
@@ -2677,7 +2708,13 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
       else if (item.role === "button") Object.assign(style, { justifySelf: "stretch", height: Math.max(48, heightPx) + "px" });
       else if (item.role === "widget") {
         const tall = NARROW_WIDGETS.test(type) ? Math.max(room * ratio, type === "doc.visual" ? Math.min(room * 1.05, page ? page.minHeight * 0.62 : 420) : 0) : Math.max(room * ratio, Math.min(heightPx, 160));
-        Object.assign(style, NARROW_WIDGETS.test(type) ? { height: tall + "px" } : elm.hasAttribute("data-fmdoc-content-height") ? {} : { minHeight: tall + "px" });
+        // A view the words speak to stays at the top while they pass under it, on the color it stands on.
+        if (stay && stay.has(String(item.id))) {
+          const high = Math.min(tall, page.minHeight * 0.46);
+          Object.assign(style, { position: "sticky", top: "0px", zIndex: "3", height: high + "px", gridRow: item.row + " / -1", background: ground || "#fff" });
+          tracks[item.row - 1] = "minmax(" + Math.ceil(high + above + below) + "px, max-content)";
+          overlayStyle(state, frameEl, { gridTemplateRows: tracks.join(" ") });
+        } else Object.assign(style, NARROW_WIDGETS.test(type) ? { height: tall + "px" } : elm.hasAttribute("data-fmdoc-content-height") ? {} : { minHeight: tall + "px" });
       } else if (item.role === "on") {
         const shift = (item.dx + item.w / 2 - item.host_w / 2) * PT_TO_PX;
         Object.assign(style, { justifySelf: own, width: natural + "px", height: heightPx + "px", margin: above + item.dy * PT_TO_PX + "px 0 0 " + (own === "center" ? 0 : side + item.dx * PT_TO_PX) + "px", translate: own === "center" ? shift + "px 0" : "none" });
@@ -2694,6 +2731,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
       }
       if (child.type === "shape") shapes.push([elm, child]);
     }
+    if (leadEl && lead.node.type === "shape") shapes.push([leadEl, lead.node]);
     for (const entry of shapes) fitShape(state, entry[0], entry[1]);
   }
 
@@ -2711,7 +2749,8 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
       const paper = model().pagePaper ? Object.assign({}, widestPaper(docOf(state)), model().pagePaper(docOf(state), page)) : widestPaper(docOf(state));
       overlayStyle(state, pageEl, { width: how.width + "px", height: "auto", minHeight: how.minHeight + "px" });
       const content = pageEl.querySelector(":scope > .fmdoc-page-content");
-      if (content) stackSlideFrame(state, content, { id: page.id, frame: { x: 0, y: 0, w: paper.w_pt, h: paper.h_pt }, children: page.children || [] }, how.width, { minHeight: how.minHeight });
+      if (content) stackSlideFrame(state, content, { id: page.id, frame: { x: 0, y: 0, w: paper.w_pt, h: paper.h_pt }, children: page.children || [] }, how.width, { minHeight: how.minHeight, stay: how.stay });
+      if (how.stay && how.stay.length) overlayStyle(state, pageEl, { overflow: "clip" });
     }
     if (how) {
       overlayStyle(state, state.scaleWrap, { transform: "none", width: how.width + "px", zoom: String(how.zoom || 1) });
@@ -2847,8 +2886,8 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
     if (page.style) applyNodeStyle(section, { type: "frame", style: page.style }, rctx);
 
     // Page-master chrome renders UNDER content (data-chrome, non-interactive).
-    // A piece cut to size (settings.print) has its own artwork: a theme's is drawn for letter paper.
-    const master = rctx.doc && rctx.doc.settings && rctx.doc.settings.print ? null : pageMasterForPage(rctx.theme, page);
+    // A piece cut to size and a slide have their own artwork: a theme's is drawn for letter paper.
+    const master = model().ownPages(rctx.doc) ? null : pageMasterForPage(rctx.theme, page);
     // Authored page coordinates are the output coordinates. Theme masters may
     // paint chrome and advertise a safe area, but must not silently move page
     // content only in previews/PDFs. A legacy caller can still opt into the

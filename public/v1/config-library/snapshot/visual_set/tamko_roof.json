@@ -1,10 +1,10 @@
 {
   "kind": "visual_set",
   "id": "tamko_roof",
-  "revision": 1,
-  "sha256": "c46b427fb109e95f30023bd967916a14c649fb715986e88b97598d81a1827df2",
+  "revision": 2,
+  "sha256": "b18f7257e1164d7a3229bc4c168e8de40c1664df388c858cd27a5c02317de3c3",
   "title": "TAMKO roof",
-  "updated_at": "2026-12-31T07:54:46.766Z",
+  "updated_at": "2026-12-31T11:03:32.815Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "TAMKO roof",
@@ -23,7 +23,11 @@
       "ice and water",
       "replacement",
       "new roof",
-      "tamko"
+      "tamko",
+      "opened",
+      "opened up",
+      "cutaway",
+      "what is under"
     ],
     "source": "property",
     "scene": "house_gable",

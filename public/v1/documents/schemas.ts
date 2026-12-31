@@ -76,6 +76,8 @@ export type FMDocModelApi = {
   themePageMargins: (theme: JsonObject, role: string, doc?: JsonObject | null) => { top: number; right: number; bottom: number; left: number };
   pageRegionBox: (region: string, margins: { top: number; right: number; bottom: number; left: number }, paper: { w_pt: number; h_pt: number }) => { x: number; y: number; w: number; h: number };
   applyThemeLayout: (doc: JsonObject, theme: JsonObject) => JsonObject;
+  /** Pages cut to a size of their own (a slide, a printed piece): a theme gives them colors and fonts only. */
+  ownPages: (doc: JsonObject) => boolean;
   pagePaper: (doc: JsonObject, page: JsonObject) => { w_pt: number; h_pt: number };
   documentPaper: (doc: JsonObject, theme: JsonObject) => { w_pt: number; h_pt: number };
   paramDefaultValue: (def: JsonObject | null | undefined) => unknown;

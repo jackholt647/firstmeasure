@@ -1,10 +1,10 @@
 {
   "kind": "visual_set",
   "id": "atlas_roof",
-  "revision": 1,
-  "sha256": "c171fd4fadc1a746652764f539a010c76a465fd08f311c5e72db437bfebedcb4",
+  "revision": 2,
+  "sha256": "bb52024a4b0aa851e89b1df121289ec1e00f50672b75aaaeda9665055ad472c9",
   "title": "Atlas roof",
-  "updated_at": "2026-12-31T07:54:39.764Z",
+  "updated_at": "2026-12-31T11:03:21.256Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Atlas roof",
@@ -23,7 +23,11 @@
       "ice and water",
       "replacement",
       "new roof",
-      "atlas"
+      "atlas",
+      "opened",
+      "opened up",
+      "cutaway",
+      "what is under"
     ],
     "source": "property",
     "scene": "house_gable",

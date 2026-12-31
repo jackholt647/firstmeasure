@@ -121,7 +121,9 @@ export const visualSceneSchema = z.object({
     /** A .glb file: each part is the names of the meshes it is made of. */
     z.object({ type: z.literal("file"), file: pictureRef, scale: z.number().positive().max(10000).default(1), parts: z.record(key, z.array(line(200)).min(1).max(400)), credit }).strict(),
     /** A photo: each part is outlined on it (0..1 across and down) and lies on a flat quad of a known size. */
-    z.object({ type: z.literal("photo"), image: pictureRef, credit, parts: z.array(z.object({ id: key, outlines: z.array(z.array(point2).min(3).max(400)).min(1).max(60), quad: z.array(point2).length(4).optional(), w: size.optional(), h: size.optional() }).strict()).min(1).max(60) }).strict()
+    z.object({ type: z.literal("photo"), image: pictureRef, credit, parts: z.array(z.object({ id: key, outlines: z.array(z.array(point2).min(3).max(400)).min(1).max(60), quad: z.array(point2).length(4).optional(), w: size.optional(), h: size.optional(),
+      /** Lay it over what stands in front too. Left out, a shrub or a railing of other colors than the surface stays the photo's. */
+      whole: z.boolean().optional() }).strict()).min(1).max(60) }).strict()
   ]),
   /** What people call each part, and where a tap on it looks. */
   parts: z.array(z.object({ id: key, name: line(60) }).strict()).max(80).default([]),

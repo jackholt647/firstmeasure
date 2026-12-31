@@ -1,10 +1,10 @@
 {
   "kind": "visual_scene",
   "id": "kitchen",
-  "revision": 2,
-  "sha256": "0d46a65eeadcfa2015e1bf734316ee37e00a83e9ebcea0d2f789343698d1931f",
+  "revision": 3,
+  "sha256": "7b512661473f196a4d4f7482a2f80f88be88376d934914b01fc17e0f63339d38",
   "title": "Kitchen",
-  "updated_at": "2026-12-31T08:07:03.817Z",
+  "updated_at": "2026-12-31T10:49:46.307Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Kitchen",
@@ -9993,7 +9993,7 @@
           0.8
         ],
         "around": -12,
-        "above": 12,
+        "above": 2,
         "fill": 1.6
       },
       {

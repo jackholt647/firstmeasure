@@ -183,11 +183,18 @@ finds cards that belong side by side, the renderer's `layoutSlides({ width, minH
   Next, Back and page number are left out there (`[data-fmdp-off]`).
 - Choices, prices and 3D (`NARROW_WIDGETS`) and pictures take the whole width; a backdrop that touches an edge stays one.
 - Steps play by themselves, each as what it brings in comes into view. What waits for a tap still waits.
+- **A slide whose steps speak to a 3D view is a story** (`storyOf`): the view stays at the top while the words pass under it,
+  and the words that are reached tell it what to show (`data-fmdp-cue`), forward and back. If it all fits, it plays by itself.
 - The editor shows it with the phone button in Present. `opts.layout` (`slide`, `column`) has one of the two on any screen.
 
 Never save a second layout for phones, and never fix one slide: change the plan or the renderer, for every deck.
 
+A slide or a pop-up takes only a theme's colors and fonts, never its paper, margins or page artwork (`FMDocModel.ownPages`).
+
 ## Presenting
+
+Esc puts away one thing at a time (a sheet, drawing, the black screen, a pop-up) and only then leaves; every overlay of the
+player carries `data-fm-escape`, so the window behind it stays. A number and Enter goes to that slide.
 
 `FMDocPresent.mount` draws the slide that is shown, then its neighbours, then the rest when nothing else is going on; each is
 its own renderer, drawn again only when what it is made of changed. `first()` answers when the first can be seen. A slide
@@ -253,6 +260,12 @@ follows it (`links`). Few words, about the work. **Nothing about the company is 
 are bound (`org.*`), and years, license and reviews sit in a hidden group that asks for them. Prices before there is an
 estimate are samples (`doc-present/templates/roofing-presentation.js`), never part of a deck.
 
+A workflow names one deck, but packages or part by part is decided while the estimate is made: when the named library deck has
+a slide for none of the estimate's selections and another of the same trade does, that one is shown (`deckForEstimate`,
+`modules/presentation-service.ts`). A slide names a selection without the piece of work an estimate puts before it
+(`roof_package`, not `piece_x:roof_package`). A whole package says what sets it apart (`highlights`, else the lines the others
+do not have) and everything in it (`includes`), and a 3D view shows it as what it holds.
+
 ## Finding things
 
 `libraries/visuals/find.js` is the one list and the one search, for the person's box and the assistant's tool alike (no page
@@ -299,6 +312,8 @@ routes below with the entry's `revision`; when somebody else changed it first, t
   the wall they are in, nothing twice, no line that crosses itself, of a window its frame. It is asked in pixels of the picture
   as sent; shares of it came back shifted. Nothing is saved by looking. What the company does starts dressed, each sort a choice
   (`startOwnSet`); the rest stays as photographed. "Outline it myself" stops it, and every corner can still be moved.
+  What stands in front of a surface stays the photo's: the engine takes the colors the surface has not out of its mask
+  (`surfaceOf`, `visual-photo.js`), unless the area is `whole` (a door is, and "Keep what stands in front" off makes one so).
 - **Photo** areas are also outlined by tapping corners; four corners of something square give the plane, and its real width the scale. A new
   area starts with what its name says it wears (`FMFind.wears`: a counter a countertop, a roof shingles).
 - **Views** are where the camera is when "Keep this view" is pressed.

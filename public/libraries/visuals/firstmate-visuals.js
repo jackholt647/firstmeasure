@@ -169,9 +169,10 @@
     const named = obj(obj(link).options)[option.id];
     if (named) return named;
     // Whole words, and the longest name that fits: "Timberline UHDZ" is not Timberline HDZ, nor just any Timberline.
-    const title = ` ${plain(option.title)} `, fits = (name) => (name && title.trim() && (title.includes(` ${name} `) || ` ${name} `.includes(title)) ? Math.min(name.length, title.length - 2) : 0);
-    const best = arr(choice.options).map((ref) => { const material = obj(obj(materials)[splitRef(ref).id]); return { ref, points: Math.max(0, ...[material.name, ...arr(material.matches)].map(plain).map(fits)) }; }).reduce((most, one) => (one.points > most.points ? one : most), { ref: '', points: 0 });
-    return best.ref;
+    // A whole package ("Best") looks like what is in it.
+    const like = (words) => { const title = ` ${plain(words)} `, fits = (name) => (name && title.trim() && (title.includes(` ${name} `) || ` ${name} `.includes(title)) ? Math.min(name.length, title.length - 2) : 0); return arr(choice.options).map((ref) => { const material = obj(obj(materials)[splitRef(ref).id]); return { ref, points: Math.max(0, ...[material.name, ...arr(material.matches)].map(plain).map(fits)) }; }).reduce((most, one) => (one.points > most.points ? one : most), { ref: '', points: 0 }); };
+    const best = like(option.title);
+    return best.ref || arr(option.includes).concat(arr(option.highlights)).map(like).reduce((most, one) => (one.points > most.points ? one : most), best).ref;
   }
   function mount(host, options) {
     const opts = Object.assign({}, options || {}), config = obj(opts.config), visual = obj(opts.visual), set = obj(visual.set);
@@ -219,13 +220,15 @@
       if (by !== 'person') return;
       emit({ type: 'choice', choice, option: ref });
       const link = obj(obj(config.links)[choice]), option = link.group ? optionFor(arr(set.choices).find((entry) => entry.id === choice), link, ref) : '';
-      if (option) emit({ type: 'input', input: { type: 'choice', group: link.group, option } });
+      if (option) emit({ type: 'input', input: { type: 'choice', group: link.group, ...(groupOf(link) && groupOf(link).id !== link.group ? { group_id: groupOf(link).id } : {}), option } });
     }
     /** The estimate's option a material stands for, and the material an option stands for: named in the link, else by its names. */
     let groups = [];
-    const optionsOf = (link) => arr(groups.find((group) => group.id === link.group)?.options);
+    // An estimate puts the piece of work before a group's own id ("piece_x:roof_package"); a slide names the group itself.
+    const groupOf = (link) => groups.find((group) => group.id === link.group) || groups.find((group) => String(group.id).split(':').pop() === link.group);
+    const optionsOf = (link) => arr(groupOf(link)?.options);
     const shows = (option, choice, link) => splitRef(lookOf(option, choice, visual.materials, link)).id;
-    const optionFor = (choice, link, ref) => Object.entries(obj(link.options)).find(([, material]) => splitRef(material).id === splitRef(ref).id)?.[0] || optionsOf(link).find((option) => shows(option, choice, link) === splitRef(ref).id)?.id || '';
+    const optionFor = (choice, link, ref) => Object.entries(obj(link.options)).find(([id, material]) => splitRef(material).id === splitRef(ref).id && (!optionsOf(link).length || optionsOf(link).some((option) => option.id === id)))?.[0] || optionsOf(link).find((option) => shows(option, choice, link) === splitRef(ref).id)?.id || '';
     /** Another part of the slide changed the estimate: the picture follows. */
     function follow(live) {
       groups = arr(obj(live).groups);
@@ -313,7 +316,8 @@
     /** The controls keep a readable size however far the slide is scaled, and lay themselves out by their own width. */
     function place() {
       const w = el.clientWidth, tall = el.clientHeight; if (!w || !tall) return;
-      const scale = el.getBoundingClientRect().width / w || 1, k = Math.min(2, Math.max(1, scale)) / scale, W = w / k, H = tall / k, narrow = W < 560 || H < 60 + nodes.size * 31;
+      // While a slide is made its size on the screen is only how far it is zoomed: the view is laid out as it will be shown.
+      const scale = opts.authoring ? 1 : el.getBoundingClientRect().width / w || 1, k = Math.min(2, Math.max(1, scale)) / scale, W = w / k, H = tall / k, narrow = W < 560 || H - (choices.length ? 56 : 0) < 60 + nodes.size * 31;
       ui.hidden = W < 230 || H < 150; ui.style.width = `${W}px`; ui.style.height = `${H}px`; ui.style.transform = `scale(${k})`; ui.classList.toggle('narrow', narrow); ui.classList.toggle('low', H < 330);
       if (ui.hidden) { view?.inset({}); return; }
       const under = choices.length ? bar.offsetHeight + 10 : 0; ui.style.setProperty('--under', `${under + 6}px`); ui.style.setProperty('--goods', `${under + 6}px`); faded();
@@ -402,8 +406,11 @@
       el.appendChild(frame);
       let live = null, gone = false, last = null;
       const send = (name, detail) => frame.dispatchEvent(new CustomEvent(name, { bubbles: true, detail }));
+      let seen = false;
       const start = (visual) => {
         if (gone) return;
+        // Before it was ever looked at there is nothing on its canvas: a small picture of the slide asks for one.
+        frame.fmPicture = (w, hgt) => (seen ? null : still(visual, config, w, hgt));
         live = mount(frame, { visual, config, authoring: ctx.authoring, reduced: !!root.matchMedia?.('(prefers-reduced-motion: reduce)').matches, onEvent(event) {
           if (event.type === 'action') send('fmdp:action', event.action);
           else if (event.type === 'input') send('fmdp:input', event.input);
@@ -412,7 +419,7 @@
         } });
         if (last) live.follow(last);
       };
-      const page = el.closest('.fmdoc-page'), hide = () => live?.pause(), see = () => live?.resume();
+      const page = el.closest('.fmdoc-page'), hide = () => live?.pause(), see = () => { seen = true; live?.resume(); };
       page?.addEventListener('fmdp:hidden', hide); page?.addEventListener('fmdp:shown', see);
       frame.addEventListener('fmdp:command', (event) => live?.command(event.detail, 'tap'));
       frame.addEventListener('fmdp:state', (event) => { last = event.detail; live?.follow(last); });

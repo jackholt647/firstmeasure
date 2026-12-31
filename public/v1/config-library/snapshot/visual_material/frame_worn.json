@@ -1,0 +1,49 @@
+{
+  "kind": "visual_material",
+  "id": "frame_worn",
+  "revision": 1,
+  "sha256": "ce583e501c8ef7c39964979bd44b5cccff56adcfec6c64602c07b7cb296d37ab",
+  "title": "Old window frame",
+  "updated_at": "2026-12-31T10:49:43.157Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Old window frame",
+    "about": "Paint peeling off the frame",
+    "trades": [
+      "windows_doors"
+    ],
+    "tags": [],
+    "terms": [
+      "before",
+      "worn"
+    ],
+    "sort": "old_window_frame",
+    "look": {
+      "type": "image",
+      "image": "asset:440e6dc30e0a800b67598b7e77d3d0d953931adaf0f24f1000284b341e921a50",
+      "w": 3,
+      "h": 3,
+      "tint": false,
+      "credit": {
+        "owner": "FirstMate",
+        "permission": "ours"
+      }
+    },
+    "colors": [
+      {
+        "id": "worn",
+        "name": "Worn",
+        "hex": "#c6bcaa"
+      }
+    ],
+    "finish": {
+      "roughness": 0.9,
+      "metalness": 0,
+      "relief": 1,
+      "opacity": 1,
+      "glow": 0
+    },
+    "thickness_in": 1,
+    "matches": []
+  }
+}

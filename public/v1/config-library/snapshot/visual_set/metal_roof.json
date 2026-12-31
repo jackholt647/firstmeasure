@@ -1,10 +1,10 @@
 {
   "kind": "visual_set",
   "id": "metal_roof",
-  "revision": 1,
-  "sha256": "954fa969da9e1d6b9fd3338f91b9e03b50dda68f500e3374c52a1675609f406a",
+  "revision": 2,
+  "sha256": "a02bd2cb39e30dc99bf7ca508b8b5b456a69886674943a02e725571fd9fe32da",
   "title": "Metal roof",
-  "updated_at": "2026-12-31T09:12:49.047Z",
+  "updated_at": "2026-12-31T11:03:30.237Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Metal roof",
@@ -21,7 +21,11 @@
       "standing seam",
       "steel",
       "stone coated",
-      "lifetime"
+      "lifetime",
+      "opened",
+      "opened up",
+      "cutaway",
+      "what is under"
     ],
     "source": "property",
     "scene": "house_gable",

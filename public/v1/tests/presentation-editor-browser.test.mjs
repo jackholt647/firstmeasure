@@ -212,8 +212,7 @@ test('any element gets a click action, buttons come ready, and the slide has a b
   assert.deepEqual(await page.evaluate(()=>FMDocModel.findNode(editor.getDocument(),'about_photo').node.props.action),{type:'goto',page:'estimate'});
   await page.locator('[data-fmpe-action]').selectOption('custom');
   await frame(page);
-  await page.locator('[data-fmpe-action-name]').fill('send');
-  await page.locator('[data-fmpe-action-name]').press('Enter');
+  await page.locator('[data-fmpe-action-name]').selectOption('send');
   await frame(page);
   assert.deepEqual(await page.evaluate(()=>FMDocModel.findNode(editor.getDocument(),'about_photo').node.props.action),{type:'custom',name:'send'});
   await page.locator('[data-fmpe-action]').selectOption('next');

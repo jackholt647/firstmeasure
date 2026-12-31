@@ -55,18 +55,18 @@ test('choosing options on the slides changes the price, and the review leads bac
   const options=shown('[data-part-assembly="asm_shingles"][data-part-role="option"]');
   assert.equal(await options.count(),3);
   assert.equal(await options.nth(1).getAttribute('aria-checked'),'true');
-  assert.match(await options.nth(2).getAttribute('aria-label'),/GAF Timberline UHDZ, \$13,020/);
+  assert.match(await options.nth(2).getAttribute('aria-label'),/Timberline UHDZ, \$17,140/);
   await options.nth(2).click();
   await page.waitForFunction(()=>player.state().groups[0].options[2].selected);
   assert.equal(await options.nth(2).getAttribute('aria-checked'),'true');
   assert.equal(await options.nth(1).getAttribute('aria-checked'),'false','choosing one deselects the others');
-  assert.equal(await total(),before+1302000-1089200);
+  assert.equal(await total(),before+1714000-1501000);
   // Add-ons toggle independently.
   await page.evaluate(page=>player.goTo(page,'end',{animate:false}),ITEMIZED('addons'));
   const addons=shown('[data-part-assembly="asm_addons"][data-part-role="option"]');
   await addons.nth(0).click();await addons.nth(1).click();
   await page.waitForFunction(()=>player.state().addons.filter(a=>a.selected).length===2);
-  assert.equal(await total(),before+1302000-1089200+248000+96000);
+  assert.equal(await total(),before+1714000-1501000+248000+171000);
   // The estimate shows what was chosen and the same total; "Change" returns to that slide.
   await page.evaluate(page=>player.goTo(page,'end',{animate:false}),ITEMIZED('estimate'));
   await page.waitForTimeout(500);
@@ -86,18 +86,18 @@ test('choosing options on the slides changes the price, and the review leads bac
   const beforeSwitch=await total();
   await chips.nth(5).click();
   await page.waitForFunction(()=>player.state().groups[1].options[2].selected);
-  assert.equal(await total(),beforeSwitch+226800-142800,'switching underlayment on the estimate slide moves the total');
+  assert.equal(await total(),beforeSwitch+227000-143000,'switching underlayment on the estimate slide moves the total');
   // The i button opens that option's details over the total, and closes again.
   const detail=shown('[data-part-assembly="asm_estimate_detail"][data-part-role="detail"]');
   assert.equal(await detail.getAttribute('data-part-open'),null);
   await shown('[data-part-assembly="asm_compare"][data-part-role="row.option.info"]').nth(5).click();
   assert.equal(await detail.getAttribute('data-part-open'),'');
-  assert.match(await shown('[data-part-assembly="asm_estimate_detail"][data-part-role="detail.title"]').innerText(),/GAF Tiger Paw/);
+  assert.match(await shown('[data-part-assembly="asm_estimate_detail"][data-part-role="detail.title"]').innerText(),/^Tiger Paw$/);
   assert.equal(await chips.nth(5).getAttribute('data-part-focus'),'','the row being looked at is marked');
   await shown('[data-part-assembly="asm_estimate_detail"][data-part-role="detail.close"]').click();
   assert.equal(await detail.getAttribute('data-part-open'),null);
   await page.waitForTimeout(350);
-  assert.equal((await shown('[data-part-assembly="asm_total"][data-part-role="value"]').innerText()).trim(),'$'+((await total())/100).toLocaleString('en-US',{minimumFractionDigits:2}));
+  assert.equal((await shown('[data-part-assembly="asm_total"][data-part-role="value"]').innerText()).trim(),'$'+((await total())/100).toLocaleString('en-US',{maximumFractionDigits:0}));
   // On a choice slide, Details opens beside the options without leaving the slide; a hidden slide's panel never shows through.
   await page.evaluate(page=>player.goTo(page,'end',{animate:false}),ITEMIZED('choose_underlayment'));
   await shown('[data-part-assembly="asm_underlayment"][data-part-role="option.more"]').nth(1).click();
@@ -145,16 +145,16 @@ test('quick successive picks keep the last one on screen, and Details works when
   const started=await page.evaluate(()=>slow.state().totals.total_cents);
   await options.nth(1).click();
   // The price moves at once, long before the slow server answers.
-  assert.equal(await page.evaluate(()=>slow.state().totals.total_cents),started+168000-142800);
+  assert.equal(await page.evaluate(()=>slow.state().totals.total_cents),started+168000-143000);
   assert.equal(await page.evaluate(()=>seen.length),0,'nothing has come back from the server yet');
   await page.waitForTimeout(150);await options.nth(2).click();
-  assert.equal(await page.evaluate(()=>slow.state().totals.total_cents),started+226800-142800);
+  assert.equal(await page.evaluate(()=>slow.state().totals.total_cents),started+227000-143000);
   // The answer to the first click arrives while the second is still on its way: nothing flips back.
   for(const wait of [120,200,200]){await page.waitForTimeout(wait);assert.equal(await checked(),'false,false,true');}
   await page.waitForFunction(()=>seen.length===2);
   assert.equal(await checked(),'false,false,true');
   await page.waitForTimeout(100);
-  assert.equal(await page.evaluate(()=>slow.state().totals.total_cents),started+226800-142800,'the server agrees');
+  assert.equal(await page.evaluate(()=>slow.state().totals.total_cents),started+227000-143000,'the server agrees');
   // Details opens, and the option keeps its selected look.
   await page.locator('.fmdoc-page[data-fmdp-on] [data-part-assembly="asm_underlayment"][data-part-role="option.more"]').nth(1).click();
   assert.equal(await page.locator('.fmdoc-page[data-fmdp-on] [data-part-assembly="asm_underlayment_detail"][data-part-role="detail"]').getAttribute('data-part-open'),'');
@@ -194,8 +194,8 @@ test('the Good / Better / Best deck compares three options in columns; picking o
     clipped:Array.from(column.querySelectorAll('[data-part-role="column.title"],[data-part-role="column.price"],[data-part-role="column.feature.text"]:not([data-part-empty])')).some(el=>{const run=el.querySelector('span')||el;return run.getBoundingClientRect().right>box.right+1;})};}));
   await page.waitForTimeout(600);
   let shown=await read();
-  assert.deepEqual(shown.map(column=>[column.title,column.price,column.selected,column.pick]),[['Good','$20,305',false,'Choose Good'],['Better','$22,706',true,'✓ Selected'],['Best','$26,563',false,'Choose Best']]);
-  assert.deepEqual(shown[2].features,['GAF Timberline UHDZ','GAF Tiger Paw','GAF WeatherWatch','New ridge vent','New pipe boots']);
+  assert.deepEqual(shown.map(column=>[column.title,column.price,column.selected,column.pick]),[['Good','$20,310',false,'Choose Good'],['Better','$22,710',true,'✓ Selected'],['Best','$26,560',false,'Choose Best']]);
+  assert.deepEqual(shown[2].features,['GAF Timberline UHDZ','GAF Tiger Paw','GAF WeatherWatch','Ridge vent and caps','New pipe boots']);
   assert.equal(new Set(shown.map(column=>column.band)).size,3,'each column has its own color');
   assert.ok(shown[0].left<shown[1].left&&shown[1].left<shown[2].left&&shown[2].left+shown[2].width-shown[0].left>1100,'the columns fill the slide side by side');
   assert.ok(shown.every(column=>!column.clipped&&/deposit at signing/.test(column.deposit)),'nothing is cut off and every column states its deposit');
@@ -204,9 +204,9 @@ test('the Good / Better / Best deck compares three options in columns; picking o
   shown=await read();
   assert.deepEqual(shown.map(column=>column.selected),[false,false,true]);
   assert.equal(shown[2].pick,'✓ Selected');
-  assert.equal(await page.evaluate(()=>player.state().totals.total_cents),2656300);
+  assert.equal(await page.evaluate(()=>player.state().totals.total_cents),2656000);
   await page.evaluate(page=>player.goTo(page,'end',{animate:false}),OPTIONS('estimate'));await page.waitForTimeout(600);
-  assert.equal((await page.locator('.fmdoc-page[data-fmdp-on] [data-part-assembly="asm_total"][data-part-role="value"]').textContent()).trim(),'$26,563');
+  assert.equal((await page.locator('.fmdoc-page[data-fmdp-on] [data-part-assembly="asm_total"][data-part-role="value"]').textContent()).trim(),'$26,560');
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });

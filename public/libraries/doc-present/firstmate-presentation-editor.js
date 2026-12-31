@@ -101,16 +101,21 @@
 .fmpe-present{position:fixed;inset:0;z-index:2147483250;background:#0b0d12}
 .fmpe-present-on{position:absolute;inset:0}
 .fmpe-present[data-phone] .fmpe-present-on{inset:auto;left:50%;top:50%;width:min(390px,100%);height:min(844px,calc(100% - 32px));translate:-50% -50%;border-radius:34px;overflow:hidden;box-shadow:0 0 0 9px #1d222c,0 0 0 10px #3a414f}
-.fmpe-present-phone{position:absolute;right:14px;bottom:14px;z-index:60;width:42px;height:42px;border:0;border-radius:12px;background:rgba(29,34,44,.86);color:#e7eaf0;font-size:16px;cursor:pointer;opacity:.4;transition:opacity .15s}
+.fmpe-present-phone{position:absolute;right:14px;top:14px;z-index:60;width:42px;height:42px;border:0;border-radius:12px;background:rgba(29,34,44,.86);color:#e7eaf0;font-size:16px;cursor:pointer;opacity:.4;transition:opacity .15s}
 .fmpe-present-phone:hover,.fmpe-present-phone:focus-visible,.fmpe-present[data-phone] .fmpe-present-phone{opacity:1}
+@media (max-width:820px),(max-height:560px){.fmpe-present-phone{display:none}}
 .fmpe-present-phone:focus-visible{outline:2.5px solid #fff;outline-offset:2px}
 .fmwe-ch-pagecard[data-fmpe-kept] .stage{opacity:.35}
+.fmpe .fmwe-ch-pagecard.new{position:sticky;right:0;z-index:5;background:linear-gradient(to right,transparent,var(--fm-bg,#f0f2f5) 14px)}
 .fmpe-marks{position:absolute;left:5px;top:5px;z-index:3;display:flex;gap:3px;pointer-events:auto}
 .fmpe-marks span{display:grid;place-items:center;width:19px;height:19px;border-radius:6px;background:rgba(17,24,39,.78);color:#fff;font-size:9px}
 .fmpe-section{position:absolute;left:5px;bottom:5px;z-index:3;max-width:calc(100% - 10px);box-sizing:border-box;padding:0 6px;border-radius:6px;background:rgba(17,24,39,.78);font-size:10px;font-weight:700;line-height:17px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fmpe-ask{position:fixed;z-index:2147483200;width:248px;padding:12px;border-radius:12px;border:1px solid var(--fm-border,#e4e7ec);background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:0 14px 40px rgba(16,24,40,.2);animation:fmpe-stage .16s ease both}
 .fmpe-ask.is-leaving{animation:fmpe-stage-out .14s ease both}
-.fmpe-ask label{display:grid;gap:6px;font-size:12px;font-weight:700}
+.fmpe .fmde-field-label{white-space:normal;overflow:visible;line-height:1.25}
+.fmpe-ask label{display:grid;gap:6px;font-size:12px;font-weight:700;padding-right:44px}
+.fmpe-ask button{position:absolute;right:12px;top:32px;width:36px;height:36px;border:0;border-radius:9px;background:var(--primary,#d93025);color:var(--on-primary,#fff);cursor:pointer}
+.fmpe-ask button:focus-visible{outline:2px solid var(--primary-readable,#2563eb);outline-offset:2px}
 .fmpe-ask input{width:100%;height:36px;box-sizing:border-box;padding:0 10px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:9px;background:var(--fm-surface,#fff);color:inherit;font:inherit;font-size:13px;font-weight:500}
 .fmpe-ask input:focus{outline:2px solid var(--primary-readable,#2563eb);outline-offset:0}
 .fmpe-ask p{margin:8px 0 0;font-size:11.5px;color:var(--fm-text-3,#667085)}
@@ -304,7 +309,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
     ensureStyles();
     const opts = obj(options);
     const roofing = opts.sampleState ? null : (global.FMRoofingPresentation || null);
-    const sample = opts.sampleState ? clone(opts.sampleState) : (roofing ? roofing.priceSample(roofing.sampleState()) : sampleState(opts.document));
+    const sample = opts.sampleState ? clone(opts.sampleState) : (roofing ? roofing.priceSample(roofing.sampleState(text(obj(obj(obj(opts.document).metadata).presentation).deck))) : sampleState(opts.document));
     const price = typeof opts.priceSample === 'function' ? opts.priceSample : (roofing ? roofing.priceSample : (opts.sampleState ? null : priceSample));
 
     const root = document.createElement('div');
@@ -400,6 +405,16 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
         banner.innerHTML = `<span>${label}</span><button type="button" data-fmpe-preview-off>Show everything</button>`;
       }
     }
+    /** What sticks out of the slide ends at its edge, as it does when shown. An element that is selected is seen whole. */
+    function trimEdges() {
+      const host = pageEl(), doc = getDoc(), page = host && !destroyed && currentPage(doc); if (!page) return;
+      const chosen = visual.selection(), size = M.pagePaper(doc, page);
+      for (const node of arr(page.children)) {
+        const el = host.querySelector(`[data-node-id="${attr(node.id)}"]`), box = obj(node.frame), out = [-box.y, box.x + box.w - size.w_pt, box.y + box.h - size.h_pt, -box.x]; if (!el) continue;
+        const cut = out.some((far) => far > .5) && !chosen.includes(node.id) && !box.rotation && !obj(node.props).rotation ? `inset(${out.map((far, side) => (far > .5 ? `${(far / (side % 2 ? box.w : box.h) * 100).toFixed(2)}%` : '-400px')).join(' ')})` : '';
+        if (el.style.clipPath !== cut) el.style.clipPath = cut;
+      }
+    }
     /** After every canvas render: sample data in the widgets, then the step preview's ghosts. */
     function decorateCanvas() {
       const host = pageEl();
@@ -414,7 +429,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
       const steps = page ? Present.pageSteps(page) : [];
       if (stepPreview !== null && stepPreview > steps.length) stepPreview = null;
       drawBanner(page, steps);
-      taps.decorate();
+      taps.decorate(); trimEdges();
       if (stepPreview === null || !page) return;
       for (const [id, value] of Object.entries(Present.stateAtStep(page, stepPreview))) {
         const el = host.querySelector(`[data-node-id="${attr(id)}"]`);
@@ -542,7 +557,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
         toggle.setAttribute('aria-pressed', String(on));
         toggle.title = on ? 'Show it full screen' : 'Show it on a phone';
         toggle.setAttribute('aria-label', toggle.title);
-        toggle.innerHTML = icon(on ? 'fa-desktop' : 'fa-mobile-screen');
+        toggle.innerHTML = icon(on ? 'fa-desktop' : 'fa-mobile-screen-button');
       };
       onPhone(false);
       toggle.addEventListener('click', () => {
@@ -551,7 +566,9 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
         player?.instance.element.focus({ preventScroll: true });
       });
       overlay.append(place, toggle);
-      let wentFull = false;
+      let wentFull = false, put = 0;
+      // Some browsers send the page the same Esc that leaves the full screen: what it put away was its use.
+      overlay.addEventListener('keydown', (event) => { if (event.key === 'Escape' && player?.instance.over()) put = Date.now(); }, true);
       const close = () => {
         if (!player) return;
         const at = player.instance.position();
@@ -570,7 +587,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
       const onFull = () => {
         if (document.fullscreenElement === overlay) { wentFull = true; return; }
         if (!wentFull || document.fullscreenElement) return;
-        if (overlay.querySelector('.fmdp-pop')) { wentFull = false; instance.close(); } else close();
+        if (Date.now() - put < 700 || instance.dismiss()) wentFull = false; else close();
       };
       const instance = Present.mount(place, {
         orgId: orgId(), // what a widget needs to read its own data: nobody filled these slides on the server
@@ -610,6 +627,8 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
       const ids = new Map();
       const pair = (before, after) => arr(before).forEach((node, index) => { const twin = after[index]; if (!twin) return; ids.set(node.id, twin.id); pair(node.children, arr(twin.children)); });
       pair(source.children, page.children);
+      // A copy is an ordinary slide: it can be changed, and starts no section of its own.
+      delete page.locked; delete page.section;
       page.steps = arr(page.steps).map((step) => Object.assign({}, step, { id: M.generateId('step'), actions: arr(step.actions).map((action) => Object.assign({}, action, { node: ids.get(action.node) || action.node })) }));
       const assemblies = Object.assign({}, obj(doc.assemblies));
       const renamed = new Map();
@@ -647,7 +666,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
       const card = Array.from(visual.root.querySelectorAll('[data-ch-page-card]')).find((entry) => entry.dataset.chPageCard === id) || visual.root;
       const box = document.createElement('form');
       box.className = 'fmpe-ask';
-      box.innerHTML = `<label>${esc(label)}<input type="text" maxlength="80" value="${esc(value)}" placeholder="${esc(hint)}"></label>${note ? `<p>${esc(note)}</p>` : ''}`;
+      box.innerHTML = `<label>${esc(label)}<input type="text" maxlength="80" value="${esc(value)}" placeholder="${esc(hint)}"></label><button type="submit" aria-label="Save">${icon('fa-check')}</button>${note ? `<p>${esc(note)}</p>` : ''}`;
       document.body.appendChild(box);
       const at = card.getBoundingClientRect(), input = box.querySelector('input');
       box.style.left = `${Math.max(12, Math.min(global.innerWidth - box.offsetWidth - 12, at.left))}px`;
@@ -673,7 +692,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
         { id: 'hidden', icon: hidden ? 'fa-eye' : 'fa-eye-slash', label: hidden ? 'Show slide' : 'Hide slide', disabled: locked, run: () => setSlide(id, 'hidden', hidden ? undefined : true) },
         { id: 'locked', icon: locked ? 'fa-lock-open' : 'fa-lock', label: locked ? 'Unlock slide' : 'Lock slide', run: () => setSlide(id, 'locked', locked ? undefined : true) },
         { id: 'section', icon: 'fa-bookmark', label: page.section ? 'Rename section' : 'Start a section', run: () => askFor(id, { label: 'Section', value: text(page.section), hint: 'Why us', save: (value) => setSlide(id, 'section', value || undefined) }) },
-        { id: 'when', icon: 'fa-filter', label: rule ? 'Shown only when\u2026 (on)' : 'Shown only when\u2026', disabled: locked, run: () => askFor(id, { label: 'Only when the estimate has, or is', value: obj(rule).words, hint: 'gutters, or over $10,000', note: obj(rule).own ? 'This slide has a rule of its own. Words here replace it.' : '', save: (value) => setSlide(id, 'when', global.FMPresentActions.ruleOf(value)) }) }
+        { id: 'when', icon: 'fa-filter', label: rule ? 'Shown only when\u2026 (on)' : 'Shown only when\u2026', disabled: locked, run: () => askFor(id, { label: 'Show it when the estimate has', value: obj(rule).words, hint: 'gutters, or over $10,000', note: obj(rule).own ? 'This slide has a rule of its own. Words here replace it.' : '', save: (value) => setSlide(id, 'when', global.FMPresentActions.ruleOf(value)) }) }
       ];
     }
 
@@ -721,7 +740,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
         const doc = entry.definition;
         const index = pageIndex(getDocCached(), entry.id);
         const label = card.querySelector('.label');
-        if (label) label.innerHTML = `<b>${index + 1}</b><span>${esc(entry.title)}</span>`;
+        if (label) label.innerHTML = `<b>${index + 1}</b>${/^Slide \d+$/.test(entry.title) ? '' : `<span>${esc(entry.title)}</span>`}`;
         card.toggleAttribute('data-fmpe-kept', page.hidden === true);
         const marks = [page.hidden === true && ['fa-eye-slash', 'Hidden'], page.locked === true && ['fa-lock', 'Locked'], slideRule(page) && ['fa-filter', slideRule(page).words ? `Only when the estimate has ${slideRule(page).words}` : 'Shown by a rule']].filter(Boolean);
         if (marks.length) { const row = document.createElement('span'); row.className = 'fmpe-marks'; row.innerHTML = marks.map(([name, title]) => `<span title="${esc(title)}">${icon(name)}</span>`).join(''); card.appendChild(row); }
@@ -998,7 +1017,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
         })));
         const steps = Present.pageSteps(page).length;
         const transition = Present.TRANSITIONS.find((item) => item.id === Present.pageTransition(page).type) || {};
-        const motion = ui.el('button', { type: 'button', class: 'fmpe-link', text: `${transition.label || 'None'} transition \u00b7 ${steps} step${steps === 1 ? '' : 's'}` });
+        const motion = ui.el('button', { type: 'button', class: 'fmpe-link', text: [transition.id && transition.id !== 'none' ? transition.label : '', steps ? `${steps} step${steps === 1 ? '' : 's'}` : ''].filter(Boolean).join(' \u00b7 ') || 'Add' });
         motion.addEventListener('click', () => visual.openSidePanel('animate'));
         slide.body.appendChild(ui.fieldRow('Motion', motion));
         ctx.target.appendChild(slide.root);
@@ -1106,7 +1125,24 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
       const paper = M.pagePaper(doc, currentPage(doc));
       const fit = Math.min(1, (paper.w_pt - 96) / w, (paper.h_pt - 96) / h);
       const size = { w: Math.round(w * fit), h: Math.round(h * fit) };
-      return Object.assign(size, { x: Math.round((paper.w_pt - size.w) / 2), y: Math.round((paper.h_pt - size.h) / 2) });
+      return freeSpot(doc, size, paper) || Object.assign(size, { x: Math.round((paper.w_pt - size.w) / 2), y: Math.round((paper.h_pt - size.h) / 2) });
+    }
+    /** Room for something new: nearest the middle, not over what is there, a little smaller if that is what it takes. */
+    function freeSpot(doc, size, paper) {
+      const edge = 28, there = arr(obj(currentPage(doc)).children).filter((node) => node.visible !== false && typeof obj(node.frame).w === 'number').map((node) => ({ x: Number(node.frame.x) || 0, y: Number(node.frame.y) || 0, w: node.frame.w, h: Number(node.frame.h) || 24 }))
+        .filter((box) => box.w * box.h < paper.w_pt * paper.h_pt * 0.8);
+      if (!there.length) return null;
+      for (const scale of [1, 0.85, 0.7, 0.55]) {
+        const w = Math.round(size.w * scale), h = Math.round(size.h * scale);
+        let best = null;
+        for (let y = edge; y <= paper.h_pt - edge - h; y += 12) for (let x = edge; x <= paper.w_pt - edge - w; x += 12) {
+          if (there.some((box) => x < box.x + box.w + 8 && box.x < x + w + 8 && y < box.y + box.h + 8 && box.y < y + h + 8)) continue;
+          const off = Math.hypot(x + w / 2 - paper.w_pt / 2, y + h / 2 - paper.h_pt / 2);
+          if (!best || off < best.off) best = { x, y, w, h, off };
+        }
+        if (best) return { x: best.x, y: best.y, w, h };
+      }
+      return null;
     }
     const topZ = (page) => arr(obj(page).children).reduce((z, node) => Math.max(z, Number(obj(node.frame).z) || 0), 0);
     const estimate = () => arr(obj(sample).groups);
@@ -1331,7 +1367,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
     canvas?.addEventListener('pointerdown', () => { spot.hidden = true; stopPlaying(); }, true);
     canvas?.addEventListener('scroll', () => { spot.hidden = true; }, { passive: true });
     visual.on('render', () => { spot.hidden = true; decorateCanvas(); refresh(); });
-    visual.on('selection', () => { spot.hidden = true; taps.decorate(); refresh(); });
+    visual.on('selection', () => { spot.hidden = true; taps.decorate(); trimEdges(); refresh(); });
     visual.on('page', (id) => { stepPreview = null; visual.refreshPicker?.(); stopPlaying(); taps.stopPicking(); taps.stopEditing(true); taps.settlePopup(id); decorateCanvas(); visual.refreshPages(); refresh(); });
     // PageUp / PageDown walk the deck when nothing is being typed.
     const onKey = (event) => {

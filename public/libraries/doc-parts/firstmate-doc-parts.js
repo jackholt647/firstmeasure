@@ -227,8 +227,10 @@
 [data-part-role="option"]:hover{transform:translateY(-2px)}
 [data-part-role="option"][data-part-selected]{outline-color:var(--fm-primary,#2563eb);box-shadow:0 10px 28px color-mix(in srgb,var(--fm-primary,#2563eb) 26%,transparent)}
 [data-part-role="option"]:focus-visible{outline-color:var(--fm-primary,#2563eb);outline-style:dashed}
-[data-part-role="option.mark"]{opacity:0;transform:scale(.6);transition:opacity .18s ease,transform .22s cubic-bezier(.3,1.6,.5,1)}
-[data-part-selected] [data-part-role="option.mark"],[data-part-role="option.mark"][data-part-selected]{opacity:1;transform:none}
+/* An empty ring until it is chosen: it says there is something to pick. */
+[data-part-role="option.mark"]{transition:background-color .18s ease,box-shadow .18s ease,transform .22s cubic-bezier(.3,1.6,.5,1)}
+[data-part-role="option.mark"]:not([data-part-selected]){background:#fff!important;box-shadow:inset 0 0 0 1.5pt #b9c2ce;transform:scale(.92)}
+[data-part-role="option.mark"]:not([data-part-selected])>*{opacity:0}
 [data-part-empty]{visibility:hidden!important;pointer-events:none!important}
 [data-part-role="review.edit"],[data-part-action]{cursor:pointer}
 [data-part-role="review.edit"]:hover{filter:brightness(1.08)}
@@ -425,7 +427,7 @@
       image_url: text(obj(entry).image_url), swatch: text(obj(entry).swatch), color: text(obj(entry).color_hex), details: text(obj(entry).details), price_cents: Number(obj(entry).price_cents) || 0,
       delta_cents: obj(entry).delta_cents === undefined || obj(entry).delta_cents === null ? undefined : Number(obj(entry).delta_cents) || 0, selected: obj(entry).selected === true,
       // A whole-option alternative: what sets it apart, and the deposit that goes with it.
-      highlights: arr(obj(entry).highlights).map(text).filter(Boolean),
+      highlights: arr(obj(entry).highlights).map(text).filter(Boolean), includes: arr(obj(entry).includes).map(text).filter(Boolean),
       deposit_cents: obj(entry).deposit_cents === undefined || obj(entry).deposit_cents === null ? undefined : Number(obj(entry).deposit_cents) || 0
     });
     const deposit = arr(obj(p.pricing).schedule).filter((entry) => obj(entry).due_rule === 'on_signature').reduce((sum, entry) => sum + (Number(obj(entry).amount_cents) || 0), 0);
@@ -763,7 +765,7 @@
       if (!match) return;
       e.parts('detail.kicker').forEach((el) => e.setText(el, match.title.toUpperCase()));
       e.parts('detail.title').forEach((el) => e.setText(el, match.option.title));
-      e.parts('detail.body').forEach((el) => e.setText(el, text(match.option.details) || text(match.option.description)));
+      e.parts('detail.body').forEach((el) => e.setText(el, text(match.option.details) || text(match.option.description) || arr(match.option.includes).join('\n')));
       e.parts('detail.price').forEach((el) => { e.setText(el, (match.multiple ? '+' : '') + money(match.option.price_cents)); e.fitLine(el); });
       e.parts('detail.image').forEach((el) => e.setImage(el, match.option.image_url, optionBackground(match.option, match.kind, match.index)));
       e.parts('detail.close').forEach((el) => { el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', 'Close details'); });

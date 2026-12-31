@@ -1,10 +1,10 @@
 {
   "kind": "visual_set",
   "id": "exterior_paint",
-  "revision": 1,
-  "sha256": "a676e739d4a3faeae4c39b7f673d674ee735e1b3b3d37eaa1f1cf4e4e72a8554",
+  "revision": 2,
+  "sha256": "4268e8503b02c96e5a4aa48704d5aa55f634e22b0e9a439a33e8b95bfe221508",
   "title": "Exterior paint",
-  "updated_at": "2026-12-31T09:13:02.963Z",
+  "updated_at": "2026-12-31T10:49:49.501Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Exterior paint",
@@ -75,9 +75,56 @@
     ],
     "layers": [
       {
+        "id": "old_paint",
+        "name": "Old paint",
+        "about": "Peeling down to bare wood",
+        "on": {
+          "surface": "walls",
+          "cover": "all"
+        },
+        "material": "paint_peeling",
+        "old": true
+      },
+      {
+        "id": "old_door",
+        "name": "Front door",
+        "about": "",
+        "on": {
+          "surface": "openings",
+          "types": [
+            "door"
+          ],
+          "piece": "panel"
+        },
+        "material": "front_door_plain#white",
+        "old": true
+      },
+      {
+        "id": "old_roof",
+        "name": "Roof",
+        "about": "",
+        "on": {
+          "surface": "roof",
+          "cover": "all"
+        },
+        "material": "gaf_timberline_hdz#charcoal",
+        "old": true
+      },
+      {
+        "id": "old_ridge",
+        "name": "Ridge caps",
+        "about": "",
+        "on": {
+          "surface": "trim",
+          "piece": "ridge_cap"
+        },
+        "material": "gaf_timberline_hdz#charcoal",
+        "old": true
+      },
+      {
         "id": "body",
         "name": "Body",
-        "about": "Washed, scraped, primed, then two coats",
+        "about": "Washed, scraped and primed, then painted",
         "on": {
           "surface": "walls",
           "cover": "all"
@@ -150,7 +197,20 @@
         "choice": "roof"
       }
     ],
-    "views": [],
+    "views": [
+      {
+        "id": "close",
+        "name": "Up close",
+        "at": [
+          13,
+          0,
+          9
+        ],
+        "around": 14,
+        "above": 6,
+        "fill": 0.62
+      }
+    ],
     "start": {
       "show": "finished",
       "view": "front"
